@@ -157,7 +157,22 @@ are public until you add a policy.
 [The reports example](../examples/reports/reports.go) connects a protected
 endpoint, an hourly schedule and a queue worker. Supply the application pool
 and a handler that accepts a context and a `queue.Delivery`. The payload is
-JSON. A worker should know every job kind that it can claim.
+JSON. The worker claims only the kinds listed in its `Handlers` map.
+For example, a worker with only a `report` handler skips pending `mail`
+jobs without consuming their attempts. You can run both workers against
+the same table.
+
+```go
+worker := queue.Worker{
+    DB: db,
+    Handlers: map[string]queue.Handler{"report": generateReport},
+}
+return worker.Run(ctx, time.Second)
+```
+
+Configure at least one handler before calling `Run` or `Once`. Both reject
+empty kind names and nil handlers. Keep the map unchanged while the worker
+runs. Deploy a matching worker for every job kind your application enqueues.
 
 - The queue uses PostgreSQL row locks with `SKIP LOCKED`. Job execution occurs
   outside the claim transaction. Run multiple workers for concurrency.
@@ -167,7 +182,7 @@ JSON. A worker should know every job kind that it can claim.
   work. Handlers must observe cancellation.
 - Failures and panics trigger exponential retry delays capped at 1,024 seconds.
   The default limit is five attempts. Expired leases become claimable again.
-  An expired final attempt is marked failed on the next poll. Stale attempts
+  A matching worker marks an expired final attempt failed on its next poll. Stale attempts
   cannot complete a newer lease.
 - Each schedule has a unique name and a fixed UTC interval. It enqueues the
   current slot immediately, then checks again at the configured resolution.

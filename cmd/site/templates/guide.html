@@ -60,7 +60,7 @@ mux.Handle("POST /reports", protect(create))`}}</pre>
   </section>
   <section id="jobs">
     <h2>Background jobs</h2>
-    <p>Enqueue work with the same PostgreSQL transaction as your business write. Multiple workers can claim different jobs concurrently. Handlers must tolerate retries.</p>
+    <p>Enqueue work in the same PostgreSQL transaction as your business write. Each worker claims only the job kinds in its <code>Handlers</code> map, so mail and report workers can share a queue. Handlers must tolerate retries.</p>
     <pre>{{template "go" `_, err := queue.Enqueue(ctx, tx, queue.Job{
     Kind: "report", Payload: reportID,
 })`}}</pre>

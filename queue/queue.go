@@ -66,7 +66,9 @@ type Delivery struct {
 type Handler func(context.Context, Delivery) error
 
 type Worker struct {
-	DB       *sql.DB
+	DB *sql.DB
+	// Handlers determines which job kinds this worker can claim.
+	// Configure it before starting the worker and keep it immutable during use.
 	Handlers map[string]Handler
 	Lease    time.Duration
 }
@@ -85,24 +87,48 @@ func dispatch(ctx context.Context, h Handler, d Delivery) (err error) {
 	return h(ctx, d)
 }
 
-// Once claims at most one job. Handlers must respect cancellation and be
+// claimKinds validates the worker and encodes its routing keys as one SQL parameter.
+func (w Worker) claimKinds() (string, error) {
+	if w.DB == nil || w.Lease != 0 && w.Lease < time.Second {
+		return "", errors.New("queue: database and lease of at least one second required")
+	}
+	if len(w.Handlers) == 0 {
+		return "", errors.New("queue: at least one handler required")
+	}
+	kinds := make([]string, 0, len(w.Handlers))
+	for kind, handler := range w.Handlers {
+		if kind == "" || handler == nil {
+			return "", errors.New("queue: each handler needs a nonempty kind and a function")
+		}
+		kinds = append(kinds, kind)
+	}
+	data, err := json.Marshal(kinds)
+	return string(data), err
+}
+
+// Once claims at most one job matching Handlers. Handlers must respect cancellation and be
 // idempotent. A crashed worker's lease expires without a separate reaper.
 func (w Worker) Once(ctx context.Context) (bool, error) {
+	kinds, err := w.claimKinds()
+	if err != nil {
+		return false, err
+	}
+	return w.once(ctx, kinds)
+}
+
+func (w Worker) once(ctx context.Context, kinds string) (bool, error) {
 	if w.Lease == 0 {
 		w.Lease = time.Minute
 	}
-	if w.Lease < time.Second || w.DB == nil {
-		return false, errors.New("queue: database and lease of at least one second required")
-	}
 	var d Delivery
-	err := w.DB.QueryRowContext(ctx, claim, w.Lease.Milliseconds()).Scan(&d.ID, &d.Kind, &d.Payload, &d.Attempt)
+	err := w.DB.QueryRowContext(ctx, claim, w.Lease.Milliseconds(), kinds).Scan(&d.ID, &d.Kind, &d.Payload, &d.Attempt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	work, cancel := context.WithTimeout(ctx, w.Lease*9/10)
+	work, cancel := context.WithTimeout(ctx, w.Lease-w.Lease/10)
 	defer cancel()
 	runErr := dispatch(work, w.Handlers[d.Kind], d)
 	if runErr == nil {
@@ -124,11 +150,15 @@ func (w Worker) Once(ctx context.Context) (bool, error) {
 
 // Run polls until cancellation. Each invocation handles one job at a time.
 func (w Worker) Run(ctx context.Context, poll time.Duration) error {
-	if poll <= 0 || w.DB == nil || w.Lease != 0 && w.Lease < time.Second {
-		return errors.New("queue: invalid worker configuration")
+	if poll <= 0 {
+		return errors.New("queue: poll interval must be positive")
+	}
+	kinds, err := w.claimKinds()
+	if err != nil {
+		return err
 	}
 	for ctx.Err() == nil {
-		ran, err := w.Once(ctx)
+		ran, err := w.once(ctx, kinds)
 		if err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "queue worker", "error", err)
 		}

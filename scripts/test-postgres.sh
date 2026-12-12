@@ -40,23 +40,37 @@ statements() {
 run() { { statements; echo "$1"; } | sql; }
 run "EXECUTE enqueue('mail','{}','slot1',now(),2); EXECUTE enqueue('mail','{}','slot1',now(),2);"
 [[ $(sql -c "SELECT count(*) FROM shanraq.jobs") == 1 ]]
-run "EXECUTE claim(30000);" > "$work/a" &
+run "EXECUTE claim(30000,'[\"mail\"]');" > "$work/a" &
 a=$!
-run "EXECUTE claim(30000);" > "$work/b" &
+run "EXECUTE claim(30000,'[\"mail\"]');" > "$work/b" &
 b=$!
 wait "$a"
 wait "$b"
 [[ "$(cat "$work/a" "$work/b")" == '1|mail|{}|1' ]]
 sql -c "UPDATE shanraq.jobs SET available_at=now()-interval '1 second'"
-[[ $(run "EXECUTE claim(30000);") == '1|mail|{}|2' ]]
+[[ $(run "EXECUTE claim(30000,'[\"mail\"]');") == '1|mail|{}|2' ]]
 run "EXECUTE finish(1,1,true,0);"
 [[ $(sql -c "SELECT state FROM shanraq.jobs") == running ]]
 run "EXECUTE finish(1,2,false,0);"
 [[ $(sql -c "SELECT state FROM shanraq.jobs") == failed ]]
 run "EXECUTE enqueue('report','{}','slot2',now(),2);"
-[[ $(run "EXECUTE claim(30000);") == *'|report|{}|1' ]]
+[[ $(run "EXECUTE claim(30000,'[\"report\"]');") == *'|report|{}|1' ]]
 run "EXECUTE finish(3,1,false,0);"
-[[ $(run "EXECUTE claim(30000);") == *'|report|{}|2' ]]
+[[ $(run "EXECUTE claim(30000,'[\"report\"]');") == *'|report|{}|2' ]]
 run "EXECUTE finish(3,2,true,0);"
 [[ $(sql -c "SELECT state FROM shanraq.jobs WHERE kind='report'") == done ]]
-echo 'PostgreSQL migration, rollback, seed, lease, retry and concurrency checks passed.'
+# A worker must skip older jobs of other kinds without consuming an attempt.
+run "EXECUTE enqueue('mail','{}','mail-only',now()-interval '1 minute',1);
+     EXECUTE enqueue('report','{}','report-only',now(),1);"
+[[ $(run "EXECUTE claim(30000,'[\"export\",\"report\"]');") == *'|report|{}|1' ]]
+[[ -z $(run "EXECUTE claim(30000,'[\"report\"]');") ]]
+[[ $(sql -c "SELECT state,attempts FROM shanraq.jobs WHERE dedup_key='mail-only'") == 'ready|0' ]]
+[[ $(run "EXECUTE claim(30000,'[\"mail\"]');") == *'|mail|{}|1' ]]
+
+# Only the matching worker may retire an expired final attempt.
+sql -c "UPDATE shanraq.jobs SET available_at=now()-interval '1 second' WHERE dedup_key='mail-only'"
+run "EXECUTE claim(30000,'[\"report\"]');"
+[[ $(sql -c "SELECT state FROM shanraq.jobs WHERE dedup_key='mail-only'") == running ]]
+run "EXECUTE claim(30000,'[\"mail\"]');"
+[[ $(sql -c "SELECT state FROM shanraq.jobs WHERE dedup_key='mail-only'") == failed ]]
+echo 'PostgreSQL migration, rollback, seed, routing, lease, retry and concurrency checks passed.'
