@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 200" width="1000" height="200"
+     role="img" aria-labelledby="banner-title">
+  <title id="banner-title">Shanraq.com — Web Framework</title>
+  <defs>
+    <clipPath id="trace-sides"><path d="M0 0h402v200H0z M598 0h402v200H598z"/></clipPath>
+    <path id="heartbeat-line" vector-effect="non-scaling-stroke" d="M0 100H208c3 0 8 -14 12 -14s7 14 12 14h16c5 0 9 -46 13 -46s7 100 11 100 8 -76 12 -76 7 22 12 22H707c3 0 8 -14 12 -14s7 14 12 14h16c5 0 9 -46 13 -46s7 100 11 100 8 -76 12 -76 7 22 12 22H1000"/>
+  </defs>
+  <use href="#heartbeat-line" clip-path="url(#trace-sides)" fill="none" stroke="#c52229" stroke-width="2" opacity="0.25"/>
+  <svg x="412" y="12" width="176" height="176" viewBox="0 0 128 128">
+    <!-- Shanraq mark and Qazna heartbeat -->
+    <svg class="rounded-circle" width="128" height="128" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+      <g style="transform: scale(0.85); transform-origin: 200px 200px;">
+        <g class="heartbeat">
+          <!-- Stroke lines -->
+          <line class="stroke" x1="76" y1="76" x2="324" y2="324" />
+          <line class="stroke" x1="137" y1="37" x2="363" y2="263" />
+          <line class="stroke" x1="37" y1="137" x2="263" y2="363" />
+
+          <line class="stroke" x1="76" y1="324" x2="324" y2="76" />
+          <line class="stroke" x1="137" y1="363" x2="363" y2="137" />
+          <line class="stroke" x1="37" y1="263" x2="263" y2="37" />
+
+          <!-- Blood flow particles -->
+          <line class="flow flow-1" x1="76" y1="76" x2="324" y2="324" />
+          <line class="flow flow-2" x1="137" y1="37" x2="363" y2="263" />
+          <line class="flow flow-3" x1="37" y1="137" x2="263" y2="363" />
+
+          <line class="flow flow-4" x1="76" y1="324" x2="324" y2="76" />
+          <line class="flow flow-5" x1="137" y1="363" x2="363" y2="137" />
+          <line class="flow flow-6" x1="37" y1="263" x2="263" y2="37" />
+        </g>
+      </g>
+
+      <style>
+        .stroke { stroke: #e53935; stroke-opacity: .4; stroke-width: 45; stroke-linecap: round; }
+        .flow { stroke: #e53935; stroke-width: 30; stroke-linecap: round; stroke-dasharray: 60; }
+      </style>
+    </svg>
+  </svg>
+</svg>

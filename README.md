@@ -1,121 +1,209 @@
-# Shanraq.com Platform
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/brand/readme-pulse-still.svg">
+    <img src="assets/brand/readme-pulse.svg" width="100%" alt="Red Shanraq logo with a heartbeat moving from left to right">
+  </picture>
+</p>
+<h1 align="center">Shanraq.com — Web Framework</h1>
 
-Shanraq is an international real-estate platform that connects property owners, buyers, realtors, agencies, corporate landlords, and country-specific logistics providers under a single, AI-augmented experience. The project is built with Go, Chi, PostgreSQL, and a modern frontend stack focused on global reach, localization, and extensibility.
+<p align="center">
+  <a href="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml"><img src="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml/badge.svg?branch=main" alt="Shanraq CI on main"></a>
+</p>
 
-## Highlights
-- Go (1.22+) backend with Chi, structured logging, and modular internal packages.
-- Blog-inspired public landing page served from HTML templates with Bootstrap 5 styling.
-- REST foundation for upcoming CRUD modules, including transportation company onboarding, agency/realtor directories, and property listings.
-- Configurable via environment variables (`APP_ENV`, `DATABASE_URL`, etc.) using `envconfig`.
-- Static assets and dashboard prototype mounted directly from the `web` directory.
-- Multi-provider auth facade prepared for Google, Meta, Apple, LinkedIn, e-mail magic links, and a primary provider (`AUTH_PROVIDER`).
-- Landing page renders seeded demo data (agencies, realtors, moving partners, and 10 international listings) for quick UX validation.
-- Demo OAuth providers (Google, Meta, Apple, LinkedIn, Email) with in-memory session management enable local login flows and personal workspaces.
-- Server-side templating powered by Go `html/template` with a shared layout (`web/layout.html`), modular partials, and per-page views under `web/pages/` for easy expansion.
+Build JSON APIs and server-rendered websites in Go. Shanraq uses
+`net/http` for routing and `html/template` for pages. Its `shnrq` CLI
+generates Go packages, tests and PostgreSQL scripts you can read and edit.
+The framework and CLI use only the Go standard library.
 
-## Templating Guidelines
+**Development preview · Go 1.27.5**
 
-- All views extend `web/layout.html`, which renders common partials (`web/partials/*.html`) and exposes a `{{ block "content" . }}` for page-specific markup.
-- New pages live in `web/pages/*.html`. Define a `{{ define "content" }}` block in each page so it is injected automatically by the layout.
-- When adding custom scripts for a page, wrap them in `{{ define "page_scripts" }}` to ensure they are appended after the shared bundle.
-- The renderer clones the base layout/partials for every request; tests (`internal/web/templates_test.go`) exercise `RenderHome` to catch structural regressions early.
+[Quick start](#quick-start) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md)
 
-## Demo Auth & Sessions
+## Quick start
 
-- `/auth/{provider}/login` simulates OAuth consent and immediately redirects back to the callback with a generated identity.
-- Sessions are tracked in-memory via cookies and exposed through `/auth/session` for debugging.
-- Protected workspace APIs under `/api/v1/workspaces` require authentication and return per-user business plan dashboards.
+Install Go 1.27.5 or later and Git. Run the documentation site locally
+with the following commands. The examples work without a database.
 
-## Data Pipelines
-
-- Skeleton ingestion pipelines live under `internal/pipelines/geo` and `internal/pipelines/logistics`; each exposes a `Run` method and unit tests to validate orchestration.
-
-## Project Layout
-
-```
-├── cmd/
-│   ├── app/        # HTTP server entry point
-│   └── cli/        # Future CLI utilities (migrations, seeding, AI tooling)
-├── internal/
-│   ├── app/        # Application lifecycle wiring
-│   ├── config/     # Environment-driven configuration structs
-│   ├── httpserver/ # Router, middleware, API/public handlers
-│   ├── logging/    # Zerolog helpers
-│   └── web/        # Template renderer, helper functions
-├── pkg/            # Shared libraries (reserved)
-├── web/            # Templates, dashboard prototype, static assets
-└── README.md
+```sh
+git clone https://github.com/DauletBai/shanraq.com.git
+cd shanraq.com
+go run ./cmd/site
 ```
 
-## Getting Started
+Open [Shanraq](http://127.0.0.1:8080/), [documentation](http://127.0.0.1:8080/docs),
+[examples](http://127.0.0.1:8080/examples), or the [CLI reference](http://127.0.0.1:8080/cli).
+Use Ctrl+K or Command+K to search documentation. The light and dark themes
+follow your system preference until you select one in the header. The choice
+is stored locally for each origin.
 
-1. **Install dependencies** (Go 1.22+).
-2. **Run the server**:
+The [tea menu](http://127.0.0.1:8080/examples/catalog) and
+[JSON API](http://127.0.0.1:8080/api/menu) use the same data. To run just the
+catalog on another port, use `HTTP_ADDR=127.0.0.1:8090 go run ./examples/catalog`.
+The [reports example](examples/reports/reports.go) shows how to combine
+permissions, a queue worker and an hourly schedule.
 
-   ```bash
-   go run ./cmd/app
-   ```
+## Create an application
 
-   The public site is available at `http://localhost:8080` and the dashboard prototype at `http://localhost:8080/dashboard/`.
+Open a second terminal in the framework checkout. These commands create
+a new `shop` directory next to the checkout and start the app on port 8081.
 
-3. **Health check**: `GET http://localhost:8080/healthz` returns `200 OK`.
-
-### Makefile Shortcuts
-
-```bash
-# build binaries under bin/
-make build
-
-# start the API (same as go run ./cmd/app)
-make run
-
-# tidy modules, vet, and test
-make tidy lint test
-
-# build migration helper and apply migrations
-make migrate-up DATABASE_URL=postgres://...
-
-# roll back one migration
-make migrate-down DATABASE_URL=postgres://...
+```sh
+go build -o bin/shnrq ./cmd/shnrq
+export PATH="$PWD/bin:$PATH"
+shnrq new ../shop example.com/shop
+cd ../shop
+shnrq page about-us
+shnrq resource products name:string price_tiyn:int64 active:bool
+go test ./...
+HTTP_ADDR=127.0.0.1:8081 go run .
 ```
 
-## Demo Data & APIs
+The CLI links the new module to the local framework through a `replace`
+directive in the application's `go.mod`. You can build offline once the Go
+toolchain is available. To create a project from another directory, run
+`shnrq new -local /path/to/shanraq.com shop example.com/shop`.
+Update the local path when moving the checkout to another machine.
 
-- `GET /api/v1/listings` — seeded international properties (10 items) with `/featured` variant for homepage cards.
-- `GET /api/v1/agencies` — global agencies with `/realtors` and `/realtors/featured`.
-- `GET /api/v1/transport-companies` — moving/logistics partners with regional coverage metadata.
-- `GET /auth/providers` — lists configured authentication providers (Google, Meta, Apple, LinkedIn, Email, plus primary provider).
-- Landing page consumes the same demo data to showcase cards for listings, agencies, realtors, and logistics firms.
+Open [the generated page](http://127.0.0.1:8081/about-us). Edit
+`views/pages/public/about-us.html` for the body, `views/layouts/base.html`
+for shared markup, and `views/partials/header.html` for the header.
+Restart the app to rebuild its embedded files. See the
+[page and template guide](docs/runtime.md#html-pages) for typed loaders.
 
-Environment variables allow configuration:
+From another terminal, create a product and fetch the first page.
 
-| Variable | Description | Default |
+```sh
+curl -i http://127.0.0.1:8081/api/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Tea","price_tiyn":15000,"active":true}'
+
+curl 'http://127.0.0.1:8081/api/products?after=0&limit=20'
+```
+
+The first command returns HTTP 201 with the server-assigned ID.
+
+```json
+{"id":1,"name":"Tea","price_tiyn":15000,"active":true}
+```
+
+| Method | Path | Result |
 | --- | --- | --- |
-| `APP_ENV` | Runtime environment (`development`, `production`, …) | `development` |
-| `HTTP_PORT` | HTTP port binding | `8080` |
-| `DATABASE_URL` | PostgreSQL connection string (PostGIS-ready) | `postgres://postgres:postgres@localhost:5432/shanraq?sslmode=disable` |
-| `FEATURES_ENABLE_TRANSPORT_COMPANIES` | Toggle transportation company workflows | `true` |
-| `AUTH_SUPPORTED_PROVIDERS` | Comma-separated list of login providers exposed at `/auth/providers` | `google,meta,linkedin,apple,email` |
+| GET | `/api/products` | Ascending IDs after the cursor. Default limit 50, maximum 100. |
+| POST | `/api/products` | Create a record and return it. |
+| GET | `/api/products/{id}` | Fetch one record or return 404. |
+| PUT | `/api/products/{id}` | Replace all writable fields. |
+| DELETE | `/api/products/{id}` | Delete the record and return 204. |
 
-## CI & Branch Protection
+Use lowercase names such as `products` and `price_tiyn`. The supported field
+types are `string`, `int64` and `bool`. The generator reserves `id`. String
+fields must contain non-whitespace text. Omitted numbers and booleans take
+their Go zero values. Add domain rules such as nonnegative prices to `Validate`.
 
-- GitHub Actions workflow **Go CI** (see `.github/workflows/ci.yml`) runs `gofmt`, `go vet`, `go build`, and `go test` on every push and pull request targeting `main`.
-- Before inviting collaborators, protect the `main` branch in GitHub settings:
-  1. Settings → Branches → Add rule for `main`.
-  2. Require pull requests before merging, with at least one approval.
-  3. Check “Require status checks to pass” and select **Go CI**.
-  4. Enable “Require branches to be up to date” and “Include administrators” as fits your governance.
-- Optionally enforce signed commits and restrict who can push directly to `main`.
+The generated API limits request bodies to 1 MiB. It rejects duplicate keys,
+unknown fields, incorrect field casing, trailing JSON and a top-level null.
+Validation errors have HTTP status 422 and include field codes.
 
+```json
+{"error":"validation_failed","fields":{"name":"required"}}
+```
 
-## Next Steps
+## Framework packages
 
-- **Persistence layer**: introduce PostgreSQL migrations (Atlas or golang-migrate), domain repositories, and seeders for countries/regions/cities.
-- **Authentication**: integrate OpenID Connect/social login and role-based access (buyers, realtors, agencies, logistics partners, admins).
-- **Transport companies**: extend in-memory CRUD to PostgreSQL, add compliance workflows, and availability per country (especially markets with strong logistics demand).
-- **Agencies & Listings**: back services with database repositories, add search filters, media galleries, and multilingual content.
-- **Search & AI**: add PostGIS/Elasticsearch for geo + full-text, and LLM-powered content (translated listings, recommendations, moderation).
-- **Dashboard**: evolve the `/dashboard` UI into an interactive console for inventory, analytics, and operations.
-- **Ops**: ship Docker Compose, CI/CD, telemetry (OpenTelemetry + Prometheus), and security hardening (TLS, secrets management).
+| Package | Purpose |
+| --- | --- |
+| [shanraq.com](http.go) | HTTP lifecycle, middleware and typed JSON and HTML responses |
+| [view](view/) | Layouts, reusable partials and isolated page blocks |
+| [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
+| [auth](auth/) | Password hashing, revocable bearer tokens and permissions |
+| [queue](queue/) and [scheduler](scheduler/) | PostgreSQL jobs, retries and recurring work |
+| [kz](kz/) | Optional Kazakhstan language and currency helpers |
 
-Contributions follow the Go project layout already established (`cmd/`, `internal/`, `pkg/`). Each module should include targeted unit/integration testing and documentation. Continuous collaboration on UX copy, localization, and data ingestion pipelines will ensure Shanraq stands out as the best global real estate experience.
+## What the generator owns
+
+| File | How to change it |
+| --- | --- |
+| `main.go`, `main_test.go` | Edit startup, middleware, custom routes and tests directly. |
+| `internal/products/resource.go` | Edit the input, model, validation and handler registration. Keep the first-line resource marker for automatic wiring. |
+| `internal/products/postgres.go` | Edit the typed repository and parameterized queries together with the schema. |
+| `internal/products/resource_test.go` | Extend the generated creation test. |
+| `migrations/*.up.sql`, `*.down.sql` | Review the SQL before applying it. Create additional migrations for later changes. |
+| `seeds/*.sql` | Review or replace development data before first use. |
+| `routes_gen.go` | Generated constructor calls. Rebuild with `shnrq wire` or `go generate ./...`. |
+
+Run resource commands from the application root. Existing resource directories
+are never replaced. Wiring is deterministic and uses explicit constructors.
+There is no runtime service registry. Only `routes_gen.go` is regenerated.
+
+## Write a handler without the CLI
+
+A handler is an ordinary `http.HandlerFunc`. The following code can live
+inside the application's route setup.
+
+```go
+type Greeting struct {
+    Message string `json:"message"`
+}
+
+mux.Handle("GET /hello/{name}", shanraq.JSON(http.StatusOK,
+    func(r *http.Request) (Greeting, error) {
+        return Greeting{Message: "Hello, " + r.PathValue("name")}, nil
+    },
+))
+```
+
+Use `shanraq.Chain` for middleware, `shanraq.Decode[T]` for bounded JSON
+requests, and `shanraq.HTML` for a pre-parsed template. Return a
+`*shanraq.Problem` for a public 4xx error. Unexpected failures are logged
+through `log/slog` and return a generic 500 response.
+
+## Persistence and deployment
+
+The generated application starts with a process-local store. Data disappears
+on restart. The routes have no authentication or access control. Keep the
+development server local until you add the policies required by your app.
+
+PostgreSQL is the only persistence target. The CLI generates parameterized SQL
+and typed repositories without a runtime ORM. Run `shnrq migrate` and
+`shnrq seed` to print separate, transactional SQL scripts. Review the
+[database instructions](docs/runtime.md#postgresql) before applying them.
+
+Supply a configured and verified `*sql.DB` from the application, then replace
+`registerMemory(mux)` with `registerPostgres(mux, db)`. The application owns
+the connection pool and closes it after shutdown. Go's standard library
+provides `database/sql` and does not ship a PostgreSQL driver. The framework does
+not bundle a driver.
+
+The compiler checks the generated Go interfaces. Validate the SQL against the
+database as part of integration testing. A down migration drops the generated
+table and its data.
+
+## Optional Kazakhstan support
+
+Import `shanraq.com/kz` for KZT display and language selection. `kz.Tenge(15000)`
+returns `150 ₸` without floating-point conversion. `kz.Language(r)` recognizes
+`kk`, `ru` and `en` from the `lang` query parameter or weighted
+`Accept-Language` preferences, with Kazakh as the fallback. `kz.Localize(w, r)`
+also sets response headers. Applications supply their own translations.
+The default example and generated projects use English.
+
+## Development
+
+Run the same two checks as [GitHub Actions](https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml)
+from the framework checkout.
+
+```sh
+make check
+make test-postgres
+```
+
+- `make check` checks formatting and the module graph, runs `go vet`, builds
+  all packages and runs the Go tests with the race detector. The CLI tests
+  also generate and test a separate application.
+- `make test-postgres` requires Bash and the PostgreSQL server tools
+  `initdb`, `pg_ctl` and `psql` on your PATH. Run it as a regular user.
+  It starts a temporary cluster on a private Unix socket, checks migrations,
+  seed data, rollback, concurrent claims, lease recovery and retries, then
+  removes the cluster.
+
+CI runs both checks on every push and pull request. Use **Run workflow**
+in the Actions tab to trigger them manually.

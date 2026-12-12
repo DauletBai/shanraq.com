@@ -1,0 +1,53 @@
+package main
+
+import (
+	"html"
+	"html/template"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestGoSourceText(t *testing.T) {
+	view := template.Must(template.New("test").Funcs(template.FuncMap{"highlightGo": highlightGo}).ParseFS(site, "templates/syntax.html"))
+	tags := regexp.MustCompile(`<[^>]+>`)
+	for _, source := range []string{
+		samples[0].Code, samples[1].Code, samples[2].Code,
+		"// <script> & escaped text\n\tname := `first\nsecond`\n\n/* one\ntwo */",
+		"if n < 42 { return \"Сәлем, \\\"Go\\\"\" }\n",
+	} {
+		var out strings.Builder
+		if err := view.ExecuteTemplate(&out, "go", source); err != nil {
+			t.Fatal(err)
+		}
+		got := html.UnescapeString(tags.ReplaceAllString(out.String(), ""))
+		if got != source {
+			t.Errorf("rendered %q, want %q", got, source)
+		}
+	}
+}
+
+func TestSyntaxHighlighting(t *testing.T) {
+	h := routes()
+	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 4, "/cli": 0} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		body := w.Body.String()
+		if got := strings.Count(body, `<code class="syntax">`); got != want {
+			t.Errorf("%s: got %d highlighted snippets, want %d", path, got, want)
+		}
+		if path == "/docs" {
+			for _, part := range []string{
+				`<span class="kw">return</span>`, `<span class="fn">Handle</span>`,
+				`<span class="type">Request</span>`, `<span class="value">nil</span>`,
+				`<span class="str">"GET /version"</span>`,
+				`<pre><code>go build`, `<pre><code>shnrq resource`,
+			} {
+				if !strings.Contains(html.UnescapeString(body), part) {
+					t.Errorf("missing %s", part)
+				}
+			}
+		}
+	}
+}

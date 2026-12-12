@@ -1,0 +1,179 @@
+# Application guide
+
+Start with the [sample application](../README.md#create-an-application).
+Run [CLI commands](cli.md) from the generated module root. The HTML examples
+work with the in-memory store. The database, token and worker examples
+assume that the application supplies a PostgreSQL driver and a connected
+`*sql.DB`.
+
+## HTML pages
+
+The generated project embeds its templates and CSS. Edit the source files and
+restart with `go run .` to see changes. There is no asset compiler.
+
+```text
+views/
+  layouts/base.html
+  partials/header.html
+  partials/theme.html
+  pages/home.html
+  pages/public/about-us.html
+public/app.css
+public/theme.css
+public/theme.js
+```
+
+The theme switch lives in `views/partials/theme.html`. Set shared colors in
+`public/theme.css` and page-specific styles in `public/app.css`. The script
+`public/theme.js` reads the saved choice before the first paint and falls
+back to the operating system preference. Any button with the
+`data-toggle-theme` attribute can switch themes.
+
+Run `shnrq page about-us` to create the public page. The generated
+application registers `GET /about-us` through `pages.PublicPages(mux)`.
+This directory is specifically for public, data-free pages. Use lowercase
+slugs with optional hyphens. Existing files are preserved.
+
+For a page with request data, create `views/pages/products/show.html`.
+
+```html
+{{define "title"}}{{.Name}} · Shop{{end}}
+<h1>{{.Name}}</h1>
+<p>{{.Description}}</p>
+```
+
+Bind the loader in `routes()` after parsing templates.
+
+```go
+type ProductPage struct {
+    Name, Description string
+}
+mux.Handle("GET /products/{name}", view.Handler(pages, "products/show",
+    func(r *http.Request) (ProductPage, error) {
+        return ProductPage{r.PathValue("name"), "Available in store"}, nil
+    },
+))
+```
+
+The page body fills the layout's `{{template "content" .}}`. Use
+`{{block "title" .}}Default{{end}}` for a default title and
+`{{template "partials/header" .}}` for an include. A separate clone per page
+keeps overrides local. To register helpers, pass a `template.FuncMap` to
+`view.Parse`. For another layout, parse a second set with its filename stem.
+Use ordinary strings for untrusted data so html/template can escape them.
+The public static directory is served at `/static/`. Keep secrets outside it.
+
+## PostgreSQL
+
+The CLI writes scripts to standard output. It never connects to a database.
+Create a disposable development database separately, then select it explicitly.
+The following commands assume a local database named `shanraq_dev`.
+
+```sh
+shnrq migrate > migrate.sql
+shnrq seed > seed.sql
+# Inspect both files before executing them.
+psql -X -v ON_ERROR_STOP=1 -d shanraq_dev -f migrate.sql
+psql -X -v ON_ERROR_STOP=1 -d shanraq_dev -f seed.sql
+```
+
+Each script uses a single PostgreSQL DO block and a transaction-scoped advisory
+lock. Files run in lexical order. The first migration installs the token and
+job tables in the `shanraq` schema. The ledger records each path and SHA-256
+checksum. Applied files are skipped. Changing an applied file aborts the
+batch. Keep applied files immutable and append new files for subsequent
+changes. Only trusted, transaction-compatible SQL is supported. Avoid the
+reserved delimiters `$shanraq$` and `$statement$`. Down scripts require
+manual review and reconciliation with the ledger.
+
+A host application with an existing `*sql.DB` can also use the same script.
+
+```go
+script, err := postgres.Script(os.DirFS("."), "migrations")
+if err != nil {
+    return err
+}
+_, err = db.ExecContext(ctx, script)
+return err
+```
+
+To commit a business write and its job together, pass the same transaction
+to the generated repository and the queue. This example uses the products
+resource from the README.
+
+```go
+return postgres.Transaction(ctx, db, func(tx *sql.Tx) error {
+    repo := products.Postgres{DB: tx}
+    item, err := repo.Create(ctx, products.Input{Name: "Tea", PriceTiyn: 15000, Active: true})
+    if err != nil {
+        return err
+    }
+    _, err = queue.Enqueue(ctx, tx, queue.Job{
+        Kind: "index_product",
+        Payload: map[string]int64{"id": item.ID},
+    })
+    return err
+})
+```
+
+## Access control
+
+Applications own accounts, login policy, rate limits, account recovery and
+identity verification. The framework provides primitives for these flows.
+Store the result of `auth.HashPassword` and compare with
+`auth.VerifyPassword`. The encoded format uses PBKDF2-HMAC-SHA256, a random
+16-byte salt and 600,000 iterations. See the
+[OWASP password storage guide](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+
+After authenticating a user, assign permissions from server-side policy.
+
+```go
+tokens := auth.Tokens{DB: db}
+token, err := tokens.Issue(ctx, auth.Principal{
+    Subject: userID,
+    Permissions: []string{"reports:create"},
+    Expires: time.Now().Add(15 * time.Minute),
+})
+```
+
+Return the token once over HTTPS. Clients send `Authorization: Bearer <token>`.
+Avoid logging it. PostgreSQL stores only its digest, subject, grants and
+expiration. Use `tokens.Revoke(ctx, token)` for logout. Revoke and reissue
+tokens when permissions change. Schedule removal of expired rows according
+to the application's retention policy.
+
+```go
+mux.Handle("POST /reports", auth.Require(tokens.Lookup, "reports:create")(create))
+```
+
+Read the authenticated subject with `auth.Subject(r.Context())`. The middleware
+requires every specified permission. Missing or expired credentials return 401,
+insufficient permissions return 403, and storage failures return 500. Apply
+record-level ownership rules in the application. Generated demo CRUD endpoints
+are public until you add a policy.
+
+## Workers and schedules
+
+[The reports example](../examples/reports/reports.go) connects a protected
+endpoint, an hourly schedule and a queue worker. Supply the application pool
+and a handler that accepts a context and a `queue.Delivery`. The payload is
+JSON. A worker should know every job kind that it can claim.
+
+- The queue uses PostgreSQL row locks with `SKIP LOCKED`. Job execution occurs
+  outside the claim transaction. Run multiple workers for concurrency.
+- Delivery is at least once. Make handlers idempotent. Acknowledge only after
+  the side effect completes. The worker uses a one-minute lease by default
+  and sets the handler deadline to 90% of it. Set a longer lease for longer
+  work. Handlers must observe cancellation.
+- Failures and panics trigger exponential retry delays capped at 1,024 seconds.
+  The default limit is five attempts. Expired leases become claimable again.
+  An expired final attempt is marked failed on the next poll. Stale attempts
+  cannot complete a newer lease.
+- Each schedule has a unique name and a fixed UTC interval. It enqueues the
+  current slot immediately, then checks again at the configured resolution.
+  Missed intervals are skipped. Scheduling keys are unique while the job rows
+  remain in the database. Retain completed rows for at least the current slot.
+- Monitor failed jobs and decide when to archive old rows. If the scheduler
+  returns a database error, the host should handle it and restart as needed.
+  Calendar expressions, lease renewal and automatic historical replay are
+  outside this version.

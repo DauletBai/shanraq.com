@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Shanraq.com</title>
+<link rel="icon" href="/assets/brand/shanraq.svg">
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+*{box-sizing:border-box}
+header span{margin-left:auto;color:var(--ink-soft);font-size:.9rem}
+main{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;max-width:46rem;margin:auto;padding:clamp(1.2rem,5vw,3rem)}
+header,li,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+header,footer{flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:1.25rem}
+a{color:inherit;text-underline-offset:.3em}
+h1{font:normal clamp(2.4rem,8vw,4rem)/1.05 Georgia,serif;letter-spacing:-.04em;margin:1.25em 0 .55em}
+ul{list-style:none;padding:0;margin:auto 0}
+li{font-size:clamp(1rem,3vw,1.25rem);padding:1.2rem 0;border-bottom:1px solid var(--line)}
+strong{font-variant-numeric:tabular-nums;color:var(--accent)}
+footer{font-size:.875rem;margin-top:3rem}
+</style>
+<main>
+<header><a class="brand" href="/"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a><span>Almaty · {{.Currency}}</span>{{template "toggle.html"}}
+</header>
+<h1>{{.Title}}</h1>
+<ul>{{range .Items}}
+<li><span>{{.Name}}</span><strong>{{price .Tiyn}}</strong></li>
+{{end}}</ul>
+<footer>Shanraq.com — Web Framework <a href="/api/menu">JSON API ↗</a></footer>
+</main>
+</html>

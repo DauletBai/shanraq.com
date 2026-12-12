@@ -1,0 +1,140 @@
+const mast = document.querySelector('.mast');
+const topics = [...document.querySelectorAll('.guide aside a[href^="#"]')]
+  .map(link => ({ link, section: document.getElementById(link.hash.slice(1)) }))
+  .filter(topic => topic.section);
+let currentTopic;
+let destination = location.hash;
+
+function updateNavigation(event) {
+  mast.classList.toggle('scrolled', scrollY > 0);
+  if (!topics.length) return;
+
+  const bottom = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+  const readingLine = Math.min(240, Math.max(100, innerHeight * 0.3));
+  let active;
+  if (bottom) {
+    // Several short sections can share the same final scroll position.
+    active = topics.find(topic => topic.link.hash === destination) ?? topics.at(-1);
+  } else {
+    active = topics.findLast(topic => topic.section.getBoundingClientRect().top <= readingLine) ?? topics[0];
+    if (event?.type === 'scroll') destination = '';
+  }
+  if (currentTopic === active) return;
+  currentTopic?.link.removeAttribute('aria-current');
+  active.link.setAttribute('aria-current', 'location');
+  currentTopic = active;
+}
+
+window.addEventListener('scroll', updateNavigation, { passive: true });
+window.addEventListener('resize', updateNavigation);
+window.addEventListener('pageshow', updateNavigation);
+function followAnchor() {
+  destination = location.hash;
+  updateNavigation();
+}
+window.addEventListener('hashchange', followAnchor);
+// Revisiting the same anchor after manual scrolling does not fire hashchange.
+for (const { link } of topics) {
+  link.addEventListener('click', () => {
+    if (link.hash === location.hash) requestAnimationFrame(followAnchor);
+  });
+}
+updateNavigation();
+
+const menu = document.querySelector('.menu');
+const nav = document.querySelector('#nav');
+function toggleMenu(open) {
+  menu.setAttribute('aria-expanded', String(open));
+  nav.classList.toggle('open', open);
+}
+menu.onclick = () => toggleMenu(!nav.classList.contains('open'));
+document.addEventListener('click', event => {
+  if (!menu.contains(event.target)) toggleMenu(false);
+});
+
+const dialog = document.querySelector('dialog');
+const field = dialog.querySelector('input');
+const entries = [...dialog.querySelectorAll('a')];
+const results = () => entries.filter(link => !link.hidden);
+function filter() {
+  const query = field.value.trim().toLowerCase();
+  for (const link of entries) link.hidden = !link.textContent.toLowerCase().includes(query);
+  dialog.querySelector('p').hidden = results().length > 0;
+}
+field.oninput = filter;
+function search() {
+  toggleMenu(false);
+  field.value = '';
+  filter();
+  dialog.showModal();
+  field.focus();
+}
+document.querySelector('.search').onclick = search;
+if (!/Mac|iPhone|iPad/.test(navigator.platform)) document.querySelector('kbd').textContent = 'Ctrl K';
+dialog.onclick = event => {
+  if (event.target === dialog || event.target.closest('a')) dialog.close();
+};
+document.addEventListener('keydown', event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    if (!dialog.open) search();
+  }
+  if (event.key === 'Escape') toggleMenu(false);
+  if (!dialog.open) return;
+  const links = results();
+  if (event.key === 'Enter' && event.target === field) {
+    event.preventDefault();
+    links[0]?.click();
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const next = links.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1);
+    (links[next] || field).focus();
+  }
+});
+
+for (const editor of document.querySelectorAll('.editor')) {
+  const tabs = [...editor.querySelectorAll('[role=tab]')];
+  const copy = editor.querySelector('.copy');
+  let timer;
+  function reset() {
+    copy.classList.remove('done');
+    copy.querySelector('span').textContent = 'Copy';
+  }
+  function select(active) {
+    reset();
+    for (const tab of tabs) {
+      tab.setAttribute('aria-selected', String(tab === active));
+      tab.tabIndex = tab === active ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = tab !== active;
+    }
+  }
+  tabs.forEach((tab, index) => {
+    tab.onclick = () => select(tab);
+    tab.onkeydown = event => {
+      const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      const target = tabs[(next + tabs.length) % tabs.length];
+      target.focus();
+      select(target);
+    };
+  });
+  copy.onclick = async () => {
+    const source = editor.querySelector('[role=tabpanel]:not([hidden]) pre code');
+    const label = copy.querySelector('span');
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+      label.textContent = 'Copied';
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(source);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      label.textContent = 'Selected';
+    }
+    copy.classList.add('done');
+    clearTimeout(timer);
+    timer = setTimeout(reset, 1900);
+  };
+}

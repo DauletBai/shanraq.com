@@ -1,0 +1,45 @@
+{{define "home"}}
+<section class="hero">
+  <div class="wave" aria-hidden="true"></div>
+  <div class="intro">
+    <div class="version"><i></i> Development preview <span></span> Go 1.27.5</div>
+    <div class="brand-pulse" aria-hidden="true"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt=""></div>
+    <h1>A web framework<br>built in <em>pure Go.</em></h1>
+    <p>Build APIs and server-rendered apps with typed handlers,<br class="wide"> PostgreSQL, and zero third-party Go dependencies.</p>
+    <div class="actions">
+      <a class="btn primary" href="/docs#start">Get started {{template "arrow"}}</a>
+      <a class="btn" href="/examples">{{template "code"}}View examples</a>
+    </div>
+  </div>
+  {{template "playground" .}}
+</section>
+<section class="wrap features" aria-label="Framework features">
+  <a href="/docs#http"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><path d="M9 3v4m7 3v4m-6 3v4" stroke-width="4"/></svg><h2>Typed handlers</h2><p>Use ordinary Go functions and keep your routes on the standard HTTP mux.</p></a>
+  <a href="/docs#data"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg><h2>PostgreSQL</h2><p>Generate SQL, migrations, and repositories you can read and edit.</p></a>
+  <a href="/cli"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg><h2>Built-in CLI</h2><p>Create a project, add pages, and wire resources with the shnrq command.</p></a>
+</section>
+{{end}}
+
+{{define "playground"}}
+<section class="editor" aria-label="Go code examples">
+  <div class="editor-head">
+    <div role="tablist" aria-label="Choose a Go example">
+      {{range $i,$sample:=.Samples}}
+      <button type="button" role="tab" id="tab-{{$i}}" aria-controls="panel-{{$i}}" aria-selected="{{if $i}}false{{else}}true{{end}}" tabindex="{{if $i}}-1{{else}}0{{end}}">
+        {{if eq $i 0}}<svg viewBox="0 0 24 24"><circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 5H16a3.5 3.5 0 0 1 0 7H8a3.5 3.5 0 0 0 0 7h8.5"/></svg>
+        {{else if eq $i 1}}<svg viewBox="0 0 24 24"><path d="M9 3C3 3 9 12 3 12c6 0 0 9 6 9M15 3c6 0 0 9 6 9-6 0 0 9-6 9"/></svg>
+        {{else}}<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>{{end}}
+        {{$sample.Label}}
+      </button>
+      {{end}}
+    </div>
+    {{template "copy"}}
+  </div>
+  {{range $i,$sample:=.Samples}}
+  <div role="tabpanel" id="panel-{{$i}}" aria-labelledby="tab-{{$i}}" {{if $i}}hidden{{end}}>
+    <pre tabindex="0">{{template "go" $sample.Code}}</pre>
+    <a class="try" href="{{$sample.URL}}" target="_blank" rel="noopener"><code><b>GET</b> {{$sample.URL}}</code><span>Open example ↗</span></a>
+  </div>
+  {{end}}
+</section>
+{{end}}

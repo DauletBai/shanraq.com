@@ -1,0 +1,39 @@
+// Package menu demonstrates two representations of the same catalog.
+package menu
+
+import (
+	_ "embed"
+	"html/template"
+	"net/http"
+
+	"shanraq.com"
+	"shanraq.com/assets"
+	"shanraq.com/kz"
+)
+
+//go:embed menu.html
+var source string
+
+type item struct {
+	Name string `json:"name"`
+	Tiyn int64  `json:"price_tiyn"`
+}
+type menu struct {
+	Currency string `json:"currency"`
+	Title    string `json:"title"`
+	Items    []item `json:"items"`
+}
+
+func load(*http.Request) (menu, error) {
+	return menu{"KZT", "Tea menu", []item{
+		{"Milk tea", 65000}, {"Sea buckthorn tea", 120000}, {"Millet tea", 95000}, {"Mint tea", 80000},
+	}}, nil
+}
+
+// Register mounts the HTML catalog at path and its JSON representation at /api/menu.
+func Register(mux *http.ServeMux, path string) {
+	base := template.Must(template.New("menu").Funcs(template.FuncMap{"price": kz.Tenge}).ParseFS(assets.Files, "toggle.html"))
+	page := template.Must(base.Parse(source))
+	mux.Handle("GET "+path, shanraq.HTML(page, "menu", load))
+	mux.Handle("GET /api/menu", shanraq.JSON(http.StatusOK, load))
+}

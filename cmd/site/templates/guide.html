@@ -1,0 +1,97 @@
+{{define "docs"}}
+<div class="guide wrap">
+<aside aria-label="Documentation topics">
+  <b>On this page</b>
+  <a href="#start">Getting started</a>
+  <a href="#http">HTTP handlers</a>
+  <a href="#views">Templates</a>
+  <a href="#data">PostgreSQL</a>
+  <a href="#auth">Authentication</a>
+  <a href="#jobs">Background jobs</a>
+</aside>
+<article>
+  <h1>Documentation</h1>
+  <p>Shanraq is a Go module for web applications. It works with standard HTTP handlers and ships with a command-line tool called <code>shnrq</code>.</p>
+  <section id="start">
+    <h2>Getting started</h2>
+    <p>Install Go 1.27.5 or later. From the root of your local Shanraq checkout, build the CLI and create an application in a new directory.</p>
+    <pre><code>go build -o bin/shnrq ./cmd/shnrq
+export PATH="$PWD/bin:$PATH"
+shnrq new shop example.com/shop
+cd shop
+shnrq page about
+go test ./...
+go run .</code></pre>
+    <p>Open <code>http://127.0.0.1:8080/about</code>. If this site is using port 8080, start the application with <code>HTTP_ADDR=127.0.0.1:8090 go run .</code> and use port 8090 instead.</p>
+    <p>The generated <code>go.mod</code> links to your local checkout. Update its replace directive if you move the framework.</p>
+  </section>
+  <section id="http">
+    <h2>HTTP handlers</h2>
+    <p>Register a method and path on the application's <code>http.ServeMux</code>. For JSON endpoints, return a typed result and an error.</p>
+    <pre>{{template "go" `mux.Handle("GET /version", shanraq.JSON(http.StatusOK,
+    func(r *http.Request) (string, error) {
+        return "1.0", nil
+    },
+))`}}</pre>
+    <p>Use <code>shanraq.Decode[T](r, 1&lt;&lt;20)</code> to accept a single JSON value up to 1 MiB. Return a <code>*shanraq.Problem</code> for a public 4xx response. Unexpected errors return a generic 500.</p>
+  </section>
+  <section id="views">
+    <h2>Templates and pages</h2>
+    <p>Run <code>shnrq page about-us</code> and edit <code>views/pages/public/about-us.html</code>. This file defines the body of the page and can override the shared title.</p>
+    <pre><code class="syntax">{{"{{"}}<span class="kw">define</span> <span class="str">"title"</span>{{"}}"}}About us{{"{{"}}<span class="kw">end</span>{{"}}"}}
+<span class="fn">&lt;h1&gt;</span>About our team<span class="fn">&lt;/h1&gt;</span></code></pre>
+    <p>Change shared markup in <code>views/layouts/base.html</code>, reusable fragments in <code>views/partials/</code> and styles in <code>public/app.css</code>. Restart to rebuild embedded files. Pages outside the public directory need an explicit handler.</p>
+  </section>
+  <section id="data">
+    <h2>PostgreSQL</h2>
+    <p>Generate a resource with typed handlers, tests, two stores and reviewable SQL. Run these commands inside the application.</p>
+    <pre><code>shnrq resource products name:string active:bool
+shnrq migrate &gt; migrate.sql
+shnrq seed &gt; seed.sql</code></pre>
+    <p>Review the scripts before running them in PostgreSQL. The application starts with in-memory data. To persist records, supply a PostgreSQL driver and connection pool, then use <code>registerPostgres(mux, db)</code> in place of <code>registerMemory(mux)</code>.</p>
+  </section>
+  <section id="auth">
+    <h2>Authentication and permissions</h2>
+    <p>After verifying an identity, issue a short-lived bearer token with server-selected permissions. Protect routes explicitly. Generated CRUD endpoints are public by default.</p>
+    <pre>{{template "go" `tokens := auth.Tokens{DB: db}
+protect := auth.Require(tokens.Lookup, "reports:create")
+mux.Handle("POST /reports", protect(create))`}}</pre>
+    <p>Use <code>auth.Subject(r.Context())</code> for ownership checks and <code>tokens.Revoke</code> for logout. Keep tokens out of logs and require HTTPS in production.</p>
+  </section>
+  <section id="jobs">
+    <h2>Background jobs</h2>
+    <p>Enqueue work with the same PostgreSQL transaction as your business write. Multiple workers can claim different jobs concurrently. Handlers must tolerate retries.</p>
+    <pre>{{template "go" `_, err := queue.Enqueue(ctx, tx, queue.Job{
+    Kind: "report", Payload: reportID,
+})`}}</pre>
+    <p>Use <code>scheduler.Run</code> to publish jobs at a fixed interval. The reports example in <code>examples/reports</code> combines a protected endpoint, an hourly schedule and a worker.</p>
+  </section>
+</article>
+</div>
+{{end}}
+{{define "cli"}}
+<div class="guide wrap">
+<aside aria-label="Commands"><b>Commands</b>
+<a href="#new">new</a><a href="#page">page</a><a href="#resource">resource</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
+</aside>
+<article>
+<h1>CLI reference</h1>
+<p>Build <code>shnrq</code> from the framework checkout using the <a href="/docs#start">installation guide</a>. After creating a project, run commands from the new application's root.</p>
+<section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a local framework link. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
+cd shop</code></pre></section>
+<section id="page"><h2>page</h2><p>Create a public HTML page. Use lowercase words separated by hyphens.</p><pre><code>shnrq page about-us</code></pre></section>
+<section id="resource"><h2>resource</h2><p>Generate a CRUD API, typed Go models, PostgreSQL queries, migrations and sample data. Supported types are string, int64 and bool.</p><pre><code>shnrq resource products name:string price_tiyn:int64 active:bool</code></pre></section>
+<section id="wire"><h2>wire</h2><p>Rebuild constructor calls in routes_gen.go after changing the set of resources.</p><pre><code>shnrq wire</code></pre></section>
+<section id="migrate"><h2>migrate</h2><p>Print a transactional PostgreSQL script. Applied files are skipped and checksums guard against edits.</p><pre><code>shnrq migrate &gt; migrate.sql</code></pre></section>
+<section id="seed"><h2>seed</h2><p>Print a separate script with sample records for a development database. Review the output before running it.</p><pre><code>shnrq seed &gt; seed.sql</code></pre></section>
+</article>
+</div>
+{{end}}
+{{define "examples"}}
+<div class="examples">
+  <h1>Live examples</h1>
+  <p class="lede">Choose a Go snippet, then open its HTTP response.</p>
+  {{template "playground" .}}
+  <div class="actions"><a href="/examples/catalog" class="btn">Tea menu ↗</a><a class="btn" href="/api/menu">JSON response ↗</a></div>
+</div>
+{{end}}

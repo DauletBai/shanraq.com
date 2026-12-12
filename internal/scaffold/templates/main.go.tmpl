@@ -1,0 +1,63 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"shanraq.com"
+	"shanraq.com/view"
+)
+
+//go:generate go run shanraq.com/cmd/shnrq wire
+
+//go:embed views public
+var assets embed.FS
+
+func routes() http.Handler {
+	mux := http.NewServeMux()
+	registerMemory(mux)
+	mux.Handle("GET /healthz", shanraq.JSON(http.StatusOK, func(*http.Request) (map[string]string, error) {
+		return map[string]string{"status": "ok"}, nil
+	}))
+	templates, err := fs.Sub(assets, "views")
+	if err != nil {
+		panic(err)
+	}
+	pages, err := view.Parse(templates, "base", nil)
+	if err != nil {
+		panic(err)
+	}
+	if err := pages.PublicPages(mux); err != nil {
+		panic(err)
+	}
+	public, err := fs.Sub(assets, "public")
+	if err != nil {
+		panic(err)
+	}
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(public)))
+	type Home struct{ Heading string }
+	mux.Handle("GET /{$}", view.Handler(pages, "home", func(*http.Request) (Home, error) {
+		return Home{Heading: "Your application is running."}, nil
+	}))
+	return mux
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8080"
+	}
+	slog.Info("starting server", "addr", addr)
+	if err := shanraq.ListenAndServe(ctx, addr, routes()); err != nil {
+		slog.Error("server", "error", err)
+		os.Exit(1)
+	}
+}

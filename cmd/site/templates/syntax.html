@@ -1,0 +1,8 @@
+{{define "go" -}}
+<code class="syntax">{{range $index, $line := highlightGo . -}}
+  {{if $index}}{{"\n"}}{{end -}}
+  <span class="source-line">{{range $line -}}
+    {{if .Class}}<span class="{{.Class}}">{{.Text}}</span>{{else}}{{.Text}}{{end -}}
+  {{end}}</span>
+{{- end}}</code>
+{{- end}}

@@ -1,0 +1,53 @@
+package {{.Name}}
+
+import (
+ "context"
+ "database/sql"
+ "errors"
+
+ "shanraq.com/postgres"
+ "shanraq.com/resource"
+)
+
+// Postgres uses an application-provided database/sql pool or transaction.
+type Postgres struct{DB postgres.DBTX}
+
+var _ resource.Store[Model,Input] = Postgres{}
+
+func scan(row interface{Scan(...any)error})(Model,error){
+ var m Model
+ err:=row.Scan(&m.ID{{range .Fields}}, &m.Input.{{.Go}}{{end}})
+ if errors.Is(err,sql.ErrNoRows) {err=resource.ErrNotFound}
+ return m,err
+}
+
+const columns = `"id", {{.Columns}}`
+
+func (s Postgres) List(ctx context.Context,after int64,limit int)([]Model,error){
+ rows,err:=s.DB.QueryContext(ctx,"SELECT "+columns+` FROM "{{.Name}}" WHERE "id" > $1 ORDER BY "id" LIMIT $2`,after,limit)
+ if err!=nil{return nil,err}
+ defer rows.Close()
+ result:=[]Model{}
+ for rows.Next(){
+ m,err:=scan(rows)
+ if err!=nil{return nil,err}
+ result=append(result,m)
+ }
+ return result,rows.Err()
+}
+func (s Postgres) Get(ctx context.Context,id int64)(Model,error){
+ return scan(s.DB.QueryRowContext(ctx,"SELECT "+columns+` FROM "{{.Name}}" WHERE "id" = $1`,id))
+}
+func (s Postgres) Create(ctx context.Context,in Input)(Model,error){
+ return scan(s.DB.QueryRowContext(ctx,`INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES ({{.Params}}) RETURNING `+columns{{range .Fields}},in.{{.Go}}{{end}}))
+}
+func (s Postgres) Update(ctx context.Context,id int64,in Input)(Model,error){
+ return scan(s.DB.QueryRowContext(ctx,`UPDATE "{{.Name}}" SET {{.Updates}} WHERE "id" = ${{.IDParam}} RETURNING `+columns{{range .Fields}},in.{{.Go}}{{end}},id))
+}
+func (s Postgres) Delete(ctx context.Context,id int64)error{
+ result,err:=s.DB.ExecContext(ctx,`DELETE FROM "{{.Name}}" WHERE "id" = $1`,id)
+ if err!=nil {return err}
+ n,err:=result.RowsAffected()
+ if err==nil&&n==0{return resource.ErrNotFound}
+ return err
+}

@@ -1,64 +1,27 @@
-APP_NAME ?= shanraq
-GO ?= go
-MAIN_PKG ?= ./cmd/app
-CLI_MIGRATE ?= ./cmd/cli/migrate
-BIN_DIR ?= bin
-BIN_APP ?= $(BIN_DIR)/$(APP_NAME)
-BIN_MIGRATE ?= $(BIN_DIR)/migrate
+.PHONY: build run fmt lint test check
 
-.PHONY: all build run clean fmt lint test tidy deps migrate-up migrate-down migrate-steps seed watch
-
-all: build
-
-$(BIN_DIR):
-	@mkdir -p $(BIN_DIR)
-
-build: $(BIN_DIR)
-	$(GO) build -o $(BIN_APP) $(MAIN_PKG)
+build:
+	go build -o bin/shnrq ./cmd/shnrq
 
 run:
-	$(GO) run $(MAIN_PKG)
+	go run ./cmd/site
 
 fmt:
-	$(GO) fmt ./...
+	go fmt ./...
 
 lint:
-	$(GO) vet ./...
+	go vet ./...
 
 test:
-	$(GO) test ./...
+	go test -race ./...
 
-tidy:
-	$(GO) mod tidy
+check:
+	@files=$$("$(shell go env GOROOT)/bin/gofmt" -l .) && test -z "$$files" || { echo "$$files"; exit 1; }
+	@test "$$(go list -m all)" = "shanraq.com"
+	go vet ./...
+	go build ./...
+	go test -race ./...
 
-deps: tidy
-	$(GO) mod download
-
-$(BIN_MIGRATE): $(BIN_DIR)
-	$(GO) build -o $(BIN_MIGRATE) $(CLI_MIGRATE)
-
-MIGRATE ?= $(BIN_MIGRATE)
-MIGRATIONS_DIR ?= migrations
-DATABASE_URL ?=
-
-migrate-up: $(BIN_MIGRATE)
-	@if [ -z "$(DATABASE_URL)" ]; then echo "DATABASE_URL is required"; exit 1; fi
-	$(MIGRATE) -database "$(DATABASE_URL)" -dir $(MIGRATIONS_DIR) -command up
-
-migrate-down: $(BIN_MIGRATE)
-	@if [ -z "$(DATABASE_URL)" ]; then echo "DATABASE_URL is required"; exit 1; fi
-	$(MIGRATE) -database "$(DATABASE_URL)" -dir $(MIGRATIONS_DIR) -command down -steps 1
-
-migrate-steps: $(BIN_MIGRATE)
-	@if [ -z "$(DATABASE_URL)" ]; then echo "DATABASE_URL is required"; exit 1; fi
-	@if [ -z "$(steps)" ]; then echo "steps=<N> is required"; exit 1; fi
-	$(MIGRATE) -database "$(DATABASE_URL)" -dir $(MIGRATIONS_DIR) -command steps -steps $(steps)
-
-seed: migrate-up
-	@echo "Seed data applied via migrations"
-
-clean:
-	rm -rf $(BIN_DIR)
-
-watch:
-	@command -v air >/dev/null 2>&1 && air || reflex -r '\.go$$' -- sh -c '$(GO) run $(MAIN_PKG)'
+.PHONY: test-postgres
+test-postgres: build
+	bash scripts/test-postgres.sh

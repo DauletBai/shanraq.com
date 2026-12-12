@@ -1,0 +1,71 @@
+package scaffold
+
+import (
+	"encoding/json"
+	"fmt"
+	"go/token"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var identifier = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*$`)
+
+type field struct{ Name, Go, Type, SQL string }
+type schema struct {
+	Name, Columns, Params, Updates, Example, Values string
+	Fields                                          []field
+	Strings                                         bool
+	IDParam                                         int
+}
+
+func parse(name string, specs []string) (schema, error) {
+	s := schema{Name: name, IDParam: len(specs) + 1}
+	if !identifier.MatchString(name) || len(name) > 63 || name == "vendor" || name == "main" || name == "init" || !token.IsIdentifier(name) {
+		return s, fmt.Errorf("invalid resource name %q", name)
+	}
+	if len(specs) == 0 || len(specs) > 128 {
+		return s, fmt.Errorf("expected 1 to 128 fields")
+	}
+	var columns, params, updates, values []string
+	example := map[string]any{}
+	for i, spec := range specs {
+		key, kind, _ := strings.Cut(spec, ":")
+		if _, dup := example[key]; dup || !identifier.MatchString(key) || key == "id" || len(key) > 63 {
+			return s, fmt.Errorf("invalid, duplicate or reserved field %q", key)
+		}
+		f := field{Name: key, Type: kind}
+		for _, part := range strings.Split(key, "_") {
+			f.Go += strings.ToUpper(part[:1]) + part[1:]
+		}
+		switch kind {
+		case "string":
+			f.SQL = "TEXT"
+			values = append(values, "'Sample'")
+			example[key] = "Sample"
+			s.Strings = true
+		case "int64":
+			f.SQL = "BIGINT"
+			values = append(values, "1")
+			example[key] = 1
+		case "bool":
+			f.SQL = "BOOLEAN"
+			values = append(values, "true")
+			example[key] = true
+		default:
+			return s, fmt.Errorf("%q: expected string, int64 or bool", spec)
+		}
+		col, param := strconv.Quote(key), fmt.Sprintf("$%d", i+1)
+		columns = append(columns, col)
+		params = append(params, param)
+		updates = append(updates, col+" = "+param)
+		s.Fields = append(s.Fields, f)
+	}
+	b, err := json.Marshal(example)
+	s.Example = string(b)
+	s.Values = strings.Join(values, ", ")
+	s.Columns = strings.Join(columns, ", ")
+	s.Params = strings.Join(params, ", ")
+	s.Updates = strings.Join(updates, ", ")
+	return s, err
+}

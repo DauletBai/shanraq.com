@@ -1,0 +1,76 @@
+// Command shnrq scaffolds Go web applications.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+
+	"shanraq.com/internal/scaffold"
+	"shanraq.com/postgres"
+)
+
+const usage = `Shanraq.com — Web Framework
+
+  shnrq new [-local /path/to/shanraq.com] DIR MODULE
+  shnrq page SLUG  Create a public HTML page at /SLUG
+  shnrq resource NAME FIELD:TYPE ...
+  shnrq wire
+  shnrq migrate    Print transactional PostgreSQL migration SQL
+  shnrq seed       Print transactional development seed SQL
+
+Run page, resource, wire, migrate and seed from the generated module root.
+Types: string, int64, bool. Example: shnrq resource products name:string price_tiyn:int64
+`
+
+func run(args []string) error {
+	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		fmt.Print(usage)
+		return nil
+	}
+	switch args[0] {
+	case "new":
+		fs := flag.NewFlagSet("new", flag.ContinueOnError)
+		local := fs.String("local", "", "framework checkout")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if fs.NArg() == 2 {
+			return scaffold.New(fs.Arg(0), fs.Arg(1), *local)
+		}
+	case "page":
+		if len(args) == 2 {
+			return scaffold.Page(args[1])
+		}
+	case "resource":
+		if len(args) >= 3 {
+			return scaffold.Resource(args[1], args[2:])
+		}
+	case "migrate", "seed":
+		if len(args) == 1 {
+			dir := "migrations"
+			if args[0] == "seed" {
+				dir = "seeds"
+			}
+			script, err := postgres.Script(os.DirFS("."), dir)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Print(script)
+			return err
+		}
+	case "wire":
+		if len(args) == 1 {
+			return scaffold.Wire()
+		}
+	}
+	return errors.New(usage)
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
