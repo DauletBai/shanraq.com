@@ -145,7 +145,8 @@ psql -X -v ON_ERROR_STOP=1 -d shanraq_dev -f seed.sql
 Each script uses a single PostgreSQL DO block and a transaction-scoped advisory
 lock. Files run in lexical order. The first migration installs the token and
 job tables in the `shanraq` schema. The sessions migration adds accounts and
-browser sessions. The ledger records each path and SHA-256
+browser sessions. Subsequent migrations add account security and private
+[notifications](notifications.md). The ledger records each path and SHA-256
 checksum. Applied files are skipped. Changing an applied file aborts the
 batch. Keep applied files immutable and append new files for subsequent
 changes. Only trusted, transaction-compatible SQL is supported. Avoid the
@@ -226,6 +227,9 @@ record-level ownership rules in the application. Generated demo CRUD endpoints
 are public until you add a policy.
 
 ## Workers and schedules
+
+See [notifications](notifications.md) for a complete example of rendering a
+localized message, enqueueing it in a transaction and registering its handler.
 
 [The reports example](../examples/reports/reports.go) connects a protected
 endpoint, an hourly schedule and a queue worker. Supply the application pool

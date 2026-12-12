@@ -130,12 +130,18 @@ func TestRecovery(t *testing.T) {
 	if verify.To != "sam@example.test" {
 		t.Fatal("wrong recipient")
 	}
+	if address, err := s.VerifiedEmail(t.Context(), "sam"); err != nil || address != "" {
+		t.Fatal("unverified destination")
+	}
 	if err := s.sendReset(t.Context(), "sam"); err != nil || len(out) != 0 {
 		t.Fatal("sent to unverified address")
 	}
 	confirm := fmt.Sprintf(`{"token":%q}`, verify.Code)
 	request(t, h, "POST", "/auth/email/confirm", confirm, 401, other)
 	request(t, h, "POST", "/auth/email/confirm", confirm, 204, current)
+	if address, err := s.VerifiedEmail(t.Context(), "sam"); err != nil || address != verify.To {
+		t.Fatal("missing verified destination")
+	}
 	request(t, h, "GET", "/auth/me", "", 401, other)
 	current = login(t, h)
 	missing := request(t, h, "POST", "/auth/forgot", `{"username":"unknown"}`, 202)

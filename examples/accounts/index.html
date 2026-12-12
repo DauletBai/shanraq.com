@@ -31,6 +31,15 @@
     .row + .row { border-top:1px solid var(--line) }
     .row small { display:block; color:var(--ink-soft) }
     .row button { flex:none }
+    .notice { padding:16px 0; overflow-wrap:anywhere; border-top:1px solid var(--line) }
+    .notice p { margin:4px 0 10px }
+    .notice .actions { margin:0; font-size:.85rem; color:var(--ink-soft) }
+    .notice.unread strong::before { content:""; display:inline-block; width:8px; height:8px; background:var(--accent); border-radius:50%; margin-right:8px }
+    #delivery { margin:14px 0 18px }
+    #delivery select { flex:auto; font:inherit; background:var(--surface); color:inherit; border:1px solid var(--line-strong); border-radius:9px; height:46px; padding:0 10px }
+    #preview { background:white; border:1px solid var(--line); border-radius:10px; width:100%; height:215px }
+    #show-preview { margin-bottom:14px }
+    #mail-folder { overflow-wrap:anywhere }
     .panel { padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); margin-block:16px }
     form > button.btn { margin-top:16px; width:100% }
     .secret { display:block; font-size:1rem; letter-spacing:.04em; user-select:all }
@@ -92,6 +101,23 @@
       <p>Permissions <code id="grants"></code></p>
       <p>Try both routes. Members can read reports. Only administrators can open the admin area.</p>
       <div class="actions"><button class="btn" data-check="/reports">Read reports</button><button class="btn" data-check="/admin">Open admin area</button></div>
+      <details id="notifications">
+        <summary>Notifications</summary>
+        <p>Send yourself a sample report notification and preview the email.</p>
+        <div class="actions" id="delivery">
+          <select id="language" aria-label="Notification language">
+            <option value="en">English</option>
+            <option value="kk">Қазақша</option>
+            <option value="ru">Русский</option>
+          </select>
+          <button type="button" id="notify" class="btn primary">Send sample</button>
+        </div>
+        <p id="mail-folder" hidden>Simulated email is saved as an .eml file in <code>{{.}}</code>.</p>
+        <button type="button" id="show-preview" class="link" hidden aria-controls="preview" aria-expanded="false">Show email preview</button>
+        <iframe id="preview" title="Email preview" sandbox hidden></iframe>
+        <div id="notices" aria-live="polite"></div>
+        <button id="more" class="link" type="button" hidden>Older notifications</button>
+      </details>
       <details id="factor-panel">
         <summary>Two-factor authentication · <span id="factor-state"></span></summary>
         <form id="enroll" method="post">

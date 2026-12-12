@@ -19,6 +19,9 @@ var SessionsSQL string
 //go:embed migrations/000000_sessions_security.up.sql
 var SecuritySQL string
 
+//go:embed migrations/000000_user_notifications.up.sql
+var NotificationsSQL string
+
 var validName = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_-]*([.]up)?[.]sql$`)
 
 // Script returns one PostgreSQL statement for use with DB.ExecContext or psql.

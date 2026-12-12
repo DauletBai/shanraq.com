@@ -1,0 +1,2 @@
+{{define "subject"}}Your report is ready{{end}}
+Hello, {{.Name}}! Your monthly report is ready to review.

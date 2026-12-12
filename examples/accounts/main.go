@@ -50,6 +50,7 @@ func routes(inbox string) http.Handler {
 	}
 	mux := http.NewServeMux()
 	sessions.Register(mux)
+	registerNotifications(mux, sessions, inbox)
 	allowed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.Handle("GET /reports", sessions.Require("reports:read")(allowed))
 	mux.Handle("GET /admin", sessions.RequireRole("admin")(allowed))

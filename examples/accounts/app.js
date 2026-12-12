@@ -32,8 +32,12 @@ function clearSetup() {
 function guest() {
   document.querySelectorAll('main form').forEach(f => f.reset());
   document.querySelectorAll('details').forEach(d => d.open = false);
-  for (const id of ['name','roles','grants','verified','events','devices','rescue']) get(id).replaceChildren();
+  for (const id of ['name','roles','grants','verified','events','devices','rescue','notices']) get(id).replaceChildren();
   clearSetup();
+  get('preview').removeAttribute('srcdoc');
+  get('show-preview').hidden = true;
+  preview(false);
+  get('language').value = 'en';
   get('guest').hidden = false;
   get('backup').hidden = get('account').hidden = true;
   mode(false);
@@ -98,6 +102,7 @@ async function security() {
     label.hidden = !data.mfa;
     label.querySelector('input').required = data.mfa;
   }
+  get('mail-folder').hidden = !data.email;
   get('verified').textContent = data.email || 'No verified address yet.';
   get('devices').replaceChildren();
   get('device-count').textContent = data.devices.length;
@@ -132,7 +137,61 @@ async function profile(response) {
   get('guest').hidden = true;
   get('account').hidden = false;
   await security();
+  await notices();
 }
+
+function preview(show) {
+  get('preview').hidden = !show;
+  get('show-preview').textContent = show ? 'Hide email preview' : 'Show email preview';
+  get('show-preview').setAttribute('aria-expanded', String(show));
+}
+
+async function notices(before = '') {
+  const page = await (await request('/notifications?before=' + encodeURIComponent(before))).json();
+  const list = get('notices');
+  if (!before) list.replaceChildren();
+  if (!list.children.length && !page.items.length) list.textContent = 'Your inbox is empty.';
+  for (const item of page.items) {
+    const article = document.createElement('article');
+    article.className = 'notice';
+    const title = document.createElement('strong');
+    title.textContent = item.subject;
+    const body = document.createElement('p');
+    body.textContent = item.text;
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const date = document.createElement('time');
+    date.dateTime = item.created_at;
+    date.textContent = new Date(item.created_at).toLocaleString();
+    actions.append(date);
+    if (!item.read_at) {
+      article.classList.add('unread');
+      const button = document.createElement('button');
+      button.className = 'link';
+      button.textContent = 'Mark as read';
+      button.onclick = () => perform(async () => {
+        await request('/notifications/' + encodeURIComponent(item.id) + '/read', {});
+        article.classList.remove('unread');
+        button.remove();
+      });
+      actions.append(button);
+    }
+    article.append(title, body, actions);
+    list.append(article);
+  }
+  get('more').hidden = !page.next;
+  get('more').onclick = () => perform(() => notices(page.next));
+}
+
+get('show-preview').onclick = () => preview(get('preview').hidden);
+get('notify').onclick = () => perform(async () => {
+  const lang = get('language').value;
+  const result = await (await request('/demo/notifications?lang=' + lang, {})).json();
+  get('preview').srcdoc = result.html;
+  get('show-preview').hidden = false;
+  preview(false);
+  await notices();
+});
 
 function submit(id, action) {
   const target = get(id);

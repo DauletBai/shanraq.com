@@ -60,6 +60,19 @@ with underscores, up to 63 characters each.
 Edit the generated package to add business rules. The generator refuses
 to overwrite an existing resource. Add a new migration for schema changes.
 
+## Generate a notification
+
+```sh
+shnrq notification report_ready
+go test ./internal/notifications/report_ready
+```
+
+Choose a lowercase Go package name with optional underscores. The command
+creates an editable package with a typed input, a rendering test and a pair
+of embedded templates for each language (English, Kazakh and Russian). It refuses to replace
+an existing directory. Publishing and [worker registration](notifications.md)
+remain explicit. This command does not change HTTP routes.
+
 ## Rebuild route registrations
 
 ```sh

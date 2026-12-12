@@ -9,6 +9,7 @@
   <a href="#data">PostgreSQL</a>
   <a href="#auth">Authentication</a>
   <a href="#jobs">Background jobs</a>
+  <a href="#notifications">Notifications</a>
 </aside>
 <article>
   <h1>Documentation</h1>
@@ -99,13 +100,33 @@ mux.Handle("POST /reports", protect(create))`}}</pre>
 })`}}</pre>
     <p>Use <code>scheduler.Run</code> to publish jobs at a fixed interval. The reports example in <code>examples/reports</code> combines a protected endpoint, an hourly schedule and a worker.</p>
   </section>
+  <section id="notifications">
+    <h2>Notifications</h2>
+    <p>Run <code>go run ./examples/accounts</code>, sign in at <code>http://localhost:8082</code> and open <strong>Notifications</strong>. Send a sample in English, Kazakh or Russian, preview the HTML email and mark the message as read. The demo keeps delivery local.</p>
+    <pre><code>shnrq notification report_ready
+go test ./internal/notifications/report_ready</code></pre>
+    <p>In a generated application, edit the template pairs and the Go input type in <code>internal/notifications/report_ready</code>. Compile the translations once with <code>report_ready.Templates()</code>. Render the message in the recipient’s language before adding it to the queue.</p>
+    <pre>{{template "go" `content, err := templates.Render(locale, data)
+if err != nil {
+    return err
+}
+job, err := (notification.Message{
+    Username: username, Key: eventKey, Email: true, Content: content,
+}).Job()
+if err != nil {
+    return err
+}
+_, err = queue.Enqueue(ctx, tx, job)
+return err`}}</pre>
+    <p>Register <code>service.Handle</code> under <code>notification.Kind</code> in the worker. The inbox uses one entry per recipient and event key, including retries. Use <code>notification.Register(mux, sessions, service.Inbox)</code> to protect the list and read actions. Email delivery needs a verified address and a configured transport.</p>
+  </section>
 </article>
 </div>
 {{end}}
 {{define "cli"}}
 <div class="guide wrap">
 <aside aria-label="Commands"><b>Commands</b>
-<a href="#new">new</a><a href="#page">page</a><a href="#resource">resource</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
+<a href="#new">new</a><a href="#page">page</a><a href="#resource">resource</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
 </aside>
 <article>
 <h1>CLI reference</h1>
@@ -114,6 +135,7 @@ mux.Handle("POST /reports", protect(create))`}}</pre>
 cd shop</code></pre></section>
 <section id="page"><h2>page</h2><p>Create a public HTML page. Use lowercase words separated by hyphens.</p><pre><code>shnrq page about-us</code></pre></section>
 <section id="resource"><h2>resource</h2><p>Generate a CRUD API, typed Go models, PostgreSQL queries, migrations and sample data. Supported types are string, int64 and bool. The example stores prices in tiyn, the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).</p><pre><code>shnrq resource products name:string price_tiyn:int64 active:bool</code></pre></section>
+<section id="notification"><h2>notification</h2><p>Generate a typed Go package with editable English, Kazakh and Russian HTML and text templates, plus a rendering test. The command leaves existing packages untouched.</p><pre><code>shnrq notification report_ready</code></pre></section>
 <section id="wire"><h2>wire</h2><p>Rebuild constructor calls in routes_gen.go after changing the set of resources.</p><pre><code>shnrq wire</code></pre></section>
 <section id="migrate"><h2>migrate</h2><p>Print a transactional PostgreSQL script. Applied files are skipped and checksums guard against edits.</p><pre><code>shnrq migrate &gt; migrate.sql</code></pre></section>
 <section id="seed"><h2>seed</h2><p>Print a separate script with sample records for a development database. Review the output before running it.</p><pre><code>shnrq seed &gt; seed.sql</code></pre></section>

@@ -217,3 +217,19 @@ func (s *Sessions) identity(a account) (Identity, error) {
 	}
 	return Identity{a.Username, Access{slices.Clone(a.Roles), unique(grants)}}, nil
 }
+
+// VerifiedEmail returns the current verified address for trusted server-side
+// delivery. Missing, disabled and unverified accounts have no destination.
+func (s *Sessions) VerifiedEmail(ctx context.Context, username string) (string, error) {
+	a, err := s.store.load(ctx, canonical(username))
+	if errors.Is(err, ErrInvalid) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if a.Disabled {
+		return "", nil
+	}
+	return a.Email, nil
+}

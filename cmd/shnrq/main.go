@@ -16,11 +16,12 @@ const usage = `Shanraq.com — Web Framework
   shnrq new [-local /path/to/shanraq.com] DIR MODULE
   shnrq page SLUG  Create a public HTML page at /SLUG
   shnrq resource NAME FIELD:TYPE ...
+  shnrq notification NAME  Create localized email and inbox templates
   shnrq wire
   shnrq migrate    Print transactional PostgreSQL migration SQL
   shnrq seed       Print transactional development seed SQL
 
-Run page, resource, wire, migrate and seed from the generated module root.
+Run page, resource, notification, wire, migrate and seed from the generated module root.
 Types: string, int64, bool. Example: shnrq resource products name:string price_tiyn:int64
 A tiyn is the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).
 `
@@ -43,6 +44,10 @@ func run(args []string) error {
 	case "page":
 		if len(args) == 2 {
 			return scaffold.Page(args[1])
+		}
+	case "notification":
+		if len(args) == 2 {
+			return scaffold.Notification(args[1])
 		}
 	case "resource":
 		if len(args) >= 3 {

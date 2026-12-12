@@ -1,0 +1,22 @@
+// Package {{.}} renders a localized notification.
+package {{.}}
+
+import (
+ "embed"
+
+ "shanraq.com/mail"
+)
+
+//go:embed *.html *.txt
+var files embed.FS
+
+// Data is the input shared by the text and HTML templates.
+type Data struct {
+ Name string
+ Detail string
+}
+
+// Templates compiles the translations once at application startup.
+func Templates() (*mail.Templates[Data], error) {
+ return mail.Parse[Data](files, "en")
+}

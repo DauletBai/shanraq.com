@@ -123,6 +123,7 @@ optionally add localized messages alongside the field codes.
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
 | [auth](auth/) | [Accounts, sessions, roles and permissions](docs/auth.md), bearer tokens |
+| [mail](mail/) and [notification](notification/) | [Localized email, private inboxes and queued delivery](docs/notifications.md) |
 | [queue](queue/) and [scheduler](scheduler/) | PostgreSQL jobs, retries and recurring work |
 | [kz](kz/) | Optional language selection, validation translations and KZT formatting |
 
@@ -142,12 +143,29 @@ to review security events.
 See the [authentication guide](docs/auth.md) for PostgreSQL setup, access
 policies, authenticator enrollment and SMTP delivery.
 
+## Send a notification
+
+In the accounts demo, open **Notifications**, select English, Kazakh or
+Russian and choose **Send sample**. Preview the email and mark the inbox
+item as read. A verified demo address also receives a local `.eml` file.
+
+To add a notification to a generated project, run these commands at its root.
+
+```sh
+shnrq notification report_ready
+go test ./internal/notifications/report_ready
+```
+
+Follow the [delivery guide](docs/notifications.md) to connect the inbox,
+PostgreSQL worker, scheduler and SMTP transport.
+
 ## What the generator owns
 
 | File | How to change it |
 | --- | --- |
 | `main.go`, `main_test.go` | Edit startup, middleware, custom routes and tests directly. |
 | `internal/products/resource.go` | Edit the input, model, validation and handler registration. Keep the first-line resource marker for automatic wiring. |
+| `internal/notifications/<name>/` | Edit the typed input, translated text and HTML templates and rendering test. |
 | `internal/products/postgres.go` | Edit the typed repository and parameterized queries together with the schema. |
 | `internal/products/resource_test.go` | Extend the generated creation test. |
 | `migrations/*.up.sql`, `*.down.sql` | Review the SQL before applying it. Create additional migrations for later changes. |
@@ -226,7 +244,7 @@ make test-postgres
 - `make test-postgres` requires Bash and the PostgreSQL server tools
   `initdb`, `pg_ctl` and `psql` on your PATH. Run it as a regular user.
   It starts a temporary cluster on a private Unix socket, checks migrations,
-  seed data, rollback, concurrent claims, lease recovery and retries, then
+  seed data, rollback, concurrent claims, lease recovery, retries and inbox isolation, then
   removes the cluster.
 
 CI runs both checks on every push and pull request. Use **Run workflow**

@@ -6,11 +6,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/mail"
-	"strings"
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/mail"
 )
 
 // Mail contains a sensitive, short-lived code. Deliver it only to To.
@@ -18,14 +17,6 @@ type Mail struct {
 	To      string
 	Subject string
 	Code    string
-}
-
-func validEmail(value string) bool {
-	if len(value) > 254 || strings.ContainsAny(value, "\r\n\x00") {
-		return false
-	}
-	addr, err := mail.ParseAddress(value)
-	return err == nil && addr.Address == value && addr.Name == ""
 }
 
 func (s *Sessions) beginEmail(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +29,7 @@ func (s *Sessions) beginEmail(w http.ResponseWriter, r *http.Request) {
 		authError(w, r, err)
 		return
 	}
-	if !validEmail(in.Email) {
+	if !mail.ValidAddress(in.Email) {
 		reject(w, r, 422, "invalid_email")
 		return
 	}

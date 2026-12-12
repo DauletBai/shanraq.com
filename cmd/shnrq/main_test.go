@@ -31,6 +31,7 @@ func TestProject(t *testing.T) {
 		return b
 	}
 	for _, args := range [][]string{
+		{"notification", "../bad"}, {"notification", "main"}, {"notification", "func"}, {"notification", "bad-name"},
 		{"resource", "../bad", "ok:bool"},
 		{"resource", "main", "ok:bool"},
 		{"resource", "bad", "id:int64"},
@@ -51,6 +52,18 @@ func TestProject(t *testing.T) {
 		t.Fatal("unsafe page write")
 	}
 	read("views/pages/public/about-us.html")
+	createNotification := []string{"notification", "report_ready"}
+	if err := run(createNotification); err != nil {
+		t.Fatal(err)
+	}
+	const example = "internal/notifications/report_ready/"
+	html := read(example + "en.html")
+	if run(createNotification) == nil || !bytes.Equal(html, read(example+"en.html")) {
+		t.Fatal("overwrote existing notification")
+	}
+	read(example + "kk.txt")
+	read(example + "ru.html")
+	read("migrations/000000_user_notifications.up.sql")
 	products := []string{"resource", "products", "name:string", "price_tiyn:int64", "active:bool"}
 	if err := run(products); err != nil {
 		t.Fatal(err)

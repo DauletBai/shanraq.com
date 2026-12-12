@@ -127,7 +127,8 @@ Check errors from both operations. The two operations commit independently.
 
 ## Persistence and expiry
 
-New projects include all three runtime migrations. **Before upgrading** a
+New projects include the three account prerequisites below and a separate
+[notifications migration](notifications.md#configure-delivery). **Before upgrading** a
 PostgreSQL application, add any missing files from the following list to
 `migrations/` in order. The updated session store requires all three even when
 authenticator enrollment is disabled.

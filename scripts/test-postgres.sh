@@ -126,3 +126,39 @@ run "EXECUTE claim(30000,'[\"report\"]');"
 run "EXECUTE claim(30000,'[\"mail\"]');"
 [[ $(sql -c "SELECT state FROM shanraq.jobs WHERE dedup_key='mail-only'") == failed ]]
 echo 'PostgreSQL migration, rollback, seed, routing, lease, retry and concurrency checks passed.'
+
+# The same delivery must preserve read state and never cross account boundaries.
+notice_sql() {
+  {
+    for name in put list read sent; do
+      echo "PREPARE notice_$name AS"
+      cat "$root/notification/sql/$name.sql"
+      echo ';'
+    done
+    echo "$1"
+  } | sql
+}
+sql -c "INSERT INTO shanraq.accounts(username,password_hash) VALUES ('reader','test'),('other','test')"
+run "BEGIN; EXECUTE enqueue('shanraq.notification','{}','notice:rollback',now(),3); ROLLBACK;"
+[[ $(sql -c "SELECT count(*) FROM shanraq.jobs WHERE dedup_key='notice:rollback'") == 0 ]]
+run "EXECUTE enqueue('shanraq.notification','{}','notice:report',now(),3);
+     EXECUTE enqueue('shanraq.notification','{}','notice:report',now(),3);"
+job=$(sql -c "SELECT id FROM shanraq.jobs WHERE dedup_key='notice:report'")
+[[ $(run "EXECUTE claim(30000,'[\"shanraq.notification\"]');") == "$job|shanraq.notification|{}|1" ]]
+put="EXECUTE notice_put('reader','event:report','Ready','View your report')"
+[[ $(notice_sql "$put") == t ]]
+item=$(sql -c "SELECT id FROM shanraq.notifications WHERE username='reader'")
+[[ -z $(notice_sql "EXECUTE notice_list('other',0)") ]]
+notice_sql "EXECUTE notice_read('other',$item)"
+[[ $(sql -c "SELECT read_at IS NULL FROM shanraq.notifications WHERE id=$item") == t ]]
+notice_sql "EXECUTE notice_read('reader',$item)"
+run "EXECUTE finish($job,1,false,0);"
+[[ $(run "EXECUTE claim(30000,'[\"shanraq.notification\"]');") == "$job|shanraq.notification|{}|2" ]]
+[[ $(notice_sql "$put") == t ]]
+notice_sql "EXECUTE notice_sent('reader','event:report')"
+[[ $(notice_sql "$put") == f ]]
+[[ $(sql -c "SELECT count(*),count(read_at) FROM shanraq.notifications WHERE username='reader'") == '1|1' ]]
+[[ $(notice_sql "EXECUTE notice_list('reader',0)") == "$item|Ready|View your report|"* ]]
+[[ -z $(notice_sql "EXECUTE notice_list('reader',$item)") ]]
+run "EXECUTE finish($job,2,true,0);"
+echo 'PostgreSQL notification rollback, retry, deduplication and private inbox checks passed.'
