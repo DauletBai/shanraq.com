@@ -186,7 +186,8 @@ return postgres.Transaction(ctx, db, func(tx *sql.Tx) error {
 
 Use the [authentication guide](auth.md) to register browser login routes,
 assign roles and direct permissions, and revoke sessions. Applications choose
-the access policy and handle identity verification and account recovery.
+the access policy and configure the encryption key and delivery method for
+[authenticator enrollment and email recovery](auth.md#account-security).
 
 For a custom password flow, store the result of `auth.HashPassword` and compare with
 `auth.VerifyPassword`. The encoded format uses PBKDF2-HMAC-SHA256, a random

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/cipher"
 	"errors"
 	"regexp"
 	"slices"
@@ -47,14 +48,20 @@ type SessionOptions struct {
 	AllowRegistration bool
 	Lifetime          time.Duration
 	IdleTimeout       time.Duration
+	// SecurityKey enables authenticator enrollment. Supply 32 random bytes shared by all instances.
+	SecurityKey []byte
+	// SendMail enables email verification and password recovery. It requires SecurityKey.
+	SendMail func(context.Context, Mail) error
 }
 
 // Sessions shares a store and a fixed role policy across HTTP handlers.
 type Sessions struct {
-	store    SessionStore
-	options  SessionOptions
-	now      func() time.Time
-	attempts attemptLimiter
+	store        SessionStore
+	options      SessionOptions
+	now          func() time.Time
+	attempts     attemptLimiter
+	mailAttempts attemptLimiter
+	cipher       cipher.AEAD
 }
 
 func validGrant(name string) bool {
@@ -100,7 +107,15 @@ func NewSessions(store SessionStore, options SessionOptions) (*Sessions, error) 
 	}
 	options.DefaultRoles = unique(options.DefaultRoles)
 	options.Roles = roles
-	return &Sessions{store: store, options: options, now: time.Now}, nil
+	box, err := securityCipher(options.SecurityKey)
+	if err != nil {
+		return nil, err
+	}
+	if options.SendMail != nil && box == nil {
+		return nil, errors.New("auth: email requires a security key")
+	}
+	options.SecurityKey = nil
+	return &Sessions{store: store, options: options, now: time.Now, cipher: box}, nil
 }
 
 func canonical(name string) string {
@@ -124,16 +139,28 @@ func (s *Sessions) CreateUser(ctx context.Context, username, password string) er
 	if err != nil {
 		return err
 	}
-	return s.store.create(ctx, account{Username: username, Hash: hash, Revision: 1, Access: Access{Roles: s.options.DefaultRoles}})
+	err = s.store.create(ctx, account{Username: username, Hash: hash, Revision: 1, Access: Access{Roles: s.options.DefaultRoles}})
+	if err == nil {
+		s.record(ctx, username, "account_created")
+	}
+	return err
 }
 
-func (s *Sessions) change(ctx context.Context, username string, apply func(*account)) error {
+func (s *Sessions) change(ctx context.Context, username, action string, apply func(*account)) error {
 	a, err := s.store.load(ctx, canonical(username))
 	if err != nil {
 		return err
 	}
 	apply(&a)
-	return s.store.replace(ctx, a)
+	return s.update(ctx, a, action)
+}
+
+func (s *Sessions) update(ctx context.Context, a account, action string) error {
+	if err := s.store.replace(ctx, a); err != nil {
+		return err
+	}
+	s.record(ctx, a.Username, action)
+	return nil
 }
 
 // SetAccess replaces all direct grants and roles and revokes existing sessions.
@@ -148,17 +175,21 @@ func (s *Sessions) SetAccess(ctx context.Context, username string, access Access
 			return ErrAccess
 		}
 	}
-	return s.change(ctx, username, func(a *account) { a.Access = Access{unique(access.Roles), unique(access.Permissions)} })
+	return s.change(ctx, username, "access_changed", func(a *account) { a.Access = Access{unique(access.Roles), unique(access.Permissions)} })
 }
 
 // SetDisabled changes login eligibility and invalidates all browser sessions.
 func (s *Sessions) SetDisabled(ctx context.Context, username string, disabled bool) error {
-	return s.change(ctx, username, func(a *account) { a.Disabled = disabled })
+	action := "account_enabled"
+	if disabled {
+		action = "account_disabled"
+	}
+	return s.change(ctx, username, action, func(a *account) { a.Disabled = disabled })
 }
 
 // RevokeAll signs the user out on every device.
 func (s *Sessions) RevokeAll(ctx context.Context, username string) error {
-	return s.change(ctx, username, func(*account) {})
+	return s.change(ctx, username, "signed_out_everywhere", func(*account) {})
 }
 
 // ResetPassword is for trusted recovery flows after independent identity verification.
@@ -167,7 +198,7 @@ func (s *Sessions) ResetPassword(ctx context.Context, username, password string)
 	if err != nil {
 		return err
 	}
-	return s.change(ctx, username, func(a *account) { a.Hash = hash })
+	return s.change(ctx, username, "password_reset", func(a *account) { a.Hash = hash })
 }
 
 // Prune removes expired sessions. Schedule this for persistent stores.

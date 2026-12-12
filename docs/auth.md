@@ -73,9 +73,9 @@ if (!response.ok) throw new Error("Sign-in failed")
 | Endpoint | Request | Success |
 | --- | --- | --- |
 | `POST /auth/register` | `username`, `password` when enabled | 201, sign in separately |
-| `POST /auth/login` | `username`, `password` | 204, fresh cookie |
+| `POST /auth/login` | `username`, `password`, fresh `code` when enrolled | 204, fresh cookie |
 | `GET /auth/me` | Session | 200, username, roles and effective permissions |
-| `POST /auth/password` | Session, `current_password`, `new_password` | 204, all sessions revoked |
+| `POST /auth/password` | Session, `current_password`, `new_password`, fresh `code` when enrolled | 204, all sessions revoked |
 | `POST /auth/logout` | Current cookie if present | 204, cookie cleared |
 | `POST /auth/logout-all` | Session | 204, all sessions revoked |
 
@@ -127,10 +127,16 @@ Check errors from both operations. The two operations commit independently.
 
 ## Persistence and expiry
 
-New applications include the sessions migration. For an existing Shanraq
-application with the runtime schema, copy
-[000000_sessions.up.sql](../postgres/migrations/000000_sessions.up.sql)
-into `migrations/`. Keep applied migrations unchanged. Run `shnrq migrate > migrate.sql`,
+New projects include all three runtime migrations. **Before upgrading** a
+PostgreSQL application, add any missing files from the following list to
+`migrations/` in order. The updated session store requires all three even when
+authenticator enrollment is disabled.
+
+1. [000000_runtime.up.sql](../postgres/migrations/000000_runtime.up.sql)
+2. [000000_sessions.up.sql](../postgres/migrations/000000_sessions.up.sql)
+3. [000000_sessions_security.up.sql](../postgres/migrations/000000_sessions_security.up.sql)
+
+Keep applied migrations unchanged. Run `shnrq migrate > migrate.sql`,
 review it, then [apply it with psql](runtime.md). Supply an application-owned
 `*sql.DB` and PostgreSQL driver. The framework imports only the Go standard library.
 
@@ -145,3 +151,117 @@ sessions are rejected even before cleanup runs.
 See the [browser example](../examples/accounts/) and OWASP guidance on
 [session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
 and [CSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
+
+## Account security
+
+The [accounts demo](../examples/accounts/) creates a new key and a private
+mail folder at startup. Use a disposable address such as `sam@example.test`.
+Open the folder shown under **Recovery email** and copy the code from the newest
+message into the same browser. The server deletes the folder on a graceful
+shutdown. A crash may leave temporary files behind.
+
+### Configure your application
+
+Generate a random 32-byte key once, for example with `openssl rand -base64 32`.
+Keep the key outside the database and source tree. Use the same value on all
+instances and across restarts. Losing or changing the key without re-encrypting
+existing secrets prevents users from validating their authenticator codes.
+Keep tested backups of the key. Use a different key per deployment.
+
+```go
+key, err := base64.StdEncoding.DecodeString(os.Getenv("SHANRAQ_SECURITY_KEY"))
+if err != nil || len(key) != 32 {
+    return errors.New("missing or invalid account security key")
+}
+mailer := auth.SMTP{
+    Address:  os.Getenv("SMTP_ADDRESS"),
+    From:     os.Getenv("SMTP_FROM"),
+    Username: os.Getenv("SMTP_USERNAME"),
+    Password: os.Getenv("SMTP_PASSWORD"),
+}
+sessions, err := auth.NewSessions(auth.NewPostgresStore(db), auth.SessionOptions{
+    SecurityKey: key,
+    SendMail:    mailer.Send,
+})
+if err != nil {
+    return err
+}
+sessions.Register(mux)
+```
+
+Use a host and port such as `smtp.example.com:465` for implicit TLS.
+The built-in transport verifies the server certificate and supports SMTP
+PLAIN authentication inside TLS. For a different delivery service, supply
+`func(context.Context, auth.Mail) error`. Honor the deadline, support
+concurrent calls and protect `Mail.Code` as a credential. Keep request
+bodies, setup keys, tickets and mail contents out of logs.
+
+Omitting `SecurityKey` disables enrollment and recovery routes. Sign-in
+still requires a valid second factor on enrolled accounts. Omitting
+`SendMail` disables email routes. Devices and activity are always available.
+
+### Pair or remove an authenticator
+
+These calls use JSON and the same `X-Shanraq-Request: 1` header as login.
+
+1. While signed in, send `password` to `POST /auth/mfa/start`. Enter the
+   returned Base32 `secret` into a time-based authenticator. Retain the
+   opaque `ticket` in memory.
+2. Within five minutes, send `ticket` and the six-digit string `code` to
+   `POST /auth/mfa/confirm` from the same session. Save the returned
+   `recovery_code` offline. It is shown once. All sessions end.
+3. Send `username`, `password` and a fresh `code` to `POST /auth/login`.
+   Correct credentials without a required code return 401 with
+   `mfa_required`. If you just confirmed setup, wait for the next code.
+4. To disable the factor while signed in, send `password` and a fresh
+   `code` to `POST /auth/mfa/disable`. If the authenticator is lost, send
+   `username`, `password` and the saved recovery code in `code` to
+   `POST /auth/mfa/recover`. Both paths invalidate sessions and remove
+   the factor and its recovery code. Sign in again and pair a replacement.
+
+The implementation uses [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238.html)
+with SHA-1, six digits and 30-second intervals. It accepts one adjacent
+interval on either side for clock drift. Each account accepts a time step
+only once, including concurrent requests. Keep server clocks synchronized.
+The store holds an AES-256-GCM encrypted authenticator secret and a SHA-256
+digest of the high-entropy recovery code.
+
+### Verify an address and reset a password
+
+| Request | JSON fields | Result |
+| --- | --- | --- |
+| `POST /auth/email/start` | `email`, `password`, fresh `code` if enrolled | 202, verification sent |
+| `POST /auth/email/confirm` | `token` from the message, same session | 204, address verified, sessions revoked |
+| `POST /auth/forgot` | `username` | 202, generic response |
+| `POST /auth/reset` | `username`, `token`, `new_password` | 204, sessions revoked, MFA preserved |
+
+An address changes only after confirmation. Tokens expire after 15 minutes.
+Each token is bound to a purpose and an account revision. Successful use
+invalidates outstanding tokens for that account. Submit tokens in request
+bodies. Password recovery never signs the user in.
+
+The forgot endpoint starts bounded background work with a 15-second
+deadline. Unknown, disabled, unverified and throttled accounts receive the
+same HTTP response. The service allows up to four concurrent reset requests
+and ten per username per minute per process. Delivery is best effort and
+can be interrupted by process shutdown. Apply shared rate limits before
+public deployment. See the [OWASP recovery guide](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
+
+### Review devices and activity
+
+`GET /auth/security` returns the verified `email`, the `mfa` flag, active
+`devices` and the 50 most recent `events` for the signed-in account.
+Each device has an opaque ID, browser label, start time, last activity time
+and a flag for the current session. Labels are hints from the browser.
+Existing sessions receive a generic label and migration timestamps.
+
+Send `DELETE /auth/devices/{id}` with the write header to sign out another
+session. An unknown ID, another user's ID or the current ID returns 404.
+Use `POST /auth/logout` to sign out the current browser.
+
+Events record actions and timestamps for account creation, login attempts,
+credential and access changes, recovery and sign-outs. This is best-effort
+account history. A write failure logs a generic error and does not undo
+an account change. Use a separate durable audit system for compliance.
+The memory store keeps 50 events per user. Schedule
+`sessions.PurgeEvents(ctx, cutoff)` to enforce your PostgreSQL retention policy.

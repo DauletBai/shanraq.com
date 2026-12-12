@@ -77,7 +77,8 @@ worker leases, retry policy and schedule deduplication.
 
 The application supplies its PostgreSQL driver and defines access policy.
 The [accounts example](../examples/accounts/) shows a login UI for the
-[session API](auth.md). Applications handle identity verification and recovery.
+[session API](auth.md). Applications supply the encryption key, mail delivery
+settings and any assisted identity recovery policy.
 The framework has no hosted module distribution setup.
 The local module replacement keeps development independent of external
 services. No production throughput or latency targets have been measured.

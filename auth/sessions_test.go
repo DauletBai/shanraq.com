@@ -215,7 +215,7 @@ func TestConcurrentRevocation(t *testing.T) {
 		key := [32]byte{byte(revision)}
 		var wg sync.WaitGroup
 		wg.Go(func() {
-			err := store.start(ctx, key, [32]byte{}, session{"sam", revision, now.Add(time.Hour), now.Add(time.Minute)})
+			err := store.start(ctx, key, [32]byte{}, session{Username: "sam", Revision: revision, Expires: now.Add(time.Hour), IdleUntil: now.Add(time.Minute)})
 			if err != nil && !errors.Is(err, ErrInvalid) {
 				t.Error(err)
 			}

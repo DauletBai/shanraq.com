@@ -1,6 +1,6 @@
 WITH issued AS (
-    INSERT INTO shanraq.sessions(digest, username, revision, expires_at, idle_until)
-    SELECT $1, username, revision, $4, $5 FROM shanraq.accounts
+    INSERT INTO shanraq.sessions(digest, username, revision, expires_at, idle_until, device_label, started_at, last_seen)
+    SELECT $1, username, revision, $4, $5, $7, $8, $8 FROM shanraq.accounts
     WHERE username=$2 AND revision=$3 AND NOT disabled
     FOR SHARE
     RETURNING username

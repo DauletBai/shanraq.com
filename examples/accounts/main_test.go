@@ -8,7 +8,7 @@ import (
 )
 
 func TestMemberWorkflow(t *testing.T) {
-	h := routes()
+	h := routes(t.TempDir())
 	var cookie *http.Cookie
 	request := func(method, path, body string, want int) *http.Response {
 		t.Helper()

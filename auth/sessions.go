@@ -33,6 +33,20 @@ func Current(ctx context.Context) (Identity, bool) {
 
 // Register installs the JSON session endpoints under /auth.
 func (s *Sessions) Register(mux *http.ServeMux) {
+	mux.Handle("GET /auth/security", s.Require()(shanraq.JSON(200, s.overview)))
+	mux.Handle("DELETE /auth/devices/{id}", s.Require()(http.HandlerFunc(s.disconnect)))
+	if s.cipher != nil {
+		mux.Handle("POST /auth/mfa/start", s.Require()(http.HandlerFunc(s.beginMFA)))
+		mux.Handle("POST /auth/mfa/confirm", s.Require()(http.HandlerFunc(s.confirmMFA)))
+		mux.Handle("POST /auth/mfa/disable", s.Require()(http.HandlerFunc(s.disableMFA)))
+		mux.Handle("POST /auth/mfa/recover", s.guard(http.HandlerFunc(s.recoverMFA)))
+	}
+	if s.options.SendMail != nil {
+		mux.Handle("POST /auth/email/start", s.Require()(http.HandlerFunc(s.beginEmail)))
+		mux.Handle("POST /auth/email/confirm", s.Require()(http.HandlerFunc(s.confirmEmail)))
+		mux.Handle("POST /auth/forgot", s.guard(http.HandlerFunc(s.forgot)))
+		mux.Handle("POST /auth/reset", s.guard(http.HandlerFunc(s.reset)))
+	}
 	if s.options.AllowRegistration {
 		mux.Handle("POST /auth/register", s.guard(http.HandlerFunc(s.register)))
 	}
@@ -89,12 +103,16 @@ func cookieDigest(r *http.Request) ([32]byte, bool) {
 	return sha256.Sum256([]byte(cookies[0].Value)), true
 }
 
-func setCookie(w http.ResponseWriter, secret string, expires time.Time) {
+func writeCookie(w http.ResponseWriter, secret string, expires time.Time) {
 	c := &http.Cookie{Name: cookieName, Value: secret, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expires}
 	if secret == "" {
 		c.MaxAge = -1
 	}
 	http.SetCookie(w, c)
+}
+
+func setCookie(w http.ResponseWriter, secret string, expires time.Time) {
+	writeCookie(w, secret, expires)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -178,6 +196,7 @@ func (l *attemptLimiter) end() {
 }
 
 type credentials struct {
+	Code     string `json:"code"`
 	Username string `json:"username"`
 	Password string `json:"password"`
 }
@@ -230,7 +249,17 @@ func (s *Sessions) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !VerifyPassword(a.Hash, in.Password) || err != nil || a.Disabled {
+		s.record(r.Context(), a.Username, "login_failed")
 		authError(w, r, ErrInvalid)
+		return
+	}
+	if a.Factor != "" && in.Code == "" {
+		reject(w, r, 401, "mfa_required")
+		return
+	}
+	if err = s.verifyFactor(r.Context(), a, in.Code); err != nil {
+		s.record(r.Context(), a.Username, "mfa_failed")
+		authError(w, r, err)
 		return
 	}
 	if _, err = s.identity(a); err != nil {
@@ -243,20 +272,24 @@ func (s *Sessions) login(w http.ResponseWriter, r *http.Request) {
 	key := sha256.Sum256([]byte(token))
 	previous, _ := cookieDigest(r)
 	now := s.now()
-	v := session{a.Username, a.Revision, now.Add(s.options.Lifetime), now.Add(s.options.IdleTimeout)}
+	v := session{Username: a.Username, Revision: a.Revision, Expires: now.Add(s.options.Lifetime), IdleUntil: now.Add(s.options.IdleTimeout),
+		Device: Device{Started: now, LastSeen: now, Label: deviceLabel(r.UserAgent())}}
 	if err = s.store.start(r.Context(), key, previous, v); err != nil {
 		authError(w, r, err)
 		return
 	}
+	s.record(r.Context(), a.Username, "signed_in")
 	setCookie(w, token, v.Expires)
 }
 
 func (s *Sessions) logout(w http.ResponseWriter, r *http.Request) {
 	if key, ok := cookieDigest(r); ok {
-		if err := s.store.revoke(r.Context(), key); err != nil {
+		name, err := s.store.revoke(r.Context(), key)
+		if err != nil {
 			authError(w, r, err)
 			return
 		}
+		s.record(r.Context(), name, "signed_out")
 	}
 	setCookie(w, "", time.Time{})
 }
@@ -274,6 +307,7 @@ func (s *Sessions) password(w http.ResponseWriter, r *http.Request) {
 	in, err := shanraq.Decode[struct {
 		Current string `json:"current_password"`
 		New     string `json:"new_password"`
+		Code    string `json:"code"`
 	}](r, 64<<10)
 	if err != nil {
 		authError(w, r, err)
@@ -295,13 +329,17 @@ func (s *Sessions) password(w http.ResponseWriter, r *http.Request) {
 		authError(w, r, ErrInvalid)
 		return
 	}
+	if err = s.verifyFactor(r.Context(), a, in.Code); err != nil {
+		authError(w, r, err)
+		return
+	}
 	if in.Current == in.New {
 		authError(w, r, ErrPassword)
 		return
 	}
 	a.Hash, err = passwordHash(in.New)
 	if err == nil {
-		err = s.store.replace(r.Context(), a)
+		err = s.update(r.Context(), a, "password_changed")
 	}
 	if err != nil {
 		authError(w, r, err)

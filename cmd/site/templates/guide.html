@@ -83,6 +83,8 @@ mux.Handle("GET /reports", sessions.Require("reports:read")(list))
 mux.Handle("GET /admin", sessions.RequireRole("admin")(admin))`}}</pre>
     <p>Registration is off by default. Send JSON with <code>username</code> and <code>password</code> to <code>POST /auth/register</code>, then <code>POST /auth/login</code>. Include <code>X-Shanraq-Request: 1</code> on every write. <code>GET /auth/me</code> returns the current roles and permissions. <code>POST /auth/logout-all</code> ends all browser sessions.</p>
     <p>Use <code>auth.NewPostgresStore(db)</code> for persistent accounts. Only trusted server code should call <code>sessions.SetAccess</code>. Changing access or a password revokes existing sessions. Generated CRUD endpoints remain public until you protect them.</p>
+    <p>Open <strong>Two-factor authentication</strong> in the accounts demo. Add the setup key to your authenticator, confirm the six-digit code and save the recovery code. The next sign-in needs a fresh code. Under <strong>Recovery email</strong>, verify a test address using the local folder shown in the form. No external mail is sent.</p>
+    <p>Use <code>GET /auth/security</code> to see your devices and recent activity. <code>DELETE /auth/devices/{id}</code> signs out another browser. To enable enrollment in your own application, configure a persistent 32-byte <code>SecurityKey</code> and use <code>SendMail</code> for email recovery. Apply the sessions security migration before upgrading PostgreSQL applications.</p>
     <p>API clients can use independent bearer tokens. After verifying an identity, issue a short-lived token with server-selected permissions.</p>
     <pre>{{template "go" `tokens := auth.Tokens{DB: db}
 protect := auth.Require(tokens.Lookup, "reports:create")

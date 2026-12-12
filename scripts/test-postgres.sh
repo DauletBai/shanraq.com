@@ -33,7 +33,7 @@ grep -q 'Modified file' "$work/drift.log"
 # Exercise the exact statements embedded by auth.NewPostgresStore.
 session_sql() {
   {
-    for name in create start resume replace revoke_subject; do
+    for name in create start resume replace revoke_subject consume devices disconnect; do
       echo "PREPARE session_$name AS"
       cat "$root/auth/sql/$name.sql"
       echo ';'
@@ -46,23 +46,34 @@ session_sql "EXECUTE session_create('sam','duplicate','[]')"
 [[ $(sql -c "SELECT password_hash FROM shanraq.accounts WHERE username='sam'") == test ]]
 first="decode(repeat('01',32),'hex')"
 second="decode(repeat('02',32),'hex')"
-[[ $(session_sql "EXECUTE session_start($first,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',NULL)") == sam ]]
+[[ $(session_sql "EXECUTE session_start($first,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',NULL,'Browser',now())") == sam ]]
 [[ $(session_sql "EXECUTE session_resume($first,now(),now()+interval '20 minutes')") == 'sam|["member"]|[]|1' ]]
-[[ $(session_sql "EXECUTE session_start($second,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',$first)") == sam ]]
+[[ $(session_sql "EXECUTE session_start($second,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',$first,'Browser',now())") == sam ]]
 [[ $(sql -c "SELECT count(*) FROM shanraq.sessions WHERE digest=$first") == 0 ]]
-[[ $(session_sql "EXECUTE session_replace('sam',1,'updated','[\"editor\"]','[\"read\"]',false)") == sam ]]
+[[ $(session_sql "EXECUTE session_replace('sam',1,'updated','[\"editor\"]','[\"read\"]',false,'sam@example.test','sealed','digest',100)") == sam ]]
 [[ $(sql -c "SELECT count(*) FROM shanraq.sessions") == 0 ]]
-session_sql "EXECUTE session_start($first,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',NULL)"
+session_sql "EXECUTE session_start($first,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',NULL,'Browser',now())"
 [[ $(sql -c "SELECT count(*) FROM shanraq.sessions") == 0 ]]
-[[ $(session_sql "EXECUTE session_start($second,'sam',2,now()+interval '1 hour',now()+interval '5 minutes',NULL)") == sam ]]
+[[ $(session_sql "EXECUTE session_start($second,'sam',2,now()+interval '1 hour',now()+interval '5 minutes',NULL,'Browser',now())") == sam ]]
 [[ $(session_sql "EXECUTE session_resume($second,now(),now()+interval '2 hours')") == 'sam|["editor"]|["read"]|2' ]]
 [[ $(sql -c "SELECT idle_until=expires_at FROM shanraq.sessions") == t ]]
-session_sql "EXECUTE session_replace('sam',1,'stale','[]','[]',true)"
+[[ $(session_sql "EXECUTE session_consume('sam',2,101)") == sam ]]
+[[ -z $(session_sql "EXECUTE session_consume('sam',2,101)") ]]
+[[ -z $(session_sql "EXECUTE session_consume('sam',1,102)") ]]
+device=$(sql -c "SELECT device_id FROM shanraq.sessions WHERE digest=$second")
+[[ $(session_sql "EXECUTE session_devices('sam',$second,now())") == "$device|Browser|"*"|t" ]]
+[[ -z $(session_sql "EXECUTE session_disconnect('other','$device',$first)") ]]
+[[ -z $(session_sql "EXECUTE session_disconnect('sam','$device',$second)") ]]
+session_sql "EXECUTE session_replace('sam',1,'stale','[]','[]',true,'sam@example.test','sealed','digest',100)"
 [[ $(sql -c "SELECT revision FROM shanraq.accounts WHERE username='sam'") == 2 ]]
 expired=$(session_sql "EXECUTE session_resume($second,now()+interval '2 hours',now()+interval '3 hours')")
 [[ -z $expired ]]
-[[ $(session_sql "EXECUTE session_replace('sam',2,'updated','[]','[]',true)") == sam ]]
-session_sql "EXECUTE session_start($first,'sam',3,now()+interval '1 hour',now()+interval '5 minutes',NULL)"
+[[ $(session_sql "EXECUTE session_disconnect('sam','$device',$first)") == sam ]]
+sql -c "INSERT INTO shanraq.account_events(username,action,occurred_at) VALUES ('sam','device_revoked',now())"
+[[ $(sql -c "SELECT action FROM shanraq.account_events WHERE username='sam' ORDER BY id DESC LIMIT 50") == device_revoked ]]
+[[ $(session_sql "EXECUTE session_replace('sam',2,'updated','[]','[]',true,'sam@example.test','sealed','digest',100)") == sam ]]
+[[ $(sql -c "SELECT totp_step FROM shanraq.accounts WHERE username='sam'") == 101 ]]
+session_sql "EXECUTE session_start($first,'sam',3,now()+interval '1 hour',now()+interval '5 minutes',NULL,'Browser',now())"
 [[ $(sql -c "SELECT count(*) FROM shanraq.sessions") == 0 ]]
 sql -c "INSERT INTO shanraq.tokens(digest,subject,permissions,expires_at)
         SELECT decode(lpad(n::text,64,'0'),'hex'),owner,'[]',now()+interval '1 hour'

@@ -133,8 +133,14 @@ Create a disposable account, then try **Read reports** and **Open admin area**.
 The member role grants access to reports. The admin route returns HTTP 403.
 The demo keeps users in memory until the process exits.
 
-See the [authentication guide](docs/auth.md) for PostgreSQL setup, session
-expiry, role assignments and password changes.
+Open **Two-factor authentication** to pair an authenticator app. Under
+**Recovery email**, verify a disposable address using the local folder shown
+in the form. The demo writes simulated messages there and never sends mail.
+Use **Active devices** to sign out another browser and **Recent activity**
+to review security events.
+
+See the [authentication guide](docs/auth.md) for PostgreSQL setup, access
+policies, authenticator enrollment and SMTP delivery.
 
 ## What the generator owns
 

@@ -124,6 +124,7 @@ func New(dir, module, local string) error {
 	dirs = append(dirs, migrations)
 	output[filepath.Join(migrations, "000000_runtime.up.sql")] = []byte(postgres.RuntimeSQL)
 	output[filepath.Join(migrations, "000000_sessions.up.sql")] = []byte(postgres.SessionsSQL)
+	output[filepath.Join(migrations, "000000_sessions_security.up.sql")] = []byte(postgres.SecuritySQL)
 	err = fs.WalkDir(files, "starter", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || path == "starter" {
 			return err

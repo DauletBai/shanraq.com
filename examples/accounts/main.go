@@ -3,7 +3,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"embed"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -19,10 +21,25 @@ import (
 //go:embed index.html app.js
 var files embed.FS
 
-func routes() http.Handler {
+// The demo writes each simulated message to a private local file.
+func routes(inbox string) http.Handler {
+	key := make([]byte, 32)
+	rand.Read(key)
 	sessions, err := auth.NewSessions(auth.NewMemoryStore(), auth.SessionOptions{
 		AllowRegistration: true,
-		DefaultRoles:      []string{"member"},
+		SecurityKey:       key,
+		SendMail: func(_ context.Context, m auth.Mail) error {
+			f, err := os.CreateTemp(inbox, "message-*.txt")
+			if err != nil {
+				return err
+			}
+			if _, err = fmt.Fprintf(f, "To: %s\nSubject: %s\n\n%s\n", m.To, m.Subject, m.Code); err != nil {
+				f.Close()
+				return err
+			}
+			return f.Close()
+		},
+		DefaultRoles: []string{"member"},
 		Roles: map[string][]string{
 			"member": {"reports:read"},
 			"admin":  {"reports:read", "reports:publish"},
@@ -40,16 +57,25 @@ func routes() http.Handler {
 	mux.Handle("GET /app.js", http.FileServerFS(files))
 	t := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	template.Must(t.ParseFS(files, "index.html"))
-	mux.Handle("GET /{$}", shanraq.HTML(t, "index.html", func(*http.Request) (struct{}, error) { return struct{}{}, nil }))
+	mux.Handle("GET /{$}", shanraq.HTML(t, "index.html", func(*http.Request) (string, error) { return inbox, nil }))
 	return mux
 }
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	slog.Info("Shanraq session example", "url", "http://localhost:8082")
-	if err := shanraq.ListenAndServe(ctx, "127.0.0.1:8082", routes()); err != nil {
+	if err := run(); err != nil {
 		slog.Error("server", "error", err)
 		os.Exit(1)
 	}
+}
+
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	inbox, err := os.MkdirTemp("", "shanraq-mail-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(inbox)
+	slog.Info("Shanraq session example", "url", "http://localhost:8082")
+	return shanraq.ListenAndServe(ctx, "127.0.0.1:8082", routes(inbox))
 }
