@@ -4,6 +4,7 @@
   <b>On this page</b>
   <a href="#start">Getting started</a>
   <a href="#http">HTTP handlers</a>
+  <a href="#validation">Validation</a>
   <a href="#views">Templates</a>
   <a href="#data">PostgreSQL</a>
   <a href="#auth">Authentication</a>
@@ -35,6 +36,19 @@ go run .</code></pre>
 ))`}}</pre>
     <p>Use <code>shanraq.Decode[T](r, 1&lt;&lt;20)</code> to accept a single JSON value up to 1 MiB. Return a <code>*shanraq.Problem</code> for a public 4xx response. Unexpected errors return a generic 500.</p>
   </section>
+  <section id="validation">
+    <h2>Validation</h2>
+    <p>Import <code>shanraq.com/validation</code> and edit <code>Validate</code> in a generated resource. Each field keeps the first error code. This example checks a product name and a price in tiyn.</p>
+    <pre>{{template "go" `func Validate(in Input) map[string]string {
+    fields := map[string]string{}
+    validation.Check(fields, "name", in.Name,
+        validation.Required, validation.MaxLength(80))
+    validation.Check(fields, "price_tiyn", in.PriceTiyn,
+        validation.Min[int64](0))
+    return fields
+}`}}</pre>
+    <p>Invalid input returns HTTP 422 with field codes. To add translated messages, wrap the router with <code>shanraq.WithValidationMessages(kz.ValidationMessages)(mux)</code>. The optional <code>kz</code> package selects Kazakh, Russian or English from <code>?lang=</code> or <code>Accept-Language</code> and defaults to Kazakh.</p>
+  </section>
   <section id="views">
     <h2>Templates and pages</h2>
     <p>Run <code>shnrq page about-us</code> and edit <code>views/pages/public/about-us.html</code>. This file defines the body of the page and can override the shared title.</p>
@@ -45,7 +59,7 @@ go run .</code></pre>
   <section id="data">
     <h2>PostgreSQL</h2>
     <p>Generate a resource with typed handlers, tests, two stores and reviewable SQL. Run these commands inside the application.</p>
-    <pre><code>shnrq resource products name:string active:bool
+    <pre><code>shnrq resource products name:string price_tiyn:int64 active:bool
 shnrq migrate &gt; migrate.sql
 shnrq seed &gt; seed.sql</code></pre>
     <p>Review the scripts before running them in PostgreSQL. The application starts with in-memory data. To persist records, supply a PostgreSQL driver and connection pool, then use <code>registerPostgres(mux, db)</code> in place of <code>registerMemory(mux)</code>.</p>

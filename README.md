@@ -107,16 +107,20 @@ Validation errors have HTTP status 422 and include field codes.
 {"error":"validation_failed","fields":{"name":"required"}}
 ```
 
+Use [typed validation rules](docs/runtime.md#validation) to check input and
+optionally add localized messages alongside the field codes.
+
 ## Framework packages
 
 | Package | Purpose |
 | --- | --- |
 | [shanraq.com](http.go) | HTTP lifecycle, middleware and typed JSON and HTML responses |
+| [validation](validation/) | Typed field rules and stable error codes |
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
 | [auth](auth/) | Password hashing, revocable bearer tokens and permissions |
 | [queue](queue/) and [scheduler](scheduler/) | PostgreSQL jobs, retries and recurring work |
-| [kz](kz/) | Optional Kazakhstan language and currency helpers |
+| [kz](kz/) | Optional language selection, validation translations and KZT formatting |
 
 ## What the generator owns
 
@@ -183,7 +187,7 @@ Import `shanraq.com/kz` for KZT display and language selection. `kz.Tenge(15000)
 returns `150 ₸` without floating-point conversion. `kz.Language(r)` recognizes
 `kk`, `ru` and `en` from the `lang` query parameter or weighted
 `Accept-Language` preferences, with Kazakh as the fallback. `kz.Localize(w, r)`
-also sets response headers. Applications supply their own translations.
+also sets response headers. The package includes validation messages for all three languages. Applications supply other translations.
 The default example and generated projects use English.
 
 ## Development

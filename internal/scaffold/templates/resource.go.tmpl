@@ -3,8 +3,8 @@ package {{.Name}}
 
 import (
  "net/http"
- {{if .Strings}}"strings"{{end}}
  "shanraq.com/resource"
+ {{if .Strings}}"shanraq.com/validation"{{end}}
 )
 
 type Input struct {
@@ -19,7 +19,7 @@ type Model struct {
 
 func Validate(in Input) map[string]string{
  fields:=map[string]string{}
- {{range .Fields}}{{if eq .Type "string"}}if strings.TrimSpace(in.{{.Go}})=="" {fields["{{.Name}}"]="required"}
+ {{range .Fields}}{{if eq .Type "string"}}validation.Check(fields,"{{.Name}}",in.{{.Go}},validation.Required)
  {{end}}{{end}}
  return fields
 }

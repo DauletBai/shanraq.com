@@ -2,6 +2,7 @@ package resource_test
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,7 +10,10 @@ import (
 	"sync"
 	"testing"
 
+	"shanraq.com"
+	"shanraq.com/kz"
 	"shanraq.com/resource"
+	"shanraq.com/validation"
 )
 
 type input struct {
@@ -97,5 +101,68 @@ func TestConcurrentMemory(t *testing.T) {
 	}
 	if _, err := m.Get(t.Context(), 1); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestValidationMessages(t *testing.T) {
+	mux := http.NewServeMux()
+	store := resource.NewMemory(build)
+	resource.Register(mux, "/items", store, func(in input) map[string]string {
+		fields := map[string]string{}
+		validation.Check(fields, "name", in.Name, validation.Required, validation.MinLength(2))
+		return fields
+	})
+	localized := shanraq.Chain(mux, shanraq.WithValidationMessages(kz.ValidationMessages))
+	for _, tc := range []struct {
+		handler                             http.Handler
+		method, path, accept, lang, message string
+	}{
+		{mux, "POST", "/items", "ru", "", ""},
+		{localized, "POST", "/items", "en-US", "en", "This field is required."},
+		{localized, "PUT", "/items/1", "en;q=0.5, ru-RU", "ru", "Заполните это поле."},
+		{localized, "POST", "/items?lang=kk", "ru", "kk", "Бұл өрісті толтырыңыз."},
+		{localized, "POST", "/items", "", "kk", "Бұл өрісті толтырыңыз."},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"name":" "}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept-Language", tc.accept)
+		w := httptest.NewRecorder()
+		tc.handler.ServeHTTP(w, r)
+		var data struct {
+			Code     string            `json:"error"`
+			Fields   map[string]string `json:"fields"`
+			Messages map[string]string `json:"messages"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &data); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != 422 || data.Code != "validation_failed" || data.Fields["name"] != "required" ||
+			data.Messages["name"] != tc.message || w.Header().Get("Content-Language") != tc.lang {
+			t.Fatalf("language %q: %d %v %s", tc.lang, w.Code, w.Header(), w.Body)
+		}
+		if tc.lang == "" && (data.Messages != nil || w.Header().Get("Vary") != "") {
+			t.Fatal("unexpected localization without middleware")
+		}
+		if tc.lang != "" && w.Header().Get("Vary") != "Accept-Language" {
+			t.Fatal("missing language variation")
+		}
+	}
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{
+		{`{"name":1}`, 400}, {`{"name":"Шай"}`, 201},
+	} {
+		r := httptest.NewRequest("POST", "/items", strings.NewReader(tc.body))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		localized.ServeHTTP(w, r)
+		if w.Code != tc.status || w.Header().Get("Content-Language") != "" || strings.Contains(w.Body.String(), "messages") {
+			t.Fatalf("unexpected response: %d %v %s", w.Code, w.Header(), w.Body)
+		}
+	}
+	rows, err := store.List(t.Context(), 0, 10)
+	if err != nil || len(rows) != 1 || rows[0].Name != "Шай" {
+		t.Fatalf("unexpected records: %v %v", rows, err)
 	}
 }

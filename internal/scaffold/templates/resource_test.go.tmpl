@@ -16,3 +16,15 @@ func TestCreate(t *testing.T){
  h.ServeHTTP(w,r)
  if w.Code!=201 {t.Fatalf("create: %d %s",w.Code,w.Body)}
 }
+{{if .Strings}}
+func TestRequiredFields(t *testing.T) {
+ fields := Validate(Input{
+ {{range .Fields}}{{if eq .Type "string"}}{{.Go}}: " \t ",
+ {{end}}{{end}}
+ })
+ {{range .Fields}}{{if eq .Type "string"}}if fields["{{.Name}}"] != "required" {
+  t.Errorf("expected required error for {{.Name}}, got %v",fields)
+ }
+ {{end}}{{end}}
+}
+{{end}}

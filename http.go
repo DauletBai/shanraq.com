@@ -85,7 +85,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 		slog.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "error", err)
 		p = &Problem{Status: 500, Code: "internal_error"}
 	}
-	b, err := json.Marshal(p)
+	b, err := json.Marshal(problemResponse(w, r, p))
 	if err != nil {
 		write(w, 500, "application/json", []byte(`{"error":"internal_error"}`))
 		return

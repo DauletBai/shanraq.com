@@ -63,6 +63,66 @@ keeps overrides local. To register helpers, pass a `template.FuncMap` to
 Use ordinary strings for untrusted data so html/template can escape them.
 The public static directory is served at `/static/`. Keep secrets outside it.
 
+## Validation
+
+The generated `Validate` function returns one public error code per
+invalid field. Both POST and PUT run it after JSON decoding and before
+calling the store. For the products example, import
+`shanraq.com/validation` in `internal/products/resource.go` and use the
+following function.
+
+```go
+func Validate(in Input) map[string]string {
+    fields := map[string]string{}
+    validation.Check(fields, "name", in.Name,
+        validation.Required, validation.MaxLength(80))
+    validation.Check(fields, "price_tiyn", in.PriceTiyn,
+        validation.Min[int64](0))
+    return fields
+}
+```
+
+Start with an initialized map. Each check stops at the first failure for
+its field. Checks on other fields still run. Any `func(T) string` works
+as a rule. Return an empty string on success or a stable public code on
+failure. Keep user data out of error codes.
+
+| Rule | Error code | Behavior |
+| --- | --- | --- |
+| `Required` | `required` | Rejects empty or whitespace-only text |
+| `Email` | `invalid_email` | Accepts a single bare email address |
+| `MinLength(n)`, `MaxLength(n)` | `too_short`, `too_long` | Counts Unicode code points |
+| `Min(n)`, `Max(n)` | `too_small`, `too_large` | Checks inclusive bounds on ordered types |
+| `OneOf(values...)` | `invalid_choice` | Matches a value against a list of comparable values |
+
+### Optional translations
+
+The default HTTP 422 response contains only `error` and `fields`.
+To include messages, import `shanraq.com/kz` in the generated `main.go`
+and replace the final `return mux` in `routes()` with this line.
+
+```go
+return shanraq.Chain(mux, shanraq.WithValidationMessages(kz.ValidationMessages))
+```
+
+For example, submit an empty name with `?lang=en`.
+
+```json
+{
+  "error": "validation_failed",
+  "fields": {"name": "required"},
+  "messages": {"name": "This field is required."}
+}
+```
+
+The translator uses `kz.Language` and supports `kk`, `ru` and `en`.
+A supported query parameter takes priority over `Accept-Language`.
+The fallback is Kazakh. Localized responses include `Content-Language`
+and vary by `Accept-Language`. For HTML forms, call
+`lang, messages := kz.ValidationMessages(r, fields)` directly.
+Unknown codes receive a generic message. Pass a custom
+`shanraq.ValidationTranslator` to support your own codes or languages.
+
 ## PostgreSQL
 
 The CLI writes scripts to standard output. It never connects to a database.
