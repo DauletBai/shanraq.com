@@ -42,6 +42,10 @@ shnrq resource products name:string price_tiyn:int64 active:bool
 go test ./...
 ```
 
+A **tiyn** is one hundredth of a Kazakhstani tenge (KZT). The example stores
+prices as integers, so `{"price_tiyn":15000}` means 150.00 KZT. Use the minor
+unit of your own currency when naming fields in other applications.
+
 This creates a package in `internal/products/`, up and down migrations,
 a seed file and registrations for `/api/products`. The generator accepts
 1 to 128 fields and reserves `id` for the server. Use lowercase names

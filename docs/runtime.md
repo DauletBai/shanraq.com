@@ -71,6 +71,11 @@ calling the store. For the products example, import
 `shanraq.com/validation` in `internal/products/resource.go` and use the
 following function.
 
+`PriceTiyn` is the Go field for `price_tiyn`. A **tiyn** is one hundredth
+of a Kazakhstani tenge (KZT). The example stores prices as integers, so
+`{"price_tiyn":15000}` means 150.00 KZT. Use the minor unit of your own
+currency when naming fields in other applications.
+
 ```go
 func Validate(in Input) map[string]string {
     fields := map[string]string{}
@@ -139,7 +144,8 @@ psql -X -v ON_ERROR_STOP=1 -d shanraq_dev -f seed.sql
 
 Each script uses a single PostgreSQL DO block and a transaction-scoped advisory
 lock. Files run in lexical order. The first migration installs the token and
-job tables in the `shanraq` schema. The ledger records each path and SHA-256
+job tables in the `shanraq` schema. The sessions migration adds accounts and
+browser sessions. The ledger records each path and SHA-256
 checksum. Applied files are skipped. Changing an applied file aborts the
 batch. Keep applied files immutable and append new files for subsequent
 changes. Only trusted, transaction-compatible SQL is supported. Avoid the
@@ -178,14 +184,19 @@ return postgres.Transaction(ctx, db, func(tx *sql.Tx) error {
 
 ## Access control
 
-Applications own accounts, login policy, rate limits, account recovery and
-identity verification. The framework provides primitives for these flows.
-Store the result of `auth.HashPassword` and compare with
+Use the [authentication guide](auth.md) to register browser login routes,
+assign roles and direct permissions, and revoke sessions. Applications choose
+the access policy and handle identity verification and account recovery.
+
+For a custom password flow, store the result of `auth.HashPassword` and compare with
 `auth.VerifyPassword`. The encoded format uses PBKDF2-HMAC-SHA256, a random
 16-byte salt and 600,000 iterations. See the
 [OWASP password storage guide](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
 
-After authenticating a user, assign permissions from server-side policy.
+### Bearer tokens
+
+Bearer tokens are independent of browser sessions. After authenticating a
+user, assign permissions from server-side policy.
 
 ```go
 tokens := auth.Tokens{DB: db}
@@ -198,8 +209,9 @@ token, err := tokens.Issue(ctx, auth.Principal{
 
 Return the token once over HTTPS. Clients send `Authorization: Bearer <token>`.
 Avoid logging it. PostgreSQL stores only its digest, subject, grants and
-expiration. Use `tokens.Revoke(ctx, token)` for logout. Revoke and reissue
-tokens when permissions change. Schedule removal of expired rows according
+expiration. Use `tokens.Revoke(ctx, token)` for logout or
+`tokens.RevokeSubject(ctx, subject)` to revoke all tokens for a subject.
+Revoke and reissue tokens when permissions change. Schedule removal of expired rows according
 to the application's retention policy.
 
 ```go

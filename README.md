@@ -58,6 +58,10 @@ go test ./...
 HTTP_ADDR=127.0.0.1:8081 go run .
 ```
 
+A **tiyn** is one hundredth of a Kazakhstani tenge (KZT). The example stores
+prices as integers, so `{"price_tiyn":15000}` means 150.00 KZT. Use the minor
+unit of your own currency when naming fields in other applications.
+
 The CLI links the new module to the local framework through a `replace`
 directive in the application's `go.mod`. You can build offline once the Go
 toolchain is available. To create a project from another directory, run
@@ -118,9 +122,19 @@ optionally add localized messages alongside the field codes.
 | [validation](validation/) | Typed field rules and stable error codes |
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
-| [auth](auth/) | Password hashing, revocable bearer tokens and permissions |
+| [auth](auth/) | [Accounts, sessions, roles and permissions](docs/auth.md), bearer tokens |
 | [queue](queue/) and [scheduler](scheduler/) | PostgreSQL jobs, retries and recurring work |
 | [kz](kz/) | Optional language selection, validation translations and KZT formatting |
+
+## Try browser sessions
+
+Run `go run ./examples/accounts` and open [localhost:8082](http://localhost:8082/).
+Create a disposable account, then try **Read reports** and **Open admin area**.
+The member role grants access to reports. The admin route returns HTTP 403.
+The demo keeps users in memory until the process exits.
+
+See the [authentication guide](docs/auth.md) for PostgreSQL setup, session
+expiry, role assignments and password changes.
 
 ## What the generator owns
 

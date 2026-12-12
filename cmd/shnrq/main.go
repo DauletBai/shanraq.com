@@ -22,6 +22,7 @@ const usage = `Shanraq.com — Web Framework
 
 Run page, resource, wire, migrate and seed from the generated module root.
 Types: string, int64, bool. Example: shnrq resource products name:string price_tiyn:int64
+A tiyn is the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).
 `
 
 func run(args []string) error {

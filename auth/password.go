@@ -1,4 +1,4 @@
-// Package auth provides password hashing, revocable bearer tokens and permission checks.
+// Package auth provides user accounts, browser sessions, role and permission checks, and bearer tokens.
 package auth
 
 import (

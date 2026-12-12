@@ -30,6 +30,47 @@ if shnrq seed | sql 2>"$work/drift.log"; then exit 1; fi
 grep -q 'Modified file' "$work/drift.log"
 [[ $(sql -c "SELECT count(*) FROM products") == 1 ]]
 
+# Exercise the exact statements embedded by auth.NewPostgresStore.
+session_sql() {
+  {
+    for name in create start resume replace revoke_subject; do
+      echo "PREPARE session_$name AS"
+      cat "$root/auth/sql/$name.sql"
+      echo ';'
+    done
+    echo "$1"
+  } | sql
+}
+session_sql "EXECUTE session_create('sam','test','[\"member\"]')"
+session_sql "EXECUTE session_create('sam','duplicate','[]')"
+[[ $(sql -c "SELECT password_hash FROM shanraq.accounts WHERE username='sam'") == test ]]
+first="decode(repeat('01',32),'hex')"
+second="decode(repeat('02',32),'hex')"
+[[ $(session_sql "EXECUTE session_start($first,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',NULL)") == sam ]]
+[[ $(session_sql "EXECUTE session_resume($first,now(),now()+interval '20 minutes')") == 'sam|["member"]|[]|1' ]]
+[[ $(session_sql "EXECUTE session_start($second,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',$first)") == sam ]]
+[[ $(sql -c "SELECT count(*) FROM shanraq.sessions WHERE digest=$first") == 0 ]]
+[[ $(session_sql "EXECUTE session_replace('sam',1,'updated','[\"editor\"]','[\"read\"]',false)") == sam ]]
+[[ $(sql -c "SELECT count(*) FROM shanraq.sessions") == 0 ]]
+session_sql "EXECUTE session_start($first,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',NULL)"
+[[ $(sql -c "SELECT count(*) FROM shanraq.sessions") == 0 ]]
+[[ $(session_sql "EXECUTE session_start($second,'sam',2,now()+interval '1 hour',now()+interval '5 minutes',NULL)") == sam ]]
+[[ $(session_sql "EXECUTE session_resume($second,now(),now()+interval '2 hours')") == 'sam|["editor"]|["read"]|2' ]]
+[[ $(sql -c "SELECT idle_until=expires_at FROM shanraq.sessions") == t ]]
+session_sql "EXECUTE session_replace('sam',1,'stale','[]','[]',true)"
+[[ $(sql -c "SELECT revision FROM shanraq.accounts WHERE username='sam'") == 2 ]]
+expired=$(session_sql "EXECUTE session_resume($second,now()+interval '2 hours',now()+interval '3 hours')")
+[[ -z $expired ]]
+[[ $(session_sql "EXECUTE session_replace('sam',2,'updated','[]','[]',true)") == sam ]]
+session_sql "EXECUTE session_start($first,'sam',3,now()+interval '1 hour',now()+interval '5 minutes',NULL)"
+[[ $(sql -c "SELECT count(*) FROM shanraq.sessions") == 0 ]]
+sql -c "INSERT INTO shanraq.tokens(digest,subject,permissions,expires_at)
+        SELECT decode(lpad(n::text,64,'0'),'hex'),owner,'[]',now()+interval '1 hour'
+        FROM (VALUES (1,'sam'),(2,'sam'),(3,'other')) AS inputs(n,owner)"
+session_sql "EXECUTE session_revoke_subject('sam')"
+[[ $(sql -c "SELECT subject FROM shanraq.tokens") == other ]]
+echo 'PostgreSQL session rotation, access changes, expiry and revocation checks passed.'
+
 statements() {
   for name in enqueue claim finish; do
     echo "PREPARE $name AS"

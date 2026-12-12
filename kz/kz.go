@@ -57,7 +57,7 @@ func Localize(w http.ResponseWriter, r *http.Request) string {
 	return lang
 }
 
-// Tenge formats an integer number of tiyn, using non-breaking spaces.
+// Tenge formats prices with non-breaking spaces. One Kazakhstani tenge (KZT) equals 100 tiyn.
 // For example, Tenge(123450) returns "1 234,50 ₸".
 func Tenge(tiyn int64) string {
 	digits := strconv.FormatInt(tiyn, 10)

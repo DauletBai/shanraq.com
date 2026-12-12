@@ -30,7 +30,7 @@ func TestGoSourceText(t *testing.T) {
 
 func TestSyntaxHighlighting(t *testing.T) {
 	h := routes()
-	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 5, "/cli": 0} {
+	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 6, "/cli": 0} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		body := w.Body.String()

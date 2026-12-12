@@ -16,7 +16,7 @@ var source string
 
 type item struct {
 	Name string `json:"name"`
-	Tiyn int64  `json:"price_tiyn"`
+	Tiyn int64  `json:"price_tiyn"` // 100 tiyn equal one Kazakhstani tenge (KZT).
 }
 type menu struct {
 	Currency string `json:"currency"`

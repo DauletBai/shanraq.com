@@ -61,7 +61,7 @@ func TestProject(t *testing.T) {
 	if err := run(products); err == nil {
 		t.Fatal("overwrote resource")
 	}
-	for _, file := range []string{"migrations/000000_runtime.up.sql", "views/layouts/base.html", "views/pages/home.html", "views/partials/header.html", "public/app.css", "seeds/products.sql", "migrations/000001_create_products.up.sql"} {
+	for _, file := range []string{"migrations/000000_runtime.up.sql", "migrations/000000_sessions.up.sql", "views/layouts/base.html", "views/pages/home.html", "views/partials/header.html", "public/app.css", "seeds/products.sql", "migrations/000001_create_products.up.sql"} {
 		read(file)
 	}
 	read("migrations/000002_create_orders.down.sql")

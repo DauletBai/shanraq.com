@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
@@ -24,7 +25,7 @@ type Principal struct {
 
 type subjectKey struct{}
 
-// Subject returns the subject authenticated by Require.
+// Subject returns the subject authenticated by bearer or session middleware.
 func Subject(ctx context.Context) (string, bool) {
 	id, ok := ctx.Value(subjectKey{}).(string)
 	return id, ok
@@ -122,6 +123,19 @@ func (s Tokens) Lookup(ctx context.Context, digest [32]byte) (Principal, error) 
 	}
 	err = json.Unmarshal(b, &p.Permissions)
 	return p, err
+}
+
+//go:embed sql/revoke_subject.sql
+var revokeSubjectSQL string
+
+// RevokeSubject removes all bearer tokens for the exact subject used at issuance.
+// Applications must authorize this operation before calling it.
+func (s Tokens) RevokeSubject(ctx context.Context, subject string) error {
+	if strings.TrimSpace(subject) == "" {
+		return ErrInvalid
+	}
+	_, err := s.DB.ExecContext(ctx, revokeSubjectSQL, subject)
+	return err
 }
 
 func (s Tokens) Revoke(ctx context.Context, token string) error {

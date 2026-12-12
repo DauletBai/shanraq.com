@@ -38,7 +38,7 @@ go run .</code></pre>
   </section>
   <section id="validation">
     <h2>Validation</h2>
-    <p>Import <code>shanraq.com/validation</code> and edit <code>Validate</code> in a generated resource. Each field keeps the first error code. This example checks a product name and a price in tiyn.</p>
+    <p>Import <code>shanraq.com/validation</code> and edit <code>Validate</code> in a generated resource. Each field keeps the first error code. The Go field <code>PriceTiyn</code> maps to <code>price_tiyn</code> in JSON. A tiyn is one hundredth of a Kazakhstani tenge (KZT). Storing 15000 tiyn as an integer represents 150.00 KZT exactly.</p>
     <pre>{{template "go" `func Validate(in Input) map[string]string {
     fields := map[string]string{}
     validation.Check(fields, "name", in.Name,
@@ -66,7 +66,24 @@ shnrq seed &gt; seed.sql</code></pre>
   </section>
   <section id="auth">
     <h2>Authentication and permissions</h2>
-    <p>After verifying an identity, issue a short-lived bearer token with server-selected permissions. Protect routes explicitly. Generated CRUD endpoints are public by default.</p>
+    <p>Run <code>go run ./examples/accounts</code> and open <code>http://localhost:8082</code>. Create a test account, then try both protected routes. Members can read reports. The admin route requires a separate role.</p>
+    <pre>{{template "go" `sessions, err := auth.NewSessions(auth.NewMemoryStore(), auth.SessionOptions{
+    AllowRegistration: true,
+    DefaultRoles: []string{"member"},
+    Roles: map[string][]string{
+        "member": {"reports:read"},
+        "admin":  {"reports:read", "reports:publish"},
+    },
+})
+if err != nil {
+    return err
+}
+sessions.Register(mux)
+mux.Handle("GET /reports", sessions.Require("reports:read")(list))
+mux.Handle("GET /admin", sessions.RequireRole("admin")(admin))`}}</pre>
+    <p>Registration is off by default. Send JSON with <code>username</code> and <code>password</code> to <code>POST /auth/register</code>, then <code>POST /auth/login</code>. Include <code>X-Shanraq-Request: 1</code> on every write. <code>GET /auth/me</code> returns the current roles and permissions. <code>POST /auth/logout-all</code> ends all browser sessions.</p>
+    <p>Use <code>auth.NewPostgresStore(db)</code> for persistent accounts. Only trusted server code should call <code>sessions.SetAccess</code>. Changing access or a password revokes existing sessions. Generated CRUD endpoints remain public until you protect them.</p>
+    <p>API clients can use independent bearer tokens. After verifying an identity, issue a short-lived token with server-selected permissions.</p>
     <pre>{{template "go" `tokens := auth.Tokens{DB: db}
 protect := auth.Require(tokens.Lookup, "reports:create")
 mux.Handle("POST /reports", protect(create))`}}</pre>
@@ -94,7 +111,7 @@ mux.Handle("POST /reports", protect(create))`}}</pre>
 <section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a local framework link. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
 cd shop</code></pre></section>
 <section id="page"><h2>page</h2><p>Create a public HTML page. Use lowercase words separated by hyphens.</p><pre><code>shnrq page about-us</code></pre></section>
-<section id="resource"><h2>resource</h2><p>Generate a CRUD API, typed Go models, PostgreSQL queries, migrations and sample data. Supported types are string, int64 and bool.</p><pre><code>shnrq resource products name:string price_tiyn:int64 active:bool</code></pre></section>
+<section id="resource"><h2>resource</h2><p>Generate a CRUD API, typed Go models, PostgreSQL queries, migrations and sample data. Supported types are string, int64 and bool. The example stores prices in tiyn, the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).</p><pre><code>shnrq resource products name:string price_tiyn:int64 active:bool</code></pre></section>
 <section id="wire"><h2>wire</h2><p>Rebuild constructor calls in routes_gen.go after changing the set of resources.</p><pre><code>shnrq wire</code></pre></section>
 <section id="migrate"><h2>migrate</h2><p>Print a transactional PostgreSQL script. Applied files are skipped and checksums guard against edits.</p><pre><code>shnrq migrate &gt; migrate.sql</code></pre></section>
 <section id="seed"><h2>seed</h2><p>Print a separate script with sample records for a development database. Review the output before running it.</p><pre><code>shnrq seed &gt; seed.sql</code></pre></section>

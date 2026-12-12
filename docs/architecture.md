@@ -75,7 +75,9 @@ worker leases, retry policy and schedule deduplication.
 
 ## Current limits
 
-The application supplies its PostgreSQL driver and identity provider. The
-framework has no hosted module distribution setup or bundled login UI.
+The application supplies its PostgreSQL driver and defines access policy.
+The [accounts example](../examples/accounts/) shows a login UI for the
+[session API](auth.md). Applications handle identity verification and recovery.
+The framework has no hosted module distribution setup.
 The local module replacement keeps development independent of external
 services. No production throughput or latency targets have been measured.

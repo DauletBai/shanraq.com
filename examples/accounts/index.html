@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Accounts · Shanraq</title>
+  <link rel="icon" href="/assets/brand/shanraq.svg">
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/theme.css">
+  <script defer src="/app.js"></script>
+  <style>
+    body { max-width:66rem; margin:auto; padding:0 5%; min-height:100dvh; display:flex; flex-direction:column }
+    header,footer,.actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+    header { padding:20px 0; border-bottom:1px solid var(--line) }
+    main { width:min(100%,27rem); margin:auto; padding:44px 0 }
+    h1 { font-size:2.5rem; letter-spacing:-.04em; line-height:1.1; margin:0 0 14px; overflow-wrap:anywhere }
+    p,footer { color:var(--ink-soft); font-size:.94rem }
+    label { display:block; font-size:.9rem; font-weight:550; margin-top:18px }
+    input { width:100%; margin-top:6px; padding:11px; color:inherit; background:var(--surface); border:1px solid var(--line-strong); border-radius:8px }
+    .actions { margin-top:24px }
+    .btn { flex:auto }
+    button:disabled { opacity:.6; cursor:wait }
+    button.link { color:var(--accent); text-decoration:underline; text-underline-offset:3px }
+    footer { border-top:1px solid var(--line); padding:20px 0; font-size:.85rem }
+    #status { min-height:1.55em; margin:16px 0 0 }
+    #status.error { color:var(--accent) }
+    details { border-block:1px solid var(--line); margin:24px 0; padding:16px 0 }
+    summary { cursor:pointer }
+    code { font-size:.85em; background:var(--surface-2); padding:4px; border-radius:4px }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a>
+    {{template "toggle.html"}}
+  </header>
+  <main>
+    <section id="guest">
+      <h1 id="heading">Sign in</h1>
+      <p>Use a test account. This local demo clears all accounts when the server restarts.</p>
+      <form id="credentials" method="post" action="/auth/login">
+        <label>Username<input name="username" autocomplete="username" required maxlength="64" minlength="3" autocapitalize="none"></label>
+        <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+        <p id="hint" hidden>Use 3–64 letters (a–z), digits, dots, hyphens or underscores. Start with a letter or digit. Choose a test password of at least 15 characters.</p>
+        <div class="actions"><button class="btn primary" id="submit">Sign in</button><button class="btn" type="button" id="switch">Create account</button></div>
+      </form>
+    </section>
+    <section id="account" hidden>
+      <h1 id="name"></h1>
+      <p>Roles <code id="roles"></code></p>
+      <p>Permissions <code id="grants"></code></p>
+      <p>Try both routes. Members can read reports. Only administrators can open the admin area.</p>
+      <div class="actions"><button class="btn" data-check="/reports">Read reports</button><button class="btn" data-check="/admin">Open admin area</button></div>
+      <details>
+        <summary>Change password</summary>
+        <form id="change" method="post" action="/auth/password">
+          <label>Current password<input name="current_password" type="password" required autocomplete="current-password"></label>
+          <label>New password<input name="new_password" type="password" required autocomplete="new-password"></label>
+          <p>Use at least 15 characters. Changing your password signs you out everywhere.</p>
+          <button class="btn primary">Update password</button>
+        </form>
+      </details>
+      <div class="actions"><button class="link" data-logout="/auth/logout">Sign out</button><button class="link" data-logout="/auth/logout-all">Sign out everywhere</button></div>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+  <footer><span>Shanraq.com — Web Framework</span><span>Session example</span></footer>
+</body>
+</html>
