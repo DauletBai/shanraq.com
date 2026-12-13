@@ -1,0 +1,152 @@
+# Production readiness
+
+Use this guide for a new `shnrq` application or the Shanraq documentation
+site. The starter serves embedded pages, public assets and probes. In
+production it leaves demo resource routes unregistered. An application
+owner must connect persistent stores and authorize access before exposing
+those endpoints. Review handwritten routes separately.
+
+## Build and check
+
+Run these commands in the **generated application** directory.
+
+```sh
+make release
+export APP_ENV=production
+export HTTP_ALLOWED_HOSTS=app.example.com
+export HTTP_ADDR=127.0.0.1:8090
+bin/server -check
+bin/server
+```
+
+The release target runs vet and tests, then builds a single binary with
+CGO disabled and build paths trimmed. The framework checkout referenced
+by the local `replace` directive must be present at build time. A temporary
+Go workspace keeps that checkout path out of the module build metadata.
+Record the framework revision alongside the release. Build on
+the target platform or cross-compile after running tests on the host.
+
+```sh
+make check
+GOOS=linux GOARCH=amd64 make build OUT=bin/server-linux-amd64
+```
+
+For the documentation site, build `./cmd/site` from the framework checkout.
+Both binaries support `-check`. It validates the environment and constructs
+the routes and embedded views without opening a port. It does not check DNS,
+port availability, proxy configuration, external stores or unused credentials.
+
+From a second terminal, verify the running process.
+
+```sh
+curl -fsS -H 'Host: app.example.com' http://127.0.0.1:8090/healthz
+curl -fsS -H 'Host: app.example.com' http://127.0.0.1:8090/readyz
+```
+
+## HTTP settings
+
+`config.LoadHTTP()` reads the process environment once. Unset variables
+receive defaults. Empty or malformed values fail startup. No dotenv files
+are read. Restart with updated settings to apply changes.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| APP_ENV | development | Either development or production |
+| HTTP_ADDR | 127.0.0.1:8080 | Listen address with a numeric port. Port 0 requests an available port |
+| HTTP_ALLOWED_HOSTS | Unset | Comma-separated literal hosts, including any explicit ports. Required in production |
+| HTTP_ACCESS_LOG | 0 | Enable JSON request logs with 1 or true |
+| HTTP_DRAIN_DELAY | 0s | Time to keep serving traffic after readiness fails. Set this to cover upstream probe propagation |
+| HTTP_SHUTDOWN_TIMEOUT | 10s | Positive deadline for active HTTP connections after the drain delay |
+
+Use a hostname or bracketed IPv6 address in the host list. Include the Host
+sent by probes and preserve the intended Host at the proxy. A mismatch
+returns 421. Keep the HTTP listener private and terminate HTTPS at your
+reverse proxy. See [HTTP security](security.md) for HSTS and host policy.
+The starter logs JSON to stdout and excludes successful access logs by default.
+
+## Credentials
+
+Load required credentials explicitly in `run` before the `-check` branch.
+Prefer a private file supplied by the deployment secret manager. See the
+[OWASP guidance on secret distribution](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).
+Keep the files outside the source tree and the embedded public filesystem.
+
+```go
+password, err := config.LoadSecret("SMTP_PASSWORD")
+if err != nil {
+    return err
+}
+mailer.Password = password.Reveal()
+```
+
+Provide exactly one of `SMTP_PASSWORD_FILE` (a trusted regular file path)
+and `SMTP_PASSWORD` (a direct value). The limit is 64 KiB. Empty values
+and NUL bytes fail. File input loses one trailing LF or CRLF. Spaces and
+direct values are preserved. Errors omit paths and values. The Secret
+type redacts direct fmt, slog and JSON output. A string returned by
+`Reveal` has no redaction. Never log that string or a client configuration
+containing it. Plan credential rotation and restart instances deliberately.
+
+## Lifecycle and existing applications
+
+New projects use the following pattern. Import `shanraq.com`,
+`shanraq.com/config` and `shanraq.com/observe`. Use a lifetime context
+cancelled by SIGINT or SIGTERM. Register probes once.
+
+```go
+cfg, err := config.LoadHTTP()
+if err != nil {
+    return err
+}
+mux := http.NewServeMux()
+mux.HandleFunc("GET /healthz", observe.Health)
+mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second, db.PingContext))
+// Add authorized application routes here.
+return shanraq.Run(ctx, cfg, mux)
+```
+
+Omit the database check for a static application. Pass a plain mux to
+`Run`. It applies the host policy, browser protection and monitor once.
+Use `shanraq.Handler(cfg, mux)` to test the same stack or run a custom
+server. Existing `ListenAndServe` and `Serve` callers keep their lifecycle.
+Upgrading a checkout does not rewrite previously generated main files.
+
+1. Cancellation makes `/readyz` return 503 and cancels dependency probes.
+   During the optional delay, `/healthz` stays healthy and traffic continues.
+2. [HTTP shutdown](https://pkg.go.dev/net/http#Server.Shutdown) closes the
+   listener and waits for active requests. On timeout Shanraq closes the
+   remaining HTTP connections and reports an error.
+3. Stop and join workers before closing shared pools. Manage hijacked
+   connections separately. Give the process manager more time than both
+   intervals combined, including time for application cleanup.
+
+## Linux deployment
+
+The generated `deploy/server.service` is an optional systemd example.
+It assumes a dedicated unprivileged `shanraq` user and group, a read-only
+application tree and an HTTPS proxy on the same host. Review the service
+unit before installation. Set the real host in `deploy/server.env.example`
+and install the edited settings as `/etc/shanraq/server.env`. The unit sets
+`APP_ENV=production`. Keep that setting out of the override file.
+
+Install the reviewed binary as `/opt/shanraq/server` and the unit as
+`/etc/systemd/system/shanraq.service`. Keep both owned by the administrator.
+The service user needs read and execute access. Grant explicit writable
+directories if the application needs local storage. The unit runs
+`-check` before starting. Adjust
+[TimeoutStopSec](https://man7.org/linux/man-pages/man5/systemd.service.5.html)
+when changing shutdown budgets.
+
+Before switching traffic, verify host checks, readiness and a representative
+request through the proxy. Keep the previous binary and its configuration
+available for rollback. Stage compatible schema migrations separately and
+verify a backup restore before destructive changes. Review [database
+operations](runtime.md#postgresql) and [access control](auth.md).
+
+## Release tests
+
+Run `make test-production` from the framework checkout. The test generates
+a disposable app with a resource, builds it, checks host restrictions,
+verifies the demo API is absent, sends SIGTERM and observes both probes.
+When available, systemd-analyze checks the unit with the test executable
+substituted. This test does not install or start a system service.

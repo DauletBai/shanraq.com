@@ -1,7 +1,7 @@
 # HTTP security
 
-New applications wrap the mux with `security.Protect` inside the HTTP
-monitor. The policy targets a same-origin browser application with local
+New applications use [shanraq.Run](production.md) to wrap the mux with
+`security.Policy` inside the HTTP monitor. The policy targets a same-origin browser application with local
 assets. The monitor assigns a request ID to rejected requests and records
 their status. Existing applications can opt in by editing their route setup.
 
@@ -14,7 +14,8 @@ request and response writer, including streaming interfaces. It sets
 defaults before calling the handler. An explicit application header
 can override them. Review such overrides with the corresponding route.
 
-**Generated CRUD routes are public.** Decide which endpoints require
+**Generated demo CRUD routes are public in development.** The starter
+omits them in production. Decide which endpoints require
 [authentication and permissions](auth.md) before exposing them. Apply
 [rate limits](ratelimit.md) to sensitive actions and keep administration
 endpoints on a restricted listener.
@@ -60,7 +61,8 @@ Do not mark personalized responses public.
 
 ## Deployment
 
-The default middleware accepts any host and leaves HSTS unset. For a
+Without configuration the default middleware accepts any host and leaves HSTS unset.
+The production starter requires an explicit host list. For a
 fixed public origin, use an explicit policy in place of `security.Protect`.
 
 ```go

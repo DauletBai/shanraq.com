@@ -21,6 +21,10 @@ path. The generator copies the Go version from the framework and writes a
 local `replace` directive for `shanraq.com`. When working outside the
 checkout, pass `-local /path/to/shanraq.com` before the directory name.
 
+Run `make release` in the generated directory to test and build
+`bin/server`. See [production readiness](production.md) for configuration,
+deployment files and `bin/server -check`.
+
 Run all remaining commands from the application root.
 
 ## Add a page

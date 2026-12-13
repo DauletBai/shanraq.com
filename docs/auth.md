@@ -168,9 +168,19 @@ Keep the key outside the database and source tree. Use the same value on all
 instances and across restarts. Losing or changing the key without re-encrypting
 existing secrets prevents users from validating their authenticator codes.
 Keep tested backups of the key. Use a different key per deployment.
+Use [shanraq.com/config](production.md#credentials) for required credentials.
+The following example uses authenticated SMTP.
 
 ```go
-key, err := base64.StdEncoding.DecodeString(os.Getenv("SHANRAQ_SECURITY_KEY"))
+secret, err := config.LoadSecret("SHANRAQ_SECURITY_KEY")
+if err != nil {
+    return err
+}
+password, err := config.LoadSecret("SMTP_PASSWORD")
+if err != nil {
+    return err
+}
+key, err := base64.StdEncoding.DecodeString(secret.Reveal())
 if err != nil || len(key) != 32 {
     return errors.New("missing or invalid account security key")
 }
@@ -178,7 +188,7 @@ mailer := auth.SMTP{
     Address:  os.Getenv("SMTP_ADDRESS"),
     From:     os.Getenv("SMTP_FROM"),
     Username: os.Getenv("SMTP_USERNAME"),
-    Password: os.Getenv("SMTP_PASSWORD"),
+    Password: password.Reveal(),
 }
 sessions, err := auth.NewSessions(auth.NewPostgresStore(db), auth.SessionOptions{
     SecurityKey: key,

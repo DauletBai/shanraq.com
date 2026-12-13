@@ -129,6 +129,7 @@ TLS and request limits before deployment.
 | Package | Purpose |
 | --- | --- |
 | [shanraq.com](http.go) | HTTP lifecycle, middleware and typed JSON and HTML responses |
+| [config](config/) | [HTTP settings, secret files and production startup](docs/production.md) |
 | [security](security/) | [Browser protections, host policy, HSTS and static files](docs/security.md) |
 | [validation](validation/) | Typed field rules and stable error codes |
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
@@ -265,7 +266,12 @@ through `log/slog` and return a generic 500 response.
 
 ## Persistence and deployment
 
-The generated application starts with a process-local store. Data disappears
+See the [production guide](docs/production.md) for release builds, the
+`-check` flag, environment settings, secret files, systemd and shutdown.
+The generated app and documentation site require `HTTP_ALLOWED_HOSTS`
+when `APP_ENV=production`. The generated app omits demo CRUD routes in this mode.
+
+In development the generated application uses a process-local store. Data disappears
 on restart. The routes have no authentication or access control. Keep the
 development server local until you add the policies required by your app.
 
@@ -275,7 +281,8 @@ and typed repositories without a runtime ORM. Run `shnrq migrate` and
 [database instructions](docs/runtime.md#postgresql) before applying them.
 
 Supply a configured and verified `*sql.DB` from the application, then replace
-`registerMemory(mux)` with `registerPostgres(mux, db)`. The application owns
+the whole development-only registration block with an authorized
+registration using `registerPostgres(mux, db)`. The application owns
 the connection pool and closes it after shutdown. Go's standard library
 provides `database/sql` and does not ship a PostgreSQL driver. The framework does
 not bundle a driver.
@@ -300,6 +307,7 @@ from the framework checkout.
 
 ```sh
 make check
+make test-production
 make test-postgres
 make test-repositories
 make bench
@@ -309,6 +317,7 @@ make perf-ci
 - `make check` checks formatting and the module graph, runs `go vet`, builds
   all packages and runs the Go tests with the race detector. The CLI tests
   also generate and test a separate application.
+- `make test-production` exercises a generated release binary on loopback, including SIGTERM.
 - `make test-postgres` requires Bash and the PostgreSQL server tools
   `initdb`, `pg_ctl` and `psql` on your PATH. Run it as a regular user.
   It starts a temporary cluster on a private Unix socket, checks migrations,

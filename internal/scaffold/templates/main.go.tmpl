@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"flag"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/config"
 	"shanraq.com/observe"
 	"shanraq.com/security"
 	"shanraq.com/view"
@@ -22,15 +24,14 @@ import (
 //go:embed views public
 var assets embed.FS
 
-func routes() http.Handler {
-	monitor := observe.New(observe.Options{
-		Logger:    slog.New(slog.NewJSONHandler(os.Stdout, nil)),
-		AccessLog: os.Getenv("HTTP_ACCESS_LOG") == "1",
-	})
+func routes(ctx context.Context, cfg config.HTTP) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", observe.Health)
-	mux.HandleFunc("GET /readyz", observe.Ready(time.Second))
-	registerMemory(mux)
+	mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second))
+	// Register persistent, authorized routes here for production.
+	if !cfg.Production {
+		registerMemory(mux)
+	}
 	templates, err := fs.Sub(assets, "views")
 	if err != nil {
 		panic(err)
@@ -51,19 +52,34 @@ func routes() http.Handler {
 	mux.Handle("GET /{$}", view.Handler(pages, "home", func(*http.Request) (Home, error) {
 		return Home{Heading: "Your application is running."}, nil
 	}))
-	return monitor.HTTP(security.Protect(mux))
+	return mux
 }
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	addr := os.Getenv("HTTP_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:8080"
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	check := flag.Bool("check", false, "validate configuration and routes without listening")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		slog.Error("unexpected arguments")
+		os.Exit(2)
 	}
-	slog.Info("starting server", "addr", addr)
-	if err := shanraq.ListenAndServe(ctx, addr, routes()); err != nil {
+	if err := run(*check); err != nil {
 		slog.Error("server", "error", err)
 		os.Exit(1)
 	}
+}
+
+func run(check bool) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	cfg, err := config.LoadHTTP()
+	if err != nil {
+		return err
+	}
+	mux := routes(ctx, cfg)
+	if check {
+		slog.Info("configuration valid", "production", cfg.Production)
+		return nil
+	}
+	return shanraq.Run(ctx, cfg, mux)
 }

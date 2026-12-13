@@ -1,13 +1,18 @@
 package main
 
 import (
+	"context"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"shanraq.com"
+	"shanraq.com/config"
 )
 
 func TestRoutes(t *testing.T) {
-	h := routes()
+	cfg := config.HTTP{}
+	h := shanraq.Handler(cfg, routes(t.Context(), cfg))
 	for _, path := range []string{"/healthz", "/readyz", "/", "/static/app.css", "/static/theme.css", "/static/theme.js", "/static/shanraq.svg", "/static/shanraq-light.svg", "/static/pulse-line.svg", "/static/pulse.svg"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -25,7 +30,8 @@ func TestRoutes(t *testing.T) {
 }
 
 func TestBrowserPolicy(t *testing.T) {
-	h := routes()
+	cfg := config.HTTP{}
+	h := shanraq.Handler(cfg, routes(t.Context(), cfg))
 	for _, path := range []string{"/static/", "/static/.private"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -40,4 +46,24 @@ func TestBrowserPolicy(t *testing.T) {
 	if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Request-ID") == "" {
 		t.Fatal(w)
 	}
+}
+
+func TestProduction(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	cfg := config.HTTP{Production: true, AllowedHosts: []string{"app.test"}}
+	h := shanraq.Handler(cfg, routes(ctx, cfg))
+	expect := func(url string, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+		if w.Code != want {
+			t.Errorf("%s: got %d, want %d", url, w.Code, want)
+		}
+	}
+	expect("http://other.test/", 421)
+	expect("http://app.test/readyz", 200)
+	stop()
+	expect("http://app.test/readyz", 503)
+	expect("http://app.test/healthz", 200)
 }

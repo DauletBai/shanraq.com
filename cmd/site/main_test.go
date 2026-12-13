@@ -4,10 +4,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"shanraq.com"
+	"shanraq.com/config"
 )
 
 func TestWebsite(t *testing.T) {
-	h := routes()
+	h := shanraq.Handler(config.HTTP{}, routes(t.Context()))
 	for path, want := range map[string]string{
 		"/healthz": `"status":"ok"`, "/readyz": `"status":"ok"`,
 		"/": "A web framework", "/docs": "Getting started", "/cli": "CLI reference", "/examples": "Live examples",
@@ -49,7 +52,7 @@ func TestWebsite(t *testing.T) {
 }
 
 func TestPrivateFiles(t *testing.T) {
-	h := routes()
+	h := shanraq.Handler(config.HTTP{}, routes(t.Context()))
 	for _, path := range []string{"/static/", "/assets/", "/assets/brand/", "/assets/toggle.html", "/templates/layout.html"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))

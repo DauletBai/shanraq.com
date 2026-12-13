@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"embed"
+	"flag"
 	"fmt"
 	"html/template"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 
 	"shanraq.com"
 	"shanraq.com/assets"
+	"shanraq.com/config"
 	"shanraq.com/examples/catalog/menu"
 	"shanraq.com/observe"
 	"shanraq.com/security"
@@ -50,14 +52,13 @@ type pageData struct {
 	Samples        []sample
 }
 
-func routes() http.Handler {
+func routes(ctx context.Context) http.Handler {
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{"highlightGo": highlightGo})
 	pages := template.Must(toggle.ParseFS(site, "templates/*.html"))
-	monitor := observe.New(observe.Options{AccessLog: true, Logger: slog.New(slog.NewJSONHandler(os.Stdout, nil))})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", observe.Health)
-	mux.HandleFunc("GET /readyz", observe.Ready(time.Second))
+	mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second))
 	for _, p := range []struct{ url, section, title string }{
 		{"/{$}", "home", "Shanraq.com — Web Framework"},
 		{"/docs", "docs", "Documentation · Shanraq"},
@@ -75,21 +76,37 @@ func routes() http.Handler {
 		fmt.Fprintf(w, "Hello, %s!", r.PathValue("name"))
 	})
 	menu.Register(mux, "/examples/catalog")
-	return monitor.HTTP(security.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Language", "en")
 		mux.ServeHTTP(w, r)
-	})))
+	})
 }
+
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	addr := os.Getenv("HTTP_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:8080"
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	check := flag.Bool("check", false, "validate configuration and routes without listening")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		slog.Error("unexpected arguments")
+		os.Exit(2)
 	}
-	slog.Info("Shanraq.com — Web Framework", "addr", addr)
-	if err := shanraq.ListenAndServe(ctx, addr, routes()); err != nil {
+	if err := run(*check); err != nil {
 		slog.Error("server", "error", err)
 		os.Exit(1)
 	}
+}
+
+func run(check bool) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	cfg, err := config.LoadHTTP()
+	if err != nil {
+		return err
+	}
+	mux := routes(ctx)
+	if check {
+		slog.Info("configuration valid", "production", cfg.Production)
+		return nil
+	}
+	return shanraq.Run(ctx, cfg, mux)
 }

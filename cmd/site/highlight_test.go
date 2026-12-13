@@ -7,6 +7,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"shanraq.com"
+	"shanraq.com/config"
 )
 
 func TestGoSourceText(t *testing.T) {
@@ -29,7 +32,7 @@ func TestGoSourceText(t *testing.T) {
 }
 
 func TestSyntaxHighlighting(t *testing.T) {
-	h := routes()
+	h := shanraq.Handler(config.HTTP{}, routes(t.Context()))
 	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 12, "/cli": 0} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -46,6 +49,7 @@ func TestSyntaxHighlighting(t *testing.T) {
 				`<section id="ratelimit">`, `href="/docs#ratelimit"`,
 				`<section id="observe">`, `href="/docs#observe"`,
 				`<section id="security">`, `href="/docs#security"`,
+				`<section id="production">`, `href="/docs#production"`, `bin/server -check`,
 				`<section id="performance">`, `href="/docs#performance"`,
 			} {
 				if !strings.Contains(html.UnescapeString(body), part) {

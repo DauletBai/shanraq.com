@@ -1,0 +1,24 @@
+[Unit]
+Description=Shanraq web application
+After=network.target
+
+[Service]
+Type=exec
+User=shanraq
+Group=shanraq
+WorkingDirectory=/opt/shanraq
+Environment=APP_ENV=production
+EnvironmentFile=/etc/shanraq/server.env
+ExecStartPre=/opt/shanraq/server -check
+ExecStart=/opt/shanraq/server
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

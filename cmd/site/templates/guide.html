@@ -15,6 +15,7 @@
   <a href="#cache">Caching</a>
   <a href="#ratelimit">Rate limits</a>
   <a href="#observe">Observability</a>
+  <a href="#production">Production readiness</a>
   <a href="#performance">Performance</a>
 </aside>
 <article>
@@ -45,12 +46,12 @@ go run .</code></pre>
   </section>
   <section id="security">
     <h2>HTTP security</h2>
-    <p>New projects apply <code>security.Protect</code> to the mux. It sets browser security headers and checks cross-origin writes. Keep scripts and styles in local files. Use <code>security.Static</code> for a dedicated public directory.</p>
+    <p>New projects apply <code>security.Policy</code> through <code>shanraq.Run</code>. It sets browser security headers and checks cross-origin writes. Keep scripts and styles in local files. Use <code>security.Static</code> for a dedicated public directory.</p>
     <pre>{{template "go" `policy := security.Policy{
     AllowedHosts: []string{"app.example.com"},
 }
 return monitor.HTTP(policy.Wrap(mux))`}}</pre>
-    <p>Generated CRUD routes are public. Add authentication and permissions before publishing private data. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/security.md">security guide</a> for TLS, HSTS, host checks and request limits.</p>
+    <p>Demo CRUD routes are public in development and disabled in production. Add authentication and permissions before publishing private data. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/security.md">security guide</a> for TLS, HSTS, host checks and request limits.</p>
   </section>
   <section id="validation">
     <h2>Validation</h2>
@@ -78,7 +79,7 @@ return monitor.HTTP(policy.Wrap(mux))`}}</pre>
     <pre><code>shnrq resource products name:string price_tiyn:int64 active:bool
 shnrq migrate &gt; migrate.sql
 shnrq seed &gt; seed.sql</code></pre>
-    <p>Review the scripts before running them in PostgreSQL. The application starts with in-memory data. To persist records, supply a PostgreSQL driver and connection pool, then use <code>registerPostgres(mux, db)</code> in place of <code>registerMemory(mux)</code>.</p>
+    <p>Review the scripts before running them in PostgreSQL. The application starts with in-memory data. To persist records, supply a PostgreSQL driver and connection pool, then use <code>registerPostgres(mux, db)</code> with authorization in place of the entire development-only block.</p>
     <p>Use <code>postgres.PoolConfig</code> to set a connection budget and <code>observe.PoolMetrics(db)</code> to monitor waits on a protected listener. Generated repositories provide <code>Page</code> for cursor pagination and <code>InsertBatch</code> for up to 256 rows per statement. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md">PostgreSQL guide</a>.</p>
   </section>
   <section id="auth">
@@ -193,6 +194,19 @@ admin.HandleFunc("GET /metrics", monitor.Metrics)
 handler := monitor.HTTP(mux)`}}</pre>
     <p>Serve <code>admin</code> on a separate, protected listener. Use <code>monitor.Measure(mux)</code> for metrics and panic handling without request IDs or routine access logs. Run <code>make bench</code> to measure the cost of each mode.</p>
     <p>Run <code>go run ./examples/observe</code> and open <a href="http://localhost:8085">localhost:8085</a>. Pause the sample dependency to see readiness change while liveness stays healthy.</p>
+  </section>
+  <section id="production">
+    <h2>Production readiness</h2>
+    <p>Run these commands in a generated application directory. The release target runs vet and tests before building a single executable. Use <code>-check</code> to validate settings and routes without opening a port.</p>
+    <pre><code>make release
+export APP_ENV=production
+export HTTP_ADDR=127.0.0.1:8090
+export HTTP_ALLOWED_HOSTS=127.0.0.1:8090
+bin/server -check
+bin/server</code></pre>
+    <p>Open <a href="http://127.0.0.1:8090/readyz">the readiness probe</a>. For deployment, set the allowed hosts to match your proxy and health checks. The production starter skips in-memory resource routes. Connect a persistent store and add authorization before enabling private endpoints.</p>
+    <p>Load required credentials with <code>config.LoadSecret</code> before the check branch. Provide either a direct value or a private file using the <code>_FILE</code> suffix. Keep credentials outside the public asset tree.</p>
+    <p>On SIGTERM, readiness changes to 503. Set <code>HTTP_DRAIN_DELAY</code> for the load balancer to react. Active requests then have <code>HTTP_SHUTDOWN_TIMEOUT</code> to finish. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md">deployment guide</a> for Linux service settings and rollback.</p>
   </section>
   <section id="performance">
     <h2>Performance</h2>

@@ -33,22 +33,35 @@ func ListenAndServe(ctx context.Context, addr string, h http.Handler) error {
 
 // Serve takes ownership of ln. An expired shutdown deadline forces connections closed.
 func Serve(ctx context.Context, ln net.Listener, server *http.Server, grace time.Duration) error {
+	return serve(ctx, ln, server, 0, grace)
+}
+
+func serve(ctx context.Context, ln net.Listener, server *http.Server, delay, grace time.Duration) error {
 	done := make(chan error, 1)
-	go func() { done <- server.Serve(ln) }()
-	var err error
+	go func() {
+		err := server.Serve(ln)
+		if errors.Is(err, http.ErrServerClosed) {
+			err = nil
+		}
+		done <- err
+	}()
 	select {
-	case err = <-done:
+	case err := <-done:
+		return err
 	case <-ctx.Done():
+		if delay > 0 {
+			select {
+			case err := <-done:
+				return err
+			case <-time.After(delay):
+			}
+		}
 		shutdown, cancel := context.WithTimeout(context.Background(), grace)
 		defer cancel()
 		if stopErr := server.Shutdown(shutdown); stopErr != nil {
 			_ = server.Close()
 			return stopErr
 		}
-		err = <-done
+		return <-done
 	}
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
-	}
-	return err
 }

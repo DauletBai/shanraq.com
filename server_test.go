@@ -45,3 +45,68 @@ func TestServe(t *testing.T) {
 		}
 	}
 }
+
+func TestActiveRequestShutdown(t *testing.T) {
+	for _, force := range []bool{false, true} {
+		t.Run(map[bool]string{false: "drain", true: "deadline"}[force], func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			started, stopping, release, finished := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+			server := shanraq.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer close(finished)
+				close(started)
+				select {
+				case <-release:
+					w.WriteHeader(http.StatusNoContent)
+				case <-r.Context().Done():
+				}
+			}))
+			server.RegisterOnShutdown(func() { close(stopping) })
+			grace := 2 * time.Second
+			if force {
+				grace = 20 * time.Millisecond
+			}
+			done := make(chan error, 1)
+			go func() { done <- shanraq.Serve(ctx, ln, server, grace) }()
+			response := make(chan int, 1)
+			go func() {
+				client := http.Client{Timeout: 5 * time.Second}
+				res, err := client.Get("http://" + ln.Addr().String() + "/")
+				if err != nil {
+					response <- 0
+					return
+				}
+				res.Body.Close()
+				response <- res.StatusCode
+			}()
+			wait := func(ch <-chan struct{}) {
+				t.Helper()
+				select {
+				case <-ch:
+				case <-time.After(6 * time.Second):
+					t.Fatal("server did not progress")
+				}
+			}
+			wait(started)
+			cancel()
+			wait(stopping)
+			if !force {
+				close(release)
+			}
+			err = <-done
+			wait(finished)
+			status := <-response
+			if force {
+				if !errors.Is(err, context.DeadlineExceeded) || status != 0 {
+					t.Fatal(err, status)
+				}
+			} else if err != nil || status != http.StatusNoContent {
+				t.Fatal(err, status)
+			}
+		})
+	}
+}

@@ -51,6 +51,12 @@ jobs:
         env:
           GOPROXY: https://proxy.golang.org
           GOTOOLCHAIN: local
+      - name: Exercise a production release and SIGTERM
+        if: matrix.target == 'check'
+        run: make test-production
+        env:
+          GOPROXY: "off"
+          GOTOOLCHAIN: local
       - name: Measure HTTP overhead
         if: matrix.target == 'check'
         run: make bench

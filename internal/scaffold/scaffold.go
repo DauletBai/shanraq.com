@@ -101,7 +101,9 @@ func New(dir, module, local string) error {
 	if _, err = goOutput(dir, "mod", "edit", "-go="+version, "-require=shanraq.com@v0.0.0", "-replace=shanraq.com="+root); err != nil {
 		return err
 	}
-	output := map[string][]byte{}
+	output := map[string][]byte{
+		filepath.Join(dir, ".gitignore"): []byte("/bin/\n.env\n.env.*\n*.local\n/secrets/\n*.key\n*.pem\n"),
+	}
 	for _, file := range []string{"main.go", "main_test.go", "routes_gen.go"} {
 		b, err := render(file, nil)
 		if err != nil {

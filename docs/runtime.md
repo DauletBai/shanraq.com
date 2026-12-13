@@ -8,7 +8,7 @@ assume that the application supplies a PostgreSQL driver and a connected
 
 ## HTTP security
 
-The starter wraps routes with `security.Protect` and serves the embedded
+The starter applies `security.Policy` through [shanraq.Run](production.md) and serves the embedded
 public tree through `security.Static`. Keep scripts and styles in local
 files. See [HTTP security](security.md) for policies and deployment settings.
 
@@ -55,7 +55,7 @@ For a page with request data, create `views/pages/products/show.html`.
 <p>{{.Description}}</p>
 ```
 
-Bind the loader in `routes()` after parsing templates.
+Bind the loader in `routes(ctx, cfg)` after parsing templates.
 
 ```go
 type ProductPage struct {
@@ -117,7 +117,7 @@ failure. Keep user data out of error codes.
 
 The default HTTP 422 response contains only `error` and `fields`.
 To include messages, import `shanraq.com/kz` in the generated `main.go`
-and replace the final `return mux` in `routes()` with this line.
+and replace the final `return mux` in `routes(ctx, cfg)` with this line.
 
 ```go
 return shanraq.Chain(mux, shanraq.WithValidationMessages(kz.ValidationMessages))

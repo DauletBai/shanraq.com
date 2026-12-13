@@ -70,3 +70,7 @@ perf-profile:
 
 perf-ci:
 	bash scripts/perf/regression.sh
+
+.PHONY: test-production
+test-production: build
+	bash scripts/test-production.sh

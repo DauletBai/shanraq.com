@@ -32,11 +32,19 @@ type attempt struct {
 // probes share one attempt. Checks must honor cancellation. A stuck check
 // keeps readiness false without spawning additional workers.
 func Ready(timeout time.Duration, checks ...func(context.Context) error) http.HandlerFunc {
+	return ReadyUntil(context.Background(), timeout, checks...)
+}
+
+// ReadyUntil returns unavailable as soon as the application lifetime ends.
+// In-flight probes stop waiting even if a dependency has not returned.
+func ReadyUntil(lifetime context.Context, timeout time.Duration, checks ...func(context.Context) error) http.HandlerFunc {
 	if timeout <= 0 {
 		panic("observe: positive readiness timeout required")
 	}
 	if len(checks) == 0 {
-		return Health
+		return func(w http.ResponseWriter, _ *http.Request) {
+			probe(w, lifetime.Err() == nil)
+		}
 	}
 	checks = slices.Clone(checks)
 	var mu sync.Mutex
@@ -47,7 +55,7 @@ func Ready(timeout time.Duration, checks ...func(context.Context) error) http.Ha
 		if current != nil {
 			return current
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		ctx, cancel := context.WithTimeout(lifetime, timeout)
 		a := &attempt{done: make(chan struct{}), ctx: ctx}
 		current = a
 		go func() {
@@ -71,16 +79,20 @@ func Ready(timeout time.Duration, checks ...func(context.Context) error) http.Ha
 		return a
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
+		if lifetime.Err() != nil {
+			probe(w, false)
+			return
+		}
 		a := start()
 		select {
 		case <-r.Context().Done():
 			return
 		case <-a.done:
-			probe(w, a.ok)
+			probe(w, a.ok && lifetime.Err() == nil)
 		case <-a.ctx.Done():
 			select {
 			case <-a.done:
-				probe(w, a.ok)
+				probe(w, a.ok && lifetime.Err() == nil)
 			default:
 				probe(w, false)
 			}

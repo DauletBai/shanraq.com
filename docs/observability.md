@@ -32,7 +32,8 @@ mux to capture the matched route and count cache hits, denials and handler
 failures. Place probes on a separate mux to exclude them from totals.
 
 New `shnrq` applications already wrap the mux and register both probes.
-Edit the existing registrations when adding dependencies. The generated
+Add dependencies to `observe.ReadyUntil(ctx, time.Second, db.PingContext)`
+to preserve [shutdown readiness](production.md). The generated
 app leaves the metrics endpoint unregistered. Register it explicitly
 on your administration server. Set `HTTP_ACCESS_LOG=1` to enable access
 logs for all requests. Server failures are logged in either mode.
