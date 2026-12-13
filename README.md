@@ -123,6 +123,7 @@ optionally add localized messages alongside the field codes.
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
 | [auth](auth/) | [Accounts, sessions, roles and permissions](docs/auth.md), bearer tokens |
+| [cache](cache/) | [Typed query results and public HTTP responses in memory or PostgreSQL](docs/cache.md) |
 | [storage](storage/) | [Local and S3 uploads, image previews and expiring download links](docs/storage.md) |
 | [mail](mail/) and [notification](notification/) | [Localized email, private inboxes and queued delivery](docs/notifications.md) |
 | [queue](queue/) and [scheduler](scheduler/) | PostgreSQL jobs, retries and recurring work |
@@ -143,6 +144,15 @@ to review security events.
 
 See the [authentication guide](docs/auth.md) for PostgreSQL setup, access
 policies, authenticator enrollment and SMTP delivery.
+
+## Try caching
+
+Run `go run ./examples/cache` and open [localhost:8083](http://localhost:8083/).
+Select **Load report** twice to compare a miss and a hit. After ten seconds,
+the handler renders again using the same one-minute query result. Select
+**Clear tag** and **Send 10 requests** to see how many times the query runs.
+
+See the [cache guide](docs/cache.md) for PostgreSQL setup and HTTP limits.
 
 ## Try file storage
 

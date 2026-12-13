@@ -184,3 +184,32 @@ file_sql "EXECUTE file_drop('other','$file_id')"
 file_sql "EXECUTE file_drop('reader','$file_id')"
 [[ -z $(file_sql "EXECUTE file_find('$file_id')") ]]
 echo 'PostgreSQL file catalog ownership, pagination and deletion checks passed.'
+
+# Use fresh connections to check persistence and the exact embedded cache SQL.
+cache_sql() {
+  {
+    for name in get put remove invalidate prune; do
+      echo "PREPARE cache_$name AS"
+      cat "$root/cache/sql/$name.sql"
+      echo ';'
+    done
+    echo "$1"
+  } | sql
+}
+cache_sql "EXECUTE cache_put('a','first','[\"old\"]',60000000);
+           EXECUTE cache_put('a','second','[\"shop\",\"tea\"]',60000000);
+           EXECUTE cache_put('b','other','[\"other\"]',60000000);
+           EXECUTE cache_put('c','untagged','[]',60000000);
+           EXECUTE cache_invalidate('[\"old\"]');"
+[[ $(cache_sql "EXECUTE cache_get('a')") == '\x7365636f6e64' ]]
+cache_sql "EXECUTE cache_invalidate('[\"tea\",\"other\"]');"
+[[ -z $(cache_sql "EXECUTE cache_get('a'); EXECUTE cache_get('b');") ]]
+[[ $(cache_sql "EXECUTE cache_get('c')") == '\x756e746167676564' ]]
+cache_sql "EXECUTE cache_put('d','expired','[]',1);"
+[[ -z $(cache_sql "EXECUTE cache_get('d')") ]]
+[[ $(sql -c "SELECT count(*) FROM shanraq.cache_entries") == 2 ]]
+cache_sql "EXECUTE cache_prune;"
+[[ $(sql -c "SELECT key FROM shanraq.cache_entries") == c ]]
+cache_sql "EXECUTE cache_remove('c');"
+[[ $(sql -c "SELECT count(*) FROM shanraq.cache_entries") == 0 ]]
+echo 'PostgreSQL cache persistence, replacement, tags, expiry and cleanup checks passed.'

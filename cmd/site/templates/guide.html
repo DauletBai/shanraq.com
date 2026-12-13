@@ -11,6 +11,7 @@
   <a href="#jobs">Background jobs</a>
   <a href="#notifications">Notifications</a>
   <a href="#storage">File storage</a>
+  <a href="#cache">Caching</a>
 </aside>
 <article>
   <h1>Documentation</h1>
@@ -137,6 +138,19 @@ if err != nil {
 files.Register(mux, sessions)`}}</pre>
     <p>Keep the disk open for the lifetime of the server. Supply a separate random 32-byte key for temporary links. Use <code>storage.NewS3</code> with a private bucket to switch backends.</p>
     <p>Grant <code>files:read</code> and <code>files:write</code> to manage personal files. Public uploads require <code>files:publish</code> too. Temporary links require <code>files:share</code> and read access. Send one multipart field named <code>file</code> to <code>POST /files</code> with <code>X-Shanraq-Request: 1</code>. JPEG and PNG uploads support a 320-pixel preview. PDF and UTF-8 text files download as attachments.</p>
+  </section>
+  <section id="cache">
+    <h2>Caching</h2>
+    <p>Share one cache across handlers. Use <code>cache.NewMemory</code> with an entry limit or <code>cache.NewPostgres(db)</code> with the generated cache migration. A miss runs the loader once for concurrent callers of the same key on this instance.</p>
+    <pre>{{template "go" `c := cache.NewMemory(1000)
+count, err := cache.Remember(ctx, c, "products:count", time.Minute,
+    func(ctx context.Context) (int64, error) {
+        var n int64
+        err := db.QueryRowContext(ctx, "SELECT count(*) FROM products").Scan(&n)
+        return n, err
+    }, "products")`}}</pre>
+    <p>After committing a change, call <code>c.Invalidate(ctx, "products")</code> and check the error. Expired entries stop matching immediately. Run <code>c.RunCleanup(ctx, time.Minute)</code> in a background goroutine to reclaim space.</p>
+    <p>Wrap a public GET handler with <code>cache.HTTP</code> and mark its response <code>Cache-Control: public</code>. Run <code>go run ./examples/cache</code> and open <a href="http://localhost:8083">localhost:8083</a> to compare HTTP hits with query runs and clear both by tag.</p>
   </section>
 </article>
 </div>

@@ -65,6 +65,7 @@ func TestProject(t *testing.T) {
 	read(example + "ru.html")
 	read("migrations/000000_user_notifications.up.sql")
 	read("migrations/000000_user_storage.up.sql")
+	read("migrations/000000_runtime_cache.up.sql")
 	products := []string{"resource", "products", "name:string", "price_tiyn:int64", "active:bool"}
 	if err := run(products); err != nil {
 		t.Fatal(err)
