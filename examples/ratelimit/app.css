@@ -9,7 +9,7 @@ p{margin:0 0 1.6rem;color:var(--ink-soft)}
 .tabs{padding:4px;background:var(--surface-2);border-radius:10px;gap:4px}
 .tabs label{position:relative;padding:.45rem 1rem;font-size:.92rem;border-radius:7px;color:var(--ink-soft);cursor:pointer}
 .tabs input{position:absolute;opacity:0;width:1px;height:1px}
-.tabs label:has(:checked){background:var(--surface);box-shadow:0 1px 4px #15151522;color:var(--ink);font-weight:600}
+.tabs label:has(:checked){background:var(--surface);box-shadow:0 1px 4px var(--shadow-color);color:var(--ink);font-weight:600}
 .tabs label:has(:focus-visible){outline:2px solid var(--accent)}
 select{font:inherit;color:var(--ink);border:1px solid var(--line-strong);border-radius:9px;padding:.6rem .8rem;background:var(--surface)}
 #hint{font-size:.93rem;margin:.9rem 0 1.6rem}
