@@ -24,6 +24,14 @@ type Principal struct {
 }
 
 type subjectKey struct{}
+type bearerKey struct{}
+
+// BearerID identifies the token verified by Require for this request.
+// It is a digest, never a credential or a substitute for authorization.
+func BearerID(ctx context.Context) ([32]byte, bool) {
+	id, ok := ctx.Value(bearerKey{}).([32]byte)
+	return id, ok
+}
 
 // Subject returns the subject authenticated by bearer or session middleware.
 func Subject(ctx context.Context) (string, bool) {
@@ -56,7 +64,8 @@ func Require(lookup Lookup, permissions ...string) func(http.Handler) http.Handl
 				deny()
 				return
 			}
-			p, err := lookup(r.Context(), sha256.Sum256([]byte(token)))
+			digest := sha256.Sum256([]byte(token))
+			p, err := lookup(r.Context(), digest)
 			if errors.Is(err, ErrInvalid) {
 				deny()
 				return
@@ -75,7 +84,8 @@ func Require(lookup Lookup, permissions ...string) func(http.Handler) http.Handl
 					return
 				}
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), subjectKey{}, p.Subject)))
+			ctx := context.WithValue(r.Context(), subjectKey{}, p.Subject)
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, bearerKey{}, digest)))
 		})
 	}
 }

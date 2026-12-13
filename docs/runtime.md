@@ -145,7 +145,8 @@ psql -X -v ON_ERROR_STOP=1 -d shanraq_dev -f seed.sql
 Each script uses a single PostgreSQL DO block and a transaction-scoped advisory
 lock. Files run in lexical order. The first migration installs the token and
 job tables in the `shanraq` schema. The [cache migration](cache.md) adds
-expiring entries with searchable tags. The sessions migration adds accounts and
+expiring entries with searchable tags. The [rate limit migration](ratelimit.md)
+adds shared quotas. The sessions migration adds accounts and
 browser sessions. Subsequent migrations add account security and private
 [notifications](notifications.md). The ledger records each path and SHA-256
 checksum. Applied files are skipped. Changing an applied file aborts the

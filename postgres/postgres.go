@@ -16,6 +16,9 @@ var RuntimeSQL string
 //go:embed migrations/000000_runtime_cache.up.sql
 var CacheSQL string
 
+//go:embed migrations/000000_runtime_ratelimit.up.sql
+var RateLimitSQL string
+
 //go:embed migrations/000000_sessions.up.sql
 var SessionsSQL string
 

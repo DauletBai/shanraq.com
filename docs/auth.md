@@ -90,7 +90,7 @@ An invalid login or expired session returns 401. A denied operation returns
 account fields return 422. The service limits registration, login and password
 changes together to ten requests per username per one-minute window and four
 concurrent attempts per service. It tracks at most 4,096 usernames per window.
-When limited, clients receive 429. Add shared abuse controls across replicas.
+When limited, clients receive 429. Use [shared rate limits](ratelimit.md) across replicas.
 
 ## Manage access from trusted code
 

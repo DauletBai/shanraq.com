@@ -12,6 +12,7 @@
   <a href="#notifications">Notifications</a>
   <a href="#storage">File storage</a>
   <a href="#cache">Caching</a>
+  <a href="#ratelimit">Rate limits</a>
 </aside>
 <article>
   <h1>Documentation</h1>
@@ -151,6 +152,20 @@ count, err := cache.Remember(ctx, c, "products:count", time.Minute,
     }, "products")`}}</pre>
     <p>After committing a change, call <code>c.Invalidate(ctx, "products")</code> and check the error. Expired entries stop matching immediately. Run <code>c.RunCleanup(ctx, time.Minute)</code> in a background goroutine to reclaim space.</p>
     <p>Wrap a public GET handler with <code>cache.HTTP</code> and mark its response <code>Cache-Control: public</code>. Run <code>go run ./examples/cache</code> and open <a href="http://localhost:8083">localhost:8083</a> to compare HTTP hits with query runs and clear both by tag.</p>
+  </section>
+  <section id="ratelimit">
+    <h2>Rate limits</h2>
+    <p>Share one limiter across handlers. This policy allows five requests immediately and restores one every two seconds. Extra requests return <code>429</code> with a <code>Retry-After</code> delay in seconds.</p>
+    <pre>{{template "go" `limits := ratelimit.NewMemory(10_000)
+policy := ratelimit.Policy{
+    Name: "reports", Every: 2 * time.Second, Burst: 5,
+}
+mux.Handle("GET /reports", shanraq.Chain(reports,
+    sessions.Require("reports:read"),
+    limits.HTTP(policy, ratelimit.ByUser),
+))`}}</pre>
+    <p>Use <code>ByIP</code> for the direct peer or <code>ByAPIKey</code> after <code>auth.Require</code> for each verified bearer token. Place the limiter before HTTP caching to count cache hits. Use <code>ratelimit.NewPostgres(db)</code> and the generated migration for shared quotas across processes. Call <code>limits.Prune(ctx)</code> periodically to reclaim fully refilled rows.</p>
+    <p>Run <code>go run ./examples/ratelimit</code> and open <a href="http://localhost:8084">localhost:8084</a> to try all three modes with disposable clients.</p>
   </section>
 </article>
 </div>

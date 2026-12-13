@@ -123,6 +123,7 @@ optionally add localized messages alongside the field codes.
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
 | [auth](auth/) | [Accounts, sessions, roles and permissions](docs/auth.md), bearer tokens |
+| [ratelimit](ratelimit/) | [Per-user, API key and IP quotas in memory or PostgreSQL](docs/ratelimit.md) |
 | [cache](cache/) | [Typed query results and public HTTP responses in memory or PostgreSQL](docs/cache.md) |
 | [storage](storage/) | [Local and S3 uploads, image previews and expiring download links](docs/storage.md) |
 | [mail](mail/) and [notification](notification/) | [Localized email, private inboxes and queued delivery](docs/notifications.md) |
@@ -144,6 +145,16 @@ to review security events.
 
 See the [authentication guide](docs/auth.md) for PostgreSQL setup, access
 policies, authenticator enrollment and SMTP delivery.
+
+## Try rate limits
+
+Run `go run ./examples/ratelimit` and open [localhost:8084](http://localhost:8084/).
+Select **Send 8 requests**. A fresh quota allows five and returns HTTP 429
+for three. Switch between Sam's two keys to compare **User** and **API key**.
+Each quota recovers one request every two seconds.
+
+The [rate limit guide](docs/ratelimit.md) covers middleware order, trusted
+identities, memory capacity and shared PostgreSQL limits.
 
 ## Try caching
 

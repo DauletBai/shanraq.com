@@ -213,3 +213,37 @@ cache_sql "EXECUTE cache_prune;"
 cache_sql "EXECUTE cache_remove('c');"
 [[ $(sql -c "SELECT count(*) FROM shanraq.cache_entries") == 0 ]]
 echo 'PostgreSQL cache persistence, replacement, tags, expiry and cleanup checks passed.'
+
+# Independent clients must share a single burst even on the first insert.
+limit_sql() {
+  {
+    for name in take prune; do
+      echo "PREPARE limit_$name AS"
+      cat "$root/ratelimit/sql/$name.sql"
+      echo ';'
+    done
+    echo "$1"
+  } | sql
+}
+bucket="decode(repeat('ab',32),'hex')"
+take="EXECUTE limit_take($bucket,60000000,180000000);"
+pids=()
+for i in {1..12}; do
+  limit_sql "$take" > "$work/limit.$i" &
+  pids+=("$!")
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+[[ $(cat "$work"/limit.* | grep -c '^t|') == 3 ]]
+[[ $(cat "$work"/limit.* | grep -c '^f|') == 9 ]]
+deadline=$(sql -c "SELECT full_at_us FROM shanraq.rate_limits")
+[[ $(limit_sql "$take") == 'f|'* ]]
+[[ $(sql -c "SELECT full_at_us FROM shanraq.rate_limits") == "$deadline" ]]
+[[ $(limit_sql "EXECUTE limit_take(decode(repeat('cd',32),'hex'),60000000,60000000);") == 't|60000000' ]]
+sql -c "UPDATE shanraq.rate_limits SET full_at_us = (extract(epoch FROM now()) * 1000000)::bigint + 90000000 WHERE digest=$bucket"
+[[ $(limit_sql "$take") == 't|'* ]]
+[[ $(limit_sql "$take") == 'f|'* ]]
+sql -c "UPDATE shanraq.rate_limits SET full_at_us = 0 WHERE digest=$bucket"
+limit_sql "EXECUTE limit_prune;"
+[[ $(sql -c "SELECT count(*) FROM shanraq.rate_limits") == 1 ]]
+[[ $(limit_sql "$take") == 't|60000000' ]]
+echo 'PostgreSQL rate limit concurrency, refill, isolation and cleanup checks passed.'
