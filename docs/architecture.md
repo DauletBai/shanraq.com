@@ -21,6 +21,7 @@ against a reference revision using the same harness.
 | Trace requests and measure service health | [Observability](observability.md) and [monitor](../observe/) |
 | Build an HTML page with a shared layout | [View parser and handlers](../view/view.go) |
 | Inspect generated code | [CLI](../cmd/shnrq/main.go), [generator](../internal/scaffold/) and [templates](../internal/scaffold/templates/) |
+| Explore versioned APIs | [API guide](api.md), [registration](../api/api.go) and [contract tests](../api/apitest/) |
 | Trace CRUD requests | [Resource handlers](../resource/resource.go) and [memory store](../resource/memory.go) |
 | Connect permissions, scheduled work and a worker | [Reports example](../examples/reports/reports.go) |
 | Run the documentation website | [Site routes](../cmd/site/main.go) and [shared assets](../assets/) |
@@ -29,7 +30,9 @@ against a reference revision using the same harness.
 
 1. The application builds a standard HTTP mux and chooses the middleware order.
 2. A generated registration function supplies a typed store and validator to
-   `resource.Register`. Handwritten handlers can use the same mux directly.
+   `resource.Register`. New starters also pass that store and typed field
+   accessors to `api.Register` to build the versioned routes and OpenAPI
+   schemas together. Handwritten handlers can use the same mux directly.
 3. Write requests are decoded into a separate input type. The server assigns
    the record ID. Validation returns field codes before the store runs.
 4. The handler passes the request context to the store. Missing records map

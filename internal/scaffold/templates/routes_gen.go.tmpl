@@ -4,19 +4,22 @@ package main
 import (
  "database/sql"
  {{if .Legacy}}"net/http"{{else}}"shanraq.com"{{end}}
+ {{- if .API}}
+ "shanraq.com/api"
+ {{- end}}
 {{range .Deps}}
  {{.Alias}} {{printf "%q" .Path}}
 {{- end}}
 )
 
-func registerMemory(mux {{if .Legacy}}*http.ServeMux{{else}}shanraq.Registrar{{end}}) {
+func registerMemory(mux {{if .Legacy}}*http.ServeMux{{else}}shanraq.Registrar{{end}}{{if .API}},service *api.API{{end}}) {
  {{- range .Deps}}
- {{.Alias}}.Register(mux, {{.Alias}}.NewMemory())
+ {{if $.API}}{{.Alias}}.Mount(mux,service,{{.Alias}}.NewMemory()){{else}}{{.Alias}}.Register(mux, {{.Alias}}.NewMemory()){{end}}
  {{- end}}
 }
 
-func registerPostgres(mux {{if .Legacy}}*http.ServeMux{{else}}shanraq.Registrar{{end}},db *sql.DB) {
+func registerPostgres(mux {{if .Legacy}}*http.ServeMux{{else}}shanraq.Registrar{{end}},db *sql.DB{{if .API}},service *api.API{{end}}) {
  {{- range .Deps}}
- {{.Alias}}.Register(mux, {{.Alias}}.Postgres{DB:db})
+ {{if $.API}}{{.Alias}}.Mount(mux,service,{{.Alias}}.Postgres{DB:db}){{else}}{{.Alias}}.Register(mux, {{.Alias}}.Postgres{DB:db}){{end}}
  {{- end}}
 }

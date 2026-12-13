@@ -95,6 +95,14 @@ are registered.
 APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com shnrq routes
 ```
 
+### Export OpenAPI
+
+Run `shnrq openapi > openapi.json` in a new application or the framework
+checkout. It executes the application's `-openapi` mode without listening.
+The output includes resources registered through `api.Register` for the
+active environment. Open `/api/docs` during development to try them.
+See the [API guide](api.md) for contract tests and older projects.
+
 ### Earlier starters
 
 Rebuild the CLI after upgrading the framework. The generator preserves
@@ -130,11 +138,16 @@ prices as integers, so `{"price_tiyn":15000}` means 150.00 KZT. Use the minor
 unit of your own currency when naming fields in other applications.
 
 This creates a package in `internal/products/`, up and down migrations,
-a seed file and registrations for `/api/products`. The generator accepts
+a seed file and registrations for `/api/products` and `/api/v1/products`
+in new projects. Resource names `docs` and version segments such as `v1`
+are reserved. The generator accepts
 1 to 128 fields and reserves `id` for the server. Use lowercase names
 with underscores, up to 63 characters each.
 
-| Field type | SQL type | Generated validation |
+Versioned POST and PUT operations require every writable field, including
+explicit zero and false values. The original routes use the defaults below.
+
+| Field type | SQL type | Original route validation |
 | --- | --- | --- |
 | `string` | `TEXT` | Requires non-blank text |
 | `int64` | `BIGINT` | Defaults to zero when omitted |

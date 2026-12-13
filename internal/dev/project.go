@@ -61,11 +61,11 @@ func Run(ctx context.Context, command, addr string) error {
 		return watch(ctx, pkg, dir, addr)
 	}
 	binary := filepath.Join(dir, "app.exe")
-	if command == "routes" {
+	if command == "routes" || command == "openapi" {
 		if err := build(ctx, pkg, binary); err != nil {
 			return err
 		}
-		return inspect(ctx, binary, "-routes")
+		return inspect(ctx, binary, "-"+command)
 	}
 	fmt.Println("Toolchain", runtime.Version(), "·", pkg)
 	var problems []error

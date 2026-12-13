@@ -21,6 +21,7 @@ const usage = `Shanraq.com — Web Framework
   shnrq dev [-addr 127.0.0.1:8080]  Rebuild and refresh the browser on save
   shnrq doctor     Diagnose module, configuration, wiring and startup
   shnrq routes     List registered HTTP patterns without listening
+  shnrq openapi    Print the versioned OpenAPI document as JSON
   shnrq check      Run doctor, formatting checks, go vet and tests
   shnrq page SLUG  Create a public HTML page at /SLUG
   shnrq resource NAME FIELD:TYPE ...
@@ -40,7 +41,7 @@ func run(args []string) error {
 		return nil
 	}
 	switch args[0] {
-	case "dev", "doctor", "routes", "check":
+	case "dev", "doctor", "routes", "openapi", "check":
 		var addr string
 		if args[0] == "dev" {
 			fs := flag.NewFlagSet("dev", flag.ContinueOnError)

@@ -1,0 +1,32 @@
+package {{.Name}}
+
+import (
+ "net/http"
+ "shanraq.com"
+ "shanraq.com/api"
+)
+
+// Mount shares one store between the original routes and the versioned API.
+func Mount(mux shanraq.Registrar,service *api.API,store api.Store[Model,Input]){
+ Register(mux,store)
+ api.Register(service,"{{.Name}}",store,readInput,func(m Model)int64{return m.ID},
+ {{range .Fields}}api.Column("{{.Name}}",func(m Model){{.Type}}{return m.Input.{{.Go}}}),
+ {{end}})
+}
+
+// Pointer fields distinguish omitted and null values from false and zero.
+func readInput(r *http.Request)(Input,error){
+ var in Input
+ data,err:=shanraq.Decode[struct{
+ {{range .Fields}}{{.Go}} *{{.Type}} `json:"{{.Name}}"`
+ {{end}} }](r,1<<20)
+ if err!=nil{return in,err}
+ {{range .Fields}}if data.{{.Go}}!=nil{in.{{.Go}}=*data.{{.Go}}}
+ {{end}}
+ fields:=Validate(in)
+ if fields==nil{fields=make(map[string]string)}
+ {{range .Fields}}if data.{{.Go}}==nil {fields["{{.Name}}"]="required"}
+ {{end}}
+ if len(fields)>0{return in,&shanraq.Problem{Status:422,Code:"validation_failed",Fields:fields}}
+ return in,nil
+}

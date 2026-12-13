@@ -5,6 +5,9 @@ import (
  "net/http/httptest"
  "strings"
  "testing"
+
+ "shanraq.com/api"
+ "shanraq.com/api/apitest"
 )
 
 func TestCreate(t *testing.T){
@@ -28,3 +31,32 @@ func TestRequiredFields(t *testing.T) {
  {{end}}{{end}}
 }
 {{end}}
+
+func TestAPIContract(t *testing.T){
+ mux:=http.NewServeMux()
+ service:=api.New(mux,"Test","v1")
+ Mount(mux,service,NewMemory())
+ data,err:=service.OpenAPI()
+ if err!=nil{t.Fatal(err)}
+ contract:=apitest.Parse(t,data)
+ const base="/api/v1/{{.Name}}"
+ const item=base+"/{id}"
+ const body=`{{.Example}}`
+ for _,tc:=range []struct{method,path,pattern,body string;want int}{
+ {"POST",base,base,"{}",422},
+ {"POST",base,base,body,201},
+ {"GET",base+"?limit=1",base,"",200},
+ {"GET",base+"?limit=0",base,"",400},
+ {"GET",base+"/1",item,"",200},
+ {"PUT",base+"/1",item,body,200},
+ {"DELETE",base+"/1",item,"",204},
+ {"GET",base+"/1",item,"",404},
+ }{
+ if tc.body==body{contract.CheckInput(t,tc.method,tc.pattern,[]byte(body))}
+ r:=httptest.NewRequest(tc.method,tc.path,strings.NewReader(tc.body))
+ if tc.body!=""{r.Header.Set("Content-Type","application/json")}
+ w:=httptest.NewRecorder()
+ mux.ServeHTTP(w,r)
+ contract.Check(t,tc.method,tc.pattern,tc.want,w)
+ }
+}

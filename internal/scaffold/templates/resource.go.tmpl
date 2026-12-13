@@ -4,6 +4,7 @@ package {{.Name}}
 import (
  "shanraq.com"
  "shanraq.com/resource"
+ "shanraq.com/api"
  {{if .Strings}}"shanraq.com/validation"{{end}}
 )
 
@@ -24,8 +25,8 @@ func Validate(in Input) map[string]string{
  return fields
 }
 
-func NewMemory() *resource.Memory[Model,Input] {
- return resource.NewMemory(func(id int64,in Input)Model{return Model{ID:id,Input:in}})
+func NewMemory() *api.Memory[Model,Input] {
+ return &api.Memory[Model,Input]{Memory:resource.NewMemory(func(id int64,in Input)Model{return Model{ID:id,Input:in}})}
 }
 
 func Register(mux shanraq.Registrar,store resource.Store[Model,Input]) {

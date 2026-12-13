@@ -9,6 +9,7 @@ import (
 	"strings"
 )
 
+var apiVersion = regexp.MustCompile(`^v[1-9][0-9]*$`)
 var identifier = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*$`)
 
 type field struct{ Name, Go, Type, SQL string }
@@ -21,6 +22,9 @@ type schema struct {
 
 func parse(name string, specs []string) (schema, error) {
 	s := schema{Name: name, IDParam: len(specs) + 1}
+	if name == "docs" || apiVersion.MatchString(name) {
+		return s, fmt.Errorf("resource name %q is reserved for API documentation or versions", name)
+	}
 	if !identifier.MatchString(name) || len(name) > 63 || name == "vendor" || name == "main" || name == "init" || !token.IsIdentifier(name) {
 		return s, fmt.Errorf("invalid resource name %q", name)
 	}

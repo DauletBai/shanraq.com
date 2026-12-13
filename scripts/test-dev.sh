@@ -21,6 +21,8 @@ cd "$work/shop"
 "$cli" resource products name:string
 "$cli" check
 "$cli" routes > "$work/routes"
+"$cli" openapi > "$work/schema"
+grep -Fq '/api/v1/products/{id}' "$work/schema"
 grep -Fx 'GET /about' "$work/routes"
 grep -Fx 'PUT /api/products/{id}' "$work/routes"
 APP_ENV=production HTTP_ALLOWED_HOSTS=app.test "$cli" routes > "$work/production"
@@ -49,6 +51,9 @@ expect() {
   exit 1
 }
 expect "" /__shnrq/refresh.js
+expect api/docs "API explorer"
+expect openapi.json '/api/v1/products' application/json
+cmp "$work/body" "$work/schema"
 expect missing "shnrq routes"
 expect api/products '[]' application/json
 printf 'package main\nfunc broken(){missingSymbol()}\n' > broken.go

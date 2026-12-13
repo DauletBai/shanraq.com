@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/api"
 	"shanraq.com/config"
 	"shanraq.com/observe"
 	"shanraq.com/security"
@@ -26,11 +27,16 @@ import (
 var assets embed.FS
 
 func routes(ctx context.Context, cfg config.HTTP, mux *shanraq.Mux) http.Handler {
+	return application(ctx,cfg,mux,api.New(mux,"Application API","v1"))
+}
+
+func application(ctx context.Context,cfg config.HTTP,mux *shanraq.Mux,service *api.API)http.Handler{
 	mux.HandleFunc("GET /healthz", observe.Health)
 	mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second))
 	// Register persistent, authorized routes here for production.
 	if !cfg.Production {
-		registerMemory(mux)
+		registerMemory(mux,service)
+		service.Docs()
 	}
 	templates, err := fs.Sub(assets, "views")
 	if err != nil {
@@ -48,9 +54,12 @@ func routes(ctx context.Context, cfg config.HTTP, mux *shanraq.Mux) http.Handler
 		panic(err)
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", security.Static(public)))
-	type Home struct{ Heading string }
+	type Home struct {
+ Heading string
+ Development bool
+ }
 	mux.Handle("GET /{$}", view.Handler(pages, "home", func(*http.Request) (Home, error) {
-		return Home{Heading: "Your application is running."}, nil
+		return Home{Heading: "Your application is running.", Development: !cfg.Production}, nil
 	}))
 	return mux
 }
@@ -59,18 +68,19 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	check := flag.Bool("check", false, "validate configuration and routes without listening")
 	list := flag.Bool("routes", false, "print registered patterns without listening")
+	spec := flag.Bool("openapi",false,"print the versioned OpenAPI contract")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		slog.Error("unexpected arguments")
 		os.Exit(2)
 	}
-	if err := run(*check, *list); err != nil {
+	if err := run(*check, *list, *spec); err != nil {
 		slog.Error("server", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(check, list bool) error {
+func run(check, list,spec bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg, err := config.LoadHTTP()
@@ -78,7 +88,9 @@ func run(check, list bool) error {
 		return err
 	}
 	mux := new(shanraq.Mux)
-	handler := routes(ctx, cfg, mux)
+	service:=api.New(mux,"Application API","v1")
+	handler:=application(ctx,cfg,mux,service)
+	if spec{return service.Export(os.Stdout)}
 	if list {
 		for _, pattern := range mux.Patterns() {
 			fmt.Println(pattern)

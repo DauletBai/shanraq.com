@@ -9,5 +9,6 @@
     <div><span>Layout</span><code>views/layouts/base.html</code></div>
     <div><span>Styles</span><code>public/app.css</code></div>
   </div>
+  {{if .Development}}<a class="btn" href="/api/docs">Explore API ↗</a>{{end}}
   <a class="btn" href="/healthz">Check server health ↗</a>
 </section>

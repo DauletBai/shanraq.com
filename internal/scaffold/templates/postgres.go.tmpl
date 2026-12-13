@@ -5,6 +5,7 @@ import (
  "database/sql"
  "errors"
 
+ "shanraq.com/api"
  "shanraq.com/postgres"
  "shanraq.com/resource"
 )
@@ -12,7 +13,7 @@ import (
 // Postgres uses an application-provided database/sql pool or transaction.
 type Postgres struct{DB postgres.DBTX}
 
-var _ resource.Store[Model,Input] = Postgres{}
+var _ api.Store[Model,Input] = Postgres{}
 
 func scan(row interface{Scan(...any)error})(Model,error){
  var m Model
@@ -25,7 +26,17 @@ const columns = `"id", {{.Columns}}`
 const listSQL = "SELECT "+columns+` FROM "{{.Name}}" WHERE "id" > $1 ORDER BY "id" LIMIT $2`
 
 func (s Postgres) List(ctx context.Context,after int64,limit int)([]Model,error){
- rows,err:=s.DB.QueryContext(ctx,listSQL,after,limit)
+ return s.selectRows(ctx,listSQL,limit,after,limit)
+}
+
+// Search pushes typed filters, stable keyset ordering and the row limit into PostgreSQL.
+func (s Postgres) Search(ctx context.Context,q api.Query[Model])([]Model,error){
+ suffix,args:=q.PostgreSQL()
+ return s.selectRows(ctx,"SELECT "+columns+` FROM "{{.Name}}"`+suffix,q.Limit()+1,args...)
+}
+
+func (s Postgres) selectRows(ctx context.Context,query string,limit int,args ...any)([]Model,error){
+ rows,err:=s.DB.QueryContext(ctx,query,args...)
  if err!=nil{return nil,err}
  defer rows.Close()
  // Bound the initial allocation even when called outside HTTP.

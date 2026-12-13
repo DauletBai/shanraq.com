@@ -54,7 +54,9 @@ status() {
 }
 [[ $(status readyz) == 200 ]]
 [[ $(status healthz wrong.example.com) == 421 ]]
-[[ $(status api/products) == 404 ]]
+for path in api/products api/v1/products api/docs openapi.json; do
+  [[ $(status "$path") == 404 ]]
+done
 [[ $(status static/app.css) == 200 ]]
 kill -TERM "$pid"
 for ((i=0; i<30; i++)); do

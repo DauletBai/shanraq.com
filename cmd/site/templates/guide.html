@@ -4,6 +4,7 @@
   <b>On this page</b>
   <a href="#start">Getting started</a>
   <a href="#http">HTTP handlers</a>
+  <a href="#api">Versioned APIs</a>
   <a href="#security">HTTP security</a>
   <a href="#validation">Validation</a>
   <a href="#views">Templates</a>
@@ -44,6 +45,16 @@ shnrq dev</code></pre>
 ))`}}</pre>
     <p>Use <code>shanraq.Decode[T](r, 1&lt;&lt;20)</code> to accept a single JSON value up to 1 MiB. Return a <code>*shanraq.Problem</code> for a public 4xx response. Unexpected errors return a generic 500.</p>
   </section>
+  <section id="api">
+    <h2>Versioned APIs</h2>
+    <p>Generate a resource to get five operations, an OpenAPI 3.1.1 contract and tests. In development, open <code>/api/docs</code> in your application to send requests and inspect responses.</p>
+    <pre><code>shnrq resource products name:string price_tiyn:int64 active:bool
+shnrq openapi &gt; openapi.json
+shnrq check
+shnrq dev</code></pre>
+    <p>Try <code>GET /api/v1/products?filter[active]=true&amp;sort=-price_tiyn&amp;limit=10</code>. Pass <code>next_cursor</code> as <code>cursor</code> with the same sort and filters. An empty cursor marks the end. POST and PUT require all writable fields. Errors include a machine-readable code and, when available, a request ID.</p>
+    <p>{{if .Development}}<a href="/api/docs">Explore the tea API ↗</a> · <a href="/openapi.json">OpenAPI JSON ↗</a> · {{end}}<a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/api.md">API guide ↗</a></p>
+  </section>
   <section id="security">
     <h2>HTTP security</h2>
     <p>New projects apply <code>security.Policy</code> through <code>shanraq.Run</code>. It sets browser security headers and checks cross-origin writes. Keep scripts and styles in local files. Use <code>security.Static</code> for a dedicated public directory.</p>
@@ -79,7 +90,7 @@ return monitor.HTTP(policy.Wrap(mux))`}}</pre>
     <pre><code>shnrq resource products name:string price_tiyn:int64 active:bool
 shnrq migrate &gt; migrate.sql
 shnrq seed &gt; seed.sql</code></pre>
-    <p>Review the scripts before running them in PostgreSQL. The application starts with in-memory data. To persist records, supply a PostgreSQL driver and connection pool, then use <code>registerPostgres(mux, db)</code> with authorization in place of the entire development-only block.</p>
+    <p>Review the scripts before running them in PostgreSQL. The application starts with in-memory data. To persist records, supply a PostgreSQL driver and connection pool, then use <code>registerPostgres(mux, db, service)</code> with authorization in place of the entire development-only block.</p>
     <p>Use <code>postgres.PoolConfig</code> to set a connection budget and <code>observe.PoolMetrics(db)</code> to monitor waits on a protected listener. Generated repositories provide <code>Page</code> for cursor pagination and <code>InsertBatch</code> for up to 256 rows per statement. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md">PostgreSQL guide</a>.</p>
   </section>
   <section id="auth">
@@ -243,7 +254,7 @@ bin/server</code></pre>
 {{define "cli"}}
 <div class="guide wrap">
 <aside aria-label="Commands"><b>Commands</b>
-<a href="#new">new</a><a href="#dev">dev</a><a href="#doctor">doctor</a><a href="#routes">routes</a><a href="#check">check</a><a href="#page">page</a><a href="#resource">resource</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
+<a href="#new">new</a><a href="#dev">dev</a><a href="#doctor">doctor</a><a href="#routes">routes</a><a href="#openapi">openapi</a><a href="#check">check</a><a href="#page">page</a><a href="#resource">resource</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
 </aside>
 <article>
 <h1>CLI reference</h1>
@@ -261,6 +272,9 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
 <p>Print the registered HTTP patterns for the current environment. Compare development routes with the production configuration.</p>
 <pre><code>shnrq routes
 APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com shnrq routes</code></pre></section>
+<section id="openapi"><h2>openapi</h2>
+<p>Export the active versioned resource contract without starting a listener. Run this command in a generated project or the framework checkout. See <a href="/docs#api">versioned APIs</a>.</p>
+<pre><code>shnrq openapi &gt; openapi.json</code></pre></section>
 <section id="check"><h2>check</h2>
 <p>Run diagnostics, check formatting, run go vet and execute the test suite. The command exits with a nonzero status if a check fails.</p>
 <pre><code>shnrq check</code></pre></section>

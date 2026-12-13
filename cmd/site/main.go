@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/api"
 	"shanraq.com/assets"
 	"shanraq.com/config"
 	"shanraq.com/examples/catalog/menu"
@@ -50,9 +51,17 @@ mux.Handle("GET /examples/catalog", shanraq.HTML(page, "menu", load))`},
 type pageData struct {
 	Section, Title string
 	Samples        []sample
+	Development    bool
 }
 
 func routes(ctx context.Context, mux *shanraq.Mux) http.Handler {
+	return siteHandler(ctx, mux, api.New(mux, "Tea API", "v1"), false)
+}
+
+func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, production bool) http.Handler {
+	if !production {
+		demoAPI(service)
+	}
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{"highlightGo": highlightGo})
 	pages := template.Must(toggle.ParseFS(site, "templates/*.html"))
@@ -65,7 +74,7 @@ func routes(ctx context.Context, mux *shanraq.Mux) http.Handler {
 		{"/cli", "cli", "CLI reference · Shanraq"},
 	} {
 		mux.Handle("GET "+p.url, shanraq.HTML(pages, "layout", func(*http.Request) (pageData, error) {
-			return pageData{p.section, p.title, samples}, nil
+			return pageData{p.section, p.title, samples, !production}, nil
 		}))
 	}
 	mux.Handle("GET /static/", security.Static(site))
@@ -85,18 +94,19 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	check := flag.Bool("check", false, "validate configuration and routes without listening")
 	list := flag.Bool("routes", false, "print registered patterns without listening")
+	spec := flag.Bool("openapi", false, "print the demo OpenAPI contract")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		slog.Error("unexpected arguments")
 		os.Exit(2)
 	}
-	if err := run(*check, *list); err != nil {
+	if err := run(*check, *list, *spec); err != nil {
 		slog.Error("server", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(check, list bool) error {
+func run(check, list, spec bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg, err := config.LoadHTTP()
@@ -104,7 +114,11 @@ func run(check, list bool) error {
 		return err
 	}
 	mux := new(shanraq.Mux)
-	handler := routes(ctx, mux)
+	service := api.New(mux, "Tea API", "v1")
+	handler := siteHandler(ctx, mux, service, cfg.Production)
+	if spec {
+		return service.Export(os.Stdout)
+	}
 	if list {
 		for _, pattern := range mux.Patterns() {
 			fmt.Println(pattern)

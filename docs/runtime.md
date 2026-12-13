@@ -6,6 +6,12 @@ work with the in-memory store. The database, token and worker examples
 assume that the application supplies a PostgreSQL driver and a connected
 `*sql.DB`.
 
+## Versioned APIs
+
+New resources include a [versioned API](api.md) with query parameters,
+OpenAPI export and generated contract tests. Open `/api/docs` during
+development to try a request against the running application.
+
 ## HTTP security
 
 The starter applies `security.Policy` through [shanraq.Run](production.md) and serves the embedded

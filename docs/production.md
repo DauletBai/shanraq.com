@@ -2,7 +2,8 @@
 
 Use this guide for a new `shnrq` application or the Shanraq documentation
 site. The starter serves embedded pages, public assets and probes. In
-production it leaves demo resource routes unregistered. An application
+production it leaves demo resource routes, the [API explorer](api.md)
+and the OpenAPI download unregistered. An application
 owner must connect persistent stores and authorize access before exposing
 those endpoints. Review handwritten routes separately.
 

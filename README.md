@@ -91,6 +91,24 @@ The first command returns HTTP 201 with the server-assigned ID.
 {"id":1,"name":"Tea","price_tiyn":15000,"active":true}
 ```
 
+### Versioned APIs
+
+Open the [API explorer](http://127.0.0.1:8081/api/docs) in the shop
+application. The [documentation site demo](http://127.0.0.1:8080/api/docs)
+uses a separate, disposable tea collection. Both explorers run locally.
+
+```sh
+shnrq openapi > openapi.json
+curl -G http://127.0.0.1:8081/api/v1/products --data-urlencode 'filter[active]=true' -d 'sort=-price_tiyn&limit=10'
+```
+
+The versioned routes share the original store. Lists return `items` and
+`next_cursor`. POST and PUT require all writable fields. Errors use
+`application/problem+json`. Run `shnrq check` to exercise the generated
+contract tests. See the [API guide](docs/api.md) for examples and upgrades.
+
+### Original resource routes
+
 | Method | Path | Result |
 | --- | --- | --- |
 | GET | `/api/products` | Ascending IDs after the cursor. Default limit 50, maximum 100. |
@@ -124,6 +142,7 @@ The generated repository accepts a shared connection pool or transaction.
 | --- | --- |
 | `shnrq dev` | Rebuild on save and refresh browser pages on loopback |
 | `shnrq doctor` | Check configuration, generated wiring, build and startup |
+| `shnrq openapi` | Export the active OpenAPI 3.1.1 resource contract |
 | `shnrq routes` | Print the actual HTTP patterns for the active environment |
 | `shnrq check` | Run diagnostics, check formatting, run vet and execute tests |
 
@@ -147,6 +166,7 @@ TLS and request limits before deployment.
 | [security](security/) | [Browser protections, host policy, HSTS and static files](docs/security.md) |
 | [validation](validation/) | Typed field rules and stable error codes |
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
+| [api](api/) | [Versioned resources, OpenAPI explorer and contract testing](docs/api.md) |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
 | [auth](auth/) | [Accounts, sessions, roles and permissions](docs/auth.md), bearer tokens |
 | [observe](observe/) | [Request IDs, structured logs, health checks and Prometheus metrics](docs/observability.md) |
@@ -247,7 +267,8 @@ PostgreSQL worker, scheduler and SMTP transport.
 | `internal/products/resource.go` | Edit the input, model, validation and handler registration. Keep the first-line resource marker for automatic wiring. |
 | `internal/notifications/<name>/` | Edit the typed input, translated text and HTML templates and rendering test. |
 | `internal/products/postgres.go` | Edit the typed repository and parameterized queries together with the schema. |
-| `internal/products/resource_test.go` | Extend the generated creation test. |
+| `internal/products/api.go` | Review the API columns and full input decoder. |
+| `internal/products/resource_test.go` | Extend the creation and contract tests. |
 | `migrations/*.up.sql`, `*.down.sql` | Review the SQL before applying it. Create additional migrations for later changes. |
 | `seeds/*.sql` | Review or replace development data before first use. |
 | `routes_gen.go` | Generated constructor calls. Rebuild with `shnrq wire` or `go generate ./...`. |
@@ -296,7 +317,7 @@ and typed repositories without a runtime ORM. Run `shnrq migrate` and
 
 Supply a configured and verified `*sql.DB` from the application, then replace
 the whole development-only registration block with an authorized
-registration using `registerPostgres(mux, db)`. The application owns
+registration using `registerPostgres(mux, db, service)`. The application owns
 the connection pool and closes it after shutdown. Go's standard library
 provides `database/sql` and does not ship a PostgreSQL driver. The framework does
 not bundle a driver.

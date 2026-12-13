@@ -105,7 +105,7 @@ func New(dir, module, local string) error {
 		filepath.Join(dir, ".gitignore"): []byte("/bin/\n.env\n.env.*\n*.local\n/secrets/\n*.key\n*.pem\n"),
 	}
 	for _, file := range []string{"main.go", "main_test.go", "routes_gen.go"} {
-		b, err := render(file, nil)
+		b, err := render(file, wiringData{API: true})
 		if err != nil {
 			return err
 		}
@@ -194,6 +194,11 @@ func writeNew(output map[string][]byte) (err error) {
 
 type binding struct{ Alias, Path string }
 
+type wiringData struct {
+	Legacy, API bool
+	Deps        []binding
+}
+
 func routes(extra string) ([]byte, error) {
 	module, err := goOutput(".", "list", "-m", "-f", "{{.Path}}")
 	if err != nil {
@@ -229,10 +234,15 @@ func routes(extra string) ([]byte, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	return render("routes_gen.go", struct {
-		Legacy bool
-		Deps   []binding
-	}{bytes.Contains(current, []byte("mux *http.ServeMux")), deps})
+	main, err := os.ReadFile("main.go")
+	if err != nil {
+		return nil, err
+	}
+	return render("routes_gen.go", wiringData{
+		Legacy: bytes.Contains(current, []byte("mux *http.ServeMux")),
+		API:    bytes.Contains(current, []byte("service *api.API")) || len(current) == 0 && bytes.Contains(main, []byte("api.New(")),
+		Deps:   deps,
+	})
 }
 
 const wiring = "routes_gen.go"
@@ -323,7 +333,7 @@ func Resource(name string, specs []string) error {
 		return err
 	}
 	output := map[string][]byte{}
-	for _, file := range []string{"resource.go", "postgres.go", "resource_test.go", "up.sql", "down.sql", "seed.sql"} {
+	for _, file := range []string{"resource.go", "api.go", "postgres.go", "resource_test.go", "up.sql", "down.sql", "seed.sql"} {
 		path := filepath.Join(dir, file)
 		if file == "seed.sql" {
 			path = filepath.Join("seeds", name+".sql")

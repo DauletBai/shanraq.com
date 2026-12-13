@@ -93,3 +93,18 @@ func (m *Memory[T, Input]) Delete(ctx context.Context, id int64) error {
 	delete(m.rows, id)
 	return nil
 }
+
+// Snapshot copies the immutable rows under one read lock. In-memory search
+// can then filter and sort without holding up writers.
+func (m *Memory[T, Input]) Snapshot(ctx context.Context) ([]T, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows := make([]T, 0, len(m.rows))
+	for _, row := range m.rows {
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
