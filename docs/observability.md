@@ -21,6 +21,7 @@ func instrument(public, admin *http.ServeMux, db *sql.DB) http.Handler {
     public.HandleFunc("GET /healthz", observe.Health)
     public.HandleFunc("GET /readyz", observe.Ready(time.Second, db.PingContext))
     admin.HandleFunc("GET /metrics", m.Metrics)
+    admin.HandleFunc("GET /metrics/db", observe.PoolMetrics(db))
     return m.HTTP(public)
 }
 ```
@@ -83,6 +84,12 @@ An uncooperative check keeps readiness false until it exits and prevents
 additional check goroutines from accumulating.
 
 ## Metrics
+
+`observe.PoolMetrics(db)` reads a single `db.Stats()` snapshot without
+checking out a connection. It reports open, in-use, idle and maximum
+connections, cumulative waits and wait seconds, and closures by reason.
+Scrape each [pool](postgres.md#configure-one-pool) at a separate protected
+path. No DSN, query text or parameter values appear in the output.
 
 `m.Metrics` serves the [Prometheus text format](https://prometheus.io/docs/instrumenting/exposition_formats/)
 version 0.0.4. Scrape each replica separately. Counters reset on restart.

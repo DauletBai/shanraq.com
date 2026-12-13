@@ -22,9 +22,15 @@ check:
 	go build ./...
 	go test -race ./...
 
-.PHONY: test-postgres
+.PHONY: test-postgres test-repositories bench-postgres
 test-postgres: build
 	bash scripts/test-postgres.sh
+
+test-repositories: build
+	bash scripts/perf/postgres.sh --test
+
+bench-postgres: build
+	bash scripts/perf/postgres.sh --bench
 
 .PHONY: bench compare-http
 bench:

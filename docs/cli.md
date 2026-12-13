@@ -57,6 +57,8 @@ with underscores, up to 63 characters each.
 | `int64` | `BIGINT` | Defaults to zero when omitted |
 | `bool` | `BOOLEAN` | Defaults to false when omitted |
 
+The generated PostgreSQL store also offers `Page` and `InsertBatch`.
+See [PostgreSQL performance](postgres.md) for examples and limits.
 Edit the generated package to add business rules. The generator refuses
 to overwrite an existing resource. Add a new migration for schema changes.
 

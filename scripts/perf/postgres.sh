@@ -17,11 +17,19 @@ trap cleanup EXIT
   cd "$work/app"
   "$root/bin/shnrq" resource products name:string price_tiyn:int64 active:bool
   "$root/bin/shnrq" migrate > "$work/migrate.sql"
-  mkdir -p cmd/perf
-  cp "$root"/cmd/perf/{main,workload,report,load}.go cmd/perf/
-  cp "$root/scripts/perf/postgres.go.tmpl" cmd/perf/postgres.go
   go mod edit -require=github.com/jackc/pgx/v5@v5.13.0
-  go build -mod=mod -o "$work/load" ./cmd/perf
+  case "${1:-}" in
+    --test|--bench)
+      cp "$root/scripts/perf/postgres_test.go.tmpl" internal/products/postgres_test.go
+      go test -mod=mod -c -o "$work/repository.test" ./internal/products
+      ;;
+    *)
+      mkdir -p cmd/perf
+      cp "$root"/cmd/perf/{main,workload,report,load}.go cmd/perf/
+      cp "$root/scripts/perf/postgres.go.tmpl" cmd/perf/postgres.go
+      go build -mod=mod -o "$work/load" ./cmd/perf
+      ;;
+  esac
 )
 initdb -U "$PGUSER" -A trust --no-locale -E UTF8 -D "$work/db" > "$work/init.log"
 pg_ctl -D "$work/db" -l "$work/server.log" -o "-c listen_addresses='' -k $work -p $PGPORT" -w start
@@ -32,4 +40,8 @@ SELECT 'Tea ' || id, id*100, true FROM generate_series(1,10000) AS id;
 ANALYZE products;
 SELECT version();
 SQL
-"$work/load" "$@"
+case "${1:-}" in
+  --test) "$work/repository.test" -test.v ;;
+  --bench) "$work/repository.test" -test.v -test.bench=. -test.benchmem -test.benchtime=300ms -test.count=5 ;;
+  *) "$work/load" "$@" ;;
+esac

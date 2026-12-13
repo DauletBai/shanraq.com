@@ -22,25 +22,59 @@ func scan(row interface{Scan(...any)error})(Model,error){
 }
 
 const columns = `"id", {{.Columns}}`
+const listSQL = "SELECT "+columns+` FROM "{{.Name}}" WHERE "id" > $1 ORDER BY "id" LIMIT $2`
 
 func (s Postgres) List(ctx context.Context,after int64,limit int)([]Model,error){
- rows,err:=s.DB.QueryContext(ctx,"SELECT "+columns+` FROM "{{.Name}}" WHERE "id" > $1 ORDER BY "id" LIMIT $2`,after,limit)
+ rows,err:=s.DB.QueryContext(ctx,listSQL,after,limit)
  if err!=nil{return nil,err}
  defer rows.Close()
- result:=[]Model{}
+ // Bound the initial allocation even when called outside HTTP.
+ result:=make([]Model,0,min(max(limit,0),resource.MaxPageSize+1))
+ var m Model
+ dest:=[]any{&m.ID{{range .Fields}}, &m.Input.{{.Go}}{{end}}}
  for rows.Next(){
- m,err:=scan(rows)
- if err!=nil{return nil,err}
+ if err:=rows.Scan(dest...);err!=nil{return nil,err}
  result=append(result,m)
  }
- return result,rows.Err()
+ if err:=rows.Err();err!=nil{return nil,err}
+ return result,nil
 }
+
+// Page reads at most one extra row to detect another page without COUNT.
+// Pass next as after for the next call. A zero next means the end.
+func (s Postgres) Page(ctx context.Context,after int64,limit int)(items []Model,next int64,err error){
+ if after<0 || limit<1 || limit>resource.MaxPageSize{return nil,0,errors.New("invalid page cursor or limit")}
+ items,err=s.List(ctx,after,limit+1)
+ if err!=nil || len(items)<=limit{return items,0,err}
+ next=items[limit-1].ID
+ items[limit]=Model{}
+ return items[:limit:limit],next,nil
+}
+
 func (s Postgres) Get(ctx context.Context,id int64)(Model,error){
  return scan(s.DB.QueryRowContext(ctx,"SELECT "+columns+` FROM "{{.Name}}" WHERE "id" = $1`,id))
 }
 func (s Postgres) Create(ctx context.Context,in Input)(Model,error){
  return scan(s.DB.QueryRowContext(ctx,`INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES ({{.Params}}) RETURNING `+columns{{range .Fields}},in.{{.Go}}{{end}}))
 }
+
+// InsertBatch writes up to postgres.MaxBatchRows in one statement.
+// Like Create, it expects validated input. It returns the affected row count.
+func (s Postgres) InsertBatch(ctx context.Context,inputs []Input)(int64,error){
+ if err:=ctx.Err();err!=nil{return 0,err}
+ if len(inputs)==0{return 0,nil}
+ const width={{len .Fields}}
+ values,err:=postgres.BatchValues(len(inputs),width)
+ if err!=nil{return 0,err}
+ args:=make([]any,0,len(inputs)*width)
+ for _,in:=range inputs{
+ args=append(args{{range .Fields}},in.{{.Go}}{{end}})
+ }
+ result,err:=s.DB.ExecContext(ctx,`INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES `+values,args...)
+ if err!=nil{return 0,err}
+ return result.RowsAffected()
+}
+
 func (s Postgres) Update(ctx context.Context,id int64,in Input)(Model,error){
  return scan(s.DB.QueryRowContext(ctx,`UPDATE "{{.Name}}" SET {{.Updates}} WHERE "id" = ${{.IDParam}} RETURNING `+columns{{range .Fields}},in.{{.Go}}{{end}},id))
 }

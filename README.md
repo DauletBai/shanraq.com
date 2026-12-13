@@ -114,6 +114,9 @@ Validation errors have HTTP status 422 and include field codes.
 Use [typed validation rules](docs/runtime.md#validation) to check input and
 optionally add localized messages alongside the field codes.
 
+For PostgreSQL, see [pool configuration, cursor pages and batch inserts](docs/postgres.md).
+The generated repository accepts a shared connection pool or transaction.
+
 ## Framework packages
 
 | Package | Purpose |
@@ -290,6 +293,7 @@ from the framework checkout.
 ```sh
 make check
 make test-postgres
+make test-repositories
 make bench
 make perf-ci
 ```
@@ -302,6 +306,10 @@ make perf-ci
   It starts a temporary cluster on a private Unix socket, checks migrations,
   seed data, rollback, concurrent claims, lease recovery, retries and inbox isolation, then
   removes the cluster.
+- `make test-repositories` exercises generated queries against a second
+  disposable cluster. A temporary Go module uses pgx v5.13.0 and needs
+  Go proxy access on a cold cache. Use `make bench-postgres` for repeated
+  read and write benchmarks.
 - `make bench` measures routing, JSON and HTML response allocations,
   and the cost of HTTP instrumentation.
   The optional `make compare-http` runs an isolated comparison with Chi and Echo.

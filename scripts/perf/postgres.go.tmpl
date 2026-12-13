@@ -2,13 +2,29 @@ package main
 
 import (
 	"database/sql"
+	"flag"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"example.com/load/internal/products"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"shanraq.com/postgres"
 )
+
+var connections = 32
+
+func init() {
+	flag.Func("connections", "maximum open and idle PostgreSQL connections (1–64, default 32)", func(s string) error {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > 64 {
+			return fmt.Errorf("expected 1 to 64 connections")
+		}
+		connections = n
+		return nil
+	})
+}
 
 type databaseServer struct {
 	*http.Server
@@ -17,7 +33,11 @@ type databaseServer struct {
 
 func (s databaseServer) Close() error {
 	defer s.db.Close()
-	return s.Server.Close()
+	err := s.Server.Close()
+	stats := s.db.Stats()
+	fmt.Printf("Pool including warmup: max=%d open=%d idle=%d waits=%d cumulative wait=%s\n",
+		stats.MaxOpenConnections, stats.OpenConnections, stats.Idle, stats.WaitCount, stats.WaitDuration)
+	return err
 }
 
 func targets() []target {
@@ -25,8 +45,10 @@ func targets() []target {
 	if err != nil {
 		panic(err)
 	}
-	db.SetMaxOpenConns(32)
-	db.SetMaxIdleConns(32)
+	cfg := postgres.PoolConfig{MaxOpen: connections, MaxIdle: connections}
+	if err := cfg.Apply(db); err != nil {
+		panic(err)
+	}
 	mux := http.NewServeMux()
 	products.Register(mux, products.Postgres{DB: db})
 	row := func(id int) string {
@@ -37,7 +59,11 @@ func targets() []target {
 		rows[i] = row(5001 + i)
 	}
 	s := databaseServer{&http.Server{Handler: mux}, db}
-	return []target{{"PostgreSQL", s, []workload{
+	name := "PostgreSQL"
+	if connections != 32 {
+		name += fmt.Sprintf("-%d", connections)
+	}
+	return []target{{name, s, []workload{
 		{"get", "/api/products/42", "", "application/json", row(42)},
 		{"list", "/api/products?after=5000&limit=20", "", "application/json", "[" + strings.Join(rows, ",") + "]"},
 	}}}

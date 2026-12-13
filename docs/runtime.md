@@ -137,6 +137,9 @@ Unknown codes receive a generic message. Pass a custom
 
 ## PostgreSQL
 
+See [PostgreSQL performance](postgres.md) for pool budgets, metrics,
+cursor pagination and atomic batch inserts.
+
 The CLI writes scripts to standard output. It never connects to a database.
 Create a disposable development database separately, then select it explicitly.
 The following commands assume a local database named `shanraq_dev`.

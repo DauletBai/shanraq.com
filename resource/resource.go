@@ -12,6 +12,9 @@ import (
 
 var ErrNotFound = errors.New("resource not found")
 
+// MaxPageSize limits HTTP collections and generated cursor pages.
+const MaxPageSize = 100
+
 // Store separates server-assigned fields in T from writable fields in Input.
 // List returns at most limit records with IDs greater than after, in ascending order.
 type Store[T, Input any] interface {
@@ -48,7 +51,7 @@ func Register[T, Input any](mux *http.ServeMux, base string, store Store[T, Inpu
 		if q.Has("limit") {
 			limit, err = strconv.Atoi(q.Get("limit"))
 		}
-		if err != nil || limit < 1 || limit > 100 {
+		if err != nil || limit < 1 || limit > MaxPageSize {
 			return nil, &shanraq.Problem{Status: 400, Code: "invalid_limit"}
 		}
 		return store.List(r.Context(), after, limit)

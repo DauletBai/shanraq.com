@@ -163,8 +163,8 @@ value directly using `json.Marshal`. Both handlers return HTTP 200.
 
 The [ten rounds](../cmd/site/static/perf-net-http.json) overlap substantially.
 Neither handler consistently won. Treat this as a comparison of two
-implementations of this route on one host. The seven-server, PostgreSQL
-and observer samples below predate the response optimization.
+implementations of this route on one host. The seven-server and
+observer samples below predate the response optimization.
 
 ## Framework comparison
 
@@ -212,7 +212,7 @@ and `psql` on PATH. The [script](../scripts/perf/postgres.sh) generates a
 fresh project and a products resource with `shnrq`, applies the generated
 migrations and loads 10,000 synthetic records into a private Unix-socket
 cluster. Only the disposable application imports pgx v5.13.0. The connection
-pool has a maximum of 32 connections. The script stops the cluster and
+pool defaults to 32 maximum open and idle connections. The script stops the cluster and
 removes its directory on exit.
 
 The workload exercises the real generated read handlers, including SQL,
@@ -222,13 +222,64 @@ require separate tests.
 
 | PostgreSQL 16.10 sample | RPS | p50 µs | p95 µs | p99 µs |
 | --- | ---: | ---: | ---: | ---: |
-| Fetch one product | 37,867 | 178.4 | 411.7 | 649.8 |
-| List 20 products | 23,100 | 265.4 | 731.0 | 899.2 |
+| Fetch one product | 38,604 | 174.4 | 409.5 | 649.5 |
+| List 20 products | 27,593 | 233.2 | 588.0 | 840.9 |
 
 [Database samples](../cmd/site/static/perf-postgres.json) used the default
 settings. The [four Shanraq handler samples](../cmd/site/static/perf-handlers.json)
 come from a separate same-host regression run. Do not compare throughput
 between groups collected at different times.
+
+### Inspect the pool and generated queries
+
+```sh
+make test-repositories
+make bench-postgres
+make perf-postgres PERF_ARGS="-connections 2 -workers 8 -requests 1000 -runs 3"
+```
+
+The HTTP harness accepts a pool limit from 1 through 64. It prints
+connection counts, waits and cumulative wait time including warmup.
+Non-default pool limits appear in the case names to avoid comparing
+incompatible baselines. With eight workers the default run used eight
+connections and recorded no waits. The shorter two-connection run
+recorded 7,041 waits over 7,200 requests, including warmup. The right
+budget depends on the application's concurrency and available database
+capacity. See [pool configuration and metrics](postgres.md).
+
+The [repository tests](../scripts/perf/postgres_test.go.tmpl) run on
+the same fixture in a separate PostgreSQL cluster. They exercise cursor
+boundaries, deleted records, transaction rollback, invalid input, pool
+contention and context cancellation. The test log includes
+`EXPLAIN (ANALYZE, BUFFERS)` for the generated list query. On this fixture
+PostgreSQL scanned `products_pkey` for 20 rows after ID 9900 with three
+shared buffer hits. Plans can vary with data distribution and statistics.
+
+### Direct repository measurements
+
+Local Apple M2, Go 1.27.5, PostgreSQL 16.10, pgx v5.13.0 and a single
+connection over a Unix socket. Values are medians of five 300 ms benchmark
+runs. The list comparison ran both implementations on a fresh fixture
+before any write benchmarks. The original list used the generated scan
+loop from `8bb8f75`. The optimized version reserves bounded capacity and
+reuses the scan destinations for primitive fields. Both read the same
+20 records after ID 9900.
+
+| Operation | µs/op | B/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| Original list | 66.40 | 7,332 | 155 |
+| Optimized list | 63.42 | 3,266 | 111 |
+| 100 individual INSERTs | 2,354.79 | 62,633 | 1,218 |
+| One 100-row INSERT | 357.56 | 75,909 | 250 |
+
+Each insert iteration begins a transaction, writes 100 identical products
+and rolls back. Both cases omit RETURNING. The batch took about one sixth
+of the time and allocated 21% more bytes in Go. This measures client
+allocations, driver work and round trips. It excludes durable commit
+latency. Keep read benchmarks separate from repeated rolled-back writes,
+which leave dead tuples until PostgreSQL reclaims them. The HTTP control
+also varied substantially between runs. These data do not establish a
+production throughput gain.
 
 ## CPU and memory profiles
 

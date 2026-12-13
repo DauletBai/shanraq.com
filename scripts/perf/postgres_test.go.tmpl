@@ -1,0 +1,207 @@
+// Compiled only in the disposable products application created by postgres.sh.
+package products
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"shanraq.com/observe"
+	"shanraq.com/postgres"
+	"shanraq.com/resource"
+)
+
+func pool(t testing.TB) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("pgx", "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	cfg := postgres.PoolConfig{MaxOpen: 1, MaxIdle: 1, MaxIdleTime: time.Minute}
+	if err := cfg.Apply(db); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func TestPages(t *testing.T) {
+	ctx := t.Context()
+	db := pool(t)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	s := Postgres{DB: tx}
+	if err := s.Delete(ctx, 9998); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, 9998); !errors.Is(err, resource.ErrNotFound) {
+		t.Fatal(err)
+	}
+	items, next, err := s.Page(ctx, 9994, 3)
+	if err != nil || len(items) != 3 || cap(items) != 3 || items[0].ID != 9995 || items[1].Name != "Tea 9996" || items[2].PriceTiyn != 999700 || next != 9997 {
+		t.Fatal(items, next, err)
+	}
+	items, next, err = s.Page(ctx, next, 2)
+	if err != nil || len(items) != 2 || items[0].ID != 9999 || items[1].ID != 10000 || next != 0 {
+		t.Fatal(items, next, err)
+	}
+	items, next, err = s.Page(ctx, 10000, 100)
+	if err != nil || items == nil || len(items) != 0 || next != 0 {
+		t.Fatal(items, next, err)
+	}
+	for _, pair := range [][2]int{{-1, 20}, {0, 0}, {0, 101}} {
+		if _, _, err := s.Page(ctx, int64(pair[0]), pair[1]); err == nil {
+			t.Fatal(pair)
+		}
+	}
+}
+
+func TestInsertBatch(t *testing.T) {
+	ctx := t.Context()
+	db := pool(t)
+	s := Postgres{DB: db}
+	if n, err := s.InsertBatch(ctx, nil); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if _, err := s.InsertBatch(ctx, make([]Input, postgres.MaxBatchRows+1)); err == nil {
+		t.Fatal("accepted oversized batch")
+	}
+	stopped, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := s.InsertBatch(stopped, []Input{{Name: "Tea"}}); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	input := make([]Input, postgres.MaxBatchRows)
+	for i := range input {
+		input[i] = Input{Name: fmt.Sprintf("Tea '☕' $1 %d", i), PriceTiyn: int64(i), Active: i%2 == 0}
+	}
+	rollback := errors.New("roll back fixture")
+	err := postgres.Transaction(ctx, db, func(tx *sql.Tx) error {
+		repo := Postgres{DB: tx}
+		n, err := repo.InsertBatch(ctx, input)
+		if err != nil || n != int64(len(input)) {
+			return fmt.Errorf("inserted %d: %v", n, err)
+		}
+		items, err := repo.List(ctx, 10000, len(input))
+		if err != nil || len(items) != len(input) {
+			return fmt.Errorf("read %d: %v", len(items), err)
+		}
+		for _, m := range items {
+			if m.PriceTiyn < 0 || m.PriceTiyn >= int64(len(input)) || m.Input != input[m.PriceTiyn] {
+				return fmt.Errorf("incorrect fields: %v", m)
+			}
+		}
+		return rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+	// An invalid text value in the second row must also reject the first.
+	if _, err := s.InsertBatch(ctx, []Input{{Name: "first"}, {Name: "bad\x00text"}}); err == nil {
+		t.Fatal("expected text error")
+	}
+	if items, err := s.List(ctx, 10000, 1); err != nil || len(items) != 0 {
+		t.Fatal("partial write", items, err)
+	}
+}
+
+func TestPoolLimit(t *testing.T) {
+	db := pool(t)
+	conn, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := (Postgres{DB: db}).Get(ctx, 1); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if stats := db.Stats(); stats.OpenConnections != 1 || stats.WaitCount == 0 {
+		t.Fatal(stats)
+	}
+	w := httptest.NewRecorder()
+	observe.PoolMetrics(db)(w, httptest.NewRequest("GET", "/metrics/db", nil))
+	for _, want := range []string{"shanraq_db_in_use_connections 1\n", "shanraq_db_waits_total 1\n"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatal(w.Body.String())
+		}
+	}
+}
+
+func TestListPlan(t *testing.T) {
+	db := pool(t)
+	rows, err := db.QueryContext(t.Context(), "EXPLAIN (ANALYZE, BUFFERS) "+listSQL, 9900, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan strings.Builder
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(line + "\n")
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Log(plan.String())
+}
+
+func BenchmarkList(b *testing.B) {
+	db := pool(b)
+	repo := Postgres{DB: db}
+	for b.Loop() {
+		rows, err := repo.List(b.Context(), 9900, 20)
+		if err != nil || len(rows) != 20 || rows[0].ID != 9901 || rows[19].ID != 9920 {
+			b.Fatal(rows, err)
+		}
+	}
+}
+
+func BenchmarkInsert100(b *testing.B) {
+	db := pool(b)
+	input := make([]Input, 100)
+	for i := range input {
+		input[i] = Input{Name: "Mint tea", PriceTiyn: 80000, Active: true}
+	}
+	for _, mode := range []string{"single", "batch"} {
+		b.Run(mode, func(b *testing.B) {
+			ctx := b.Context()
+			for b.Loop() {
+				tx, err := db.BeginTx(ctx, nil)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if mode == "single" {
+					for _, in := range input {
+						_, err = tx.ExecContext(ctx, `INSERT INTO "products" ("name","price_tiyn","active") VALUES ($1,$2,$3)`, in.Name, in.PriceTiyn, in.Active)
+						if err != nil {
+							break
+						}
+					}
+				} else {
+					var n int64
+					n, err = (Postgres{DB: tx}).InsertBatch(ctx, input)
+					if err == nil && n != int64(len(input)) {
+						err = fmt.Errorf("inserted %d rows", n)
+					}
+				}
+				if err := errors.Join(err, tx.Rollback()); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

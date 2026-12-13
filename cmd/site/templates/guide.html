@@ -69,6 +69,7 @@ go run .</code></pre>
 shnrq migrate &gt; migrate.sql
 shnrq seed &gt; seed.sql</code></pre>
     <p>Review the scripts before running them in PostgreSQL. The application starts with in-memory data. To persist records, supply a PostgreSQL driver and connection pool, then use <code>registerPostgres(mux, db)</code> in place of <code>registerMemory(mux)</code>.</p>
+    <p>Use <code>postgres.PoolConfig</code> to set a connection budget and <code>observe.PoolMetrics(db)</code> to monitor waits on a protected listener. Generated repositories provide <code>Page</code> for cursor pagination and <code>InsertBatch</code> for up to 256 rows per statement. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md">PostgreSQL guide</a>.</p>
   </section>
   <section id="auth">
     <h2>Authentication and permissions</h2>
@@ -185,7 +186,7 @@ handler := monitor.HTTP(mux)`}}</pre>
   </section>
   <section id="performance">
     <h2>Performance</h2>
-    <p>Compare median results from local HTTP runs on an Apple M2. Each worker waits for its response before sending the next request. Client and server share one machine. The net/http comparison uses the optimized handlers. The other bundled reports predate that change. Compare results within each report.</p>
+    <p>Compare median results from local HTTP runs on an Apple M2. Each worker waits for its response before sending the next request. Client and server share one machine. The net/http and PostgreSQL reports use the optimized handlers. The other bundled reports predate that change. Compare results within each report.</p>
     <div class="perf-report">
       <div class="perf-controls">
         <select id="perf-set" aria-label="Report">
@@ -209,7 +210,7 @@ handler := monitor.HTTP(mux)`}}</pre>
       </div>
     </div>
     <p>Run <code>make perf</code> for four workloads or <code>make perf PERF_ARGS="-compare-http"</code> for a direct comparison with net/http. Open <code>bin/perf/current.json</code> above. Files are read locally in your browser. Use <code>make perf-profile</code> for CPU and memory profiles.</p>
-    <p>Run <code>make perf-frameworks</code> for the seven-server comparison or <code>make perf-postgres</code> for a temporary database. Both use separate modules. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md">performance guide</a> for setup and regression thresholds.</p>
+    <p>Run <code>make perf-frameworks</code> for the seven-server comparison or <code>make perf-postgres</code> for a temporary database. Run <code>make bench-postgres</code> to measure queries and inserts directly. These commands use separate modules. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md">performance guide</a> for setup and regression thresholds.</p>
   </section>
   <script defer src="/static/performance.js"></script>
 </article>

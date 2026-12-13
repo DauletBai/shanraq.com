@@ -45,6 +45,12 @@ jobs:
         env:
           GOPROXY: "off"
           GOTOOLCHAIN: local
+      - name: Exercise generated repositories with PostgreSQL
+        if: matrix.target == 'test-postgres'
+        run: make test-repositories
+        env:
+          GOPROXY: https://proxy.golang.org
+          GOTOOLCHAIN: local
       - name: Measure HTTP overhead
         if: matrix.target == 'check'
         run: make bench
