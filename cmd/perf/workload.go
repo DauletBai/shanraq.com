@@ -1,0 +1,63 @@
+package main
+
+import (
+	"html/template"
+	"io"
+	"net"
+	"net/http"
+
+	"shanraq.com"
+)
+
+type server interface {
+	Serve(net.Listener) error
+	Close() error
+}
+
+type workload struct {
+	name, path, body, media, want string
+}
+
+type target struct {
+	name   string
+	server server
+	tests  []workload
+}
+
+type item struct {
+	ID string `json:"id"`
+}
+
+var lookup = workload{"json", "/items/42", "", "application/json", `{"id":"42"}`}
+
+func lookupHandler() http.Handler {
+	return shanraq.JSON(200, func(r *http.Request) (item, error) {
+		return item{r.PathValue("id")}, nil
+	})
+}
+
+func local() target {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /hello", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = io.WriteString(w, "Hello, Shanraq!")
+	})
+	mux.Handle("GET /items/{id}", lookupHandler())
+	mux.Handle("POST /items", shanraq.JSON(200, func(r *http.Request) (item, error) {
+		return shanraq.Decode[item](r, 1024)
+	}))
+	page := template.Must(template.New("menu").Parse(`<h1>{{.Title}}</h1><ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>`))
+	type menu struct {
+		Title string
+		Items []string
+	}
+	mux.Handle("GET /menu", shanraq.HTML(page, "menu", func(*http.Request) (menu, error) {
+		return menu{"Tea & coffee", []string{"Mint", "Black", "Green"}}, nil
+	}))
+	return target{"Shanraq", &http.Server{Handler: mux}, []workload{
+		{"text", "/hello", "", "text/plain", "Hello, Shanraq!"},
+		lookup,
+		{"decode", "/items", lookup.want, lookup.media, lookup.want},
+		{"template", "/menu", "", "text/html", "<h1>Tea &amp; coffee</h1><ul><li>Mint</li><li>Black</li><li>Green</li></ul>"},
+	}}
+}

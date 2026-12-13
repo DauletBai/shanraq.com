@@ -45,6 +45,7 @@ func TestSyntaxHighlighting(t *testing.T) {
 				`<pre><code>go build`, `<pre><code>shnrq resource`, `<pre><code>shnrq notification report_ready`, `<section id="storage">`, `<section id="cache">`,
 				`<section id="ratelimit">`, `href="/docs#ratelimit"`,
 				`<section id="observe">`, `href="/docs#observe"`,
+				`<section id="performance">`, `href="/docs#performance"`,
 			} {
 				if !strings.Contains(html.UnescapeString(body), part) {
 					t.Errorf("missing %s", part)

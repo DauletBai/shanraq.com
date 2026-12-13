@@ -165,3 +165,24 @@ article pre { border:1px solid var(--line); background:var(--surface-2); border-
   footer span { flex-basis:100% }
   .examples { padding:50px 0 }
 }
+
+@media(min-width:801px) {
+  .guide aside { max-height:calc(100dvh - 140px); overflow-y:auto }
+}
+.perf-report { border:1px solid var(--line); border-radius:12px; padding:clamp(.8rem,3vw,1.5rem); margin:1.5rem 0 }
+.perf-controls { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem; justify-content:space-between; font-size:.9rem }
+.perf-controls select,.perf-open { color:var(--ink); font:inherit; background:var(--surface); border:1px solid var(--line-strong); padding:.5rem .7rem; border-radius:7px; cursor:pointer; max-width:100% }
+.perf-open { position:relative }
+.perf-open input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer }
+.perf-open:focus-within { outline:2px solid var(--accent) }
+#perf-note { color:var(--ink-soft); font-size:.9rem }
+#perf-bars { display:grid; gap:.9rem; margin-bottom:1.5rem }
+.perf-row { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,2fr) 6.8rem; align-items:center; gap:.75rem; font-size:.9rem; overflow-wrap:anywhere }
+.perf-row span { text-align:right; font-variant-numeric:tabular-nums }
+.perf-row i { background:var(--line-strong); height:.65rem; border-radius:.2rem }
+.perf-row.primary i { background:var(--accent) }
+.perf-row.primary { font-weight:650 }
+@media(max-width:600px) {
+  .perf-row { grid-template-columns:minmax(0,1fr) auto; gap:.25rem }
+  .perf-row i { grid-column:1/-1; grid-row:2 }
+}

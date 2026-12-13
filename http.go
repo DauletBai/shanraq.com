@@ -34,9 +34,11 @@ func (p *Problem) Error() string { return p.Code }
 // Unknown struct fields and trailing data are rejected.
 func Decode[T any](r *http.Request, limit int64) (T, error) {
 	var zero T
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		return zero, &Problem{Status: 415, Code: "expected_json"}
+	if ct := r.Header.Get("Content-Type"); ct != "application/json" {
+		media, _, err := mime.ParseMediaType(ct)
+		if err != nil || media != "application/json" {
+			return zero, &Problem{Status: 415, Code: "expected_json"}
+		}
 	}
 	if limit <= 0 {
 		return zero, errors.New("shanraq: body limit must be positive")
@@ -44,15 +46,18 @@ func Decode[T any](r *http.Request, limit int64) (T, error) {
 	if r.Body == nil {
 		return zero, &Problem{Status: 400, Code: "invalid_json"}
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, limit))
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return zero, &Problem{Status: 413, Code: "body_too_large"}
-	}
-	if err != nil {
-		return zero, &Problem{Status: 400, Code: "unreadable_body"}
-	}
+	body := http.MaxBytesReader(nil, r.Body, limit)
 	var value *T
-	if json.Unmarshal(body, &value, json.RejectUnknownMembers(true)) != nil || value == nil {
+	if json.UnmarshalRead(body, &value, json.RejectUnknownMembers(true)) != nil || value == nil {
+		// An early syntax error can precede a size or transport error.
+		// Finish the bounded read to keep those errors authoritative.
+		_, err := io.Copy(io.Discard, body)
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			return zero, &Problem{Status: 413, Code: "body_too_large"}
+		}
+		if err != nil {
+			return zero, &Problem{Status: 400, Code: "unreadable_body"}
+		}
 		return zero, &Problem{Status: 400, Code: "invalid_json"}
 	}
 	return *value, nil

@@ -32,3 +32,34 @@ bench:
 
 compare-http:
 	bash scripts/compare-http.sh
+
+.PHONY: perf perf-baseline perf-check perf-profile perf-frameworks perf-postgres perf-ci
+PERF_ARGS ?=
+perf:
+	mkdir -p bin/perf
+	go run ./cmd/perf -out bin/perf/current.json $(PERF_ARGS)
+
+perf-baseline:
+	mkdir -p bin/perf
+	go run ./cmd/perf -out bin/perf/baseline.json $(PERF_ARGS)
+
+perf-check:
+	go run ./cmd/perf -baseline bin/perf/baseline.json -out bin/perf/current.json $(PERF_ARGS)
+
+perf-frameworks:
+	mkdir -p bin/perf
+	bash scripts/perf/frameworks.sh -out bin/perf/frameworks.json $(PERF_ARGS)
+
+perf-postgres: build
+	mkdir -p bin/perf
+	bash scripts/perf/postgres.sh -out bin/perf/postgres.json $(PERF_ARGS)
+
+perf-profile:
+	mkdir -p bin/perf
+	go test -run '^$$' -bench '^BenchmarkWorkload$$' -benchmem -o bin/perf/handlers.test \
+		-cpuprofile=bin/perf/cpu.pprof -memprofile=bin/perf/memory.pprof ./cmd/perf
+	go tool pprof -top -nodecount=20 bin/perf/handlers.test bin/perf/cpu.pprof > bin/perf/cpu.txt
+	go tool pprof -top -alloc_space -nodecount=20 bin/perf/handlers.test bin/perf/memory.pprof > bin/perf/allocations.txt
+
+perf-ci:
+	bash scripts/perf/regression.sh

@@ -156,6 +156,16 @@ terminal. Compare liveness and readiness by pausing the sample dependency.
 See the [observability guide](docs/observability.md) and
 [HTTP benchmarks](docs/performance.md) for setup and measured overhead.
 
+## Test performance
+
+Run `make perf` to measure local HTTP throughput and p50, p95 and p99
+latency for text, JSON and templates. Open `bin/perf/current.json` in
+the [report viewer](http://localhost:8080/docs#performance) with the docs
+server running. Use `make perf-profile` to collect CPU and memory profiles.
+
+The [performance guide](docs/performance.md) covers regression checks,
+the isolated seven-server comparison and generated PostgreSQL workloads.
+
 ## Try rate limits
 
 Run `go run ./examples/ratelimit` and open [localhost:8084](http://localhost:8084/).
@@ -279,6 +289,7 @@ from the framework checkout.
 make check
 make test-postgres
 make bench
+make perf-ci
 ```
 
 - `make check` checks formatting and the module graph, runs `go vet`, builds
@@ -291,6 +302,9 @@ make bench
   removes the cluster.
 - `make bench` measures the JSON handler with and without instrumentation.
   The optional `make compare-http` runs an isolated comparison with Chi and Echo.
+
+- `make perf-ci` compares HTTP throughput and tail latency with the first
+  parent commit using the same workload on both builds.
 
 CI runs the checks and internal benchmarks on every push and pull request. Use **Run workflow**
 in the Actions tab to trigger them manually.

@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"shanraq.com"
 )
@@ -76,5 +78,31 @@ func TestChain(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
 	if order != "abhba" {
 		t.Error(order)
+	}
+}
+
+func TestDecodeStream(t *testing.T) {
+	const valid = `{"name":"test"}`
+	for _, tc := range []struct {
+		input io.Reader
+		code  string
+	}{
+		{iotest.OneByteReader(strings.NewReader(valid)), ""},
+		{iotest.OneByteReader(strings.NewReader(valid + " ")), "body_too_large"},
+		{iotest.OneByteReader(strings.NewReader("!" + valid)), "body_too_large"},
+		{io.MultiReader(strings.NewReader("{"), iotest.ErrReader(io.ErrUnexpectedEOF)), "unreadable_body"},
+		{io.MultiReader(strings.NewReader(valid), iotest.ErrReader(io.ErrUnexpectedEOF)), "unreadable_body"},
+		{iotest.OneByteReader(strings.NewReader("{}{}")), "invalid_json"},
+	} {
+		r := httptest.NewRequest("POST", "/", tc.input)
+		r.Header.Set("Content-Type", "application/json")
+		out, err := shanraq.Decode[map[string]string](r, int64(len(valid)))
+		if tc.code == "" {
+			if err != nil || out["name"] != "test" {
+				t.Fatal(out, err)
+			}
+		} else if p, ok := errors.AsType[*shanraq.Problem](err); !ok || p.Code != tc.code {
+			t.Fatalf("got %v, want %s", err, tc.code)
+		}
 	}
 }

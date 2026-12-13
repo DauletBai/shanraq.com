@@ -7,8 +7,9 @@ independently.
 
 Performance is a design constraint. Keep instrumentation optional, bound
 memory use and measure the latency and allocations of common operations.
-The [HTTP benchmarks](performance.md) compare the typed response path to
-standard Go and measure the cost of each monitoring mode.
+The [performance suite](performance.md) measures HTTP workloads, exercises
+generated SQL handlers, profiles CPU and allocations, and compares changes
+against a reference revision using the same harness.
 
 ## Where to start
 
