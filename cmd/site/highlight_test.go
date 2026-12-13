@@ -30,7 +30,7 @@ func TestGoSourceText(t *testing.T) {
 
 func TestSyntaxHighlighting(t *testing.T) {
 	h := routes()
-	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 11, "/cli": 0} {
+	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 12, "/cli": 0} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		body := w.Body.String()
@@ -45,6 +45,7 @@ func TestSyntaxHighlighting(t *testing.T) {
 				`<pre><code>go build`, `<pre><code>shnrq resource`, `<pre><code>shnrq notification report_ready`, `<section id="storage">`, `<section id="cache">`,
 				`<section id="ratelimit">`, `href="/docs#ratelimit"`,
 				`<section id="observe">`, `href="/docs#observe"`,
+				`<section id="security">`, `href="/docs#security"`,
 				`<section id="performance">`, `href="/docs#performance"`,
 			} {
 				if !strings.Contains(html.UnescapeString(body), part) {

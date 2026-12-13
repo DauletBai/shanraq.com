@@ -13,6 +13,7 @@ import (
 
 	"shanraq.com"
 	"shanraq.com/observe"
+	"shanraq.com/security"
 	"shanraq.com/view"
 )
 
@@ -45,12 +46,12 @@ func routes() http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(public)))
+	mux.Handle("GET /static/", http.StripPrefix("/static/", security.Static(public)))
 	type Home struct{ Heading string }
 	mux.Handle("GET /{$}", view.Handler(pages, "home", func(*http.Request) (Home, error) {
 		return Home{Heading: "Your application is running."}, nil
 	}))
-	return monitor.HTTP(mux)
+	return monitor.HTTP(security.Protect(mux))
 }
 
 func main() {

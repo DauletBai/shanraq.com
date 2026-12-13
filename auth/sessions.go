@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/internal/webpolicy"
 )
 
 const cookieName = "__Host-shanraq"
@@ -61,11 +62,11 @@ func (s *Sessions) Register(mux *http.ServeMux) {
 }
 
 func (s *Sessions) guard(next http.Handler) http.Handler {
-	protection := http.NewCrossOriginProtection()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
-			if r.Header.Get("X-Shanraq-Request") != "1" || protection.Check(r) != nil {
+			marker := r.Header.Values("X-Shanraq-Request")
+			if len(marker) != 1 || marker[0] != "1" || !webpolicy.Allowed(r) {
 				reject(w, r, 403, "forbidden")
 				return
 			}

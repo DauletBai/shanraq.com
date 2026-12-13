@@ -6,43 +6,7 @@
 <link rel="icon" href="/assets/brand/shanraq.svg">
 <script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/theme.css">
-<style>
-main{max-width:54rem;padding:clamp(1rem,5vw,3rem);margin:auto;min-height:100dvh;display:flex;flex-direction:column}
-header,footer,.actions,.probes,section{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
-header,footer,section{justify-content:space-between}
-header,footer{color:var(--ink-soft);font-size:.9rem}
-header{padding-bottom:1.2rem;border-bottom:1px solid var(--line)}
-.brand{color:var(--ink);margin-right:auto}
-h1{font-size:clamp(2.2rem,6vw,3.2rem);letter-spacing:-.05em;line-height:1.1;margin:1em 0 .3em}
-p{margin:0 0 1.5rem;color:var(--ink-soft)}
-dl{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;border-block:1px solid var(--line);padding:1.3rem 0;margin:.5rem 0 1.7rem}
-dt,th{font-size:.92rem;color:var(--ink-soft);font-weight:500}
-dd{margin:0;font-size:1.8rem;letter-spacing:-.04em;font-weight:620}
-dd,td{font-variant-numeric:tabular-nums}
-section{margin:2.2rem 0 1rem;padding-block:1.2rem;border-block:1px solid var(--line)}
-.probes{gap:1.4rem}
-.probes a{display:grid;font-size:.85rem;color:var(--muted);text-decoration:none}
-.probes a:hover{text-decoration:underline}
-strong{font-size:1rem;color:var(--ink)}
-.error{color:var(--accent)}
-.btn:disabled{cursor:wait;opacity:.65}
-table{width:100%;border-collapse:collapse;text-align:left;font-size:.88rem}
-th,td{padding:.75rem .2rem;border-bottom:1px solid var(--line)}
-td:last-child{font: .78rem var(--mono);overflow-wrap:anywhere}
-caption{text-align:left;font-weight:600;margin-top:1.75rem}
-#message{font-size:.92rem;margin:.7rem 0 0}
-footer{margin-top:auto;padding-top:2rem}
-@media(max-width:42rem){
- header span{display:none}
- dl{grid-template-columns:1fr 1fr}
- .btn{flex:1 0 42%;padding:0 .4rem;font-size:.86rem}
- section{gap:1.15rem}
- .probes{width:100%;justify-content:space-between}
- th,td{font-size:.8rem}
- th:nth-child(3),td:nth-child(3){display:none}
- td:last-child{max-width:8rem;font-size:.73rem}
-}
-</style>
+<link rel="stylesheet" href="/app.css">
 <main>
 <header><a class="brand" href="/"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a><span>Local API</span>{{template "toggle.html"}}</header>
 <h1>Observability</h1>
@@ -71,54 +35,5 @@ footer{margin-top:auto;padding-top:2rem}
 <p>Pause the simulated dependency to see readiness return 503 while the server stays alive.</p>
 <footer>Shanraq.com — Web Framework <a href="/metrics">Prometheus metrics ↗</a></footer>
 </main>
-<script>
-const get = id => document.getElementById(id);
-const request = path => fetch(path,{cache:'no-store'});
-const fail = () => get('message').textContent = 'Unable to reach the demo server.';
-async function refresh() {
-  const data = await (await request('/snapshot')).json();
-  get('requests').textContent = data.Requests;
-  get('active').textContent = data.InFlight;
-  get('errors').textContent = data.Status[5];
-  get('mean').textContent = data.Requests ? (1000*data.DurationSeconds/data.Requests).toFixed(2)+' ms' : '—';
-}
-const historyBody = document.querySelector('tbody');
-for (const button of document.querySelectorAll('[data-path]')) button.onclick = async () => {
-  const start = performance.now();
-  const path = '/api/'+button.dataset.path;
-  get('message').textContent = 'Sending…';
-  const timer = setTimeout(() => refresh().catch(fail),180);
-  try {
-    const result = await request(path);
-    await result.text();
-    const row = historyBody.insertRow(0);
-    const id = result.headers.get('X-Request-ID');
-    for (const text of [path,result.status,Math.round(performance.now()-start)+' ms',id]) row.insertCell().textContent = text;
-    if (!result.ok) row.cells[1].className = 'error';
-    if (historyBody.rows.length>6) historyBody.deleteRow(-1);
-    get('message').textContent = path+' returned HTTP '+result.status+'.';
-    await refresh();
-  } catch { fail(); } finally { clearTimeout(timer); }
-};
-let online;
-async function probes(){
-  const [live,ready] = await Promise.all([request('/healthz'),request('/readyz')]);
-  for (const [id,response] of [['live',live],['ready',ready]]) {
-    get(id).textContent = 'HTTP '+response.status;
-    get(id).classList.toggle('error',!response.ok);
-  }
-  online = ready.ok;
-  get('toggle').textContent = online ? 'Pause dependency' : 'Resume dependency';
-  get('toggle').disabled = false;
-}
-get('toggle').onclick = async () => {
-  get('toggle').disabled = true;
-  try {
-    const r = await fetch('/dependency/'+(online?'offline':'online'),{method:'POST',headers:{'X-Shanraq-Request':'1'}});
-    if (!r.ok) throw Error();
-    await probes();
-  } catch { get('toggle').disabled = false; fail(); }
-};
-Promise.all([refresh(),probes()]).catch(fail);
-</script>
+<script src="/app.js"></script>
 </html>

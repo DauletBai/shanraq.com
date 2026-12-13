@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strconv"
 	"time"
+
+	"shanraq.com/internal/webpolicy"
 )
 
 // Options configures request logging. Server errors are always logged.
@@ -84,12 +86,12 @@ func (m *Monitor) wrap(next http.Handler, full bool) http.Handler {
 			if crashed {
 				if rec.status == 0 && !rec.hijacked {
 					clear(w.Header())
+					webpolicy.Apply(w.Header())
 					if id != "" {
 						w.Header()["X-Request-Id"] = []string{id}
 					}
 					w.Header().Set("Content-Type", "application/json")
 					w.Header().Set("Cache-Control", "no-store")
-					w.Header().Set("X-Content-Type-Options", "nosniff")
 					rec.WriteHeader(http.StatusInternalServerError)
 					_, _ = rec.Write([]byte(`{"error":"internal_error"}`))
 				} else {

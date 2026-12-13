@@ -282,3 +282,19 @@ func TestSessionPolicy(t *testing.T) {
 		t.Fatal("bad default access")
 	}
 }
+
+func TestAmbiguousSessionHeaders(t *testing.T) {
+	h := new(Sessions).guard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Fatal("unexpected call") }))
+	for _, key := range []string{"X-Shanraq-Request", "Origin", "Sec-Fetch-Site"} {
+		r := httptest.NewRequest("POST", "https://example.test/", nil)
+		r.Header.Set("X-Shanraq-Request", "1")
+		r.Header.Set("Origin", "https://example.test")
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Add(key, r.Header.Get(key))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal(key, w)
+		}
+	}
+}

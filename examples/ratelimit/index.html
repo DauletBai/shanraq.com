@@ -6,38 +6,7 @@
 <link rel="icon" href="/assets/brand/shanraq.svg">
 <script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/theme.css">
-<style>
-main{max-width:50rem;margin:auto;min-height:100dvh;padding:clamp(1rem,5vw,3rem);display:flex;flex-direction:column}
-header,footer,.controls,.actions,.tabs{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
-header,footer{justify-content:space-between;color:var(--ink-soft);font-size:.9rem}
-header{padding-bottom:1.25rem;border-bottom:1px solid var(--line)}
-.brand{color:var(--ink);margin-right:auto}
-h1{font-size:clamp(2.4rem,6vw,3.3rem);letter-spacing:-.05em;line-height:1.1;margin:1.1em 0 .3em}
-p{margin:0 0 1.6rem;color:var(--ink-soft)}
-.controls{justify-content:space-between;gap:1rem}
-.tabs{padding:4px;background:var(--surface-2);border-radius:10px;gap:4px}
-.tabs label{position:relative;padding:.45rem 1rem;font-size:.92rem;border-radius:7px;color:var(--ink-soft);cursor:pointer}
-.tabs input{position:absolute;opacity:0;width:1px;height:1px}
-.tabs label:has(:checked){background:var(--surface);box-shadow:0 1px 4px #15151522;color:var(--ink);font-weight:600}
-.tabs label:has(:focus-visible){outline:2px solid var(--accent)}
-select{font:inherit;color:var(--ink);border:1px solid var(--line-strong);border-radius:9px;padding:.6rem .8rem;background:var(--surface)}
-#hint{font-size:.93rem;margin:.9rem 0 1.6rem}
-.btn:disabled{opacity:.6;cursor:wait}
-.result{margin:2rem 0;border-block:1px solid var(--line);padding:1.5rem 0}
-#bars{height:2.5rem;display:grid;grid-template-columns:repeat(8,1fr);gap:.45rem}
-#bars span{background:var(--surface-2);border-radius:5px}
-#bars .accepted{background:var(--ink)}
-#bars .rejected{background:var(--accent)}
-#status{margin:1rem 0 0;font-weight:600;color:var(--ink)}
-#retry{min-height:1.5rem;font-size:.9rem;color:var(--ink-soft)}
-table{width:100%;border-collapse:collapse;margin-bottom:2.5rem;text-align:right;font-size:.92rem;font-variant-numeric:tabular-nums}
-td,th{padding:.75rem 0;border-bottom:1px solid var(--line)}
-th{font-weight:500;color:var(--ink-soft)}
-th:first-child,td:first-child{text-align:left}
-td:last-child{color:var(--accent)}
-footer{margin-top:auto}
-@media(max-width:36rem){header span{display:none}.tabs,select{width:100%}.tabs label,.btn{flex:1;text-align:center;padding-inline:.3rem;font-size:.86rem}table{font-size:.82rem}}
-</style>
+<link rel="stylesheet" href="/app.css">
 <main>
 <header><a class="brand" href="/"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a><span>In-memory limiter</span>{{template "toggle.html"}}</header>
 <h1>Rate limits</h1>
@@ -63,59 +32,5 @@ footer{margin-top:auto}
 </table>
 <footer>Shanraq.com — Web Framework <span>Local demo</span></footer>
 </main>
-<script>
-const scope = () => document.querySelector('input:checked').value;
-const client = document.querySelector('select');
-const buttons = document.querySelectorAll('[data-count]');
-const bars = document.querySelector('#bars');
-const historyBody = document.querySelector('tbody');
-const statusLine = document.querySelector('#status');
-const retry = document.querySelector('#retry');
-const names = {user:'User',key:'API key',ip:'IP'};
-const hints = {
-  user:'Sam’s two keys share one quota. Aida has her own.',
-  key:'Each key has its own quota, even when the user stays the same.',
-  ip:'All three clients use the same IP address and share one quota.'
-};
-for (const input of document.querySelectorAll('input')) input.onchange = () => {
-  document.querySelector('#hint').textContent = hints[scope()];
-};
-for (let i=0;i<8;i++) bars.append(document.createElement('span'));
-let timer;
-for (const button of buttons) button.onclick = async () => {
-  const count = Number(button.dataset.count);
-  const mode = scope();
-  const label = client.selectedOptions[0].textContent;
-  const headers = {Authorization:'Bearer '+client.value};
-  buttons.forEach(b => b.disabled = true);
-  clearInterval(timer);
-  retry.textContent = '';
-  statusLine.textContent = 'Sending…';
-  try {
-    const results = await Promise.all(Array.from({length:count}, () => fetch('/api/'+mode,{headers})));
-    if (results.some(r => r.status !== 204 && r.status !== 429)) throw new Error('Unexpected response. Reload the page to refresh demo keys.');
-    const allowed = results.filter(r => r.ok).length;
-    Array.from(bars.children).forEach((bar,i) => bar.className = i >= count ? '' : results[i].ok ? 'accepted' : 'rejected');
-    statusLine.textContent = allowed+' allowed · '+(count-allowed)+' limited';
-    const row = historyBody.insertRow(0);
-    for (const text of [label,names[mode],allowed,count-allowed]) row.insertCell().textContent = text;
-    if (historyBody.rows.length > 5) historyBody.deleteRow(-1);
-    const seconds = Math.max(...results.map(r => Number(r.headers.get('Retry-After'))));
-    if (seconds) {
-      const end = Date.now()+seconds*1000;
-      const update = () => {
-        const left = Math.ceil((end-Date.now())/1000);
-        retry.textContent = left>0 ? 'Retry in '+left+' s' : 'Ready to retry.';
-        if (left<=0) clearInterval(timer);
-      };
-      timer = setInterval(update,250);
-      update();
-    } else retry.textContent = 'All requests returned HTTP 204.';
-  } catch (error) {
-    statusLine.textContent = error.message;
-  } finally {
-    buttons.forEach(b => b.disabled = false);
-  }
-};
-</script>
+<script src="/app.js"></script>
 </html>

@@ -117,11 +117,19 @@ optionally add localized messages alongside the field codes.
 For PostgreSQL, see [pool configuration, cursor pages and batch inserts](docs/postgres.md).
 The generated repository accepts a shared connection pool or transaction.
 
+## HTTP security
+
+New applications use [same-origin browser protections](docs/security.md)
+and serve public files without directory listings. Generated CRUD routes
+remain public until you add authentication and permissions. Review host,
+TLS and request limits before deployment.
+
 ## Framework packages
 
 | Package | Purpose |
 | --- | --- |
 | [shanraq.com](http.go) | HTTP lifecycle, middleware and typed JSON and HTML responses |
+| [security](security/) | [Browser protections, host policy, HSTS and static files](docs/security.md) |
 | [validation](validation/) | Typed field rules and stable error codes |
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |

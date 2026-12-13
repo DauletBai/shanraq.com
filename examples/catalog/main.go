@@ -12,6 +12,7 @@ import (
 	"shanraq.com"
 	"shanraq.com/assets"
 	"shanraq.com/examples/catalog/menu"
+	"shanraq.com/security"
 )
 
 func english(next http.Handler) http.Handler {
@@ -24,9 +25,9 @@ func english(next http.Handler) http.Handler {
 func routes() http.Handler {
 	mux := http.NewServeMux()
 	menu.Register(mux, "/{$}")
-	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets.Files)))
+	mux.Handle("GET /assets/", http.StripPrefix("/assets/", security.Static(assets.Public)))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	return shanraq.Chain(mux, english)
+	return security.Protect(english(mux))
 }
 
 func main() {

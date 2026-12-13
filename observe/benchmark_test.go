@@ -10,6 +10,7 @@ import (
 
 	"shanraq.com"
 	"shanraq.com/observe"
+	"shanraq.com/security"
 )
 
 type item struct {
@@ -59,6 +60,7 @@ func BenchmarkHTTP(b *testing.B) {
 		handler http.Handler
 	}{
 		{"Bare", h}, {"Measure", m.Measure(h)}, {"HTTP", m.HTTP(h)}, {"JSONLog", logged.HTTP(h)},
+		{"Protected", security.Protect(h)},
 	} {
 		b.Run(tc.name, func(b *testing.B) { runHTTP(b, tc.handler) })
 	}

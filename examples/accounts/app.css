@@ -1,0 +1,54 @@
+body { max-width:66rem; margin:auto; padding:0 5%; min-height:100dvh; display:flex; flex-direction:column }
+header,footer,.actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+header { padding:20px 0; border-bottom:1px solid var(--line) }
+main { width:min(100%,27rem); margin:auto; padding:44px 0 }
+h1 { font-size:2.5rem; letter-spacing:-.04em; line-height:1.1; margin:0 0 14px; overflow-wrap:anywhere }
+p,footer { color:var(--ink-soft); font-size:.94rem }
+label { display:block; font-size:.9rem; font-weight:550; margin-top:18px }
+input { width:100%; margin-top:6px; padding:11px; color:inherit; background:var(--surface); border:1px solid var(--line-strong); border-radius:8px }
+.actions { margin-top:24px }
+.btn { flex:auto }
+button:disabled { opacity:.6; cursor:wait }
+button.link { color:var(--accent); text-decoration:underline; text-underline-offset:3px }
+footer { border-top:1px solid var(--line); padding:20px 0; font-size:.85rem }
+#status { min-height:1.55em; margin:16px 0 0 }
+#status.error { color:var(--accent) }
+details { border-block:1px solid var(--line); margin:24px 0; padding:16px 0 }
+summary { cursor:pointer; font-weight:550 }
+details + details { border-top:0; margin-top:-24px }
+.row { padding:12px 0; display:flex; align-items:center; gap:12px; justify-content:space-between }
+.row + .row { border-top:1px solid var(--line) }
+.row small { display:block; color:var(--ink-soft) }
+.row button { flex:none }
+.notice { padding:16px 0; overflow-wrap:anywhere; border-top:1px solid var(--line) }
+.notice p { margin:4px 0 10px }
+.notice .actions { margin:0; font-size:.85rem; color:var(--ink-soft) }
+.notice.unread strong::before { content:""; display:inline-block; width:8px; height:8px; background:var(--accent); border-radius:50%; margin-right:8px }
+#upload input[type=file] { min-width:0; padding:16px; border:1px dashed var(--muted); background:var(--surface-2); font-size:.88rem }
+#upload input::file-selector-button { margin-right:10px; padding:7px 10px; border:1px solid var(--line-strong); border-radius:6px; font:inherit; color:inherit; background:var(--surface); cursor:pointer }
+#upload .actions { margin:12px 0 18px }
+#upload select { flex:1; min-width:7rem; padding:0 10px; height:46px; color:inherit; background:var(--surface); border:1px solid var(--line-strong); border-radius:9px; font:inherit }
+#upload .btn { flex:1 }
+#file-list { margin:12px 0; font-size:.92rem; color:var(--ink-soft) }
+.file { padding:16px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.file-info { display:flex; gap:14px; align-items:center }
+.file img { height:58px; width:58px; object-fit:contain; border-radius:8px; background:var(--surface-2) }
+.file strong { display:block; color:var(--ink) }
+.file .actions { justify-content:flex-start; font-size:.86rem; margin-block:10px }
+.file .actions button:last-child { margin-left:auto }
+.file input { font: .82rem var(--mono) }
+#delivery { margin:14px 0 18px }
+#delivery select { flex:auto; font:inherit; background:var(--surface); color:inherit; border:1px solid var(--line-strong); border-radius:9px; height:46px; padding:0 10px }
+#preview { background:white; color:#202024; border:1px solid var(--line); border-radius:10px; padding:24px; font:16px/1.5 Arial,sans-serif; overflow-wrap:anywhere }
+#preview strong { color:#c72c2a }
+#preview h2 { margin:12px 0 6px; font-size:22px }
+#preview p { color:inherit; font:inherit; margin:0 }
+#show-preview { margin-bottom:14px }
+#mail-folder { overflow-wrap:anywhere }
+.panel { padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); margin-block:16px }
+form > button.btn { margin-top:16px; width:100% }
+.secret { display:block; font-size:1rem; letter-spacing:.04em; user-select:all }
+#status:not(:empty) { position:sticky; bottom:14px; padding:12px; background:var(--paper); border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow) }
+code { overflow-wrap:anywhere }
+[hidden] { display:none !important }
+code { font-size:.85em; background:var(--surface-2); padding:4px; border-radius:4px }

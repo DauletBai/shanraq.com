@@ -6,28 +6,7 @@
 <link rel="icon" href="/assets/brand/shanraq.svg">
 <script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/theme.css">
-<style>
-main{max-width:50rem;padding:clamp(1rem,5vw,3rem);margin:auto;min-height:100dvh;display:flex;flex-direction:column}
-header,footer,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}
-header,footer{justify-content:space-between;color:var(--ink-soft);font-size:.9rem}
-header{border-bottom:1px solid var(--line);padding-bottom:1.25rem}
-.brand{color:var(--ink);margin-right:auto}
-h1{font-size:clamp(2.25rem,6vw,3.2rem);letter-spacing:-.05em;line-height:1.1;margin:1.3em 0 .2em}
-p{color:var(--ink-soft);max-width:38rem}
-dl{display:flex;gap:.5rem;padding:1.5rem 0;border-block:1px solid var(--line);margin:1rem 0 2rem}
-dl div{flex:1}
-dt,th{color:var(--ink-soft);font-weight:500;font-size:.92rem}
-dd{margin:0;font-size:clamp(1.65rem,5vw,2.3rem);letter-spacing:-.04em;font-weight:650}
-dd,td{font-variant-numeric:tabular-nums}
-.actions button:disabled{opacity:.65;cursor:wait}
-#status{min-height:1.6em;font-size:.92rem}
-table{width:100%;border-collapse:collapse;text-align:right;margin-bottom:3rem}
-td,th{border-bottom:1px solid var(--line);padding:.8rem 0}
-td:first-child,th:first-child{text-align:left}
-td:first-child{font:600 .88rem var(--mono);color:var(--accent)}
-footer{margin-top:auto}
-@media(max-width:35rem){header span{display:none}.btn{flex:auto;font-size:.88rem;padding:0 .75rem}td,th,dt{font-size:.8rem}}
-</style>
+<link rel="stylesheet" href="/app.css">
 <main>
 <header><a class="brand" href="/"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a><span>In-memory cache</span>{{template "toggle.html"}}</header>
 <h1>Tea sales report</h1>
@@ -49,44 +28,5 @@ footer{margin-top:auto}
 </table>
 <footer>Shanraq.com — Web Framework <a href="/api/report">JSON API ↗</a></footer>
 </main>
-<script>
-const buttons = document.querySelectorAll('[data-count]');
-const statusLine = document.querySelector('#status');
-const historyBody = document.querySelector('tbody');
-async function load() {
-  const start = performance.now();
-  const response = await fetch('/api/report', {credentials:'omit'});
-  if (!response.ok) throw new Error('Could not load the report.');
-  const data = await response.json();
-  return {data, cache:response.headers.get('X-Cache') || 'BYPASS', elapsed:Math.round(performance.now()-start)};
-}
-for (const button of buttons) button.onclick = async () => {
-  buttons.forEach(b => b.disabled = true);
-  const count = Number(button.dataset.count);
-  statusLine.textContent = count ? 'Loading…' : 'Clearing…';
-  try {
-    if (!count) {
-      const response = await fetch('/invalidate', {method:'POST',headers:{'X-Shanraq-Request':'1'}});
-      if (!response.ok) throw new Error('Could not clear the tag.');
-      statusLine.textContent = 'Tag cleared. The next request will run the query again.';
-      return;
-    }
-    const results = await Promise.all(Array.from({length:count},load));
-    for (const {data,cache,elapsed} of results) {
-      document.querySelector('#cups').textContent = data.Cups;
-      document.querySelector('#query').textContent = data.Query;
-      document.querySelector('#render').textContent = data.Render;
-      const row = historyBody.insertRow(0);
-      for (const text of [cache,data.Query,data.Render,elapsed+' ms']) row.insertCell().textContent = text;
-      if (historyBody.rows.length > 10) historyBody.deleteRow(-1);
-    }
-    const hits = results.filter(r => r.cache === 'HIT').length;
-    statusLine.textContent = hits + ' of ' + count + ' served from the HTTP cache.';
-  } catch (error) {
-    statusLine.textContent = error.message;
-  } finally {
-    buttons.forEach(b => b.disabled = false);
-  }
-};
-</script>
+<script src="/app.js"></script>
 </html>

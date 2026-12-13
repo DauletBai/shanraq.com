@@ -34,7 +34,7 @@ function guest() {
   document.querySelectorAll('details').forEach(d => d.open = false);
   for (const id of ['name','roles','grants','verified','events','devices','rescue','notices','file-list']) get(id).replaceChildren();
   clearSetup();
-  get('preview').removeAttribute('srcdoc');
+  get('preview').replaceChildren();
   get('show-preview').hidden = true;
   preview(false);
   get('language').value = 'en';
@@ -195,7 +195,16 @@ get('show-preview').onclick = () => preview(get('preview').hidden);
 get('notify').onclick = () => perform(async () => {
   const lang = get('language').value;
   const result = await (await request('/demo/notifications?lang=' + lang, {})).json();
-  get('preview').srcdoc = result.html;
+  // Copy only the text from the report template. Never mount email markup.
+  const email = new DOMParser().parseFromString(result.html, 'text/html');
+  const panel = get('preview');
+  panel.lang = email.documentElement.lang;
+  panel.replaceChildren();
+  for (const tag of ['strong', 'h1', 'p']) {
+    const field = document.createElement(tag === 'h1' ? 'h2' : tag);
+    field.textContent = email.querySelector(tag).textContent;
+    panel.append(field);
+  }
   get('show-preview').hidden = false;
   preview(false);
   await notices();

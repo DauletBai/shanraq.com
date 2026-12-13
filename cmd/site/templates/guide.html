@@ -4,6 +4,7 @@
   <b>On this page</b>
   <a href="#start">Getting started</a>
   <a href="#http">HTTP handlers</a>
+  <a href="#security">HTTP security</a>
   <a href="#validation">Validation</a>
   <a href="#views">Templates</a>
   <a href="#data">PostgreSQL</a>
@@ -41,6 +42,15 @@ go run .</code></pre>
     },
 ))`}}</pre>
     <p>Use <code>shanraq.Decode[T](r, 1&lt;&lt;20)</code> to accept a single JSON value up to 1 MiB. Return a <code>*shanraq.Problem</code> for a public 4xx response. Unexpected errors return a generic 500.</p>
+  </section>
+  <section id="security">
+    <h2>HTTP security</h2>
+    <p>New projects apply <code>security.Protect</code> to the mux. It sets browser security headers and checks cross-origin writes. Keep scripts and styles in local files. Use <code>security.Static</code> for a dedicated public directory.</p>
+    <pre>{{template "go" `policy := security.Policy{
+    AllowedHosts: []string{"app.example.com"},
+}
+return monitor.HTTP(policy.Wrap(mux))`}}</pre>
+    <p>Generated CRUD routes are public. Add authentication and permissions before publishing private data. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/security.md">security guide</a> for TLS, HSTS, host checks and request limits.</p>
   </section>
   <section id="validation">
     <h2>Validation</h2>

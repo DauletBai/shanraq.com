@@ -3,7 +3,7 @@ package main
 
 import (
 	"context"
-	_ "embed"
+	"embed"
 	"html/template"
 	"log"
 	"net/http"
@@ -16,7 +16,11 @@ import (
 	"shanraq.com"
 	"shanraq.com/assets"
 	"shanraq.com/cache"
+	"shanraq.com/security"
 )
+
+//go:embed app.css app.js
+var public embed.FS
 
 //go:embed index.html
 var page string
@@ -31,7 +35,9 @@ func routes(c *cache.Cache) http.Handler {
 	view := template.Must(template.New("page").ParseFS(assets.Files, "toggle.html"))
 	template.Must(view.Parse(page))
 	mux := http.NewServeMux()
-	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets.Files)))
+	mux.Handle("GET /app.css", security.Static(public))
+	mux.Handle("GET /app.js", security.Static(public))
+	mux.Handle("GET /assets/", http.StripPrefix("/assets/", security.Static(assets.Public)))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		if err := view.Execute(w, nil); err != nil {
 			log.Print(err)
@@ -74,7 +80,7 @@ func routes(c *cache.Cache) http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	return http.NewCrossOriginProtection().Handler(mux)
+	return security.Protect(mux)
 }
 
 func main() {

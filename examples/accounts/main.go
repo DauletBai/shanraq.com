@@ -17,10 +17,11 @@ import (
 	"shanraq.com"
 	"shanraq.com/assets"
 	"shanraq.com/auth"
+	"shanraq.com/security"
 	"shanraq.com/storage"
 )
 
-//go:embed index.html app.js files.js
+//go:embed index.html app.js files.js app.css
 var files embed.FS
 
 // The demo writes each simulated message to a private local file.
@@ -60,16 +61,17 @@ func routes(inbox string, disk *storage.Local) http.Handler {
 		panic(err)
 	}
 	uploads.Register(mux, sessions)
-	mux.Handle("GET /files.js", http.FileServerFS(files))
+	mux.Handle("GET /app.css", security.Static(files))
+	mux.Handle("GET /files.js", security.Static(files))
 	allowed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.Handle("GET /reports", sessions.Require("reports:read")(allowed))
 	mux.Handle("GET /admin", sessions.RequireRole("admin")(allowed))
-	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets.Files)))
-	mux.Handle("GET /app.js", http.FileServerFS(files))
+	mux.Handle("GET /assets/", http.StripPrefix("/assets/", security.Static(assets.Public)))
+	mux.Handle("GET /app.js", security.Static(files))
 	t := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	template.Must(t.ParseFS(files, "index.html"))
 	mux.Handle("GET /{$}", shanraq.HTML(t, "index.html", func(*http.Request) (string, error) { return inbox, nil }))
-	return mux
+	return security.Protect(mux)
 }
 
 func main() {

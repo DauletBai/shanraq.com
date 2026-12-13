@@ -5,7 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/base64"
 	"html/template"
 	"log"
@@ -19,7 +19,11 @@ import (
 	"shanraq.com/assets"
 	"shanraq.com/auth"
 	"shanraq.com/ratelimit"
+	"shanraq.com/security"
 )
+
+//go:embed app.css app.js
+var public embed.FS
 
 //go:embed index.html
 var page string
@@ -52,7 +56,9 @@ func routes(list []client) http.Handler {
 	view := template.Must(template.New("page").ParseFS(assets.Files, "toggle.html"))
 	template.Must(view.Parse(page))
 	mux := http.NewServeMux()
-	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets.Files)))
+	mux.Handle("GET /app.css", security.Static(public))
+	mux.Handle("GET /app.js", security.Static(public))
+	mux.Handle("GET /assets/", http.StripPrefix("/assets/", security.Static(assets.Public)))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if err := view.Execute(w, list); err != nil {
@@ -65,7 +71,7 @@ func routes(list []client) http.Handler {
 	mux.Handle("GET /api/user", shanraq.Chain(endpoint, verify, limits.HTTP(policy, ratelimit.ByUser)))
 	mux.Handle("GET /api/key", shanraq.Chain(endpoint, verify, limits.HTTP(policy, ratelimit.ByAPIKey)))
 	mux.Handle("GET /api/ip", shanraq.Chain(endpoint, limits.HTTP(policy, ratelimit.ByIP), verify))
-	return mux
+	return security.Protect(mux)
 }
 
 func main() {

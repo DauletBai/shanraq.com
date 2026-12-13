@@ -44,6 +44,7 @@ func TestMemberWorkflow(t *testing.T) {
 	}
 
 	request("GET", "/", "", 200)
+	request("GET", "/app.css", "", 200)
 	request("GET", "/app.js", "", 200)
 	request("GET", "/files.js", "", 200)
 	request("GET", "/files", "", 401)

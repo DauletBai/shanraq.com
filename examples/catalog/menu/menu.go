@@ -2,14 +2,18 @@
 package menu
 
 import (
-	_ "embed"
+	"embed"
 	"html/template"
 	"net/http"
 
 	"shanraq.com"
 	"shanraq.com/assets"
 	"shanraq.com/kz"
+	"shanraq.com/security"
 )
+
+//go:embed menu.css
+var styles embed.FS
 
 //go:embed menu.html
 var source string
@@ -34,6 +38,7 @@ func load(*http.Request) (menu, error) {
 func Register(mux *http.ServeMux, path string) {
 	base := template.Must(template.New("menu").Funcs(template.FuncMap{"price": kz.Tenge}).ParseFS(assets.Files, "toggle.html"))
 	page := template.Must(base.Parse(source))
+	mux.Handle("GET /menu.css", security.Static(styles))
 	mux.Handle("GET "+path, shanraq.HTML(page, "menu", load))
 	mux.Handle("GET /api/menu", shanraq.JSON(http.StatusOK, load))
 }

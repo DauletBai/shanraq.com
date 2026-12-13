@@ -345,6 +345,15 @@ time than Chi and Echo on this route. Echo used fewer bytes and allocations.
 These results describe one small response and do not establish a general
 ranking or production throughput.
 
+### Browser protection overhead
+
+The `Protected` benchmark wraps the same JSON handler with
+[`security.Protect`](security.md). A local Apple M2 run with Go 1.27.5
+measured 463.1 ns/op and 64 B/op bare versus 705.6 ns/op and 160 B/op
+protected, with three and four allocations respectively. These are
+medians over five 350 ms samples. The GET case measures header setup
+and middleware dispatch. It excludes network I/O and write-origin checks.
+
 ### Cost of observability
 
 A separate five-run sample isolates instrumentation on Shanraq's handler.

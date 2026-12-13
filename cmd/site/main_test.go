@@ -15,6 +15,7 @@ func TestWebsite(t *testing.T) {
 		"/assets/theme.css": "#2e2e2e", "/assets/theme.js": "localStorage", "/static/site.js": "querySelector",
 		"/assets/brand/shanraq-light.svg": "#ffffff80", "/assets/pulse-line.svg": "comet-tail",
 		"/static/waves.svg": "linearGradient", "/assets/brand/shanraq.svg": "heartbeat",
+		"/menu.css": "footer",
 	} {
 		t.Run(path, func(t *testing.T) {
 			w := httptest.NewRecorder()
@@ -32,6 +33,11 @@ func TestWebsite(t *testing.T) {
 				}
 			}
 			if strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+				csp := w.Header().Get("Content-Security-Policy")
+				if !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(csp, "unsafe-inline") ||
+					strings.Contains(w.Body.String(), "<style>") || strings.Contains(w.Body.String(), "<script>") {
+					t.Errorf("unexpected HTML policy or inline code on %s", path)
+				}
 				for _, s := range []string{"/assets/brand/shanraq-light.svg", "data-toggle-theme", "/assets/theme.js", "/assets/theme.css"} {
 					if !strings.Contains(w.Body.String(), s) {
 						t.Errorf("%s missing %q", path, s)
@@ -39,5 +45,16 @@ func TestWebsite(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPrivateFiles(t *testing.T) {
+	h := routes()
+	for _, path := range []string{"/static/", "/assets/", "/assets/brand/", "/assets/toggle.html", "/templates/layout.html"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 404 || w.Header().Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s: %d %v", path, w.Code, w.Header())
+		}
 	}
 }

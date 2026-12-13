@@ -6,6 +6,12 @@ work with the in-memory store. The database, token and worker examples
 assume that the application supplies a PostgreSQL driver and a connected
 `*sql.DB`.
 
+## HTTP security
+
+The starter wraps routes with `security.Protect` and serves the embedded
+public tree through `security.Static`. Keep scripts and styles in local
+files. See [HTTP security](security.md) for policies and deployment settings.
+
 ## Observability
 
 The generated server assigns request IDs and exposes `/healthz` and `/readyz`.

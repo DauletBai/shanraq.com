@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"shanraq.com/internal/webpolicy"
 )
 
 // HTTPOptions configures a public GET endpoint. MaxBytes defaults to 1 MiB.
@@ -68,7 +70,7 @@ func HTTP(c *Cache, opts HTTPOptions) func(http.Handler) http.Handler {
 				return
 			}
 			for name, values := range hit.Header {
-				if name == "X-Request-Id" {
+				if name == "X-Request-Id" || webpolicy.Default(name, values) && w.Header().Get(name) != "" {
 					continue
 				}
 				w.Header()[name] = values
@@ -112,7 +114,7 @@ func public(h http.Header) bool {
 	}
 	for name, values := range h {
 		switch name {
-		case "X-Request-Id", "Content-Type", "Content-Length", "Content-Encoding", "Content-Language", "Cache-Control", "Etag", "Last-Modified", "X-Content-Type-Options", "X-Cache":
+		case "X-Request-Id", "Content-Type", "Content-Length", "Content-Encoding", "Content-Language", "Cache-Control", "Etag", "Last-Modified", "X-Cache":
 		case "Vary":
 			for _, line := range values {
 				for field := range strings.SplitSeq(line, ",") {
@@ -124,7 +126,9 @@ func public(h http.Header) bool {
 				}
 			}
 		default:
-			return false
+			if !webpolicy.Default(name, values) {
+				return false
+			}
 		}
 	}
 	return true

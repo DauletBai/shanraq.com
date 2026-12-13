@@ -17,6 +17,7 @@ import (
 	"shanraq.com/assets"
 	"shanraq.com/examples/catalog/menu"
 	"shanraq.com/observe"
+	"shanraq.com/security"
 )
 
 //go:embed templates/*.html static/*
@@ -67,18 +68,17 @@ func routes() http.Handler {
 			return pageData{p.section, p.title, samples}, nil
 		}))
 	}
-	mux.Handle("GET /static/", http.FileServerFS(site))
-	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets.Files)))
+	mux.Handle("GET /static/", security.Static(site))
+	mux.Handle("GET /assets/", http.StripPrefix("/assets/", security.Static(assets.Public)))
 	mux.HandleFunc("GET /hello/{name}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintf(w, "Hello, %s!", r.PathValue("name"))
 	})
 	menu.Register(mux, "/examples/catalog")
-	return monitor.HTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return monitor.HTTP(security.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Language", "en")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
-	}))
+	})))
 }
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

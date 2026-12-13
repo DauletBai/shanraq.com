@@ -37,7 +37,11 @@ func (p *Problem) Error() string { return p.Code }
 // Unknown struct fields and trailing data are rejected.
 func Decode[T any](r *http.Request, limit int64) (T, error) {
 	var zero T
-	if ct := r.Header.Get("Content-Type"); ct != "application/json" {
+	types := r.Header.Values("Content-Type")
+	if len(types) != 1 {
+		return zero, &Problem{Status: 415, Code: "expected_json"}
+	}
+	if ct := types[0]; ct != "application/json" {
 		media, _, err := mime.ParseMediaType(ct)
 		if err != nil || media != "application/json" {
 			return zero, &Problem{Status: 415, Code: "expected_json"}
@@ -142,6 +146,7 @@ func writeJSON(w http.ResponseWriter, status int, value any, cooldown *atomic.Ui
 
 // WriteError exposes explicit 4xx problems and logs unexpected failures server-side.
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
+	w.Header().Set("Cache-Control", "no-store")
 	p, ok := errors.AsType[*Problem](err)
 	if !ok || p == nil || p.Status < 400 || p.Status >= 500 {
 		observe.Logger(r.Context()).ErrorContext(r.Context(), "request failed", "route", r.Pattern, "error", err)

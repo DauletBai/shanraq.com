@@ -16,6 +16,7 @@ against a reference revision using the same harness.
 | Task | Entry point |
 | --- | --- |
 | Follow a request from the router to a response | [HTTP adapters](../http.go) and [server lifecycle](../server.go) |
+| Review HTTP security | [Security policy](security.md) and [middleware](../security/) |
 | Trace requests and measure service health | [Observability](observability.md) and [monitor](../observe/) |
 | Build an HTML page with a shared layout | [View parser and handlers](../view/view.go) |
 | Inspect generated code | [CLI](../cmd/shnrq/main.go), [generator](../internal/scaffold/) and [templates](../internal/scaffold/templates/) |
