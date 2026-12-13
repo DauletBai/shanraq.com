@@ -1,7 +1,6 @@
 package ratelimit
 
 import (
-	"log/slog"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -9,6 +8,7 @@ import (
 
 	"shanraq.com"
 	"shanraq.com/auth"
+	"shanraq.com/observe"
 )
 
 // KeyFunc returns a trusted quota key and whether it is available.
@@ -70,7 +70,7 @@ func (l *Limiter) HTTP(p Policy, key KeyFunc) func(http.Handler) http.Handler {
 			w.Header().Set("Cache-Control", "no-store")
 			if err != nil {
 				if err != ErrCapacity && r.Context().Err() == nil {
-					slog.ErrorContext(r.Context(), "rate limit unavailable", "policy", p.Name, "error", err)
+					observe.Logger(r.Context()).ErrorContext(r.Context(), "rate limit unavailable", "policy", p.Name, "error", err)
 				}
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-Content-Type-Options", "nosniff")

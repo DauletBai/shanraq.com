@@ -104,5 +104,5 @@ var publicSlug = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
 // ValidSlug reports whether a name is available for a public page.
 func ValidSlug(slug string) bool {
-	return len(slug) <= 100 && publicSlug.MatchString(slug) && slug != "healthz" && slug != "api" && slug != "static"
+	return len(slug) <= 100 && publicSlug.MatchString(slug) && slug != "healthz" && slug != "readyz" && slug != "api" && slug != "static"
 }

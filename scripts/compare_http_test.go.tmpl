@@ -1,0 +1,52 @@
+package observe_test
+
+import (
+	"encoding/json/v2"
+	"net/http"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/labstack/echo/v5"
+	"shanraq.com/observe"
+)
+
+func writeItem(w http.ResponseWriter, id string) {
+	data, err := json.Marshal(item{id})
+	if err != nil {
+		panic(err)
+	}
+	h := w.Header()
+	h["Content-Type"] = []string{"application/json"}
+	h["X-Content-Type-Options"] = []string{"nosniff"}
+	w.WriteHeader(200)
+	_, _ = w.Write(data)
+}
+
+func BenchmarkCompare(b *testing.B) {
+	standard := http.NewServeMux()
+	standard.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		writeItem(w, r.PathValue("id"))
+	})
+	ch := chi.NewRouter()
+	ch.Get("/items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		writeItem(w, chi.URLParam(r, "id"))
+	})
+	e := echo.New()
+	e.GET("/items/:id", func(c *echo.Context) error {
+		c.Response().Header()["X-Content-Type-Options"] = []string{"nosniff"}
+		return c.JSON(200, item{c.Param("id")})
+	})
+	for _, tc := range []struct {
+		name    string
+		handler http.Handler
+	}{
+		{"Standard", standard}, {"Shanraq", application()}, {"Chi", ch}, {"Echo", e},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.Run("Bare", func(b *testing.B) { runHTTP(b, tc.handler) })
+			b.Run("HTTP", func(b *testing.B) {
+				runHTTP(b, observe.New(observe.Options{}).HTTP(tc.handler))
+			})
+		})
+	}
+}

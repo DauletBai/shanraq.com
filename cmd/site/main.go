@@ -11,10 +11,12 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"shanraq.com"
 	"shanraq.com/assets"
 	"shanraq.com/examples/catalog/menu"
+	"shanraq.com/observe"
 )
 
 //go:embed templates/*.html static/*
@@ -51,7 +53,10 @@ func routes() http.Handler {
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{"highlightGo": highlightGo})
 	pages := template.Must(toggle.ParseFS(site, "templates/*.html"))
+	monitor := observe.New(observe.Options{AccessLog: true, Logger: slog.New(slog.NewJSONHandler(os.Stdout, nil))})
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", observe.Health)
+	mux.HandleFunc("GET /readyz", observe.Ready(time.Second))
 	for _, p := range []struct{ url, section, title string }{
 		{"/{$}", "home", "Shanraq.com — Web Framework"},
 		{"/docs", "docs", "Documentation · Shanraq"},
@@ -64,17 +69,16 @@ func routes() http.Handler {
 	}
 	mux.Handle("GET /static/", http.FileServerFS(site))
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets.Files)))
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })
 	mux.HandleFunc("GET /hello/{name}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintf(w, "Hello, %s!", r.PathValue("name"))
 	})
 	menu.Register(mux, "/examples/catalog")
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return monitor.HTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Language", "en")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
-	})
+	}))
 }
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

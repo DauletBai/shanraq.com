@@ -7,9 +7,12 @@ import (
 
 func TestRoutes(t *testing.T) {
 	h := routes()
-	for _, path := range []string{"/healthz", "/", "/static/app.css", "/static/theme.css", "/static/theme.js", "/static/shanraq.svg", "/static/shanraq-light.svg", "/static/pulse-line.svg", "/static/pulse.svg"} {
+	for _, path := range []string{"/healthz", "/readyz", "/", "/static/app.css", "/static/theme.css", "/static/theme.js", "/static/shanraq.svg", "/static/shanraq-light.svg", "/static/pulse-line.svg", "/static/pulse.svg"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Header().Get("X-Request-ID") == "" {
+			t.Errorf("%s: missing request ID", path)
+		}
 		if w.Code != 200 {
 			t.Errorf("%s: %d", path, w.Code)
 		}

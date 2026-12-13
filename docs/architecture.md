@@ -5,11 +5,17 @@ configuration, domain rules, access policies, database connections and
 shutdown sequence. Each package has a small entry point that can be used
 independently.
 
+Performance is a design constraint. Keep instrumentation optional, bound
+memory use and measure the latency and allocations of common operations.
+The [HTTP benchmarks](performance.md) compare the typed response path to
+standard Go and measure the cost of each monitoring mode.
+
 ## Where to start
 
 | Task | Entry point |
 | --- | --- |
 | Follow a request from the router to a response | [HTTP adapters](../http.go) and [server lifecycle](../server.go) |
+| Trace requests and measure service health | [Observability](observability.md) and [monitor](../observe/) |
 | Build an HTML page with a shared layout | [View parser and handlers](../view/view.go) |
 | Inspect generated code | [CLI](../cmd/shnrq/main.go), [generator](../internal/scaffold/) and [templates](../internal/scaffold/templates/) |
 | Trace CRUD requests | [Resource handlers](../resource/resource.go) and [memory store](../resource/memory.go) |

@@ -7,9 +7,10 @@ import (
 	"errors"
 	"html/template"
 	"io"
-	"log/slog"
 	"mime"
 	"net/http"
+
+	"shanraq.com/observe"
 )
 
 // Chain applies middleware in request order. The first wraps all the others.
@@ -82,7 +83,7 @@ func JSON[T any](status int, fn func(*http.Request) (T, error)) http.HandlerFunc
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	p, ok := errors.AsType[*Problem](err)
 	if !ok || p == nil || p.Status < 400 || p.Status >= 500 {
-		slog.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "error", err)
+		observe.Logger(r.Context()).ErrorContext(r.Context(), "request failed", "route", r.Pattern, "error", err)
 		p = &Problem{Status: 500, Code: "internal_error"}
 	}
 	b, err := json.Marshal(problemResponse(w, r, p))
@@ -110,8 +111,10 @@ func HTML[T any](t *template.Template, name string, fn func(*http.Request) (T, e
 }
 
 func write(w http.ResponseWriter, status int, media string, body []byte) {
-	w.Header().Set("Content-Type", media)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// Use canonical keys directly on the response path. Each header owns its slice.
+	h := w.Header()
+	h["Content-Type"] = []string{media}
+	h["X-Content-Type-Options"] = []string{"nosniff"}
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
 }

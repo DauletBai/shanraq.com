@@ -68,6 +68,9 @@ func HTTP(c *Cache, opts HTTPOptions) func(http.Handler) http.Handler {
 				return
 			}
 			for name, values := range hit.Header {
+				if name == "X-Request-Id" {
+					continue
+				}
 				w.Header()[name] = values
 			}
 			w.Header().Set("Age", strconv.FormatInt(max(0, int64(time.Since(hit.Created)/time.Second)), 10))
@@ -109,7 +112,7 @@ func public(h http.Header) bool {
 	}
 	for name, values := range h {
 		switch name {
-		case "Content-Type", "Content-Length", "Content-Encoding", "Content-Language", "Cache-Control", "Etag", "Last-Modified", "X-Content-Type-Options", "X-Cache":
+		case "X-Request-Id", "Content-Type", "Content-Length", "Content-Encoding", "Content-Language", "Cache-Control", "Etag", "Last-Modified", "X-Content-Type-Options", "X-Cache":
 		case "Vary":
 			for _, line := range values {
 				for field := range strings.SplitSeq(line, ",") {
@@ -141,6 +144,7 @@ func (w *recorder) WriteHeader(status int) {
 		w.keep = status == http.StatusOK && public(w.Header())
 		if w.keep {
 			w.saved.Header = w.Header().Clone()
+			w.saved.Header.Del("X-Request-ID")
 			w.saved.Created = time.Now()
 		}
 	}

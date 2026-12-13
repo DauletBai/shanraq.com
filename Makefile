@@ -25,3 +25,10 @@ check:
 .PHONY: test-postgres
 test-postgres: build
 	bash scripts/test-postgres.sh
+
+.PHONY: bench compare-http
+bench:
+	go test -run '^$$' -bench '^BenchmarkHTTP$$' -benchmem ./observe
+
+compare-http:
+	bash scripts/compare-http.sh

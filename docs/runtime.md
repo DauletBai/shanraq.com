@@ -6,6 +6,13 @@ work with the in-memory store. The database, token and worker examples
 assume that the application supplies a PostgreSQL driver and a connected
 `*sql.DB`.
 
+## Observability
+
+The generated server assigns request IDs and exposes `/healthz` and `/readyz`.
+Set `HTTP_ACCESS_LOG=1` to enable structured access logs. Follow the
+[observability guide](observability.md) to check dependencies or serve metrics
+on a protected listener.
+
 ## HTML pages
 
 The generated project embeds its templates and CSS. Edit the source files and

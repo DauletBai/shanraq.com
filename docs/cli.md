@@ -31,8 +31,8 @@ shnrq page about-us
 
 Edit `views/pages/public/about-us.html` and restart the app to serve
 `GET /about-us`. Use lowercase letters, digits and single hyphens. Start with
-a letter and keep the slug within 100 characters. The names `api`, `static`
-and `healthz` are reserved. See [HTML pages](runtime.md#html-pages) for
+a letter and keep the slug within 100 characters. The names `api`, `static`,
+`healthz` and `readyz` are reserved. See [HTML pages](runtime.md#html-pages) for
 pages that load request data.
 
 ## Generate a resource

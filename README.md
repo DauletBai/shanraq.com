@@ -123,6 +123,7 @@ optionally add localized messages alongside the field codes.
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
 | [auth](auth/) | [Accounts, sessions, roles and permissions](docs/auth.md), bearer tokens |
+| [observe](observe/) | [Request IDs, structured logs, health checks and Prometheus metrics](docs/observability.md) |
 | [ratelimit](ratelimit/) | [Per-user, API key and IP quotas in memory or PostgreSQL](docs/ratelimit.md) |
 | [cache](cache/) | [Typed query results and public HTTP responses in memory or PostgreSQL](docs/cache.md) |
 | [storage](storage/) | [Local and S3 uploads, image previews and expiring download links](docs/storage.md) |
@@ -145,6 +146,15 @@ to review security events.
 
 See the [authentication guide](docs/auth.md) for PostgreSQL setup, access
 policies, authenticator enrollment and SMTP delivery.
+
+## Measure an application
+
+Run `go run ./examples/observe` and open [localhost:8085](http://localhost:8085/).
+Send a slow request, simulate a panic and inspect the request ID in the
+terminal. Compare liveness and readiness by pausing the sample dependency.
+
+See the [observability guide](docs/observability.md) and
+[HTTP benchmarks](docs/performance.md) for setup and measured overhead.
 
 ## Try rate limits
 
@@ -262,12 +272,13 @@ The default example and generated projects use English.
 
 ## Development
 
-Run the same two checks as [GitHub Actions](https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml)
+Run the same checks as [GitHub Actions](https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml)
 from the framework checkout.
 
 ```sh
 make check
 make test-postgres
+make bench
 ```
 
 - `make check` checks formatting and the module graph, runs `go vet`, builds
@@ -278,6 +289,8 @@ make test-postgres
   It starts a temporary cluster on a private Unix socket, checks migrations,
   seed data, rollback, concurrent claims, lease recovery, retries and inbox isolation, then
   removes the cluster.
+- `make bench` measures the JSON handler with and without instrumentation.
+  The optional `make compare-http` runs an isolated comparison with Chi and Echo.
 
-CI runs both checks on every push and pull request. Use **Run workflow**
+CI runs the checks and internal benchmarks on every push and pull request. Use **Run workflow**
 in the Actions tab to trigger them manually.

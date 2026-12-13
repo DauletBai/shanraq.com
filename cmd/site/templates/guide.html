@@ -13,6 +13,7 @@
   <a href="#storage">File storage</a>
   <a href="#cache">Caching</a>
   <a href="#ratelimit">Rate limits</a>
+  <a href="#observe">Observability</a>
 </aside>
 <article>
   <h1>Documentation</h1>
@@ -166,6 +167,20 @@ mux.Handle("GET /reports", shanraq.Chain(reports,
 ))`}}</pre>
     <p>Use <code>ByIP</code> for the direct peer or <code>ByAPIKey</code> after <code>auth.Require</code> for each verified bearer token. Place the limiter before HTTP caching to count cache hits. Use <code>ratelimit.NewPostgres(db)</code> and the generated migration for shared quotas across processes. Call <code>limits.Prune(ctx)</code> periodically to reclaim fully refilled rows.</p>
     <p>Run <code>go run ./examples/ratelimit</code> and open <a href="http://localhost:8084">localhost:8084</a> to try all three modes with disposable clients.</p>
+  </section>
+  <section id="observe">
+    <h2>Observability</h2>
+    <p>Generated apps assign a fresh <code>X-Request-ID</code> and log server failures. Set <code>HTTP_ACCESS_LOG=1</code> to log every request. Call <code>observe.Logger(r.Context())</code> inside a handler to include its ID in application logs.</p>
+    <pre>{{template "go" `monitor := observe.New(observe.Options{
+    Logger: slog.New(slog.NewJSONHandler(os.Stdout, nil)),
+    AccessLog: true,
+})
+mux.HandleFunc("GET /healthz", observe.Health)
+mux.HandleFunc("GET /readyz", observe.Ready(time.Second, db.PingContext))
+admin.HandleFunc("GET /metrics", monitor.Metrics)
+handler := monitor.HTTP(mux)`}}</pre>
+    <p>Serve <code>admin</code> on a separate, protected listener. Use <code>monitor.Measure(mux)</code> for metrics and panic handling without request IDs or routine access logs. Run <code>make bench</code> to measure the cost of each mode.</p>
+    <p>Run <code>go run ./examples/observe</code> and open <a href="http://localhost:8085">localhost:8085</a>. Pause the sample dependency to see readiness change while liveness stays healthy.</p>
   </section>
 </article>
 </div>
