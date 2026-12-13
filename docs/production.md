@@ -109,7 +109,10 @@ return shanraq.Run(ctx, cfg, mux)
 Omit the database check for a static application. Pass a plain mux to
 `Run`. It applies the host policy, browser protection and monitor once.
 Use `shanraq.Handler(cfg, mux)` to test the same stack or run a custom
-server. Existing `ListenAndServe` and `Serve` callers keep their lifecycle.
+server. When constructing `config.HTTP` by hand, provide `AllowedHosts`
+in production. An empty production host list causes `Handler` to panic
+at construction and `Run` to return an error before listening.
+Existing `ListenAndServe` and `Serve` callers keep their lifecycle.
 Upgrading a checkout does not rewrite previously generated main files.
 
 1. Cancellation makes `/readyz` return 503 and cancels dependency probes.

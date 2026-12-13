@@ -35,6 +35,10 @@ func parse(name string, specs []string) (schema, error) {
 	example := map[string]any{}
 	for i, spec := range specs {
 		key, kind, _ := strings.Cut(spec, ":")
+		switch key {
+		case "tableoid", "xmin", "cmin", "xmax", "cmax", "ctid":
+			return s, fmt.Errorf("field %q is a PostgreSQL system column", key)
+		}
 		if _, dup := example[key]; dup || !identifier.MatchString(key) || key == "id" || len(key) > 63 {
 			return s, fmt.Errorf("invalid, duplicate or reserved field %q", key)
 		}

@@ -26,6 +26,9 @@ trap cleanup EXIT
       ;;
     --test|--bench)
       cp "$root/scripts/perf/postgres_test.go.tmpl" internal/products/postgres_test.go
+      if [[ $1 == --test ]]; then
+        cp "$root/scripts/perf/services_test.go.tmpl" internal/products/services_test.go
+      fi
       go test -mod=mod -c -o "$work/repository.test" ./internal/products
       ;;
     *)

@@ -31,6 +31,7 @@ func TestDemoContract(t *testing.T) {
 		want int
 	}{
 		{`{"name":"Tea","price_tiyn":0,"available":false}`, 201},
+		{`{"name":"A\u0000B","price_tiyn":1,"available":true}`, 422},
 		{`{"name":"Tea","price_tiyn":1,"available":null}`, 422},
 		{`{"name":"Tea","price_tiyn":1,"available":true,"extra":123}`, 400},
 		{`{}`, 422},

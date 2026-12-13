@@ -21,8 +21,9 @@ var identifier = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 
 // Field links a public JSON name to a typed accessor and a PostgreSQL column.
 type Field[T any] struct {
-	name, kind string
-	value      func(T) any
+	name, kind  string
+	value       func(T) any
+	compareRows func(T, T) int
 }
 
 // Column describes one sortable, filterable and writable property.
@@ -38,7 +39,13 @@ func Column[T any, V string | int64 | bool](name string, get func(T) V) Field[T]
 	case int64:
 		kind = "integer"
 	}
-	return Field[T]{name, kind, func(m T) any { return get(m) }}
+	return Field[T]{
+		name: name, kind: kind,
+		value: func(m T) any { return get(m) },
+		// Keep both values inside the typed closure. Returning them through
+		// value would allocate on each comparison of strings and large IDs.
+		compareRows: func(a, b T) int { return compare(get(a), get(b)) },
+	}
 }
 
 func (f Field[T]) parse(s string) (any, error) {
@@ -193,7 +200,7 @@ func (m Memory[T, Input]) Search(ctx context.Context, q Query[T]) ([]T, error) {
 		return diff*direction <= 0
 	})
 	slices.SortFunc(rows, func(a, b T) int {
-		diff := compare(q.order.value(a), q.order.value(b))
+		diff := q.order.compareRows(a, b)
 		if diff == 0 {
 			diff = cmp.Compare(q.id(a), q.id(b))
 		}

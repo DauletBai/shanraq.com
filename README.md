@@ -348,7 +348,7 @@ Run the same checks as [GitHub Actions](https://github.com/DauletBai/shanraq.com
 from the framework checkout.
 
 ```sh
-make check
+make audit
 make test-dev
 make test-production
 make test-release
@@ -363,6 +363,9 @@ make perf-ci
 - `make check` checks formatting and the module graph, runs `go vet`, builds
   all packages and runs the Go tests with the race detector. The CLI tests
   also generate and test a separate application.
+- `make audit` includes `make check`, checks library dependencies and writes
+  the public API reference and statement coverage to `bin/audit/`.
+  See the [framework quality audit](docs/quality.md) for results and open risks.
 - `make test-dev` checks CLI diagnostics, route output, live reload and recovery from broken code.
 - `make test-realtime` checks 128 simultaneous SSE and WebSocket connections.
 - `make test-production` exercises a generated release binary on loopback, including SIGTERM.
@@ -372,13 +375,14 @@ make perf-ci
   It starts a temporary cluster on a private Unix socket, checks migrations,
   seed data, rollback, concurrent claims, lease recovery, retries and inbox isolation, then
   removes the cluster.
-- `make test-repositories` exercises generated queries against a second
+- `make test-repositories` exercises generated queries, sessions, tokens,
+  shared cache invalidation and job delivery against a second
   disposable cluster. A temporary Go module uses pgx v5.13.0 and needs
   Go proxy access on a cold cache. Use `make bench-postgres` for repeated
   read and write benchmarks.
 - `make test-distributed` uses the same disposable driver setup to check
   delivery across replicas, process failure and a PostgreSQL restart.
-- `make bench` measures routing, JSON and HTML response allocations,
+- `make bench` measures in-memory search, routing, JSON and HTML response allocations,
   and the cost of HTTP instrumentation.
   The optional `make compare-http` runs an isolated comparison with Chi and Echo.
 

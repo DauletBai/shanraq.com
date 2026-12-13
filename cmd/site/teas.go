@@ -3,11 +3,11 @@ package main
 import (
 	"context"
 	"net/http"
-	"strings"
 
 	"shanraq.com"
 	"shanraq.com/api"
 	"shanraq.com/resource"
+	"shanraq.com/validation"
 )
 
 type teaInput struct {
@@ -30,9 +30,7 @@ func readTea(r *http.Request) (teaInput, error) {
 		return teaInput{}, err
 	}
 	fields := map[string]string{}
-	if strings.TrimSpace(body.Name) == "" {
-		fields["name"] = "required"
-	}
+	validation.Check(fields, "name", body.Name, validation.Required, validation.Text)
 	if body.Price == nil {
 		fields["price_tiyn"] = "required"
 	} else if *body.Price < 0 {

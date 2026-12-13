@@ -34,6 +34,15 @@ func Required(value string) string {
 	return ""
 }
 
+// Text accepts UTF-8 strings without NUL, including empty strings.
+// Combine it with Required for non-blank PostgreSQL text columns.
+func Text(value string) string {
+	if !utf8.ValidString(value) || strings.IndexByte(value, 0) >= 0 {
+		return "invalid_text"
+	}
+	return ""
+}
+
 // Email accepts a single bare mailbox address without a display name.
 func Email(value string) string {
 	addr, err := mail.ParseAddress(value)

@@ -1,4 +1,4 @@
-.PHONY: build run fmt lint test check
+.PHONY: build run fmt lint test check audit
 
 build:
 	go build -o bin/shnrq ./cmd/shnrq
@@ -22,6 +22,9 @@ lint:
 test:
 	go test -race ./...
 
+audit: check
+	bash scripts/audit.sh
+
 check:
 	@files=$$("$(shell go env GOROOT)/bin/gofmt" -l .) && test -z "$$files" || { echo "$$files"; exit 1; }
 	@test "$$(go list -m all)" = "shanraq.com"
@@ -44,6 +47,7 @@ bench-postgres: build
 
 .PHONY: bench compare-http
 bench:
+	go test -run '^$$' -bench '^BenchmarkMemorySearch$$' -benchmem ./api
 	go test -run '^$$' -bench '^BenchmarkHTTP$$' -benchmem ./observe
 	go test -run '^$$' -bench '^Benchmark(Workload|Response)$$' -benchmem ./cmd/perf
 

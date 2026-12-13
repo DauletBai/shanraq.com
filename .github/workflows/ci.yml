@@ -45,7 +45,10 @@ jobs:
         env:
           GOPROXY: "off"
           GOTOOLCHAIN: local
-      - name: Exercise generated repositories with PostgreSQL
+      - name: Audit library dependencies and statement coverage
+        if: matrix.target == 'check'
+        run: bash scripts/audit.sh
+      - name: Exercise generated repositories and services with PostgreSQL
         if: matrix.target == 'test-postgres'
         run: make test-repositories
         env:

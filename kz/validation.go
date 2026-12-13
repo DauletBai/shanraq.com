@@ -5,6 +5,7 @@ import "net/http"
 var validationText = map[string]map[string]string{
 	"en": {
 		"required":       "This field is required.",
+		"invalid_text":   "Enter valid text without null characters.",
 		"invalid_email":  "Enter a valid email address.",
 		"too_short":      "This text is too short.",
 		"too_long":       "This text is too long.",
@@ -15,6 +16,7 @@ var validationText = map[string]map[string]string{
 	},
 	"kk": {
 		"required":       "Бұл өрісті толтырыңыз.",
+		"invalid_text":   "Нөлдік таңбасы жоқ жарамды мәтін енгізіңіз.",
 		"invalid_email":  "Дұрыс электрондық пошта мекенжайын енгізіңіз.",
 		"too_short":      "Мәтін тым қысқа.",
 		"too_long":       "Мәтін тым ұзын.",
@@ -25,6 +27,7 @@ var validationText = map[string]map[string]string{
 	},
 	"ru": {
 		"required":       "Заполните это поле.",
+		"invalid_text":   "Введите корректный текст без нулевых символов.",
 		"invalid_email":  "Укажите корректный адрес электронной почты.",
 		"too_short":      "Текст слишком короткий.",
 		"too_long":       "Текст слишком длинный.",

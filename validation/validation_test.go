@@ -33,6 +33,10 @@ func TestRules(t *testing.T) {
 	allowed[0] = "changed"
 	for _, tc := range []struct{ got, want string }{
 		{validation.Required("  A "), ""},
+		{validation.Text("Шай"), ""},
+		{validation.Text(""), ""},
+		{validation.Text("a\x00b"), "invalid_text"},
+		{validation.Text("\xff"), "invalid_text"},
 		{validation.MinLength(3)("Шай"), ""},
 		{validation.MaxLength(3)("Шай"), ""},
 		{validation.MinLength(4)("Шай"), "too_short"},

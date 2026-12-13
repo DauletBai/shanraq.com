@@ -41,7 +41,9 @@ curl -G "$base" --data-urlencode 'filter[active]=true' -d 'sort=-price_tiyn&limi
 IDs are positive signed 64-bit integers. POST and PUT accept a single JSON
 object up to 1 MiB. Send all writable fields, including explicit zero or
 false values. Missing or null fields fail validation. Generated string fields
-require non-blank text. The decoder rejects unknown and duplicate keys.
+require non-blank text without NUL. New starters return 422 with the
+`invalid_text` field code for NUL before calling either store. The decoder
+rejects unknown and duplicate keys.
 Edit `Validate` in `internal/products/resource.go` to add business rules.
 
 ### Query a collection

@@ -151,10 +151,8 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, err error) {
 		observe.Logger(r.Context()).ErrorContext(r.Context(), "API request failed", "route", r.Pattern, "error", err)
 		p = &shanraq.Problem{Status: 500, Code: "internal_error"}
 	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(p.Status)
-	_ = json.MarshalWrite(w, struct {
+	// Commit the status only after the full problem document is available.
+	body, encodeErr := json.Marshal(struct {
 		Type      string            `json:"type"`
 		Title     string            `json:"title"`
 		Status    int               `json:"status"`
@@ -162,4 +160,14 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, err error) {
 		Fields    map[string]string `json:"fields,omitempty"`
 		RequestID string            `json:"request_id,omitempty"`
 	}{"about:blank", http.StatusText(p.Status), p.Status, p.Code, p.Fields, observe.RequestID(r.Context())})
+	status := p.Status
+	if encodeErr != nil {
+		observe.Logger(r.Context()).ErrorContext(r.Context(), "cannot encode API problem", "route", r.Pattern, "error", encodeErr)
+		status = http.StatusInternalServerError
+		body = []byte(`{"type":"about:blank","title":"Internal Server Error","status":500,"code":"internal_error"}`)
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
 }

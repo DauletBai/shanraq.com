@@ -61,7 +61,7 @@ For a page with request data, create `views/pages/products/show.html`.
 <p>{{.Description}}</p>
 ```
 
-Bind the loader in `routes(ctx, cfg, mux)` after parsing templates.
+Bind the loader in `application(ctx, cfg, mux, service)` after parsing templates.
 
 ```go
 type ProductPage struct {
@@ -99,7 +99,7 @@ currency when naming fields in other applications.
 func Validate(in Input) map[string]string {
     fields := map[string]string{}
     validation.Check(fields, "name", in.Name,
-        validation.Required, validation.MaxLength(80))
+        validation.Required, validation.Text, validation.MaxLength(80))
     validation.Check(fields, "price_tiyn", in.PriceTiyn,
         validation.Min[int64](0))
     return fields
@@ -114,6 +114,7 @@ failure. Keep user data out of error codes.
 | Rule | Error code | Behavior |
 | --- | --- | --- |
 | `Required` | `required` | Rejects empty or whitespace-only text |
+| `Text` | `invalid_text` | Rejects invalid UTF-8 and NUL in [PostgreSQL text](https://www.postgresql.org/docs/16/datatype-character.html) |
 | `Email` | `invalid_email` | Accepts a single bare email address |
 | `MinLength(n)`, `MaxLength(n)` | `too_short`, `too_long` | Counts Unicode code points |
 | `Min(n)`, `Max(n)` | `too_small`, `too_large` | Checks inclusive bounds on ordered types |
@@ -121,9 +122,9 @@ failure. Keep user data out of error codes.
 
 ### Optional translations
 
-The default HTTP 422 response contains only `error` and `fields`.
+On the original resource routes the default HTTP 422 response contains only `error` and `fields`.
 To include messages, import `shanraq.com/kz` in the generated `main.go`
-and replace the final `return mux` in `routes(ctx, cfg, mux)` with this line.
+and replace the final `return mux` in `application(ctx, cfg, mux, service)` with this line.
 
 ```go
 return shanraq.Chain(mux, shanraq.WithValidationMessages(kz.ValidationMessages))

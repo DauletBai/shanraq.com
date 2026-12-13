@@ -14,7 +14,11 @@ import (
 
 // Handler wraps an application in the same security policy and HTTP monitor
 // used by Run. Use it directly for tests or with a custom server.
+// Invalid policy settings, including a missing production host list, panic at startup.
 func Handler(cfg config.HTTP, routes http.Handler) http.Handler {
+	if cfg.Production && len(cfg.AllowedHosts) == 0 {
+		panic("shanraq: production requires allowed hosts")
+	}
 	policy := security.Policy{AllowedHosts: cfg.AllowedHosts}
 	monitor := observe.New(observe.Options{AccessLog: cfg.AccessLog})
 	return monitor.HTTP(policy.Wrap(routes))

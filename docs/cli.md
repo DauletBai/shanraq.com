@@ -149,15 +149,17 @@ This creates a package in `internal/products/`, up and down migrations,
 a seed file and registrations for `/api/products` and `/api/v1/products`
 in new projects. Resource names `docs` and version segments such as `v1`
 are reserved. The generator accepts
-1 to 128 fields and reserves `id` for the server. Use lowercase names
-with underscores, up to 63 characters each.
+1 to 128 fields and reserves `id` for the server. It rejects the PostgreSQL
+[system columns](https://www.postgresql.org/docs/16/ddl-system-columns.html)
+`tableoid`, `xmin`, `cmin`, `xmax`, `cmax` and `ctid` before writing files.
+Use lowercase names with underscores, up to 63 characters each.
 
 Versioned POST and PUT operations require every writable field, including
 explicit zero and false values. The original routes use the defaults below.
 
 | Field type | SQL type | Original route validation |
 | --- | --- | --- |
-| `string` | `TEXT` | Requires non-blank text |
+| `string` | `TEXT` | Requires non-blank UTF-8 text without NUL |
 | `int64` | `BIGINT` | Defaults to zero when omitted |
 | `bool` | `BOOLEAN` | Defaults to false when omitted |
 

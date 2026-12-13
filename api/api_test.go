@@ -121,3 +121,20 @@ func TestCanceledSearch(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestProblemEncodingFailure(t *testing.T) {
+	for _, p := range []*shanraq.Problem{
+		{Status: 400, Code: "bad\xff"},
+		{Status: 422, Code: "validation_failed", Fields: map[string]string{"name": "invalid\xff"}},
+	} {
+		w := httptest.NewRecorder()
+		WriteProblem(w, httptest.NewRequest("GET", "/", nil), p)
+		var detail struct {
+			Code   string `json:"code"`
+			Status int    `json:"status"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &detail); err != nil || w.Code != 500 || detail.Status != 500 || detail.Code != "internal_error" || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "application/problem+json" {
+			t.Errorf("expected complete internal error, got %d %q", w.Code, w.Body.String())
+		}
+	}
+}

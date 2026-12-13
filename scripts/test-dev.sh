@@ -56,6 +56,14 @@ expect openapi.json '/api/v1/products' application/json
 cmp "$work/body" "$work/schema"
 expect missing "shnrq routes"
 expect api/products '[]' application/json
+# The memory and PostgreSQL-backed routes share the same text rules.
+for path in api/products api/v1/products; do
+  status=$(curl --noproxy '*' -sS --max-time 4 -o "$work/body" -w '%{http_code}' \
+    -H 'Content-Type: application/json' -d '{"name":"a\u0000b"}' "$url/$path")
+  [[ $status == 422 ]]
+  grep -Fq '"name":"invalid_text"' "$work/body"
+done
+expect api/products '[]' application/json
 printf 'package main\nfunc broken(){missingSymbol()}\n' > broken.go
 expect "" "broken.go:2:"
 if grep -q missingSymbol "$work/body"; then exit 1; fi

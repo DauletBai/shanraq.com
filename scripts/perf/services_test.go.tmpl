@@ -1,0 +1,139 @@
+// These tests share the disposable PostgreSQL cluster and pool helper with
+// the generated repository tests. No driver is linked into the framework.
+package products
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"shanraq.com/auth"
+	"shanraq.com/cache"
+	"shanraq.com/queue"
+)
+
+func TestSessionGrantChange(t *testing.T) {
+	ctx := t.Context()
+	sessions, err := auth.NewSessions(auth.NewPostgresStore(pool(t)), auth.SessionOptions{
+		Roles: map[string][]string{"editor": {"edit"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sessions.CreateUser(ctx, "editor", "a long test passphrase"); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	sessions.Register(mux)
+	mux.Handle("GET /edit", sessions.Require("edit")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(204)
+	})))
+	login := func() *http.Cookie {
+		t.Helper()
+		r := httptest.NewRequest("POST", "https://app.test/auth/login", strings.NewReader(`{"username":"editor","password":"a long test passphrase"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Shanraq-Request", "1")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		cookies := w.Result().Cookies()
+		if w.Code != 204 || len(cookies) != 1 {
+			t.Fatalf("login: %d, %d cookies", w.Code, len(cookies))
+		}
+		return cookies[0]
+	}
+	check := func(cookie *http.Cookie, want int) {
+		t.Helper()
+		r := httptest.NewRequest("GET", "https://app.test/edit", nil)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("edit: got %d, want %d", w.Code, want)
+		}
+	}
+	original := login()
+	check(original, 403)
+	if err := sessions.SetAccess(ctx, "editor", auth.Access{Roles: []string{"editor"}}); err != nil {
+		t.Fatal(err)
+	}
+	check(original, 401)
+	current := login()
+	check(current, 204)
+	if err := sessions.RevokeAll(ctx, "editor"); err != nil {
+		t.Fatal(err)
+	}
+	check(current, 401)
+}
+
+func TestTokenLifecycle(t *testing.T) {
+	ctx := t.Context()
+	tokens := auth.Tokens{DB: pool(t)}
+	principal := auth.Principal{Subject: "reader", Permissions: []string{"read"}, Expires: time.Now().Add(time.Hour)}
+	token, err := tokens.Issue(ctx, principal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256([]byte(token))
+	p, err := tokens.Lookup(ctx, digest)
+	if err != nil || p.Subject != principal.Subject || len(p.Permissions) != 1 || p.Permissions[0] != "read" {
+		t.Fatalf("lookup: %v", err)
+	}
+	if err := tokens.Revoke(ctx, token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tokens.Lookup(ctx, digest); !errors.Is(err, auth.ErrInvalid) {
+		t.Fatalf("revoked token lookup: %v", err)
+	}
+}
+
+func TestSharedCache(t *testing.T) {
+	ctx := t.Context()
+	a, b := cache.NewPostgres(pool(t)), cache.NewPostgres(pool(t))
+	if err := cache.Set(ctx, a, "tea", "Шай", time.Minute, "menu"); err != nil {
+		t.Fatal(err)
+	}
+	value, found, err := cache.Get[string](ctx, b, "tea")
+	if err != nil || !found || value != "Шай" {
+		t.Fatal(value, found, err)
+	}
+	if err := b.Invalidate(ctx, "menu"); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := cache.Get[string](ctx, a, "tea"); err != nil || found {
+		t.Fatalf("after invalidation: found=%v err=%v", found, err)
+	}
+}
+
+func TestJobDelivery(t *testing.T) {
+	ctx := t.Context()
+	db := pool(t)
+	job := queue.Job{Kind: "render", Key: "report-1", Payload: 42, At: time.Now().Add(-time.Minute)}
+	for _, want := range []bool{true, false} {
+		if added, err := queue.Enqueue(ctx, db, job); err != nil || added != want {
+			t.Fatalf("enqueue: added=%v err=%v", added, err)
+		}
+	}
+	calls := 0
+	worker := queue.Worker{DB: db, Handlers: map[string]queue.Handler{
+		"render": func(_ context.Context, d queue.Delivery) error {
+			calls++
+			if d.Attempt != 1 || string(d.Payload) != "42" {
+				t.Errorf("unexpected job: %+v", d)
+			}
+			return nil
+		},
+	}}
+	for _, want := range []bool{true, false} {
+		if ran, err := worker.Once(ctx); err != nil || ran != want {
+			t.Fatalf("worker: ran=%v err=%v", ran, err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("expected one delivery, got %d", calls)
+	}
+}

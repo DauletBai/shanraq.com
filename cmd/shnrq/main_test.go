@@ -37,6 +37,7 @@ func TestProject(t *testing.T) {
 		{"resource", "v2", "ok:bool"},
 		{"resource", "main", "ok:bool"},
 		{"resource", "bad", "id:int64"},
+		{"resource", "bad", "name:string", "ctid:int64"},
 		{"resource", "bad", "value:string", "value:int64"},
 		{"resource", "bad", "name:text"},
 	} {

@@ -12,6 +12,7 @@ import (
 	"testing/iotest"
 
 	"shanraq.com"
+	"shanraq.com/config"
 )
 
 func TestDecode(t *testing.T) {
@@ -105,4 +106,13 @@ func TestDecodeStream(t *testing.T) {
 			t.Fatalf("got %v, want %s", err, tc.code)
 		}
 	}
+}
+
+func TestProductionHandlerNeedsHosts(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("production handler started without allowed hosts")
+		}
+	}()
+	shanraq.Handler(config.HTTP{Production: true}, http.NotFoundHandler())
 }

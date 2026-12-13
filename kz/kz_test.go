@@ -33,7 +33,7 @@ func TestTenge(t *testing.T) {
 func TestValidationCatalogs(t *testing.T) {
 	fields := map[string]string{"name": "required", "custom": "application_code"}
 	for _, lang := range []string{"en", "kk", "ru"} {
-		for _, code := range []string{"required", "invalid_email", "too_short", "too_long", "too_small", "too_large", "invalid_choice", ""} {
+		for _, code := range []string{"required", "invalid_text", "invalid_email", "too_short", "too_long", "too_small", "too_large", "invalid_choice", ""} {
 			if validationText[lang][code] == "" {
 				t.Errorf("missing %s translation for %q", lang, code)
 			}
