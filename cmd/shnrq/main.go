@@ -1,12 +1,16 @@
-// Command shnrq scaffolds Go web applications.
+// Command shnrq creates and develops Go web applications.
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
+	"shanraq.com/internal/dev"
 	"shanraq.com/internal/scaffold"
 	"shanraq.com/postgres"
 )
@@ -14,6 +18,10 @@ import (
 const usage = `Shanraq.com — Web Framework
 
   shnrq new [-local /path/to/shanraq.com] DIR MODULE
+  shnrq dev [-addr 127.0.0.1:8080]  Rebuild and refresh the browser on save
+  shnrq doctor     Diagnose module, configuration, wiring and startup
+  shnrq routes     List registered HTTP patterns without listening
+  shnrq check      Run doctor, formatting checks, go vet and tests
   shnrq page SLUG  Create a public HTML page at /SLUG
   shnrq resource NAME FIELD:TYPE ...
   shnrq notification NAME  Create localized email and inbox templates
@@ -21,7 +29,7 @@ const usage = `Shanraq.com — Web Framework
   shnrq migrate    Print transactional PostgreSQL migration SQL
   shnrq seed       Print transactional development seed SQL
 
-Run page, resource, notification, wire, migrate and seed from the generated module root.
+Run project commands from the generated module root. Use only trusted projects.
 Types: string, int64, bool. Example: shnrq resource products name:string price_tiyn:int64
 A tiyn is the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).
 `
@@ -32,6 +40,23 @@ func run(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "dev", "doctor", "routes", "check":
+		var addr string
+		if args[0] == "dev" {
+			fs := flag.NewFlagSet("dev", flag.ContinueOnError)
+			fs.StringVar(&addr, "addr", "", "local listen address (defaults to HTTP_ADDR)")
+			if err := fs.Parse(args[1:]); err != nil {
+				return err
+			}
+			if fs.NArg() != 0 {
+				return errors.New(usage)
+			}
+		} else if len(args) != 1 {
+			return errors.New(usage)
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return dev.Run(ctx, args[0], addr)
 	case "new":
 		fs := flag.NewFlagSet("new", flag.ContinueOnError)
 		local := fs.String("local", "", "framework checkout")
@@ -75,7 +100,7 @@ func run(args []string) error {
 }
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	if err := run(os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

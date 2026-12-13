@@ -72,7 +72,7 @@ func problem(err error) error {
 
 // Register binds authenticated owner operations, public downloads and optional
 // signed links. Only the server-side identity supplies the owner.
-func (s *Store) Register(mux *http.ServeMux, sessions *auth.Sessions) {
+func (s *Store) Register(mux shanraq.Registrar, sessions *auth.Sessions) {
 	read := sessions.Require("files:read")
 	write := sessions.Require("files:write")
 	mux.Handle("POST /files", write(http.HandlerFunc(s.upload)))

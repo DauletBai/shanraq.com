@@ -86,7 +86,7 @@ func Handler[T any](set *Set, name string, load func(*http.Request) (T, error)) 
 
 // PublicPages registers simple GET pages from pages/public/. Other templates
 // remain private unless registered explicitly with Handler.
-func (s *Set) PublicPages(mux *http.ServeMux) error {
+func (s *Set) PublicPages(mux shanraq.Registrar) error {
 	for name := range s.pages {
 		slug, ok := strings.CutPrefix(name, "public/")
 		if !ok {

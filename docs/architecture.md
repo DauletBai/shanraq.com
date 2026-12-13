@@ -53,6 +53,14 @@ The documentation site uses `go/scanner` to highlight Go examples on the
 server. CSS selects the light or dark palette. Shell commands stay plain.
 Applications can use the shared theme independently of the documentation site.
 
+## Developer tooling
+
+The starter registers on [shanraq.Mux](../mux.go), which embeds the standard
+ServeMux and records explicit patterns at startup. The [development
+commands](cli.md#development-commands) run the application in separate
+processes. File watching, the browser refresh script and development error
+pages live in the CLI. Production request dispatch stays in net/http.
+
 ## Generation boundaries
 
 The CLI validates names and field types before creating files. A single field

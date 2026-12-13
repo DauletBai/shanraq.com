@@ -12,7 +12,7 @@ import (
 
 func TestRoutes(t *testing.T) {
 	cfg := config.HTTP{}
-	h := shanraq.Handler(cfg, routes(t.Context(), cfg))
+	h := shanraq.Handler(cfg, routes(t.Context(), cfg, new(shanraq.Mux)))
 	for _, path := range []string{"/healthz", "/readyz", "/", "/static/app.css", "/static/theme.css", "/static/theme.js", "/static/shanraq.svg", "/static/shanraq-light.svg", "/static/pulse-line.svg", "/static/pulse.svg"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -31,7 +31,7 @@ func TestRoutes(t *testing.T) {
 
 func TestBrowserPolicy(t *testing.T) {
 	cfg := config.HTTP{}
-	h := shanraq.Handler(cfg, routes(t.Context(), cfg))
+	h := shanraq.Handler(cfg, routes(t.Context(), cfg, new(shanraq.Mux)))
 	for _, path := range []string{"/static/", "/static/.private"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -52,7 +52,7 @@ func TestProduction(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	cfg := config.HTTP{Production: true, AllowedHosts: []string{"app.test"}}
-	h := shanraq.Handler(cfg, routes(ctx, cfg))
+	h := shanraq.Handler(cfg, routes(ctx, cfg, new(shanraq.Mux)))
 	expect := func(url string, want int) {
 		t.Helper()
 		w := httptest.NewRecorder()

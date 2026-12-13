@@ -33,7 +33,7 @@ func Current(ctx context.Context) (Identity, bool) {
 }
 
 // Register installs the JSON session endpoints under /auth.
-func (s *Sessions) Register(mux *http.ServeMux) {
+func (s *Sessions) Register(mux shanraq.Registrar) {
 	mux.Handle("GET /auth/security", s.Require()(shanraq.JSON(200, s.overview)))
 	mux.Handle("DELETE /auth/devices/{id}", s.Require()(http.HandlerFunc(s.disconnect)))
 	if s.cipher != nil {

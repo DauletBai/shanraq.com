@@ -54,8 +54,8 @@ shnrq new ../shop example.com/shop
 cd ../shop
 shnrq page about-us
 shnrq resource products name:string price_tiyn:int64 active:bool
-go test ./...
-HTTP_ADDR=127.0.0.1:8081 go run .
+shnrq check
+shnrq dev -addr 127.0.0.1:8081
 ```
 
 A **tiyn** is one hundredth of a Kazakhstani tenge (KZT). The example stores
@@ -71,7 +71,8 @@ Update the local path when moving the checkout to another machine.
 Open [the generated page](http://127.0.0.1:8081/about-us). Edit
 `views/pages/public/about-us.html` for the body, `views/layouts/base.html`
 for shared markup, and `views/partials/header.html` for the header.
-Restart the app to rebuild its embedded files. See the
+Save a file to rebuild and refresh the page. A successful restart clears
+in-memory records. See the
 [page and template guide](docs/runtime.md#html-pages) for typed loaders.
 
 From another terminal, create a product and fetch the first page.
@@ -116,6 +117,19 @@ optionally add localized messages alongside the field codes.
 
 For PostgreSQL, see [pool configuration, cursor pages and batch inserts](docs/postgres.md).
 The generated repository accepts a shared connection pool or transaction.
+
+## Development commands
+
+| Command | Purpose |
+| --- | --- |
+| `shnrq dev` | Rebuild on save and refresh browser pages on loopback |
+| `shnrq doctor` | Check configuration, generated wiring, build and startup |
+| `shnrq routes` | Print the actual HTTP patterns for the active environment |
+| `shnrq check` | Run diagnostics, check formatting, run vet and execute tests |
+
+Run these in a trusted generated application or the framework checkout
+to work on the documentation site. See the [CLI guide](docs/cli.md#development-commands)
+for supported files, development error pages and older starters.
 
 ## HTTP security
 
@@ -307,6 +321,7 @@ from the framework checkout.
 
 ```sh
 make check
+make test-dev
 make test-production
 make test-postgres
 make test-repositories
@@ -317,6 +332,7 @@ make perf-ci
 - `make check` checks formatting and the module graph, runs `go vet`, builds
   all packages and runs the Go tests with the race detector. The CLI tests
   also generate and test a separate application.
+- `make test-dev` checks CLI diagnostics, route output, live reload and recovery from broken code.
 - `make test-production` exercises a generated release binary on loopback, including SIGTERM.
 - `make test-postgres` requires Bash and the PostgreSQL server tools
   `initdb`, `pg_ctl` and `psql` on your PATH. Run it as a regular user.

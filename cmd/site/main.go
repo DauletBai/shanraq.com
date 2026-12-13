@@ -52,11 +52,10 @@ type pageData struct {
 	Samples        []sample
 }
 
-func routes(ctx context.Context) http.Handler {
+func routes(ctx context.Context, mux *shanraq.Mux) http.Handler {
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{"highlightGo": highlightGo})
 	pages := template.Must(toggle.ParseFS(site, "templates/*.html"))
-	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", observe.Health)
 	mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second))
 	for _, p := range []struct{ url, section, title string }{
@@ -85,28 +84,36 @@ func routes(ctx context.Context) http.Handler {
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	check := flag.Bool("check", false, "validate configuration and routes without listening")
+	list := flag.Bool("routes", false, "print registered patterns without listening")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		slog.Error("unexpected arguments")
 		os.Exit(2)
 	}
-	if err := run(*check); err != nil {
+	if err := run(*check, *list); err != nil {
 		slog.Error("server", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(check bool) error {
+func run(check, list bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg, err := config.LoadHTTP()
 	if err != nil {
 		return err
 	}
-	mux := routes(ctx)
+	mux := new(shanraq.Mux)
+	handler := routes(ctx, mux)
+	if list {
+		for _, pattern := range mux.Patterns() {
+			fmt.Println(pattern)
+		}
+		return nil
+	}
 	if check {
 		slog.Info("configuration valid", "production", cfg.Production)
 		return nil
 	}
-	return shanraq.Run(ctx, cfg, mux)
+	return shanraq.Run(ctx, cfg, handler)
 }

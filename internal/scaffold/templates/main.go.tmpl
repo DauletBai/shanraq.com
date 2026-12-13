@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -24,8 +25,7 @@ import (
 //go:embed views public
 var assets embed.FS
 
-func routes(ctx context.Context, cfg config.HTTP) http.Handler {
-	mux := http.NewServeMux()
+func routes(ctx context.Context, cfg config.HTTP, mux *shanraq.Mux) http.Handler {
 	mux.HandleFunc("GET /healthz", observe.Health)
 	mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second))
 	// Register persistent, authorized routes here for production.
@@ -58,28 +58,36 @@ func routes(ctx context.Context, cfg config.HTTP) http.Handler {
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	check := flag.Bool("check", false, "validate configuration and routes without listening")
+	list := flag.Bool("routes", false, "print registered patterns without listening")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		slog.Error("unexpected arguments")
 		os.Exit(2)
 	}
-	if err := run(*check); err != nil {
+	if err := run(*check, *list); err != nil {
 		slog.Error("server", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(check bool) error {
+func run(check, list bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg, err := config.LoadHTTP()
 	if err != nil {
 		return err
 	}
-	mux := routes(ctx, cfg)
+	mux := new(shanraq.Mux)
+	handler := routes(ctx, cfg, mux)
+	if list {
+		for _, pattern := range mux.Patterns() {
+			fmt.Println(pattern)
+		}
+		return nil
+	}
 	if check {
 		slog.Info("configuration valid", "production", cfg.Production)
 		return nil
 	}
-	return shanraq.Run(ctx, cfg, mux)
+	return shanraq.Run(ctx, cfg, handler)
 }

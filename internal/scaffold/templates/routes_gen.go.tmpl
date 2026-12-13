@@ -3,20 +3,20 @@ package main
 
 import (
  "database/sql"
- "net/http"
-{{range .}}
+ {{if .Legacy}}"net/http"{{else}}"shanraq.com"{{end}}
+{{range .Deps}}
  {{.Alias}} {{printf "%q" .Path}}
 {{- end}}
 )
 
-func registerMemory(mux *http.ServeMux) {
- {{- range .}}
+func registerMemory(mux {{if .Legacy}}*http.ServeMux{{else}}shanraq.Registrar{{end}}) {
+ {{- range .Deps}}
  {{.Alias}}.Register(mux, {{.Alias}}.NewMemory())
  {{- end}}
 }
 
-func registerPostgres(mux *http.ServeMux,db *sql.DB) {
- {{- range .}}
+func registerPostgres(mux {{if .Legacy}}*http.ServeMux{{else}}shanraq.Registrar{{end}},db *sql.DB) {
+ {{- range .Deps}}
  {{.Alias}}.Register(mux, {{.Alias}}.Postgres{DB:db})
  {{- end}}
 }

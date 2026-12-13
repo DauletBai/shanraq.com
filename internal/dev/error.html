@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{.Title}} · Shanraq</title>
+  <link rel="icon" href="/__shnrq/logo.svg">
+  <link rel="stylesheet" href="/__shnrq/error.css">
+  <script src="/__shnrq/refresh.js" data-version="{{.Version}}" defer></script>
+</head>
+<body>
+  <header><img src="/__shnrq/logo.svg" alt="" width="36" height="36">Shanraq <span>Development</span></header>
+  <main>
+    <small>HTTP {{.Status}}</small>
+    <h1>{{.Title}}</h1>
+    {{if eq .Status 404}}
+    <p>This URL has no matching page. Run <code>shnrq routes</code> to see the registered paths.</p>
+    {{else if eq .Status 405}}
+    <p>This endpoint does not accept GET requests. Run <code>shnrq routes</code> to check its methods.</p>
+    {{else if eq .Status 500}}
+    <p>Check the server log for the failing handler. Save your changes to retry.</p>
+    {{else if eq .Version 0}}
+    <p>This page will refresh automatically when the server is ready.</p>
+    {{else}}
+    <p>Check the <code>shnrq dev</code> terminal for details. Save a file to rebuild and refresh this page.</p>
+    {{end}}
+    {{if .Source}}<p class="request">Source <code>{{.Source}}</code></p>{{end}}
+    {{if .RequestID}}<p class="request">Request ID <code>{{.RequestID}}</code></p>{{end}}
+    <a href="">Try again ↻</a>
+  </main>
+  <footer>Shanraq.com — Web Framework</footer>
+</body>
+</html>

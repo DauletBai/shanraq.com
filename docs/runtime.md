@@ -22,7 +22,7 @@ on a protected listener.
 ## HTML pages
 
 The generated project embeds its templates and CSS. Edit the source files and
-restart with `go run .` to see changes. There is no asset compiler.
+use [shnrq dev](cli.md#development-commands) to refresh on save. There is no asset compiler.
 
 ```text
 views/
@@ -55,7 +55,7 @@ For a page with request data, create `views/pages/products/show.html`.
 <p>{{.Description}}</p>
 ```
 
-Bind the loader in `routes(ctx, cfg)` after parsing templates.
+Bind the loader in `routes(ctx, cfg, mux)` after parsing templates.
 
 ```go
 type ProductPage struct {
@@ -117,7 +117,7 @@ failure. Keep user data out of error codes.
 
 The default HTTP 422 response contains only `error` and `fields`.
 To include messages, import `shanraq.com/kz` in the generated `main.go`
-and replace the final `return mux` in `routes(ctx, cfg)` with this line.
+and replace the final `return mux` in `routes(ctx, cfg, mux)` with this line.
 
 ```go
 return shanraq.Chain(mux, shanraq.WithValidationMessages(kz.ValidationMessages))

@@ -45,7 +45,7 @@ type Inbox interface {
 }
 
 // Register exposes only the signed-in user's inbox. Publishing is server-side.
-func Register(mux *http.ServeMux, sessions *auth.Sessions, inbox Inbox) {
+func Register(mux shanraq.Registrar, sessions *auth.Sessions, inbox Inbox) {
 	mux.Handle("GET /notifications", sessions.Require()(shanraq.JSON(200, func(r *http.Request) (Page, error) {
 		user, _ := auth.Current(r.Context())
 		var before int64

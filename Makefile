@@ -74,3 +74,7 @@ perf-ci:
 .PHONY: test-production
 test-production: build
 	bash scripts/test-production.sh
+
+.PHONY: test-dev
+test-dev: build
+	bash scripts/test-dev.sh

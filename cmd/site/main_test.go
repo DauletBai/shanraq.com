@@ -10,7 +10,7 @@ import (
 )
 
 func TestWebsite(t *testing.T) {
-	h := shanraq.Handler(config.HTTP{}, routes(t.Context()))
+	h := shanraq.Handler(config.HTTP{}, routes(t.Context(), new(shanraq.Mux)))
 	for path, want := range map[string]string{
 		"/healthz": `"status":"ok"`, "/readyz": `"status":"ok"`,
 		"/": "A web framework", "/docs": "Getting started", "/cli": "CLI reference", "/examples": "Live examples",
@@ -52,7 +52,7 @@ func TestWebsite(t *testing.T) {
 }
 
 func TestPrivateFiles(t *testing.T) {
-	h := shanraq.Handler(config.HTTP{}, routes(t.Context()))
+	h := shanraq.Handler(config.HTTP{}, routes(t.Context(), new(shanraq.Mux)))
 	for _, path := range []string{"/static/", "/assets/", "/assets/brand/", "/assets/toggle.html", "/templates/layout.html"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))

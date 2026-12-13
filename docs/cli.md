@@ -27,13 +27,92 @@ deployment files and `bin/server -check`.
 
 Run all remaining commands from the application root.
 
+## Development commands
+
+Run these commands in a trusted project. They build and execute local
+application code with your permissions. From the framework root they
+target the documentation site. Go commands use the CLI toolchain with
+workspaces and module downloads disabled. Install application dependencies
+separately when needed.
+
+```sh
+shnrq doctor
+shnrq routes
+shnrq check
+shnrq dev -addr 127.0.0.1:8090
+```
+
+### Local server
+
+Open the URL printed by `shnrq dev`. The front server uses `HTTP_ADDR`
+(default `127.0.0.1:8080`) or the explicit `-addr`. Use port 0 to pick
+an available port. The command rejects production mode and non-loopback
+addresses. Keep the original Host in any configured host list.
+
+The CLI checks file sizes and modification times every 300 ms. It groups
+nearby changes and rebuilds the application in a temporary directory.
+It watches Go and module files, templates, SQL, HTML, CSS, JS, JSON, SVG,
+text and public files inside this module. Hidden files, nested modules,
+symlinks, bin, vendor, secrets and node_modules are skipped. Restart the
+command after changing the environment or an external framework checkout.
+
+The loopback proxy switches to a new process once Shanraq reports a bound
+listener. Old and new processes may overlap briefly. Keep background
+workers and side effects out of development startup. Each successful
+restart resets in-memory state. The last working process keeps serving API
+requests if compilation or startup fails. Save again to retry. Press Ctrl+C
+to stop the server and remove temporary builds.
+
+The proxy reserves `/__shnrq/` for browser refresh and error assets. HTML
+GET requests that accept text/html receive a local refresh script. The
+browser shows development pages for build failures and HTTP 404, 405 or
+500 with a request ID when available. For recognized compiler and template errors the page shows the source file and line. Raw errors stay in the terminal.
+API paths under `/api/`, ordinary JSON clients and downloads keep their
+original responses. A custom CSP that blocks same-origin scripts also
+blocks automatic refresh. Normal binaries have no development proxy.
+
+### Diagnostics and quality checks
+
+`shnrq doctor` loads the HTTP settings, compares generated route wiring
+with resource markers, compiles the application and runs its `-check`
+mode. It never runs migrations or rewrites the wiring. For a mismatch,
+review changes to resources and `routes_gen.go` before using `shnrq wire`.
+
+`shnrq check` runs the same diagnostics, lists files requiring gofmt,
+then runs `go vet ./...` and `go test ./...`. A failure exits nonzero.
+Use `go test -race ./...` for an additional concurrency check.
+
+### Registered routes
+
+`shnrq routes` runs the application's `-routes` mode without opening a
+listener. It prints sorted patterns from calls to `Handle` and `HandleFunc`
+on `shanraq.Mux`. A GET pattern also handles HEAD. A mounted handler is
+listed at the mount point. Registrations made directly on its nested mux
+are outside this list. The active environment determines which routes
+are registered.
+
+```sh
+APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com shnrq routes
+```
+
+### Earlier starters
+
+Rebuild the CLI after upgrading the framework. The generator preserves
+the older `*http.ServeMux` wiring style. For route inspection, compare
+your startup code with a fresh `shnrq new` project. Use a shared
+`*shanraq.Mux` for registration, update resource registration parameters
+to `shanraq.Registrar`, and adopt the new wiring template and `-routes`
+flag together. Preserve custom policies and handlers. Diagnostics require
+the starter's `-check` flag. Live reload expects the JSON listening event
+from `shanraq.Run` on stdout.
+
 ## Add a page
 
 ```sh
 shnrq page about-us
 ```
 
-Edit `views/pages/public/about-us.html` and restart the app to serve
+Edit `views/pages/public/about-us.html` and save with `shnrq dev` running to serve
 `GET /about-us`. Use lowercase letters, digits and single hyphens. Start with
 a letter and keep the slug within 100 characters. The names `api`, `static`,
 `healthz` and `readyz` are reserved. See [HTML pages](runtime.md#html-pages) for

@@ -29,10 +29,10 @@ export PATH="$PWD/bin:$PATH"
 shnrq new shop example.com/shop
 cd shop
 shnrq page about
-go test ./...
-go run .</code></pre>
-    <p>Open <code>http://127.0.0.1:8080/about</code>. If this site is using port 8080, start the application with <code>HTTP_ADDR=127.0.0.1:8090 go run .</code> and use port 8090 instead.</p>
-    <p>The generated <code>go.mod</code> links to your local checkout. Update its replace directive if you move the framework.</p>
+shnrq check
+shnrq dev</code></pre>
+    <p>Open <code>http://127.0.0.1:8080/about</code>. If this site is using port 8080, start the application with <code>shnrq dev -addr 127.0.0.1:8090</code> and use port 8090 instead.</p>
+    <p>Save a change in <code>views/pages/public/about.html</code> to see the browser refresh. See the <a href="/cli#dev">development commands</a> for reload, diagnostics and route inspection. The generated <code>go.mod</code> links to your local checkout. Update its replace directive if you move the framework.</p>
   </section>
   <section id="http">
     <h2>HTTP handlers</h2>
@@ -243,13 +243,27 @@ bin/server</code></pre>
 {{define "cli"}}
 <div class="guide wrap">
 <aside aria-label="Commands"><b>Commands</b>
-<a href="#new">new</a><a href="#page">page</a><a href="#resource">resource</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
+<a href="#new">new</a><a href="#dev">dev</a><a href="#doctor">doctor</a><a href="#routes">routes</a><a href="#check">check</a><a href="#page">page</a><a href="#resource">resource</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
 </aside>
 <article>
 <h1>CLI reference</h1>
 <p>Build <code>shnrq</code> from the framework checkout using the <a href="/docs#start">installation guide</a>. After creating a project, run commands from the new application's root.</p>
 <section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a local framework link. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
 cd shop</code></pre></section>
+<section id="dev"><h2>dev</h2>
+<p>Start the local development server. Save a Go file, view or public asset to rebuild the app and refresh open pages. Each successful restart clears in-memory data.</p>
+<pre><code>shnrq dev
+shnrq dev -addr 127.0.0.1:8090</code></pre>
+<p>Choose one command. Use the second if port 8080 is busy. Build failures appear in the terminal. The last working API remains available while you fix the error. Press Ctrl+C to stop.</p></section>
+<section id="doctor"><h2>doctor</h2>
+<p>Check HTTP settings, generated wiring, compilation and application startup without binding a port. Run only in a trusted project.</p><pre><code>shnrq doctor</code></pre></section>
+<section id="routes"><h2>routes</h2>
+<p>Print the registered HTTP patterns for the current environment. Compare development routes with the production configuration.</p>
+<pre><code>shnrq routes
+APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com shnrq routes</code></pre></section>
+<section id="check"><h2>check</h2>
+<p>Run diagnostics, check formatting, run go vet and execute the test suite. The command exits with a nonzero status if a check fails.</p>
+<pre><code>shnrq check</code></pre></section>
 <section id="page"><h2>page</h2><p>Create a public HTML page. Use lowercase words separated by hyphens.</p><pre><code>shnrq page about-us</code></pre></section>
 <section id="resource"><h2>resource</h2><p>Generate a CRUD API, typed Go models, PostgreSQL queries, migrations and sample data. Supported types are string, int64 and bool. The example stores prices in tiyn, the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).</p><pre><code>shnrq resource products name:string price_tiyn:int64 active:bool</code></pre></section>
 <section id="notification"><h2>notification</h2><p>Generate a typed Go package with editable English, Kazakh and Russian HTML and text templates, plus a rendering test. The command leaves existing packages untouched.</p><pre><code>shnrq notification report_ready</code></pre></section>

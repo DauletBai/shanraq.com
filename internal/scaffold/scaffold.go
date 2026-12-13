@@ -224,10 +224,34 @@ func routes(extra string) ([]byte, error) {
 	for i, name := range names {
 		deps = append(deps, binding{fmt.Sprintf("r%d", i+1), module + "/internal/" + name})
 	}
-	return render("routes_gen.go", deps)
+	// Earlier starters generated resources accepting only *http.ServeMux.
+	current, err := os.ReadFile(wiring)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	return render("routes_gen.go", struct {
+		Legacy bool
+		Deps   []binding
+	}{bytes.Contains(current, []byte("mux *http.ServeMux")), deps})
 }
 
 const wiring = "routes_gen.go"
+
+// CheckWire compares registrations without modifying the project.
+func CheckWire() error {
+	current, err := os.ReadFile(wiring)
+	if err != nil {
+		return err
+	}
+	expected, err := routes("")
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(current, expected) {
+		return errors.New("routes_gen.go is out of date; review changes before running shnrq wire")
+	}
+	return nil
+}
 
 // Wire rebuilds the generated file, leaving hand-written routes alone.
 func Wire() error {
@@ -286,16 +310,8 @@ func Resource(name string, specs []string) error {
 	if err != nil {
 		return err
 	}
-	current, err := os.ReadFile(wiring)
-	if err != nil {
-		return fmt.Errorf("run from the generated project root: %w", err)
-	}
-	expected, err := routes("")
-	if err != nil {
+	if err = CheckWire(); err != nil {
 		return err
-	}
-	if !bytes.Equal(current, expected) {
-		return errors.New("routes_gen.go differs from generated wiring; review changes before running shnrq wire")
 	}
 	updated, err := routes(name)
 	if err != nil {

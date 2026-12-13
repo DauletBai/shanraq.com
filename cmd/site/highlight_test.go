@@ -32,7 +32,7 @@ func TestGoSourceText(t *testing.T) {
 }
 
 func TestSyntaxHighlighting(t *testing.T) {
-	h := shanraq.Handler(config.HTTP{}, routes(t.Context()))
+	h := shanraq.Handler(config.HTTP{}, routes(t.Context(), new(shanraq.Mux)))
 	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 12, "/cli": 0} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))

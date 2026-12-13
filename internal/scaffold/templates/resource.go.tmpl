@@ -2,7 +2,7 @@
 package {{.Name}}
 
 import (
- "net/http"
+ "shanraq.com"
  "shanraq.com/resource"
  {{if .Strings}}"shanraq.com/validation"{{end}}
 )
@@ -28,6 +28,6 @@ func NewMemory() *resource.Memory[Model,Input] {
  return resource.NewMemory(func(id int64,in Input)Model{return Model{ID:id,Input:in}})
 }
 
-func Register(mux *http.ServeMux,store resource.Store[Model,Input]) {
+func Register(mux shanraq.Registrar,store resource.Store[Model,Input]) {
  resource.Register(mux,"/api/{{.Name}}",store,Validate)
 }

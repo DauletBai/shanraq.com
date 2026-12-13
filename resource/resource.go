@@ -27,7 +27,7 @@ type Store[T, Input any] interface {
 
 // Register mounts collection and item routes. PUT replaces all writable fields.
 // The base path must start with a slash and have no trailing slash.
-func Register[T, Input any](mux *http.ServeMux, base string, store Store[T, Input], validate func(Input) map[string]string) {
+func Register[T, Input any](mux shanraq.Registrar, base string, store Store[T, Input], validate func(Input) map[string]string) {
 	read := func(r *http.Request) (Input, error) {
 		in, err := shanraq.Decode[Input](r, 1<<20)
 		if err == nil && validate != nil {
