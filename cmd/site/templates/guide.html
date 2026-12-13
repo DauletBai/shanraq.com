@@ -5,6 +5,7 @@
   <a href="#start">Getting started</a>
   <a href="#http">HTTP handlers</a>
   <a href="#api">Versioned APIs</a>
+  <a href="#realtime">Real-time channels</a>
   <a href="#security">HTTP security</a>
   <a href="#validation">Validation</a>
   <a href="#views">Templates</a>
@@ -54,6 +55,12 @@ shnrq check
 shnrq dev</code></pre>
     <p>Try <code>GET /api/v1/products?filter[active]=true&amp;sort=-price_tiyn&amp;limit=10</code>. Pass <code>next_cursor</code> as <code>cursor</code> with the same sort and filters. An empty cursor marks the end. POST and PUT require all writable fields. Errors include a machine-readable code and, when available, a request ID.</p>
     <p>{{if .Development}}<a href="/api/docs">Explore the tea API ↗</a> · <a href="/openapi.json">OpenAPI JSON ↗</a> · {{end}}<a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/api.md">API guide ↗</a></p>
+  </section>
+  <section id="realtime">
+    <h2>Real-time channels</h2>
+    <p>Use <code>realtime.New(ctx, realtime.Options{})</code> with your application lifetime context. Declare a channel with an explicit access policy. Mount <code>channel.SSE()</code> or <code>channel.WebSocket(nil)</code> and publish JSON with <code>channel.Publish(value)</code>.</p>
+    <p>For private streams, pass <code>sessions.StreamAccess("orders.read")</code> as the policy. Check write permissions separately. A reconnect can replay recent events. On a reset, reload the latest snapshot from your API.</p>
+    <p>{{if .Development}}<a href="/examples/realtime">Try live tea orders ↗</a> · {{end}}<a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/realtime.md">Real-time guide ↗</a></p>
   </section>
   <section id="security">
     <h2>HTTP security</h2>
@@ -292,6 +299,6 @@ APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com shnrq routes</code></pre><
   <h1>Live examples</h1>
   <p class="lede">Choose a Go snippet, then open its HTTP response.</p>
   {{template "playground" .}}
-  <div class="actions"><a href="/examples/catalog" class="btn">Tea menu ↗</a><a class="btn" href="/api/menu">JSON response ↗</a></div>
+  <div class="actions">{{if .Development}}<a href="/examples/realtime" class="btn primary">Real-time orders ↗</a>{{end}}<a href="/examples/catalog" class="btn">Tea menu ↗</a><a class="btn" href="/api/menu">JSON response ↗</a></div>
 </div>
 {{end}}

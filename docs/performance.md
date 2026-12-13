@@ -369,3 +369,24 @@ The last case encodes a structured event to `io.Discard`. File, console
 and network sinks add their own latency. Use these numbers to choose what
 to measure and run a separate load test against your application's actual
 request mix before sizing a deployment.
+
+## Real-time delivery
+
+```sh
+make test-realtime
+make test-realtime REALTIME_CLIENTS=512
+make bench-realtime
+```
+
+The [real-time test](../realtime/http_test.go) opens 128 simultaneous
+loopback connections by default, alternating WebSocket and SSE. It verifies
+the admission limit, delivers 20 sequential updates to every client, checks
+each ID and value, and waits for all handlers to exit. The reported duration
+covers publication and reading all messages. Connection setup and shutdown
+are outside this interval. Increase file descriptor limits when necessary.
+Each connection consumes a descriptor at both ends of the test.
+
+The benchmark publishes to 1, 100 and 1000 in-memory subscribers and drains
+their queues in the same iteration. It measures encoding, dispatch and
+dequeue overhead. Network latency, TLS, proxy behavior and application
+authorization costs require a separate deployment-specific measurement.

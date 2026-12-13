@@ -194,3 +194,10 @@ func (p postgresStore) purgeEvents(ctx context.Context, before time.Time) (int64
 	}
 	return result.RowsAffected()
 }
+
+//go:embed sql/inspect.sql
+var inspectSQL string
+
+func (p postgresStore) inspect(ctx context.Context, key [32]byte, now time.Time) (account, error) {
+	return readAccount(p.db.QueryRowContext(ctx, inspectSQL, key[:], now), false)
+}

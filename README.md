@@ -10,7 +10,7 @@
   <a href="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml"><img src="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml/badge.svg?branch=main" alt="Shanraq CI on main"></a>
 </p>
 
-Build JSON APIs and server-rendered websites in Go. Shanraq uses
+Build JSON APIs, real-time applications and server-rendered websites in Go. Shanraq uses
 `net/http` for routing and `html/template` for pages. Its `shnrq` CLI
 generates Go packages, tests and PostgreSQL scripts you can read and edit.
 The framework and CLI use only the Go standard library.
@@ -41,6 +41,11 @@ The [tea menu](http://127.0.0.1:8080/examples/catalog) and
 catalog on another port, use `HTTP_ADDR=127.0.0.1:8090 go run ./examples/catalog`.
 The [reports example](examples/reports/reports.go) shows how to combine
 permissions, a queue worker and an hourly schedule.
+
+Try [real-time orders](http://127.0.0.1:8080/examples/realtime) in two tabs.
+Select the same city, use WebSocket in one tab and SSE in the other, and
+send an order update. See the [real-time guide](docs/realtime.md) for
+session permissions, reconnects, replay and load limits.
 
 ## Create an application
 
@@ -166,6 +171,7 @@ TLS and request limits before deployment.
 | [security](security/) | [Browser protections, host policy, HSTS and static files](docs/security.md) |
 | [validation](validation/) | Typed field rules and stable error codes |
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
+| [realtime](realtime/) | [SSE, WebSocket, private channels and replay](docs/realtime.md) |
 | [api](api/) | [Versioned resources, OpenAPI explorer and contract testing](docs/api.md) |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
 | [auth](auth/) | [Accounts, sessions, roles and permissions](docs/auth.md), bearer tokens |
@@ -344,6 +350,7 @@ from the framework checkout.
 make check
 make test-dev
 make test-production
+make test-realtime
 make test-postgres
 make test-repositories
 make bench
@@ -354,6 +361,7 @@ make perf-ci
   all packages and runs the Go tests with the race detector. The CLI tests
   also generate and test a separate application.
 - `make test-dev` checks CLI diagnostics, route output, live reload and recovery from broken code.
+- `make test-realtime` checks 128 simultaneous SSE and WebSocket connections.
 - `make test-production` exercises a generated release binary on loopback, including SIGTERM.
 - `make test-postgres` requires Bash and the PostgreSQL server tools
   `initdb`, `pg_ctl` and `psql` on your PATH. Run it as a regular user.

@@ -63,6 +63,12 @@ jobs:
         env:
           GOPROXY: "off"
           GOTOOLCHAIN: local
+      - name: Exercise concurrent SSE and WebSocket clients
+        if: matrix.target == 'check'
+        run: make test-realtime
+        env:
+          GOPROXY: "off"
+          GOTOOLCHAIN: local
       - name: Measure HTTP overhead
         if: matrix.target == 'check'
         run: make bench

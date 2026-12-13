@@ -61,6 +61,7 @@ func routes(ctx context.Context, mux *shanraq.Mux) http.Handler {
 func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, production bool) http.Handler {
 	if !production {
 		demoAPI(service)
+		liveDemo(ctx, mux)
 	}
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{"highlightGo": highlightGo})
@@ -72,7 +73,11 @@ func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, produc
 		{"/docs", "docs", "Documentation · Shanraq"},
 		{"/examples", "examples", "Examples · Shanraq"},
 		{"/cli", "cli", "CLI reference · Shanraq"},
+		{"/examples/realtime", "realtime", "Real-time orders · Shanraq"},
 	} {
+		if production && p.section == "realtime" {
+			continue
+		}
 		mux.Handle("GET "+p.url, shanraq.HTML(pages, "layout", func(*http.Request) (pageData, error) {
 			return pageData{p.section, p.title, samples, !production}, nil
 		}))

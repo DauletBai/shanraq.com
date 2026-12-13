@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"shanraq.com/assets"
 	"shanraq.com/internal/webpolicy"
@@ -99,6 +100,9 @@ func (p *preview) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(v.render(503, v.failure, ""))
 		return
 	}
+	if strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
+		w = streamPreview{w}
+	}
 	v.proxy.ServeHTTP(w, r)
 }
 
@@ -148,4 +152,19 @@ func (v *revision) modify(res *http.Response) error {
 	res.Header.Del("ETag")
 	res.Header.Del("Last-Modified")
 	return nil
+}
+
+// Refresh the development proxy's write deadline on each SSE chunk.
+type streamPreview struct{ http.ResponseWriter }
+
+func (w streamPreview) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w streamPreview) Write(b []byte) (int, error) {
+	if strings.HasPrefix(w.Header().Get("Content-Type"), "text/event-stream") {
+		ctl := http.NewResponseController(w.ResponseWriter)
+		if err := ctl.SetWriteDeadline(time.Now().Add(30 * time.Second)); err != nil {
+			return 0, err
+		}
+	}
+	return w.ResponseWriter.Write(b)
 }

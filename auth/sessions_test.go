@@ -298,3 +298,44 @@ func TestAmbiguousSessionHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamAccess(t *testing.T) {
+	store := NewMemoryStore()
+	s, err := NewSessions(store, SessionOptions{AllowRegistration: true, IdleTimeout: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	mux := http.NewServeMux()
+	s.Register(mux)
+	request(t, mux, "POST", "/auth/register", accountJSON, 201)
+	if err := s.SetAccess(t.Context(), "sam", Access{Permissions: []string{"orders.read"}}); err != nil {
+		t.Fatal(err)
+	}
+	check := s.StreamAccess("orders.read")
+	r := httptest.NewRequest("GET", "https://example.test/events", nil)
+	if check(r) {
+		t.Fatal("anonymous access")
+	}
+	c := login(t, mux)
+	r.AddCookie(c)
+	now = now.Add(45 * time.Second)
+	if !check(r) || s.StreamAccess("orders.write")(r) {
+		t.Fatal("wrong permissions")
+	}
+	now = now.Add(20 * time.Second)
+	if check(r) {
+		t.Fatal("stream extended session")
+	}
+	c = login(t, mux)
+	r.Header.Del("Cookie")
+	r.AddCookie(c)
+	if !check(r) {
+		t.Fatal("fresh session rejected")
+	}
+	request(t, mux, "POST", "/auth/logout", "", 204, c)
+	if check(r) {
+		t.Fatal("revoked session accepted")
+	}
+}

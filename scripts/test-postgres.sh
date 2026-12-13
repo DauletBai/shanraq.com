@@ -33,7 +33,7 @@ grep -q 'Modified file' "$work/drift.log"
 # Exercise the exact statements embedded by auth.NewPostgresStore.
 session_sql() {
   {
-    for name in create start resume replace revoke_subject consume devices disconnect; do
+    for name in create start resume inspect replace revoke_subject consume devices disconnect; do
       echo "PREPARE session_$name AS"
       cat "$root/auth/sql/$name.sql"
       echo ';'
@@ -47,9 +47,14 @@ session_sql "EXECUTE session_create('sam','duplicate','[]')"
 first="decode(repeat('01',32),'hex')"
 second="decode(repeat('02',32),'hex')"
 [[ $(session_sql "EXECUTE session_start($first,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',NULL,'Browser',now())") == sam ]]
+idle=$(sql -c "SELECT idle_until FROM shanraq.sessions WHERE digest=$first")
+[[ $(session_sql "EXECUTE session_inspect($first,now())") == 'sam|["member"]|[]|1' ]]
+[[ $(sql -c "SELECT idle_until FROM shanraq.sessions WHERE digest=$first") == "$idle" ]]
+[[ -z $(session_sql "EXECUTE session_inspect($first,now()+interval '6 minutes')") ]]
 [[ $(session_sql "EXECUTE session_resume($first,now(),now()+interval '20 minutes')") == 'sam|["member"]|[]|1' ]]
 [[ $(session_sql "EXECUTE session_start($second,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',$first,'Browser',now())") == sam ]]
 [[ $(sql -c "SELECT count(*) FROM shanraq.sessions WHERE digest=$first") == 0 ]]
+[[ -z $(session_sql "EXECUTE session_inspect($first,now())") ]]
 [[ $(session_sql "EXECUTE session_replace('sam',1,'updated','[\"editor\"]','[\"read\"]',false,'sam@example.test','sealed','digest',100)") == sam ]]
 [[ $(sql -c "SELECT count(*) FROM shanraq.sessions") == 0 ]]
 session_sql "EXECUTE session_start($first,'sam',1,now()+interval '1 hour',now()+interval '5 minutes',NULL,'Browser',now())"

@@ -348,3 +348,31 @@ func (s *Sessions) password(w http.ResponseWriter, r *http.Request) {
 	}
 	setCookie(w, "", time.Time{})
 }
+
+// StreamAccess checks the browser cookie against current session state
+// without extending idle expiry. It is suitable for repeated channel checks.
+func (s *Sessions) StreamAccess(permissions ...string) func(*http.Request) bool {
+	required := slices.Clone(permissions)
+	return func(r *http.Request) bool {
+		key, ok := cookieDigest(r)
+		if !ok {
+			return false
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		a, err := s.store.inspect(ctx, key, s.now())
+		if err != nil {
+			return false
+		}
+		i, err := s.identity(a)
+		if err != nil {
+			return false
+		}
+		for _, p := range required {
+			if !i.Can(p) {
+				return false
+			}
+		}
+		return true
+	}
+}

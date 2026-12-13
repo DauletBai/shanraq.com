@@ -22,6 +22,7 @@ against a reference revision using the same harness.
 | Build an HTML page with a shared layout | [View parser and handlers](../view/view.go) |
 | Inspect generated code | [CLI](../cmd/shnrq/main.go), [generator](../internal/scaffold/) and [templates](../internal/scaffold/templates/) |
 | Explore versioned APIs | [API guide](api.md), [registration](../api/api.go) and [contract tests](../api/apitest/) |
+| Stream live updates | [Real-time channels](realtime.md), [hub](../realtime/hub.go) and [live example](../cmd/site/realtime.go) |
 | Trace CRUD requests | [Resource handlers](../resource/resource.go) and [memory store](../resource/memory.go) |
 | Connect permissions, scheduled work and a worker | [Reports example](../examples/reports/reports.go) |
 | Run the documentation website | [Site routes](../cmd/site/main.go) and [shared assets](../assets/) |

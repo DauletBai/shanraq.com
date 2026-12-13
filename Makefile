@@ -78,3 +78,11 @@ test-production: build
 .PHONY: test-dev
 test-dev: build
 	bash scripts/test-dev.sh
+
+.PHONY: test-realtime bench-realtime
+REALTIME_CLIENTS ?= 128
+test-realtime:
+	REALTIME_CLIENTS=$(REALTIME_CLIENTS) go test -count=1 -timeout 90s -run '^TestFanout$$' -v ./realtime
+
+bench-realtime:
+	go test -run '^$$' -bench '^BenchmarkBroadcast$$' -benchmem ./realtime

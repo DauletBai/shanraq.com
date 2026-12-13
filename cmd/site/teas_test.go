@@ -43,7 +43,7 @@ func TestDemoContract(t *testing.T) {
 	}
 	mux = new(shanraq.Mux)
 	prod := siteHandler(t.Context(), mux, api.New(mux, "Tea API", "v1"), true)
-	for _, path := range []string{base, "/api/docs", "/openapi.json", "/api/docs/ui/explorer.js"} {
+	for _, path := range []string{base, "/examples/realtime", "/live/client.js", "/live/almaty/sse", "/live/astana/ws", "/api/docs", "/openapi.json", "/api/docs/ui/explorer.js"} {
 		w := httptest.NewRecorder()
 		prod.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != 404 {

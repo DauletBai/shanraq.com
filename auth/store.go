@@ -31,6 +31,7 @@ type SessionStore interface {
 	load(context.Context, string) (account, error)
 	replace(context.Context, account) error
 	start(context.Context, [32]byte, [32]byte, session) error
+	inspect(context.Context, [32]byte, time.Time) (account, error)
 	resume(context.Context, [32]byte, time.Time, time.Time) (account, error)
 	revoke(context.Context, [32]byte) (string, error)
 	consume(context.Context, account, int64) error
@@ -106,6 +107,10 @@ func (m *memoryStore) start(_ context.Context, key, previous [32]byte, v session
 	return nil
 }
 
+func (m *memoryStore) inspect(ctx context.Context, key [32]byte, now time.Time) (account, error) {
+	return m.resume(ctx, key, now, time.Time{})
+}
+
 func (m *memoryStore) resume(_ context.Context, key [32]byte, now, until time.Time) (account, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -115,7 +120,7 @@ func (m *memoryStore) resume(_ context.Context, key [32]byte, now, until time.Ti
 		delete(m.sessions, key)
 		return account{}, ErrInvalid
 	}
-	if now.After(v.LastSeen) {
+	if !until.IsZero() && now.After(v.LastSeen) {
 		v.LastSeen = now
 	}
 	if until.After(v.IdleUntil) {

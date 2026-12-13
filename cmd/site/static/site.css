@@ -186,3 +186,31 @@ article pre { border:1px solid var(--line); background:var(--surface-2); border-
   .perf-row { grid-template-columns:minmax(0,1fr) auto; gap:.25rem }
   .perf-row i { grid-column:1/-1; grid-row:2 }
 }
+
+.live { width:min(91%,780px); margin:clamp(40px,6vw,80px) auto 100px }
+.live .back,.live-note a { color:var(--accent); font-size:14px; font-weight:550 }
+.live h1 { font-size:clamp(36px,5vw,56px); letter-spacing:-.055em; line-height:1.2; margin:18px 0 12px }
+.live p { color:var(--ink-soft) }
+.live-panel { padding:24px; background:var(--surface-2); border:1px solid var(--line); border-radius:14px; margin:30px 0 36px }
+.live-row { display:grid; grid-template-columns:1fr 1fr 148px; gap:18px; align-items:end }
+.live-row + .live-row { margin-top:18px }
+.live label { font-size:14px; font-weight:550; min-width:0 }
+.live select { display:block; font:15px system-ui; margin-top:6px; width:100%; height:46px; padding:0 10px; border:1px solid var(--line-strong); background:var(--surface); color:var(--ink); border-radius:9px }
+.live button:disabled { opacity:.55; cursor:default }
+.live-title,.live li { display:flex; align-items:center; gap:16px }
+.live-title { justify-content:space-between }
+.live h2 { font-size:23px; letter-spacing:-.035em }
+#state { color:var(--muted); font-size:14px; font-weight:550 }
+#state[data-state=connected] { color:var(--str) }
+#state::before { content:""; display:inline-block; width:8px; height:8px; background:currentColor; border-radius:50%; margin-right:7px }
+.live ol { padding:0; margin:14px 0 24px; border-top:1px solid var(--line) }
+.live li { color:var(--ink-soft); font-size:15px; border-bottom:1px solid var(--line); padding:16px 0 }
+.live li span:nth-child(2) { flex:1; color:var(--ink); font-weight:550 }
+.live li span:first-child:not(:only-child) { color:var(--muted); font:14px var(--mono) }
+.live .live-note { font-size:14px }
+@media(max-width:680px){
+ .live-panel { padding:15px }
+ .live-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+ .live-row button { grid-column:1/-1 }
+ .live li { gap:9px; font-size:14px }
+}
