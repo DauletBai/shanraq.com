@@ -1,22 +1,129 @@
 {{define "home"}}
-<section class="hero">
-  <div class="wave" aria-hidden="true"></div>
-  <div class="intro">
-    <div class="version"><i></i> Development preview <span></span> Go 1.27.5</div>
-    <div class="brand-pulse" aria-hidden="true"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt=""></div>
-    <h1>A web framework<br>built in <em>pure Go.</em></h1>
-    <p>Build APIs and server-rendered apps with typed handlers,<br class="wide"> PostgreSQL, and zero third-party Go dependencies.</p>
-    <div class="actions">
-      <a class="btn primary" href="/docs#start">Get started {{template "arrow"}}</a>
-      <a class="btn" href="/examples">{{template "code"}}View examples</a>
+<div class="showcase">
+  <section class="hero">
+    <div class="intro">
+      <div class="version"><i></i> Development preview <span></span> Go 1.27.5</div>
+      <div class="brand-pulse" aria-hidden="true"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt=""></div>
+      <h1>A web framework<br>built in <em>pure Go.</em></h1>
+      <p>Build APIs, real-time services and server-rendered apps.<br class="wide"> Shanraq uses only the Go standard library.</p>
+      <div class="actions">
+        <a class="btn primary" href="/docs#start">Get started {{template "arrow"}}</a>
+        <a class="btn" href="/examples">{{template "code"}}View examples</a>
+      </div>
+    </div>
+  </section>
+  {{template "playground" .}}
+  {{if .Development}}
+  <nav class="demos" aria-label="Live demos">
+    <a href="/examples/catalog">Tea menu ↗</a>
+    <a href="/api/docs">API explorer ↗</a>
+    <a href="/examples/realtime">Real-time orders ↗</a>
+  </nav>
+  {{end}}
+</div>
+
+<section class="wrap features" aria-labelledby="features">
+  <div class="section-head">
+    <h2 id="features">Explore the framework<em>.</em></h2>
+    <a class="more" href="/docs">All documentation {{template "arrow"}}</a>
+  </div>
+  <div class="capabilities">
+    <a href="/docs#http">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 5H16a3.5 3.5 0 0 1 0 7H8a3.5 3.5 0 0 0 0 7h8.5"/></svg>
+      <h3>Routing &amp; handlers</h3>
+      <p>Register routes on the standard Go mux. Return typed JSON or render HTML from a handler.</p>
+    </a>
+    <a href="/docs#api">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3H6a2 2 0 0 0-2 2v4q0 3-2 3 2 0 2 3v4a2 2 0 0 0 2 2h2M16 3h2a2 2 0 0 1 2 2v4q0 3 2 3-2 0-2 3v4a2 2 0 0 1-2 2h-2M10 12h.2m3.6 0h.2"/></svg>
+      <h3>Versioned APIs</h3>
+      <p>Generate CRUD endpoints, OpenAPI contracts and tests. Filter, sort and page through results.</p>
+    </a>
+    <a href="/docs#views">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M2 9h20M9 9v12M5 6h.1M8 6h.1"/></svg>
+      <h3>HTML templates</h3>
+      <p>Share layouts and partials across pages. Pass typed data to Go templates with automatic escaping.</p>
+    </a>
+    <a href="/docs#data">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg>
+      <h3>PostgreSQL</h3>
+      <p>Generate typed repositories, parameterized SQL, migrations and seed data. Bring your own driver and pool.</p>
+    </a>
+    <a href="/docs#auth">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5v6Q4 18 12 22q8-4 8.5-10.5v-6z"/><circle cx="12" cy="10" r="2"/><path d="M12 12v3"/></svg>
+      <h3>Authentication &amp; access</h3>
+      <p>Manage sessions, API tokens and two-factor sign-in. Protect routes with roles and permissions.</p>
+    </a>
+    <a href="/docs#validation">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5l1.8 2L8 3m-5 9 1.8 2L8 10m-5 9 1.8 2L8 17M12 5h9m-9 7h9m-9 7h9"/></svg>
+      <h3>Validation</h3>
+      <p>Check fields with typed rules and translate error codes into English, Kazakh or Russian.</p>
+    </a>
+    <a href="/docs#jobs">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h14M3 11h5M3 17h3"/><circle cx="15.5" cy="15" r="6.5"/><path d="M15.5 11.5V15l2.5 1.5"/></svg>
+      <h3>Queues &amp; scheduling</h3>
+      <p>Commit jobs alongside business data, retry failed work and schedule recurring tasks.</p>
+    </a>
+    <a href="/docs#notifications">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 3 6 3 8H3c0-2 3-2 3-8m4 11a2.5 2.5 0 0 0 4 0"/></svg>
+      <h3>Mail &amp; notifications</h3>
+      <p>Send localized emails and private inbox messages from the same notification templates.</p>
+    </a>
+    <a href="/docs#storage">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18a5 5 0 0 1-1-9.9A7 7 0 0 1 18.5 9a4.5 4.5 0 0 1 0 9M12 21V11m-4 4 4-4 4 4"/></svg>
+      <h3>File storage</h3>
+      <p>Store uploads locally or in S3, create image previews and issue expiring download links.</p>
+    </a>
+    <a href="/docs#realtime">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4m8.4-8.4a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>
+      <h3>Real-time channels</h3>
+      <p>Stream updates over SSE or WebSocket. Recheck access and replay recent events after a disconnect.</p>
+    </a>
+    <a href="/docs#distributed">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1.3"/><rect x="2" y="16" width="6" height="6" rx="1.3"/><rect x="16" y="16" width="6" height="6" rx="1.3"/><path d="M12 8v4M5 16v-4h14v4"/></svg>
+      <h3>Distributed events</h3>
+      <p>Coordinate replicas with a PostgreSQL outbox, durable subscriptions and idempotency keys.</p>
+    </a>
+    <a href="/docs#cache">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+      <h3>Caching</h3>
+      <p>Cache query results and public HTTP responses in memory or PostgreSQL. Invalidate related entries by tag.</p>
+    </a>
+  </div>
+</section>
+
+<section class="quickstart" aria-labelledby="quickstart">
+  <div class="wrap split">
+    <div>
+      <h2 id="quickstart">Start with <em>shnrq</em>.</h2>
+      <p>With Go 1.27.5 or later, run these commands from the root of the <a href="https://github.com/DauletBai/shanraq.com">Shanraq repository</a> to create a shop, generate a products API and run its tests.</p>
+      <p>Open <code>http://127.0.0.1:8090/api/docs</code> to try the API. The development server reloads when you save.</p>
+      <a class="more" href="/cli">CLI reference {{template "arrow"}}</a>
+    </div>
+    <div class="terminal">
+      <div class="editor-head"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 5 6 6-6 6m9 0h7"/></svg>Terminal</span>{{template "copy"}}</div>
+      <pre tabindex="0"><code>go build -o bin/shnrq ./cmd/shnrq
+export PATH="$PWD/bin:$PATH"
+shnrq new ../shop example.com/shop
+cd ../shop
+shnrq resource products name:string
+shnrq check
+shnrq dev -addr 127.0.0.1:8090</code></pre>
     </div>
   </div>
-  {{template "playground" .}}
 </section>
-<section class="wrap features" aria-label="Framework features">
-  <a href="/docs#http"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><path d="M9 3v4m7 3v4m-6 3v4" stroke-width="4"/></svg><h2>Typed handlers</h2><p>Use ordinary Go functions and keep your routes on the standard HTTP mux.</p></a>
-  <a href="/docs#data"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg><h2>PostgreSQL</h2><p>Generate SQL, migrations, and repositories you can read and edit.</p></a>
-  <a href="/cli"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg><h2>Built-in CLI</h2><p>Create a project, reload on save, inspect routes and run checks with shnrq.</p></a>
+
+<section class="wrap split operations" aria-labelledby="operations">
+  <div>
+    <h2 id="operations">Run in production<em>.</em></h2>
+    <p>Configure your server, check its health and measure the effect of each change.</p>
+    <a class="more" href="/docs#production">Deployment guide {{template "arrow"}}</a>
+  </div>
+  <div class="guides">
+    <a href="/docs#security"><h3>HTTP security</h3><p>Browser policies, host checks and TLS</p>{{template "arrow"}}</a>
+    <a href="/docs#ratelimit"><h3>Rate limits</h3><p>Quotas by user, API key or IP address</p>{{template "arrow"}}</a>
+    <a href="/docs#observe"><h3>Observability</h3><p>Request IDs, structured logs and Prometheus metrics</p>{{template "arrow"}}</a>
+    <a href="/docs#performance"><h3>Performance</h3><p>Benchmarks, profiles and regression tests</p>{{template "arrow"}}</a>
+  </div>
 </section>
 {{end}}
 

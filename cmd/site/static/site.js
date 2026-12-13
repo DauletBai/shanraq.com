@@ -93,7 +93,7 @@ document.addEventListener('keydown', event => {
   }
 });
 
-for (const editor of document.querySelectorAll('.editor')) {
+for (const editor of document.querySelectorAll('.editor, .terminal')) {
   const tabs = [...editor.querySelectorAll('[role=tab]')];
   const copy = editor.querySelector('.copy');
   let timer;
@@ -121,7 +121,8 @@ for (const editor of document.querySelectorAll('.editor')) {
     };
   });
   copy.onclick = async () => {
-    const source = editor.querySelector('[role=tabpanel]:not([hidden]) pre code');
+    const active = editor.querySelector('[role=tabpanel]:not([hidden])') ?? editor;
+    const source = active.querySelector('pre code');
     const label = copy.querySelector('span');
     try {
       await navigator.clipboard.writeText(source.textContent);

@@ -40,7 +40,45 @@
   {{else if eq .Section "realtime"}}{{template "realtime" .}}
   {{else}}{{template "cli" .}}{{end}}
 </main>
-<footer class="wrap"><span>Shanraq.com — Web Framework</span><a href="/docs">Documentation</a><a href="https://github.com/DauletBai/shanraq.com">GitHub ↗</a></footer>
+<footer class="site-footer">
+  <div class="wrap">
+    <nav aria-label="Footer">
+      <div>
+        <h2>Framework</h2>
+        <a href="/">Overview</a>
+        <a href="/docs">Documentation</a>
+        <a href="/examples">Examples</a>
+        <a href="/cli">CLI reference</a>
+        <a href="https://github.com/DauletBai/shanraq.com">GitHub ↗</a>
+      </div>
+      <div>
+        <h2>Development</h2>
+        <a href="/docs#start">Getting started</a>
+        <a href="/docs#http">HTTP handlers</a>
+        <a href="/docs#api">Versioned APIs</a>
+        <a href="/docs#views">Templates</a>
+        <a href="/docs#data">PostgreSQL</a>
+      </div>
+      <div>
+        <h2>Services</h2>
+        <a href="/docs#auth">Authentication</a>
+        <a href="/docs#jobs">Background jobs</a>
+        <a href="/docs#notifications">Notifications</a>
+        <a href="/docs#storage">File storage</a>
+        <a href="/docs#realtime">Real-time channels</a>
+      </div>
+      <div>
+        <h2>Operations</h2>
+        <a href="/docs#security">Security</a>
+        <a href="/docs#distributed">Distributed systems</a>
+        <a href="/docs#observe">Observability</a>
+        <a href="/docs#performance">Performance</a>
+        <a href="/docs#production">Deployment</a>
+      </div>
+    </nav>
+    <p>Shanraq.com — Web Framework</p>
+  </div>
+</footer>
 <dialog aria-label="Search documentation">
   <form method="dialog">{{template "search"}}<input type="search" autofocus placeholder="Search documentation…" aria-label="Search documentation"><button>Esc</button></form>
   <div class="results">
