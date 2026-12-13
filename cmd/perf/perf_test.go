@@ -172,3 +172,18 @@ func TestInvalidBody(t *testing.T) {
 		})
 	}
 }
+
+func TestJSONPair(t *testing.T) {
+	pair := jsonPair()
+	if len(pair) != 2 || pair[0].name != "Shanraq" || pair[1].name != "net-http" {
+		t.Fatal("expected Shanraq and net/http")
+	}
+	for _, app := range pair {
+		w := httptest.NewRecorder()
+		app.server.(*http.Server).Handler.ServeHTTP(w, httptest.NewRequest("GET", "/items/other%22id", nil))
+		if w.Code != 200 || w.Header().Get("Content-Type") != "application/json" ||
+			w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Body.String() != `{"id":"other\"id"}` {
+			t.Errorf("%s returned %d %v %s", app.name, w.Code, w.Header(), w.Body.String())
+		}
+	}
+}

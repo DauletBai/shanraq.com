@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json/v2"
 	"html/template"
 	"io"
 	"net"
@@ -34,6 +35,32 @@ func lookupHandler() http.Handler {
 	return shanraq.JSON(200, func(r *http.Request) (item, error) {
 		return item{r.PathValue("id")}, nil
 	})
+}
+
+// Use the same control handler in the standard and extended comparisons.
+func writeItem(w http.ResponseWriter, id string) {
+	data, err := json.Marshal(item{id})
+	if err != nil {
+		panic(err)
+	}
+	h := w.Header()
+	h["Content-Type"] = []string{"application/json"}
+	h["X-Content-Type-Options"] = []string{"nosniff"}
+	_, _ = w.Write(data)
+}
+
+func jsonTarget(name string, h http.Handler) target {
+	return target{name, &http.Server{Handler: h}, []workload{lookup}}
+}
+
+func jsonPair() []target {
+	const pattern = "GET /items/{id}"
+	app, standard := http.NewServeMux(), http.NewServeMux()
+	app.Handle(pattern, lookupHandler())
+	standard.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		writeItem(w, r.PathValue("id"))
+	})
+	return []target{jsonTarget("Shanraq", app), jsonTarget("net-http", standard)}
 }
 
 func local() target {

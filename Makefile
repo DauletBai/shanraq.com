@@ -29,6 +29,7 @@ test-postgres: build
 .PHONY: bench compare-http
 bench:
 	go test -run '^$$' -bench '^BenchmarkHTTP$$' -benchmem ./observe
+	go test -run '^$$' -bench '^Benchmark(Workload|Response)$$' -benchmem ./cmd/perf
 
 compare-http:
 	bash scripts/compare-http.sh

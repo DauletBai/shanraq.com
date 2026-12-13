@@ -161,7 +161,9 @@ See the [observability guide](docs/observability.md) and
 Run `make perf` to measure local HTTP throughput and p50, p95 and p99
 latency for text, JSON and templates. Open `bin/perf/current.json` in
 the [report viewer](http://localhost:8080/docs#performance) with the docs
-server running. Use `make perf-profile` to collect CPU and memory profiles.
+server running. Run `make perf PERF_ARGS="-compare-http"` to compare
+Shanraq and net/http on the same JSON route using only Go's standard
+library. Use `make perf-profile` to collect CPU and memory profiles.
 
 The [performance guide](docs/performance.md) covers regression checks,
 the isolated seven-server comparison and generated PostgreSQL workloads.
@@ -300,7 +302,8 @@ make perf-ci
   It starts a temporary cluster on a private Unix socket, checks migrations,
   seed data, rollback, concurrent claims, lease recovery, retries and inbox isolation, then
   removes the cluster.
-- `make bench` measures the JSON handler with and without instrumentation.
+- `make bench` measures routing, JSON and HTML response allocations,
+  and the cost of HTTP instrumentation.
   The optional `make compare-http` runs an isolated comparison with Chi and Echo.
 
 - `make perf-ci` compares HTTP throughput and tail latency with the first

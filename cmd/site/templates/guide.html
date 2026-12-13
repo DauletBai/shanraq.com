@@ -185,10 +185,11 @@ handler := monitor.HTTP(mux)`}}</pre>
   </section>
   <section id="performance">
     <h2>Performance</h2>
-    <p>Compare median results from local HTTP runs on an Apple M2. Each worker waits for its response before sending the next request. Client and server share one machine. Compare results within a single run group.</p>
+    <p>Compare median results from local HTTP runs on an Apple M2. Each worker waits for its response before sending the next request. Client and server share one machine. The net/http comparison uses the optimized handlers. The other bundled reports predate that change. Compare results within each report.</p>
     <div class="perf-report">
       <div class="perf-controls">
         <select id="perf-set" aria-label="Report">
+          <option value="net-http">Shanraq vs net/http</option>
           <option value="frameworks">Frameworks · JSON</option>
           <option value="handlers">Shanraq handlers</option>
           <option value="postgres">PostgreSQL API</option>
@@ -204,10 +205,10 @@ handler := monitor.HTTP(mux)`}}</pre>
       <div id="perf-bars"></div>
       <div class="perf-controls">
         <label class="perf-open">Open local JSON<input type="file" id="perf-file" accept=".json"></label>
-        <a id="perf-source" href="/static/perf-frameworks.json" download>Download samples ↓</a>
+        <a id="perf-source" href="/static/perf-net-http.json" download>Download samples ↓</a>
       </div>
     </div>
-    <p>Run <code>make perf</code> and open <code>bin/perf/current.json</code> above. Files are read locally in your browser. Use <code>make perf-profile</code> for CPU and memory profiles.</p>
+    <p>Run <code>make perf</code> for four workloads or <code>make perf PERF_ARGS="-compare-http"</code> for a direct comparison with net/http. Open <code>bin/perf/current.json</code> above. Files are read locally in your browser. Use <code>make perf-profile</code> for CPU and memory profiles.</p>
     <p>Run <code>make perf-frameworks</code> for the seven-server comparison or <code>make perf-postgres</code> for a temporary database. Both use separate modules. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md">performance guide</a> for setup and regression thresholds.</p>
   </section>
   <script defer src="/static/performance.js"></script>

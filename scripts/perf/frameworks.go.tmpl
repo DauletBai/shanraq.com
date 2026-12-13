@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json/v2"
 	"net"
 	"net/http"
 	"os"
@@ -26,24 +25,10 @@ func (s fiberServer) Serve(l net.Listener) error {
 func (s fiberServer) Close() error { return s.app.ShutdownWithTimeout(3 * time.Second) }
 
 func targets() []target {
-	plain := func(w http.ResponseWriter, id string) {
-		data, err := json.Marshal(item{id})
-		if err != nil {
-			panic(err)
-		}
-		h := w.Header()
-		h["Content-Type"] = []string{"application/json"}
-		h["X-Content-Type-Options"] = []string{"nosniff"}
-		_, _ = w.Write(data)
-	}
 	const route = "/items/{id}"
 	const param = "/items/:id"
-	shanraqMux := http.NewServeMux()
-	shanraqMux.Handle("GET "+route, lookupHandler())
-	standard := http.NewServeMux()
-	standard.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) { plain(w, r.PathValue("id")) })
 	ch := chi.NewRouter()
-	ch.Get(route, func(w http.ResponseWriter, r *http.Request) { plain(w, chi.URLParam(r, "id")) })
+	ch.Get(route, func(w http.ResponseWriter, r *http.Request) { writeItem(w, chi.URLParam(r, "id")) })
 	gin.SetMode(gin.ReleaseMode)
 	g := gin.New()
 	g.GET(param, func(c *gin.Context) {
@@ -77,13 +62,9 @@ func targets() []target {
 	gr.Get(route, func(c gh.Context) gh.Response {
 		return c.Response().Header("X-Content-Type-Options", "nosniff").Json(200, item{c.Request().Route("id")})
 	})
-	single := func(name string, h http.Handler) target {
-		return target{name, &http.Server{Handler: h}, []workload{lookup}}
-	}
-	return []target{
-		single("Shanraq", shanraqMux),
-		single("net-http", standard), single("Chi-v5.5.0", ch), single("Gin-v1.12.0", g),
-		single("Echo-v5.5.0", e), {"Fiber-v3.7.0", fiberServer{f}, []workload{lookup}},
-		single("Goravel-Gin-v1.18.1", gr),
-	}
+	return append(jsonPair(),
+		jsonTarget("Chi-v5.5.0", ch), jsonTarget("Gin-v1.12.0", g),
+		jsonTarget("Echo-v5.5.0", e), target{"Fiber-v3.7.0", fiberServer{f}, []workload{lookup}},
+		jsonTarget("Goravel-Gin-v1.18.1", gr),
+	)
 }

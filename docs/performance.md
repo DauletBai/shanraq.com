@@ -75,6 +75,97 @@ The example compares uncommitted edits against HEAD. Git history for the
 chosen reference is required. The CI workflow checks out two commits.
 The comparison job uses the standard library and does not download drivers.
 
+## Response optimization
+
+Shanraq renders JSON and HTML before committing headers. A render failure
+can still return a clean error response. Each request borrows a private
+buffer until the response writer returns. The pool keeps buffers with
+capacity up to 64 KiB. This cap applies to individual buffers and does
+not limit response size or total memory.
+
+The JSON adapter checks the result type once at registration. It passes
+addressable values to the encoder to avoid a reflective copy. Pointer and
+interface results go straight to the encoder. The two response headers
+share one allocation per request with separate, capacity-limited slices.
+
+The first oversized JSON result can cost extra memory as the buffer grows.
+After that, the endpoint uses ordinary marshaling until it observes two
+small responses (at most 32 KiB each). This keeps alternating sizes from
+repeatedly growing a buffer and discarding it. Concurrent requests can
+observe different size hints. The hint affects allocation strategy only.
+
+### Handler measurements
+
+On Apple M2, macOS arm64, Go 1.27.5, GOMAXPROCS 8, these are the medians
+of five runs per build with a 400 ms benchmark duration. The old build
+uses commit `97d8a66` with the same
+[response benchmarks](../cmd/perf/response_test.go) added. The runs
+alternated which build went first. The first four cases include routing.
+The remaining cases isolate response encoding with fixed inputs and a
+writer that discards the body. Sizes describe the input string. The
+128 KiB test measures repeated requests after the initial size hint.
+
+| Case | ns/op before → after | B/op before → after | Allocations/op before → after |
+| --- | ---: | ---: | ---: |
+| Plain text control | 200.9 → 202.3 | 32 → 32 | 2 → 2 |
+| JSON GET | 520 → 485 | 96 → 64 | 6 → 3 |
+| JSON POST | 1,050 → 1,014 | 168 → 136 | 8 → 5 |
+| HTML menu | 3,125 → 3,062 | 1,040 → 800 | 34 → 30 |
+| JSON list of 20 products | 4,130 → 3,933 | 1,104 → 56 | 5 → 2 |
+| JSON product pointer | 359.1 → 369.9 | 80 → 32 | 3 → 1 |
+| JSON 16 KiB | 17,885 → 16,509 | 18,512 → 48 | 5 → 2 |
+| JSON 128 KiB | 141,752 → 141,453 | 139,420 → 139,454 | 5 → 3 |
+| HTML 16 KiB | 36,219 → 34,522 | 18,918 → 289 | 13 → 9 |
+
+Run `make bench` for a quick check or repeat the response measurements.
+
+```sh
+go test -run '^$' -bench '^Benchmark(Workload|Response)$' -benchmem -benchtime=400ms -count=5 ./cmd/perf
+```
+
+The pointer case took about 3% longer despite fewer allocations. The
+128 KiB case showed little change in bytes or time. B/op measures bytes
+allocated per operation, excluding capacity already held in the pool.
+It does not measure peak or retained memory.
+
+### Loopback measurements
+
+The same-host regression test against `97d8a66` used the settings in
+[Regression checks](#regression-checks). Results include the HTTP client.
+
+| Case | RPS before → after | p95 µs before → after | p99 µs before → after |
+| --- | ---: | ---: | ---: |
+| Plain text control | 45,596 → 45,529 | 344.1 → 342.1 | 706.2 → 673.0 |
+| JSON GET | 41,494 → 44,929 | 376.2 → 339.7 | 728.2 → 732.8 |
+| JSON POST | 42,458 → 43,295 | 378.2 → 392.4 | 734.2 → 764.4 |
+| HTML menu | 40,236 → 39,437 | 381.2 → 391.3 | 779.4 → 784.0 |
+
+GET throughput improved in this sample. HTML throughput fell about 2%
+and POST p99 rose about 4%. The unchanged text control also shows
+variation in tail latency. Repeat on dedicated hardware before drawing
+conclusions about small differences.
+
+To compare the optimized JSON endpoint to a plain net/http implementation
+without downloading any modules, run the two-server test.
+
+```sh
+make perf PERF_ARGS="-compare-http -workers 8 -warmup 500 -requests 15000 -runs 10"
+```
+
+Both servers use a single parameterized route, the same response type,
+`encoding/json/v2` and equivalent headers. The control marshals the
+value directly using `json.Marshal`. Both handlers return HTTP 200.
+
+| Server | RPS | p50 µs | p95 µs | p99 µs |
+| --- | ---: | ---: | ---: | ---: |
+| Shanraq | 46,232 | 148.8 | 305.6 | 685.5 |
+| net/http | 44,291 | 156.2 | 319.1 | 702.9 |
+
+The [ten rounds](../cmd/site/static/perf-net-http.json) overlap substantially.
+Neither handler consistently won. Treat this as a comparison of two
+implementations of this route on one host. The seven-server, PostgreSQL
+and observer samples below predate the response optimization.
+
 ## Framework comparison
 
 ```sh
@@ -155,7 +246,7 @@ allocations across the process. Inspect `cpu.txt` and `allocations.txt`
 for the top contributors. Allocation volume differs from live heap size.
 Use `-inuse_space` to investigate retained memory. Keep profiles local.
 
-In the reference run, `io.ReadAll` accounted for about 34% of sampled
+In an earlier run before the response changes, `io.ReadAll` accounted for about 34% of sampled
 allocated bytes across the mixed benchmark. Switching to bounded streaming
 JSON decoding and fast handling of the exact `application/json` media type
 reduced the small POST benchmark from 729 to 168 B/op, 10 to 8 allocations
