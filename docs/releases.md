@@ -65,6 +65,32 @@ The second command builds all six ZIPs, a manifest and a checksum list under
 the first set. In a generated application, `make release` builds the
 [application server](production.md) instead.
 
+## Rehearse a release candidate
+
+Start from a clean, reviewed commit with notes at
+`docs/releases/<version>.md`. See the [first candidate notes](releases/v0.1.0-rc.1.md).
+Run this on a supported macOS or Linux host with Bash, Git, Go, unzip and
+either shasum or sha256sum. Allow space for six Go build caches.
+
+```sh
+make candidate CANDIDATE=v0.1.0-rc.1
+```
+
+The script creates a temporary clone and tags the selected commit only
+inside that clone. It builds all six archives twice, compares checksum
+lists, tests every ZIP and checks the license and release notes in each.
+The native CLI must report the expected version and commit, generate
+a starter and pass its checks offline. A successful run retains the
+archives, manifest and checksums in `bin/candidates/<commit>/<version>/`.
+Existing results are preserved. Nothing is pushed or published.
+
+Before tagging, confirm CI passed on the same commit. Record the OS, CPU,
+Go version and results for installation, generation, reload and shutdown
+on each target. Keep untested platforms explicit in the release notes.
+After the draft build, verify its manifest and compare the checksums with
+the local build using the same Go toolchain. Investigate any differences
+before publication.
+
 ## Review a tagged release
 
 1. Review the tested commit, migration and upgrade instructions, API changes
@@ -75,7 +101,8 @@ the first set. In a generated application, `make release` builds the
    a tag that already points to HEAD, run `RELEASE_VERSION=v0.1.0-rc.1 make release`.
 3. A push of a version tag runs [CI](../.github/workflows/ci.yml). Once
    the checks pass, a separate job builds the kits, verifies the ZIPs and
-   checksums, and prepares a GitHub draft with generated notes. The draft
+   checksums, and prepares a GitHub draft using `docs/releases/<version>.md`
+   when available. Other tags use generated notes. The draft
    job alone requests write access. Branch pushes skip it.
 4. Inspect all eight attachments, confirm the commit and version, test the
    kits on target systems and edit the release notes before manual publication.

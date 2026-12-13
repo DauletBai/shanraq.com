@@ -17,6 +17,9 @@ The framework and CLI use only the Go standard library.
 
 **Development preview · Go 1.27.5** · [MIT License](LICENSE)
 
+Preparing [v0.1.0-rc.1](docs/releases/v0.1.0-rc.1.md) for evaluation.
+Maintainers can [rehearse the candidate locally](docs/releases.md#rehearse-a-release-candidate).
+
 [Quick start](#quick-start) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md)
 
 ## Quick start

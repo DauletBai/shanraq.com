@@ -119,7 +119,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd "bin/releases/$RELEASE_VERSION"
-          flags=(--draft --verify-tag --generate-notes)
+          flags=(--draft --verify-tag)
+          notes="$GITHUB_WORKSPACE/docs/releases/$RELEASE_VERSION.md"
+          if [[ -s "$notes" ]]; then
+            flags+=(--notes-file "$notes")
+          else
+            flags+=(--generate-notes)
+          fi
           if [[ "$RELEASE_VERSION" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
             --title "Shanraq $RELEASE_VERSION" *.zip manifest.json SHA256SUMS

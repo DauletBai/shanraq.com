@@ -6,12 +6,15 @@ build:
 run:
 	go run ./cmd/site
 
-.PHONY: release test-release
+.PHONY: release test-release candidate
 release:
 	GOWORK=off GOPROXY=off go run ./internal/release
 
 test-release:
 	bash scripts/test-release.sh
+
+candidate:
+	bash scripts/test-release.sh --candidate
 
 fmt:
 	go fmt ./...
