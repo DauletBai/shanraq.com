@@ -7,6 +7,7 @@
   <link rel="icon" href="/assets/brand/shanraq.svg">
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/theme.css">
+  <script defer src="/files.js"></script>
   <script defer src="/app.js"></script>
   <style>
     body { max-width:66rem; margin:auto; padding:0 5%; min-height:100dvh; display:flex; flex-direction:column }
@@ -35,6 +36,19 @@
     .notice p { margin:4px 0 10px }
     .notice .actions { margin:0; font-size:.85rem; color:var(--ink-soft) }
     .notice.unread strong::before { content:""; display:inline-block; width:8px; height:8px; background:var(--accent); border-radius:50%; margin-right:8px }
+    #upload input[type=file] { min-width:0; padding:16px; border:1px dashed var(--muted); background:var(--surface-2); font-size:.88rem }
+    #upload input::file-selector-button { margin-right:10px; padding:7px 10px; border:1px solid var(--line-strong); border-radius:6px; font:inherit; color:inherit; background:var(--surface); cursor:pointer }
+    #upload .actions { margin:12px 0 18px }
+    #upload select { flex:1; min-width:7rem; padding:0 10px; height:46px; color:inherit; background:var(--surface); border:1px solid var(--line-strong); border-radius:9px; font:inherit }
+    #upload .btn { flex:1 }
+    #file-list { margin:12px 0; font-size:.92rem; color:var(--ink-soft) }
+    .file { padding:16px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+    .file-info { display:flex; gap:14px; align-items:center }
+    .file img { height:58px; width:58px; object-fit:contain; border-radius:8px; background:var(--surface-2) }
+    .file strong { display:block; color:var(--ink) }
+    .file .actions { justify-content:flex-start; font-size:.86rem; margin-block:10px }
+    .file .actions button:last-child { margin-left:auto }
+    .file input { font: .82rem var(--mono) }
     #delivery { margin:14px 0 18px }
     #delivery select { flex:auto; font:inherit; background:var(--surface); color:inherit; border:1px solid var(--line-strong); border-radius:9px; height:46px; padding:0 10px }
     #preview { background:white; border:1px solid var(--line); border-radius:10px; width:100%; height:215px }
@@ -101,6 +115,25 @@
       <p>Permissions <code id="grants"></code></p>
       <p>Try both routes. Members can read reports. Only administrators can open the admin area.</p>
       <div class="actions"><button class="btn" data-check="/reports">Read reports</button><button class="btn" data-check="/admin">Open admin area</button></div>
+      <details id="files">
+        <summary>My files</summary>
+        <p>Use test files only. Restarting this demo clears all uploads.</p>
+        <form id="upload" method="post" enctype="multipart/form-data" action="/files">
+          <label>JPEG, PNG, PDF or TXT · up to 8 MiB
+            <input name="file" type="file" required accept=".jpg,.jpeg,.png,.pdf,.txt">
+          </label>
+          <div class="actions">
+            <select id="visibility" aria-label="File visibility">
+              <option value="private">Private</option>
+              <option value="public">Public</option>
+            </select>
+            <button class="btn primary">Upload</button>
+          </div>
+        </form>
+        <p id="visibility-note">Only you can download a private file unless you share a temporary link.</p>
+        <div id="file-list" aria-live="polite"></div>
+        <button type="button" class="link" id="older-files" hidden>Older files</button>
+      </details>
       <details id="notifications">
         <summary>Notifications</summary>
         <p>Send yourself a sample report notification and preview the email.</p>

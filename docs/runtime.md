@@ -226,6 +226,13 @@ insufficient permissions return 403, and storage failures return 500. Apply
 record-level ownership rules in the application. Generated demo CRUD endpoints
 are public until you add a policy.
 
+## File storage
+
+The [storage guide](storage.md) explains the file catalog migration,
+session permissions, image processing and signed downloads. The
+[accounts demo](../examples/accounts/) uses a temporary directory and
+an in-memory catalog.
+
 ## Workers and schedules
 
 See [notifications](notifications.md) for a complete example of rendering a

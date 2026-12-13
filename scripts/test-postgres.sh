@@ -162,3 +162,25 @@ notice_sql "EXECUTE notice_sent('reader','event:report')"
 [[ -z $(notice_sql "EXECUTE notice_list('reader',$item)") ]]
 run "EXECUTE finish($job,2,true,0);"
 echo 'PostgreSQL notification rollback, retry, deduplication and private inbox checks passed.'
+
+# Exercise the statements embedded by storage.NewPostgresCatalog.
+file_sql() {
+  {
+    for name in add find list drop; do
+      echo "PREPARE file_$name AS"
+      cat "$root/storage/sql/$name.sql"
+      echo ';'
+    done
+    echo "$1"
+  } | sql
+}
+file_id=0123456789abcdef0123456789abcdef
+file_sql "EXECUTE file_add('$file_id','reader','notes.txt','text/plain',8,false,0,0,now())"
+[[ $(file_sql "EXECUTE file_find('$file_id')") == "1|$file_id|reader|notes.txt|text/plain|8|f|0|0|"* ]]
+[[ -z $(file_sql "EXECUTE file_list('other',0)") ]]
+file_sql "EXECUTE file_drop('other','$file_id')"
+[[ $(file_sql "EXECUTE file_list('reader',0)") == "1|$file_id|"* ]]
+[[ -z $(file_sql "EXECUTE file_list('reader',1)") ]]
+file_sql "EXECUTE file_drop('reader','$file_id')"
+[[ -z $(file_sql "EXECUTE file_find('$file_id')") ]]
+echo 'PostgreSQL file catalog ownership, pagination and deletion checks passed.'

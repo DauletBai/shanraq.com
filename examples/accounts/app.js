@@ -32,7 +32,7 @@ function clearSetup() {
 function guest() {
   document.querySelectorAll('main form').forEach(f => f.reset());
   document.querySelectorAll('details').forEach(d => d.open = false);
-  for (const id of ['name','roles','grants','verified','events','devices','rescue','notices']) get(id).replaceChildren();
+  for (const id of ['name','roles','grants','verified','events','devices','rescue','notices','file-list']) get(id).replaceChildren();
   clearSetup();
   get('preview').removeAttribute('srcdoc');
   get('show-preview').hidden = true;
@@ -46,8 +46,10 @@ function guest() {
 async function request(path, data, method = 'POST') {
   const response = await fetch(path, data ? {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-Shanraq-Request': '1' },
-    body: JSON.stringify(data)
+    headers: data instanceof FormData
+      ? { 'X-Shanraq-Request': '1' }
+      : { 'Content-Type': 'application/json', 'X-Shanraq-Request': '1' },
+    body: data instanceof FormData ? data : JSON.stringify(data)
   } : {});
   if (!response.ok) {
     const reason = (await response.json()).error;
@@ -58,6 +60,11 @@ async function request(path, data, method = 'POST') {
     }
     const messages = {
       mfa_required: 'Enter a fresh six-digit code from your authenticator.',
+      file_too_large: 'Choose a file of 8 MiB or less.',
+      image_too_large: 'Choose an image under 12 megapixels and 16,384 pixels per side.',
+      invalid_filename: 'Choose a simple filename without paths or control characters.',
+      unsupported_file: 'Use a valid JPEG, PNG, PDF or UTF-8 text file with its matching extension.',
+      file_not_found: 'This file is no longer available.',
       invalid_username: 'Check the username format.',
       invalid_email: 'Check the recovery address.',
       invalid_password: 'Choose a different password of at least 15 characters.',
@@ -138,6 +145,7 @@ async function profile(response) {
   get('account').hidden = false;
   await security();
   await notices();
+  await listFiles();
 }
 
 function preview(show) {
@@ -191,6 +199,7 @@ get('notify').onclick = () => perform(async () => {
   get('show-preview').hidden = false;
   preview(false);
   await notices();
+  await listFiles();
 });
 
 function submit(id, action) {

@@ -10,6 +10,7 @@
   <a href="#auth">Authentication</a>
   <a href="#jobs">Background jobs</a>
   <a href="#notifications">Notifications</a>
+  <a href="#storage">File storage</a>
 </aside>
 <article>
   <h1>Documentation</h1>
@@ -119,6 +120,23 @@ if err != nil {
 _, err = queue.Enqueue(ctx, tx, job)
 return err`}}</pre>
     <p>Register <code>service.Handle</code> under <code>notification.Kind</code> in the worker. The inbox uses one entry per recipient and event key, including retries. Use <code>notification.Register(mux, sessions, service.Inbox)</code> to protect the list and read actions. Email delivery needs a verified address and a configured transport.</p>
+  </section>
+  <section id="storage">
+    <h2>File storage</h2>
+    <p>Run <code>go run ./examples/accounts</code>, sign in at <code>http://localhost:8082</code> and open <strong>My files</strong>. Upload a private file, try its five-minute link, then delete the file to revoke the link. The demo discards uploads on restart.</p>
+    <pre>{{template "go" `disk, err := storage.NewLocal("./data/uploads")
+if err != nil {
+    return err
+}
+defer disk.Close()
+files, err := storage.New(disk, storage.NewPostgresCatalog(db),
+    storage.Options{MaxBytes: 8 << 20, SigningKey: key})
+if err != nil {
+    return err
+}
+files.Register(mux, sessions)`}}</pre>
+    <p>Keep the disk open for the lifetime of the server. Supply a separate random 32-byte key for temporary links. Use <code>storage.NewS3</code> with a private bucket to switch backends.</p>
+    <p>Grant <code>files:read</code> and <code>files:write</code> to manage personal files. Public uploads require <code>files:publish</code> too. Temporary links require <code>files:share</code> and read access. Send one multipart field named <code>file</code> to <code>POST /files</code> with <code>X-Shanraq-Request: 1</code>. JPEG and PNG uploads support a 320-pixel preview. PDF and UTF-8 text files download as attachments.</p>
   </section>
 </article>
 </div>

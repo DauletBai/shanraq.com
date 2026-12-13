@@ -30,7 +30,7 @@ func TestGoSourceText(t *testing.T) {
 
 func TestSyntaxHighlighting(t *testing.T) {
 	h := routes()
-	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 7, "/cli": 0} {
+	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 8, "/cli": 0} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		body := w.Body.String()
@@ -42,7 +42,7 @@ func TestSyntaxHighlighting(t *testing.T) {
 				`<span class="kw">return</span>`, `<span class="fn">Handle</span>`,
 				`<span class="type">Request</span>`, `<span class="value">nil</span>`,
 				`<span class="str">"GET /version"</span>`,
-				`<pre><code>go build`, `<pre><code>shnrq resource`, `<pre><code>shnrq notification report_ready`,
+				`<pre><code>go build`, `<pre><code>shnrq resource`, `<pre><code>shnrq notification report_ready`, `<section id="storage">`,
 			} {
 				if !strings.Contains(html.UnescapeString(body), part) {
 					t.Errorf("missing %s", part)

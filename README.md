@@ -123,6 +123,7 @@ optionally add localized messages alongside the field codes.
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
 | [auth](auth/) | [Accounts, sessions, roles and permissions](docs/auth.md), bearer tokens |
+| [storage](storage/) | [Local and S3 uploads, image previews and expiring download links](docs/storage.md) |
 | [mail](mail/) and [notification](notification/) | [Localized email, private inboxes and queued delivery](docs/notifications.md) |
 | [queue](queue/) and [scheduler](scheduler/) | PostgreSQL jobs, retries and recurring work |
 | [kz](kz/) | Optional language selection, validation translations and KZT formatting |
@@ -142,6 +143,16 @@ to review security events.
 
 See the [authentication guide](docs/auth.md) for PostgreSQL setup, access
 policies, authenticator enrollment and SMTP delivery.
+
+## Try file storage
+
+Open **My files** in the [accounts demo](http://localhost:8082/) and upload
+a small JPEG, PNG, PDF or UTF-8 text file. Files are private by default.
+Try a temporary link in a private browser window. Deleting the file
+invalidates its links. The demo removes test files on shutdown.
+
+The [storage guide](docs/storage.md) covers owner permissions, upload limits,
+PostgreSQL metadata and a private S3-compatible bucket.
 
 ## Send a notification
 

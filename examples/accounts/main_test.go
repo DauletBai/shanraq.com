@@ -12,11 +12,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"shanraq.com/storage"
 )
 
 func TestMemberWorkflow(t *testing.T) {
 	folder := t.TempDir()
-	h := routes(folder)
+	disk, err := storage.NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disk.Close()
+	h := routes(folder, disk)
 	var cookie *http.Cookie
 	request := func(method, path, body string, want int) *http.Response {
 		t.Helper()
@@ -38,6 +45,8 @@ func TestMemberWorkflow(t *testing.T) {
 
 	request("GET", "/", "", 200)
 	request("GET", "/app.js", "", 200)
+	request("GET", "/files.js", "", 200)
+	request("GET", "/files", "", 401)
 	request("GET", "/reports", "", 401)
 	const data = `{"username":"member","password":"example passphrase"}`
 	request("POST", "/auth/register", data, 201)
@@ -48,6 +57,7 @@ func TestMemberWorkflow(t *testing.T) {
 	cookie = cookies[0]
 	request("GET", "/auth/me", "", 200)
 	request("GET", "/reports", "", 204)
+	request("GET", "/files", "", 200)
 	request("POST", "/demo/notifications?lang=en", "{}", 200)
 	if files, err := os.ReadDir(folder); err != nil || len(files) != 0 {
 		t.Fatal("sent mail before verification")
