@@ -3,10 +3,42 @@
 13 December 2026 · baseline `beb99f2` · Go 1.27.5 · macOS ARM64 · PostgreSQL 16.10
 
 **Recommendation.** Continue with a release candidate for controlled evaluation.
-The issues reproduced below have regression tests. Before public distribution,
-decide on a license and test the packaged CLI on the remaining target systems.
+The issues reproduced below have regression tests. The project uses the
+[MIT license](../LICENSE). Test the packaged CLI on the remaining target
+systems before public distribution.
 The review covers the framework, its generator and local integrations. It does
 not certify any application's access policy, infrastructure or capacity.
+
+## Framework stabilization
+
+The main module tests exercised **3,148 of 3,782 public library statements
+(83.2%)**, up from 76.7% at `b63a93f`. These tests run without a PostgreSQL
+server or an external mail account. The public API reference is unchanged
+since that audit.
+
+| Package | Previous | Current | Scenarios exercised |
+| --- | ---: | ---: | --- |
+| `distributed` | 12.5% | 92.7% | Lock contention, transaction rollback, idempotency, retention, cursor gaps, handler panic and listener reconnect |
+| `queue` | 50.0% | 100.0% | Expired leases, retries, backoff limits, database errors, cancellation and job routing |
+| `mail` | 55.6% | 95.3% | Template errors, interrupted MIME writes, TLS, authentication, rejection and connection loss |
+
+`make audit` and CI require at least 90% statement coverage in each of
+these three packages. The tests use an [internal SQL driver](../internal/sqltest/db.go)
+to check the order of database operations and simulate failures. Virtual
+time makes retry and lease tests independent of machine speed.
+
+The PostgreSQL tests measure execution through pgx separately. On PostgreSQL
+16.10, `make test-repositories` covered 62.9% of `queue` and
+`make test-distributed` covered 83.3% of `distributed` in the main cluster
+run. The profiles are `bin/audit/queue-postgres.out` and
+`bin/audit/distributed-postgres.out`. They overlap with the main module
+tests and exclude child processes and the separate restart check.
+
+**Mail delivery change.** A loopback SMTP test reproduced a false failure
+when the server accepted a message and disconnected during QUIT. The sender
+now reports success in that case. Failure before the final DATA response
+still returns an error. See [delivery and retries](notifications.md#retries-and-recurring-jobs)
+for the remaining risk of duplicate delivery.
 
 ## Findings and upgrade notes
 
@@ -31,7 +63,7 @@ configuration, observation and HTTP policy. CLI tooling, examples and
 application-selected database drivers stay outside the public library
 dependency graph. The integration harness imports pgx in a disposable module.
 
-The main module test run exercised **2,901 of 3,780 statements (76.7%)** in
+The initial main module test run exercised **2,901 of 3,780 statements (76.7%)** in
 the public library. Coverage includes library calls from other package tests.
 The root package reached 83.9%, API 90.1%, auth 71.3% and security 98.0%.
 These percentages describe executed statements. They do not measure the
@@ -94,15 +126,11 @@ and pull requests.
 
 ## Remaining risks
 
-1. The repository has no top-level license file. Confirm distribution terms
-   for the framework and generated applications before publishing.
-2. Cross-builds verify build metadata. Exercise installation, generation
+1. Cross-builds verify build metadata. Exercise installation, generation
    and reload on each target OS and architecture before claiming support.
    The [release guide](releases.md) describes the manual publication step.
-3. Distributed (12.5%), queue (50.0%) and mail (55.6%) have the lowest
-   main-module statement coverage. Database subprocesses have separate
-   tests. Add transport fault tests for SMTP and measure driver-based
-   coverage separately. No live mail provider or S3 service was contacted.
-4. Production latency, failover objectives and throughput still need a
+2. The mail tests use a loopback server. No live mail provider or S3
+   service was contacted. Verify provider-specific behavior before deployment.
+3. Production latency, failover objectives and throughput still need a
    representative workload and deployment. This review contains no
    cross-framework performance ranking.

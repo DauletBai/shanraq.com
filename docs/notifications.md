@@ -132,8 +132,11 @@ session secrets or recovery messages. Account recovery uses the direct
   preserves an item's read state across delivery attempts.
 - A delivery error returns to the [queue worker](runtime.md#workers-and-schedules).
   By default the worker allows five attempts with increasing delays. Once
-  SMTP succeeds, the inbox records a delivery timestamp. A crash between SMTP
-  acceptance and that write can cause a duplicate email.
+  SMTP accepts the message, the inbox records a delivery timestamp. The
+  transport treats a successful final DATA reply as acceptance even if the
+  QUIT reply is lost ([RFC 5321, section 4.1.1.10](https://www.rfc-editor.org/rfc/rfc5321#section-4.1.1.10)).
+  A lost DATA reply or a crash before recording acceptance can still cause
+  a duplicate email.
 - To schedule a recurring reminder, leave `Message.Key` empty, call
   `msg.Job()` and pass the resulting job to
   `scheduler.Task{Name: "sam-daily", Every: 24 * time.Hour, Job: job}`.

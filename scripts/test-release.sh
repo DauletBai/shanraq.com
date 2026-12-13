@@ -22,6 +22,7 @@ cmp "$kit/SHA256SUMS" "$work/second/$version/SHA256SUMS"
   fi
   unzip -q ./*.zip -d "$work/unpacked"
 )
+cmp LICENSE "$work/unpacked/shanraq/LICENSE"
 cd "$work/unpacked/shanraq"
 cli="$PWD/bin/shnrq"
 "$cli" version -json > "$work/version"

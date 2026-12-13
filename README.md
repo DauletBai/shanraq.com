@@ -15,7 +15,7 @@ Build JSON APIs, real-time applications and server-rendered websites in Go. Shan
 generates Go packages, tests and PostgreSQL scripts you can read and edit.
 The framework and CLI use only the Go standard library.
 
-**Development preview · Go 1.27.5**
+**Development preview · Go 1.27.5** · [MIT License](LICENSE)
 
 [Quick start](#quick-start) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md)
 
@@ -365,6 +365,8 @@ make perf-ci
   also generate and test a separate application.
 - `make audit` includes `make check`, checks library dependencies and writes
   the public API reference and statement coverage to `bin/audit/`.
+  It requires at least 90% statement coverage in each of `distributed`,
+  `queue` and `mail`. SMTP tests run on loopback with a local TLS certificate.
   See the [framework quality audit](docs/quality.md) for results and open risks.
 - `make test-dev` checks CLI diagnostics, route output, live reload and recovery from broken code.
 - `make test-realtime` checks 128 simultaneous SSE and WebSocket connections.

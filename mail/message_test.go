@@ -2,6 +2,7 @@ package mail
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -82,6 +83,82 @@ func TestPlainMail(t *testing.T) {
 		msg.To = to
 		if msg.Encode(io.Discard, "sender@example.test") == nil {
 			t.Fatal("invalid recipient")
+		}
+	}
+}
+
+func TestInvalidTranslations(t *testing.T) {
+	for _, tc := range []struct{ name, file, source string }{
+		{"empty locale", ".txt", "text"},
+		{"duplicate text", "EN.txt", "duplicate"},
+		{"duplicate HTML", "EN.html", "duplicate"},
+		{"malformed text", "en.txt", "{{"},
+		{"malformed HTML", "en.html", "{{"},
+		{"missing subject", "en.txt", "body only"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := fstest.MapFS{
+				"en.txt":  {Data: []byte(`{{define "subject"}}News{{end}}Text`)},
+				"en.html": {Data: []byte("Hello")},
+			}
+			files[tc.file] = &fstest.MapFile{Data: []byte(tc.source)}
+			if _, err := Parse[any](files, "en"); err == nil {
+				t.Fatal("accepted invalid translation")
+			}
+		})
+	}
+	if _, err := Parse[any](fstest.MapFS{"README": {}}, "en"); err == nil {
+		t.Fatal("missing fallback")
+	}
+}
+
+func TestRenderRequiresAllFields(t *testing.T) {
+	files := fstest.MapFS{
+		"pt_BR.txt":  {Data: []byte(`{{define "subject"}}{{.Title}}{{end}}{{.Body}}`)},
+		"pt-BR.html": {Data: []byte(`<p>{{.HTML}}</p>`)},
+	}
+	templates, err := Parse[map[string]string](files, "PT-br")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"Title", "Body", "HTML"} {
+		data := map[string]string{"Title": "News", "Body": "Text", "HTML": "Text"}
+		delete(data, key)
+		if got, err := templates.Render("PT_br", data); err == nil || got != (Content{}) {
+			t.Fatalf("missing %s: %+v, %v", key, got, err)
+		}
+	}
+}
+
+// limitedWriter fails once the output exceeds its byte budget.
+type limitedWriter int
+
+func (w *limitedWriter) Write(p []byte) (int, error) {
+	n := min(len(p), int(*w))
+	*w -= limitedWriter(n)
+	if n != len(p) {
+		return n, io.ErrShortWrite
+	}
+	return n, nil
+}
+
+func TestEncodePropagatesWriteErrors(t *testing.T) {
+	const from = "sender@example.test"
+	msg := Message{To: "sam@example.test", Content: Content{Subject: "News", Text: strings.Repeat("hello ", 30)}}
+	for _, html := range []string{"", "<p>News</p>"} {
+		msg.HTML = html
+		var buf bytes.Buffer
+		if err := msg.Encode(&buf, from); err != nil {
+			t.Fatal(err)
+		}
+		for _, marker := range []string{"From:", "Content-Type:", "Content-Transfer-Encoding:", "hello "} {
+			budget := limitedWriter(strings.Index(buf.String(), marker))
+			if budget < 0 {
+				t.Fatal("missing " + marker)
+			}
+			if err := msg.Encode(&budget, from); !errors.Is(err, io.ErrShortWrite) {
+				t.Fatalf("failure at %q: %v", marker, err)
+			}
 		}
 	}
 }

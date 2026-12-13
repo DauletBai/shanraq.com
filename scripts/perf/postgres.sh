@@ -20,16 +20,19 @@ trap cleanup EXIT
   go mod edit -require=github.com/jackc/pgx/v5@v5.13.0
   case "${1:-}" in
     --distributed)
-      mkdir -p internal/cluster
+      mkdir -p internal/cluster "$root/bin/audit"
       cp "$root/scripts/distributed_test.go.tmpl" internal/cluster/distributed_test.go
-      go test -race -mod=mod -c -o "$work/cluster.test" ./internal/cluster
+      go test -race -coverpkg=shanraq.com/distributed -mod=mod -c -o "$work/cluster.test" ./internal/cluster
       ;;
     --test|--bench)
       cp "$root/scripts/perf/postgres_test.go.tmpl" internal/products/postgres_test.go
       if [[ $1 == --test ]]; then
+        mkdir -p "$root/bin/audit"
         cp "$root/scripts/perf/services_test.go.tmpl" internal/products/services_test.go
+        go test -coverpkg=shanraq.com/queue -mod=mod -c -o "$work/repository.test" ./internal/products
+      else
+        go test -mod=mod -c -o "$work/repository.test" ./internal/products
       fi
-      go test -mod=mod -c -o "$work/repository.test" ./internal/products
       ;;
     *)
       mkdir -p cmd/perf
@@ -44,7 +47,7 @@ pg_ctl -D "$work/db" -l "$work/server.log" -o "-c listen_addresses='' -k $work -
 psql -X -q -v ON_ERROR_STOP=1 -f "$work/migrate.sql"
 if [[ ${1:-} == --distributed ]]; then
   unset SHANRAQ_TEST_WORKER SHANRAQ_AFTER_RESTART
-  "$work/cluster.test" -test.v -test.timeout=90s
+  "$work/cluster.test" -test.v -test.timeout=90s -test.coverprofile="$root/bin/audit/distributed-postgres.out"
   pg_ctl -D "$work/db" -l "$work/server.log" -m fast -w restart
   SHANRAQ_AFTER_RESTART=1 "$work/cluster.test" -test.v -test.run='^TestDatabaseRestart$' -test.timeout=30s
   exit 0
@@ -56,7 +59,7 @@ ANALYZE products;
 SELECT version();
 SQL
 case "${1:-}" in
-  --test) "$work/repository.test" -test.v ;;
+  --test) "$work/repository.test" -test.v -test.coverprofile="$root/bin/audit/queue-postgres.out" ;;
   --bench) "$work/repository.test" -test.v -test.bench=. -test.benchmem -test.benchtime=300ms -test.count=5 ;;
   *) "$work/load" "$@" ;;
 esac

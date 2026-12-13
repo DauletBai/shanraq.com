@@ -1,7 +1,8 @@
 # Shanraq release kits
 
-A kit contains the framework source and a prebuilt `bin/shnrq` from the
-same commit. Each ZIP extracts under `shanraq/`. Choose `darwin` for macOS,
+A kit contains the framework source, [MIT license](../LICENSE) and a
+prebuilt `bin/shnrq` from the same commit. Each ZIP extracts under
+`shanraq/`. Choose `darwin` for macOS,
 `linux` for Linux or `windows` for Windows, then `amd64` for x86-64 or
 `arm64` for 64-bit Arm. The Windows executable is `bin/shnrq.exe`.
 

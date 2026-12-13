@@ -12,7 +12,7 @@ while IFS= read -r pkg; do packages+=("$pkg"); done < "$out/packages.txt"
 # Inspect the full import closure, including dependencies through internal code.
 go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' "${packages[@]}" | sort > "$out/dependencies.txt"
 awk '
-  !/^shanraq\.com(\/|$)/ || /^shanraq\.com\/(cmd|examples|internal\/(dev|gotool|release|scaffold))(\/|$)/ {
+  !/^shanraq\.com(\/|$)/ || /^shanraq\.com\/(cmd|examples|internal\/(dev|gotool|release|scaffold|sqltest))(\/|$)/ {
     print "Unexpected library dependency: " $0
     failed=1
   }
@@ -42,4 +42,24 @@ awk '
   }
 ' "$out/coverage.out" | sort | tee "$out/statements.txt"
 tail -1 "$out/functions.txt"
+# Compare the statement counts before rounding the displayed percentages.
+awk '
+  BEGIN {
+    required["shanraq.com/distributed"]=90
+    required["shanraq.com/queue"]=90
+    required["shanraq.com/mail"]=90
+  }
+  $1 in required {
+    split($3, counts, "/")
+    if (counts[2] > 0 && 100 * counts[1] >= required[$1] * counts[2])
+      delete required[$1]
+  }
+  END {
+    for (pkg in required) {
+      print "Missing coverage or below " required[pkg] "%: " pkg
+      failed=1
+    }
+    exit failed
+  }
+' "$out/statements.txt"
 echo "API reference and coverage reports in $out"
