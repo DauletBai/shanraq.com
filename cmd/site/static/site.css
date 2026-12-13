@@ -129,7 +129,8 @@ article p { color:var(--ink-soft) }
 .site-footer { border-top:1px solid var(--line); background:var(--surface-2) }
 .site-footer nav { margin:auto; display:grid; grid-template-columns:repeat(4,max-content); justify-content:space-between; gap:24px; padding-block:58px 44px }
 .site-footer h2 { color:var(--ink); font-size:.98rem; letter-spacing:-.015em; font-weight:630; margin-bottom:12px }
-.site-footer a { display:block; width:fit-content; color:var(--ink-soft); font-size:.9rem; padding:5px 0 }
+.site-footer a { display:flex; gap:9px; align-items:center; width:fit-content; max-width:100%; color:var(--ink-soft); font-size:.9rem; padding:6px 0 }
+.site-footer svg { width:17px; height:17px; flex:none; color:var(--accent) }
 .site-footer a:is(:hover,:focus-visible) { color:var(--accent) }
 .site-footer p { justify-content:center; gap:22px; padding:10px 0 32px; font-size:.86rem; color:var(--muted) }
 .site-footer p::before,.site-footer p::after { content:""; flex:1; height:1px; background:var(--line-strong) }
@@ -156,7 +157,8 @@ article p { color:var(--ink-soft) }
   .capabilities p,.guides p { font-size:.94rem }
   .demos { font-size:.8rem; gap:8px 15px; padding:0 12px }
   .terminal pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:14px; font-size:clamp(.73rem,3.4vw,.875rem) }
-  .site-footer a { font-size:.86rem }
+  .site-footer a { font-size:.86rem; gap:7px }
+  .site-footer svg { width:16px; height:16px }
 }
 dialog { margin:12vh auto 0; max-height:75vh; width:min(560px,94%); padding:0; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:15px; box-shadow:0 24px 90px #1113 }
 dialog::backdrop { background:#18181d55; backdrop-filter:blur(4px) }

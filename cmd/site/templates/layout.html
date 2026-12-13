@@ -45,35 +45,35 @@
     <nav aria-label="Footer">
       <div>
         <h2>Framework</h2>
-        <a href="/">Overview</a>
-        <a href="/docs">Documentation</a>
-        <a href="/examples">Examples</a>
-        <a href="/cli">CLI reference</a>
-        <a href="https://github.com/DauletBai/shanraq.com">GitHub ↗</a>
+        <a href="/">{{template "icon-overview"}}Overview</a>
+        <a href="/docs">{{template "icon-docs"}}Documentation</a>
+        <a href="/examples">{{template "icon-examples"}}Examples</a>
+        <a href="/cli">{{template "icon-cli"}}CLI reference</a>
+        <a href="https://github.com/DauletBai/shanraq.com">{{template "icon-github"}}GitHub ↗</a>
       </div>
       <div>
         <h2>Development</h2>
-        <a href="/docs#start">Getting started</a>
-        <a href="/docs#http">HTTP handlers</a>
-        <a href="/docs#api">Versioned APIs</a>
-        <a href="/docs#views">Templates</a>
-        <a href="/docs#data">PostgreSQL</a>
+        <a href="/docs#start">{{template "icon-start"}}Getting started</a>
+        <a href="/docs#http">{{template "icon-http"}}HTTP handlers</a>
+        <a href="/docs#api">{{template "icon-api"}}Versioned APIs</a>
+        <a href="/docs#views">{{template "icon-views"}}Templates</a>
+        <a href="/docs#data">{{template "icon-data"}}PostgreSQL</a>
       </div>
       <div>
         <h2>Services</h2>
-        <a href="/docs#auth">Authentication</a>
-        <a href="/docs#jobs">Background jobs</a>
-        <a href="/docs#notifications">Notifications</a>
-        <a href="/docs#storage">File storage</a>
-        <a href="/docs#realtime">Real-time channels</a>
+        <a href="/docs#auth">{{template "icon-auth"}}Authentication</a>
+        <a href="/docs#jobs">{{template "icon-jobs"}}Background jobs</a>
+        <a href="/docs#notifications">{{template "icon-notifications"}}Notifications</a>
+        <a href="/docs#storage">{{template "icon-storage"}}File storage</a>
+        <a href="/docs#realtime">{{template "icon-realtime"}}Real-time channels</a>
       </div>
       <div>
         <h2>Operations</h2>
-        <a href="/docs#security">Security</a>
-        <a href="/docs#distributed">Distributed systems</a>
-        <a href="/docs#observe">Observability</a>
-        <a href="/docs#performance">Performance</a>
-        <a href="/docs#production">Deployment</a>
+        <a href="/docs#security">{{template "icon-security"}}Security</a>
+        <a href="/docs#distributed">{{template "icon-distributed"}}Distributed systems</a>
+        <a href="/docs#observe">{{template "icon-observe"}}Observability</a>
+        <a href="/docs#performance">{{template "icon-performance"}}Performance</a>
+        <a href="/docs#production">{{template "icon-production"}}Deployment</a>
       </div>
     </nav>
     <p>Shanraq.com — Web Framework</p>
@@ -111,5 +111,5 @@
 
 {{define "search"}}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>{{end}}
 {{define "arrow"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>{{end}}
-{{define "code"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6.5 7-5 5 5 5m11-10 5 5-5 5M14 4l-4 16"/></svg>{{end}}
+
 {{define "copy"}}<button class="copy" type="button" aria-label="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15.5 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg><span aria-live="polite">Copy</span></button>{{end}}

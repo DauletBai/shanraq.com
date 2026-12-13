@@ -51,6 +51,16 @@ func TestHomeNavigation(t *testing.T) {
 			}
 			_, footer, _ := strings.Cut(home, "<footer")
 			nav, signature, _ := strings.Cut(footer, "</nav>")
+			icons := make(map[string]bool)
+			for _, link := range strings.Split(nav, "<a ")[1:] {
+				body, _, _ := strings.Cut(link, "</a>")
+				_, svg, found := strings.Cut(body, `<svg aria-hidden="true"`)
+				drawing, label, closed := strings.Cut(svg, "</svg>")
+				if !found || !closed || icons[drawing] || strings.TrimSpace(label) == "" {
+					t.Errorf("expected a distinct decorative icon and footer label in %s", body)
+				}
+				icons[drawing] = true
+			}
 			first, _, _ := strings.Cut(nav, "</div>")
 			if !strings.Contains(first, `href="/docs"`) || !strings.Contains(first, `href="https://github.com/DauletBai/shanraq.com"`) ||
 				!strings.Contains(signature, "Shanraq.com — Web Framework") {
