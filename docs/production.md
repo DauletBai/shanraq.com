@@ -144,6 +144,15 @@ available for rollback. Stage compatible schema migrations separately and
 verify a backup restore before destructive changes. Review [database
 operations](runtime.md#postgresql) and [access control](auth.md).
 
+## Multiple application instances
+
+Apply the [distributed migration](distributed.md#installation) before
+starting consumers. Assign stable group names and budget an extra dedicated
+session for each LISTEN loop. Monitor group lag, retained event rows and
+idempotency key growth. Include these tables in backups. Test catch-up
+before pruning or retiring a group. Cancel consumer contexts and wait for
+their loops to exit before closing database pools or local live channels.
+
 ## Release tests
 
 Run `make test-production` from the framework checkout. The test generates

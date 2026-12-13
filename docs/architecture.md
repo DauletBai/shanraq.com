@@ -22,6 +22,7 @@ against a reference revision using the same harness.
 | Build an HTML page with a shared layout | [View parser and handlers](../view/view.go) |
 | Inspect generated code | [CLI](../cmd/shnrq/main.go), [generator](../internal/scaffold/) and [templates](../internal/scaffold/templates/) |
 | Explore versioned APIs | [API guide](api.md), [registration](../api/api.go) and [contract tests](../api/apitest/) |
+| Coordinate replicas | [Distributed systems](distributed.md), [outbox](../distributed/outbox.go) and [listener](../distributed/run.go) |
 | Stream live updates | [Real-time channels](realtime.md), [hub](../realtime/hub.go) and [live example](../cmd/site/realtime.go) |
 | Trace CRUD requests | [Resource handlers](../resource/resource.go) and [memory store](../resource/memory.go) |
 | Connect permissions, scheduled work and a worker | [Reports example](../examples/reports/reports.go) |
@@ -93,6 +94,12 @@ decisions in Go and SQL.
 
 The [application guide](runtime.md) explains migration checksums, authorization,
 worker leases, retry policy and schedule deduplication.
+
+A queue job is claimed by one worker at a time. An outbox event has an
+independent position per consumer group. A server can deliver each committed
+event to its local SSE and WebSocket subscribers by running its own group.
+Each topic serializes publication through one PostgreSQL row. Order is
+defined within a topic. The notification contains no application data.
 
 ## Current limits
 

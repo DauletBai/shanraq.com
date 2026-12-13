@@ -6,6 +6,7 @@
   <a href="#http">HTTP handlers</a>
   <a href="#api">Versioned APIs</a>
   <a href="#realtime">Real-time channels</a>
+  <a href="#distributed">Distributed systems</a>
   <a href="#security">HTTP security</a>
   <a href="#validation">Validation</a>
   <a href="#views">Templates</a>
@@ -61,6 +62,27 @@ shnrq dev</code></pre>
     <p>Use <code>realtime.New(ctx, realtime.Options{})</code> with your application lifetime context. Declare a channel with an explicit access policy. Mount <code>channel.SSE()</code> or <code>channel.WebSocket(nil)</code> and publish JSON with <code>channel.Publish(value)</code>.</p>
     <p>For private streams, pass <code>sessions.StreamAccess("orders.read")</code> as the policy. Check write permissions separately. A reconnect can replay recent events. On a reset, reload the latest snapshot from your API.</p>
     <p>{{if .Development}}<a href="/examples/realtime">Try live tea orders ↗</a> · {{end}}<a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/realtime.md">Real-time guide ↗</a></p>
+  </section>
+  <section id="distributed">
+    <h2>Distributed systems</h2>
+    <p>Record the business change and its event in the same PostgreSQL transaction. Use <code>distributed.Once</code> to recognize retries of a command. Reusing a key with different input returns <code>distributed.ErrConflict</code>.</p>
+    <pre>{{template "go" `applied, err := distributed.Once(ctx, db, "shop.order.v1", key, input,
+    func(tx *sql.Tx) error {
+        order, err := createOrder(ctx, tx, input)
+        if err != nil {
+            return err
+        }
+        _, err = distributed.Publish(ctx, tx, "orders", order.ID)
+        return err
+    })`}}</pre>
+    <p>Each consumer group has a durable position. Use a unique, stable group per server to broadcast to every replica. Share a group to divide work. PostgreSQL notifications wake listeners and periodic reads recover missed events.</p>
+    <pre>{{template "go" `sub, err := distributed.Subscribe(ctx, db, "orders", nodeID, distributed.Latest)
+if err != nil {
+    return err
+}
+return sub.Run(ctx, distributed.Options{}, distributed.Forward(orders))`}}</pre>
+    <p>Here <code>orders</code> is a local real-time channel. Clients can deduplicate external deliveries using the topic and sequence. Use <code>distributed.TryRun</code> for a short, exclusive database operation. Run <code>make test-distributed</code> to exercise failure recovery in an isolated cluster.</p>
+    <p><a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/distributed.md">Distributed systems guide ↗</a></p>
   </section>
   <section id="security">
     <h2>HTTP security</h2>

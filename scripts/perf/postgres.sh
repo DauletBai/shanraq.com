@@ -19,6 +19,11 @@ trap cleanup EXIT
   "$root/bin/shnrq" migrate > "$work/migrate.sql"
   go mod edit -require=github.com/jackc/pgx/v5@v5.13.0
   case "${1:-}" in
+    --distributed)
+      mkdir -p internal/cluster
+      cp "$root/scripts/distributed_test.go.tmpl" internal/cluster/distributed_test.go
+      go test -race -mod=mod -c -o "$work/cluster.test" ./internal/cluster
+      ;;
     --test|--bench)
       cp "$root/scripts/perf/postgres_test.go.tmpl" internal/products/postgres_test.go
       go test -mod=mod -c -o "$work/repository.test" ./internal/products
@@ -34,6 +39,13 @@ trap cleanup EXIT
 initdb -U "$PGUSER" -A trust --no-locale -E UTF8 -D "$work/db" > "$work/init.log"
 pg_ctl -D "$work/db" -l "$work/server.log" -o "-c listen_addresses='' -k $work -p $PGPORT" -w start
 psql -X -q -v ON_ERROR_STOP=1 -f "$work/migrate.sql"
+if [[ ${1:-} == --distributed ]]; then
+  unset SHANRAQ_TEST_WORKER SHANRAQ_AFTER_RESTART
+  "$work/cluster.test" -test.v -test.timeout=90s
+  pg_ctl -D "$work/db" -l "$work/server.log" -m fast -w restart
+  SHANRAQ_AFTER_RESTART=1 "$work/cluster.test" -test.v -test.run='^TestDatabaseRestart$' -test.timeout=30s
+  exit 0
+fi
 psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO products(name,price_tiyn,active)
 SELECT 'Tea ' || id, id*100, true FROM generate_series(1,10000) AS id;

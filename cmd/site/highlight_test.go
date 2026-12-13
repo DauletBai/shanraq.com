@@ -33,7 +33,7 @@ func TestGoSourceText(t *testing.T) {
 
 func TestSyntaxHighlighting(t *testing.T) {
 	h := shanraq.Handler(config.HTTP{}, routes(t.Context(), new(shanraq.Mux)))
-	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 12, "/cli": 0} {
+	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 14, "/cli": 0} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		body := w.Body.String()
@@ -48,6 +48,7 @@ func TestSyntaxHighlighting(t *testing.T) {
 				`<pre><code>go build`, `<pre><code>shnrq resource`, `<pre><code>shnrq notification report_ready`, `<section id="storage">`, `<section id="cache">`,
 				`<section id="ratelimit">`, `href="/docs#ratelimit"`,
 				`<section id="observe">`, `href="/docs#observe"`,
+				`<section id="distributed">`, `href="/docs#distributed"`,
 				`<section id="security">`, `href="/docs#security"`,
 				`<section id="production">`, `href="/docs#production"`, `bin/server -check`,
 				`<section id="performance">`, `href="/docs#performance"`,

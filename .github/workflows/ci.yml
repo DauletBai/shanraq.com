@@ -51,6 +51,12 @@ jobs:
         env:
           GOPROXY: https://proxy.golang.org
           GOTOOLCHAIN: local
+      - name: Exercise distributed delivery, failover and replay
+        if: matrix.target == 'test-postgres'
+        run: make test-distributed
+        env:
+          GOPROXY: https://proxy.golang.org
+          GOTOOLCHAIN: local
       - name: Exercise developer commands, reload and recovery
         if: matrix.target == 'check'
         run: make test-dev

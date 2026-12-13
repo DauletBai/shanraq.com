@@ -13,6 +13,9 @@ import (
 //go:embed migrations/000000_runtime.up.sql
 var RuntimeSQL string
 
+//go:embed migrations/000000_runtime_distributed.up.sql
+var DistributedSQL string
+
 //go:embed migrations/000000_runtime_cache.up.sql
 var CacheSQL string
 

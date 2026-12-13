@@ -67,6 +67,7 @@ func TestProject(t *testing.T) {
 	read(example + "ru.html")
 	read("migrations/000000_user_notifications.up.sql")
 	read("migrations/000000_user_storage.up.sql")
+	read("migrations/000000_runtime_distributed.up.sql")
 	read("migrations/000000_runtime_cache.up.sql")
 	read("migrations/000000_runtime_ratelimit.up.sql")
 	products := []string{"resource", "products", "name:string", "price_tiyn:int64", "active:bool"}

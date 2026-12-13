@@ -91,9 +91,10 @@ parameter. Treat IDs as opaque. Registering a connection and reading history
 happen under the same lock to avoid gaps between replay and live delivery.
 
 History and subscriptions live in a single Go process. After restart or a
-switch to another instance, clients must handle reset. Use a persistent event
-log or transactional outbox for durable delivery and coordinate publication
-across replicas. Keep handlers idempotent.
+switch to another instance, clients must handle reset. To publish events
+across replicas, use [distributed.Forward](distributed.md#broadcast-to-each-server)
+with a separate durable consumer group for each server. Deduplicate forwarded
+messages by the inner topic and sequence. The browser cursor remains local.
 
 ## Private channels and incoming commands
 

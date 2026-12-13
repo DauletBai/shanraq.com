@@ -171,6 +171,7 @@ TLS and request limits before deployment.
 | [security](security/) | [Browser protections, host policy, HSTS and static files](docs/security.md) |
 | [validation](validation/) | Typed field rules and stable error codes |
 | [view](view/) | Layouts, reusable partials and isolated page blocks |
+| [distributed](distributed/) | [Transactional outbox, idempotency, cross-instance delivery and locks](docs/distributed.md) |
 | [realtime](realtime/) | [SSE, WebSocket, private channels and replay](docs/realtime.md) |
 | [api](api/) | [Versioned resources, OpenAPI explorer and contract testing](docs/api.md) |
 | [resource](resource/) and [postgres](postgres/) | Typed CRUD, transactions and migration scripts |
@@ -353,6 +354,7 @@ make test-production
 make test-realtime
 make test-postgres
 make test-repositories
+make test-distributed
 make bench
 make perf-ci
 ```
@@ -372,6 +374,8 @@ make perf-ci
   disposable cluster. A temporary Go module uses pgx v5.13.0 and needs
   Go proxy access on a cold cache. Use `make bench-postgres` for repeated
   read and write benchmarks.
+- `make test-distributed` uses the same disposable driver setup to check
+  delivery across replicas, process failure and a PostgreSQL restart.
 - `make bench` measures routing, JSON and HTML response allocations,
   and the cost of HTTP instrumentation.
   The optional `make compare-http` runs an isolated comparison with Chi and Echo.

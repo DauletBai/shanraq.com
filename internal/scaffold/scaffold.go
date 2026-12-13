@@ -125,6 +125,7 @@ func New(dir, module, local string) error {
 	}
 	dirs = append(dirs, migrations)
 	output[filepath.Join(migrations, "000000_runtime.up.sql")] = []byte(postgres.RuntimeSQL)
+	output[filepath.Join(migrations, "000000_runtime_distributed.up.sql")] = []byte(postgres.DistributedSQL)
 	output[filepath.Join(migrations, "000000_runtime_cache.up.sql")] = []byte(postgres.CacheSQL)
 	output[filepath.Join(migrations, "000000_runtime_ratelimit.up.sql")] = []byte(postgres.RateLimitSQL)
 	output[filepath.Join(migrations, "000000_sessions.up.sql")] = []byte(postgres.SessionsSQL)
