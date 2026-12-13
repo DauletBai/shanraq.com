@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"shanraq.com/config"
+	"shanraq.com/internal/gotool"
 	"shanraq.com/internal/scaffold"
 )
 
 func tool(ctx context.Context, name string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, filepath.Join(runtime.GOROOT(), "bin", name), args...)
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off")
+	cmd := gotool.Command(ctx, name, args...)
 	cmd.Stderr = os.Stderr
 	cmd.Stdout = os.Stdout
 	return cmd
@@ -67,7 +67,7 @@ func Run(ctx context.Context, command, addr string) error {
 		}
 		return inspect(ctx, binary, "-"+command)
 	}
-	fmt.Println("Toolchain", runtime.Version(), "·", pkg)
+	fmt.Println("CLI built with", runtime.Version(), "·", pkg)
 	var problems []error
 	check := func(name string, err error) {
 		if err != nil {

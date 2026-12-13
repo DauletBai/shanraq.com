@@ -283,11 +283,16 @@ bin/server</code></pre>
 {{define "cli"}}
 <div class="guide wrap">
 <aside aria-label="Commands"><b>Commands</b>
+<a href="#version">version</a>
 <a href="#new">new</a><a href="#dev">dev</a><a href="#doctor">doctor</a><a href="#routes">routes</a><a href="#openapi">openapi</a><a href="#check">check</a><a href="#page">page</a><a href="#resource">resource</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
 </aside>
 <article>
 <h1>CLI reference</h1>
 <p>Build <code>shnrq</code> from the framework checkout using the <a href="/docs#start">installation guide</a>. After creating a project, run commands from the new application's root.</p>
+<section id="version"><h2>version</h2>
+<p>Check the version, source revision, Go toolchain and target platform from any directory. Use JSON in build scripts. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/releases.md">release guide</a> for offline kits and checksum verification.</p>
+<pre><code>shnrq version
+shnrq version -json</code></pre></section>
 <section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a local framework link. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
 cd shop</code></pre></section>
 <section id="dev"><h2>dev</h2>

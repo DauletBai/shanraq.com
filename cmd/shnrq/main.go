@@ -17,6 +17,7 @@ import (
 
 const usage = `Shanraq.com — Web Framework
 
+  shnrq version [-json]  Print the CLI version, revision and build platform
   shnrq new [-local /path/to/shanraq.com] DIR MODULE
   shnrq dev [-addr 127.0.0.1:8080]  Rebuild and refresh the browser on save
   shnrq doctor     Diagnose module, configuration, wiring and startup
@@ -41,6 +42,10 @@ func run(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "version", "--version":
+		if len(args) == 1 || len(args) == 2 && args[1] == "-json" {
+			return printVersion(os.Stdout, len(args) == 2)
+		}
 	case "dev", "doctor", "routes", "openapi", "check":
 		var addr string
 		if args[0] == "dev" {

@@ -7,7 +7,14 @@ shell's PATH.
 go build -o bin/shnrq ./cmd/shnrq
 export PATH="$PWD/bin:$PATH"
 shnrq help
+shnrq version
 ```
+
+Run `shnrq version -json` from any directory to inspect the version, revision,
+local modification flag, Go build version and target OS and architecture.
+Local builds report `dev` and use Git metadata when available. An empty
+revision means the build carried no revision information. The
+[release guide](releases.md) covers versioned kits and SHA-256 checks.
 
 ## Create an application
 
@@ -31,8 +38,9 @@ Run all remaining commands from the application root.
 
 Run these commands in a trusted project. They build and execute local
 application code with your permissions. From the framework root they
-target the documentation site. Go commands use the CLI toolchain with
-workspaces and module downloads disabled. Install application dependencies
+target the documentation site. Local builds prefer the original Go installation.
+Portable kits use `go` and `gofmt` on PATH when GOROOT is unset. The CLI disables
+workspaces, automatic toolchain switching and module downloads. Install application dependencies
 separately when needed.
 
 ```sh

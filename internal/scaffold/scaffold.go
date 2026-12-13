@@ -3,6 +3,7 @@ package scaffold
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"errors"
 	"fmt"
@@ -12,13 +13,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"text/template"
 
 	"shanraq.com/assets"
+	"shanraq.com/internal/gotool"
 	"shanraq.com/postgres"
 	"shanraq.com/view"
 )
@@ -42,10 +43,8 @@ func render(name string, data any) ([]byte, error) {
 }
 
 func goOutput(dir string, args ...string) (string, error) {
-	// Use the toolchain that built the CLI, even when PATH points at an older Go.
-	cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), args...)
+	cmd := gotool.Command(context.Background(), "go", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOPROXY=off", "GOTOOLCHAIN=local")
 	b, err := cmd.Output()
 	if err != nil {
 		if e, ok := errors.AsType[*exec.ExitError](err); ok {

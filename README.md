@@ -17,7 +17,7 @@ The framework and CLI use only the Go standard library.
 
 **Development preview · Go 1.27.5**
 
-[Quick start](#quick-start) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md)
+[Quick start](#quick-start) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md)
 
 ## Quick start
 
@@ -351,6 +351,7 @@ from the framework checkout.
 make check
 make test-dev
 make test-production
+make test-release
 make test-realtime
 make test-postgres
 make test-repositories
@@ -365,6 +366,7 @@ make perf-ci
 - `make test-dev` checks CLI diagnostics, route output, live reload and recovery from broken code.
 - `make test-realtime` checks 128 simultaneous SSE and WebSocket connections.
 - `make test-production` exercises a generated release binary on loopback, including SIGTERM.
+- `make test-release` builds the native CLI kit twice, compares checksums and tests a generated app offline. Run `make release` in a clean framework checkout for all six [release kits](docs/releases.md).
 - `make test-postgres` requires Bash and the PostgreSQL server tools
   `initdb`, `pg_ctl` and `psql` on your PATH. Run it as a regular user.
   It starts a temporary cluster on a private Unix socket, checks migrations,

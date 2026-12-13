@@ -1,0 +1,84 @@
+# Shanraq release kits
+
+A kit contains the framework source and a prebuilt `bin/shnrq` from the
+same commit. Each ZIP extracts under `shanraq/`. Choose `darwin` for macOS,
+`linux` for Linux or `windows` for Windows, then `amd64` for x86-64 or
+`arm64` for 64-bit Arm. The Windows executable is `bin/shnrq.exe`.
+
+## Verify and use a kit
+
+Download the archive for your platform, `manifest.json` and `SHA256SUMS`
+from the same trusted release. Compare the manifest commit with the reviewed
+tag. A checksum detects changed bytes. Its value depends on the integrity of
+the checksum file. The kits currently have no publisher signature.
+
+For example, in a directory containing just those three files on macOS or
+Linux, the following commands verify the selected ZIP and the manifest.
+
+```sh
+set -e
+kit=$(echo shanraq-*.zip)
+awk -v file="$kit" '$2 == file || $2 == "manifest.json"' SHA256SUMS > selected.sha256
+test "$(wc -l < selected.sha256)" -eq 2
+shasum -a 256 -c selected.sha256
+unzip "$kit" -d my-release
+cd my-release/shanraq
+bin/shnrq version -json
+bin/shnrq new ../shop example.com/shop
+cd ../shop
+../shanraq/bin/shnrq check
+```
+
+Linux users can also run `sha256sum --check selected.sha256`. On Windows,
+compare the output of `Get-FileHash -Algorithm SHA256` for both files with
+the corresponding entries before extracting with `Expand-Archive`.
+
+Install Go 1.27.5 or later with `go` and `gofmt` on PATH. The CLI can generate
+and check a starter offline. Keep the framework directory in place because
+the generated module points to it with a local `replace`. Use `shnrq new
+-local /absolute/path/to/shanraq` followed by the directory and module
+when working elsewhere.
+
+## Build from a clean framework checkout
+
+Use Git and Go from the repository root. The release builder takes a Git
+snapshot of HEAD, builds with CGO disabled and removes local paths with
+`-trimpath`. It packages the snapshot with the executable. Archive times
+come from the commit. Each run stages its files in a private directory and
+renames it into place after all targets succeed. Existing output is preserved.
+
+```sh
+make test-release
+make release
+```
+
+The first command requires Bash, unzip and either sha256sum or shasum. It
+builds the host kit twice in separate directories with the same toolchain,
+compares their SHA-256 lists, verifies and extracts a kit, checks its version
+and generates and tests a products API. Cross-compilation alone does not
+test the executable on each target OS.
+
+The second command builds all six ZIPs, a manifest and a checksum list under
+`bin/releases/dev-<12-character-commit>/`. Use `go run ./internal/release
+-out /path/to/another/directory` to repeat the build without overwriting
+the first set. In a generated application, `make release` builds the
+[application server](production.md) instead.
+
+## Review a tagged release
+
+1. Review the tested commit, migration and upgrade instructions, API changes
+   and supported Go version. Keep the module path at `shanraq.com` for major
+   versions zero and one. A later major version requires a module path review.
+2. Choose a new tag such as `v0.1.0` or `v0.1.0-rc.1`. The builder accepts
+   `alpha.N`, `beta.N` and `rc.N` with positive sequence numbers. To rehearse
+   a tag that already points to HEAD, run `RELEASE_VERSION=v0.1.0-rc.1 make release`.
+3. A push of a version tag runs [CI](../.github/workflows/ci.yml). Once
+   the checks pass, a separate job builds the kits, verifies the ZIPs and
+   checksums, and prepares a GitHub draft with generated notes. The draft
+   job alone requests write access. Branch pushes skip it.
+4. Inspect all eight attachments, confirm the commit and version, test the
+   kits on target systems and edit the release notes before manual publication.
+   Discard incomplete drafts before retrying. Keep published tags immutable.
+5. For upgrades, extract alongside the previous kit, update the application's
+   local module replacement and run `shnrq check`. Keep the prior kit and
+   tested database recovery plan until rollback is no longer needed.
