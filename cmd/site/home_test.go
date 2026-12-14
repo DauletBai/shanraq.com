@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/jpeg"
 	"net/http/httptest"
 	"regexp"
 	"strings"
@@ -9,6 +10,39 @@ import (
 	"shanraq.com"
 	"shanraq.com/api"
 )
+
+func TestStudioPreviewThemes(t *testing.T) {
+	mux := new(shanraq.Mux)
+	h := siteHandler(t.Context(), mux, api.New(mux, "Tea API", "v1"), true)
+	figure := regexp.MustCompile(`(?s)<figure class="studio-preview">(.*?)</figure>`)
+	link := regexp.MustCompile(`<a class="preview-(light|dark)" href="([^"]+)"><img src="([^"]+)"`)
+	for _, path := range []string{"/studio", "/studio/desktop", "/studio/admin"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		previews := figure.FindAllStringSubmatch(w.Body.String(), -1)
+		if len(previews) == 0 {
+			t.Errorf("no previews on %s", path)
+		}
+		for _, preview := range previews {
+			pair := make(map[string]string)
+			for _, match := range link.FindAllStringSubmatch(preview[1], -1) {
+				theme, href, src := match[1], match[2], match[3]
+				if href != src || pair[theme] != "" {
+					t.Errorf("%s: expected one matching %s image and zoom link for %s", path, theme, src)
+				}
+				pair[theme] = src
+				img := httptest.NewRecorder()
+				h.ServeHTTP(img, httptest.NewRequest("GET", src, nil))
+				if _, err := jpeg.DecodeConfig(img.Body); err != nil {
+					t.Errorf("%s: invalid preview %s: %v", path, src, err)
+				}
+			}
+			if len(pair) != 2 || pair["dark"] != strings.TrimSuffix(pair["light"], ".jpg")+"-dark.jpg" {
+				t.Errorf("%s: expected matching light and dark previews, got %v", path, pair)
+			}
+		}
+	}
+}
 
 func TestHomeNavigation(t *testing.T) {
 	for name, production := range map[string]bool{"development": false, "production": true} {
