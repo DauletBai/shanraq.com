@@ -21,6 +21,7 @@ import (
 	"shanraq.com/examples/catalog/menu"
 	"shanraq.com/observe"
 	"shanraq.com/security"
+	"shanraq.com/view"
 )
 
 //go:embed templates/*.html static/*
@@ -73,6 +74,9 @@ func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, produc
 		{"/docs", "docs", "Documentation · Shanraq"},
 		{"/examples", "examples", "Examples · Shanraq"},
 		{"/cli", "cli", "CLI reference · Shanraq"},
+		{"/studio", "studio", "Shanraq Studio · Desktop tools and Shanraq Admin"},
+		{"/studio/desktop", "desktop", "Studio Desktop guide · Shanraq Studio"},
+		{"/studio/admin", "admin", "Shanraq Admin guide · Shanraq Studio"},
 		{"/examples/realtime", "realtime", "Real-time orders · Shanraq"},
 	} {
 		if production && p.section == "realtime" {
@@ -89,9 +93,12 @@ func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, produc
 		fmt.Fprintf(w, "Hello, %s!", r.PathValue("name"))
 	})
 	menu.Register(mux, "/examples/catalog")
+	handler := view.WithNotFound(mux, shanraq.HTML(pages, "layout", func(*http.Request) (pageData, error) {
+		return pageData{"missing", "Page not found · Shanraq", samples, !production}, nil
+	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Language", "en")
-		mux.ServeHTTP(w, r)
+		handler.ServeHTTP(w, r)
 	})
 }
 

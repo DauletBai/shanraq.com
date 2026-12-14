@@ -50,6 +50,23 @@ Select the same city, use WebSocket in one tab and SSE in the other, and
 send an order update. See the [real-time guide](docs/realtime.md) for
 session permissions, reconnects, replay and load limits.
 
+## Shanraq Studio
+
+The [Studio overview](http://127.0.0.1:8080/studio) previews a separate commercial
+desktop package. Developers can generate editable projects locally, review changes,
+and include Shanraq Admin in new applications. AI assistance is optional and uses
+the developer's own provider account. The developer or agency maintains the
+delivered application, which runs independently of Studio.
+
+The framework and `shnrq` CLI remain free under the MIT license. This repository
+includes the public guides and screenshots. Studio itself is in internal preview
+and distributed separately.
+
+Follow the marketplace walkthrough on the local documentation site.
+
+- [Studio Desktop guide](http://127.0.0.1:8080/studio/desktop) covers project setup, code review, optional AI and client handover.
+- [Shanraq Admin guide](http://127.0.0.1:8080/studio/admin) covers employee access, seller approvals, reporting and recovery.
+
 ## Create an application
 
 Open a second terminal in the framework checkout. These commands create

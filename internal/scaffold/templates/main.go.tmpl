@@ -61,7 +61,9 @@ func application(ctx context.Context,cfg config.HTTP,mux *shanraq.Mux,service *a
 	mux.Handle("GET /{$}", view.Handler(pages, "home", func(*http.Request) (Home, error) {
 		return Home{Heading: "Your application is running.", Development: !cfg.Production}, nil
 	}))
-	return mux
+	return view.WithNotFound(mux, view.Handler(pages, "missing", func(*http.Request) (struct{}, error) {
+		return struct{}{}, nil
+	}))
 }
 
 func main() {

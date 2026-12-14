@@ -34,6 +34,18 @@
 * { box-sizing: border-box }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; -webkit-font-smoothing: antialiased }
 button,input { font: inherit; color: inherit }
+@media (forced-colors: none) {
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    padding-right: 40px;
+    background-image: linear-gradient(45deg, transparent 39%, currentColor 41% 59%, transparent 61%),
+                      linear-gradient(-45deg, transparent 39%, currentColor 41% 59%, transparent 61%);
+    background-position: right 19px center, right 14px center;
+    background-size: 5px 6px;
+    background-repeat: no-repeat;
+    text-overflow: ellipsis;
+  }
+}
 button { cursor: pointer; padding: 0; background: transparent; border: 0 }
 a { color: inherit; text-underline-offset: .2em }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }

@@ -4,11 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{.Title}}</title>
+  {{$guide := eq .Section "desktop" "admin"}}
+  {{$studio := or $guide (eq .Section "studio")}}
+  {{if eq .Section "desktop"}}
+  <meta name="description" content="Follow a marketplace project through Studio Desktop. Choose a starter, review a change, run checks and prepare a client handover.">
+  {{else if eq .Section "admin"}}
+  <meta name="description" content="Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery.">
+  {{else if eq .Section "studio"}}
+  <meta name="description" content="Preview Shanraq Studio, a commercial desktop workspace for Go developers. Explore project generation, optional AI assistance and Shanraq Admin for client applications.">
+  {{else}}
   <meta name="description" content="Build APIs and server-rendered applications with Shanraq, a Go web framework with no third-party Go dependencies.">
+  {{end}}
   <link rel="icon" href="/assets/brand/shanraq.svg">
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/static/site.css">
+  {{if $studio}}<link rel="stylesheet" href="/static/studio.css">{{end}}
   <script defer src="/static/site.js"></script>
 </head>
 <body>
@@ -21,6 +32,7 @@
       <a href="/docs" {{if eq .Section "docs"}}aria-current="page"{{end}}>Documentation</a>
       <a href="/examples" {{if or (eq .Section "examples") (eq .Section "realtime")}}aria-current="page"{{end}}>Examples</a>
       <a href="/cli" {{if eq .Section "cli"}}aria-current="page"{{end}}>CLI</a>
+      <a href="/studio" {{if $guide}}aria-current="location"{{else if $studio}}aria-current="page"{{end}}>Studio</a>
     </nav>
     <div class="utilities">
       <button class="search" type="button" aria-label="Search documentation" aria-haspopup="dialog">{{template "search"}}<span>Search docs</span><kbd>⌘ K</kbd></button>
@@ -37,7 +49,16 @@
   {{if eq .Section "home"}}{{template "home" .}}
   {{else if eq .Section "docs"}}{{template "docs" .}}
   {{else if eq .Section "examples"}}{{template "examples" .}}
+  {{else if eq .Section "studio"}}{{template "studio" .}}
+  {{else if $guide}}{{template "studio-guide" .}}
   {{else if eq .Section "realtime"}}{{template "realtime" .}}
+  {{else if eq .Section "missing"}}
+  <section class="examples">
+    <small>HTTP 404</small>
+    <h1>Page not found</h1>
+    <p>Check the address or find the topic in the documentation.</p>
+    <div class="actions"><a class="btn primary" href="/">Overview</a><a class="btn" href="/docs">Documentation</a></div>
+  </section>
   {{else}}{{template "cli" .}}{{end}}
 </main>
 <footer class="site-footer">
@@ -49,7 +70,7 @@
         <a href="/docs">{{template "icon-docs"}}Documentation</a>
         <a href="/examples">{{template "icon-examples"}}Examples</a>
         <a href="/cli">{{template "icon-cli"}}CLI reference</a>
-        <a href="https://github.com/DauletBai/shanraq.com">{{template "icon-github"}}GitHub ↗</a>
+        <a href="/studio">{{template "icon-studio"}}Shanraq Studio</a>
       </div>
       <div>
         <h2>Development</h2>
@@ -104,6 +125,23 @@
     <a href="/cli#version">CLI version <span>release · revision · build · platform · checksum</span></a>
     <a href="/examples">Examples <span>Code · routing · templates</span></a>
     <a href="/examples/catalog">Tea menu <span>Catalog · KZT · HTML</span></a>
+    <a href="/studio">Shanraq Studio <span>Commercial package · preview</span></a>
+    <a href="/studio/desktop">Studio Desktop guide <span>Setup · builder · blueprints · code generation</span></a>
+    <a href="/studio#fulfillment">Order fulfillment <span>Studio · marketplace · inventory · logistics · PostgreSQL transactions</span></a>
+    <a href="/studio/desktop#ai">Optional AI assistance <span>Studio · OpenAI · Anthropic</span></a>
+    <a href="/studio/desktop#review">Studio project updates <span>Patches · quality checks · performance</span></a>
+    <a href="/studio/desktop#handover">Client handover <span>Studio · delivery · maintenance</span></a>
+    <a href="/studio/admin">Shanraq Admin guide <span>Setup · PostgreSQL · owner</span></a>
+    <a href="/studio/admin#access">Admin access <span>Employees · roles · permissions</span></a>
+    <a href="/studio/admin#records">Admin data management <span>Filters · bulk edits · trash · import · export</span></a>
+    <a href="/studio/admin#analytics">Admin dashboard <span>Analytics · reports · CSV</span></a>
+    <a href="/studio/admin#builder">Admin visual builder <span>Pages · widgets · drafts</span></a>
+    <a href="/studio/admin#workflows">Admin workflows <span>Automation · approvals</span></a>
+    <a href="/studio/admin#notifications">Admin notifications <span>Tasks · reminders</span></a>
+    <a href="/studio/admin#media">Admin files &amp; media <span>Attachments · sharing</span></a>
+    <a href="/studio/admin#backup">Admin backup &amp; recovery <span>PostgreSQL · restore</span></a>
+    <a href="/studio/admin#health">Admin system health <span>Monitoring · diagnostics</span></a>
+    <a href="/studio#licensing">Studio Developer <span>Licensing · support</span></a>
     <p hidden>No matches. Try “routing” or “templates”.</p>
   </div>
 </dialog>

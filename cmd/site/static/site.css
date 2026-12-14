@@ -27,7 +27,8 @@ html {
 body {
   display: flex;
   flex-direction: column;
-  min-height: 100vh
+  min-height: 100vh;
+  min-height: 100dvh
 }
 
 main {
@@ -547,6 +548,23 @@ article p {
   color: var(--hover)
 }
 
+.wrap.studio-link {
+  max-width: 1080px;
+  border-top: 1px solid var(--line);
+  margin-bottom: 0;
+  padding-block: clamp(36px, 5vw, 64px)
+}
+
+.studio-link h2 {
+  font-size: 1.65rem;
+  letter-spacing: -.035em
+}
+
+.studio-link p {
+  color: var(--ink-soft);
+  margin-top: 4px
+}
+
 .more svg,
 .guides svg {
   transition: transform .18s
@@ -563,13 +581,13 @@ article p {
   column-gap: 5%
 }
 
-.capabilities a {
+.capabilities > :is(a, article) {
   padding-block: 30px;
   border-top: 1px solid var(--line);
   position: relative
 }
 
-.capabilities a::after {
+.capabilities > a::after {
   content: "↗";
   position: absolute;
   top: 29px;
@@ -579,7 +597,7 @@ article p {
   transition: opacity .18s
 }
 
-.capabilities a:is(:hover, :focus-visible)::after {
+.capabilities > a:is(:hover, :focus-visible)::after {
   opacity: 1;
   color: var(--accent)
 }
@@ -611,7 +629,7 @@ article p {
   text-wrap: pretty
 }
 
-.capabilities a:is(:hover, :focus-visible) h3,
+.capabilities > a:is(:hover, :focus-visible) h3,
 .guides a:is(:hover, :focus-visible) :is(h3, svg) {
   color: var(--accent)
 }
@@ -825,7 +843,7 @@ article p {
     grid-template-columns: 1fr
   }
 
-  .capabilities a {
+  .capabilities > :is(a, article) {
     padding: 21px 0 21px 38px
   }
 
@@ -841,7 +859,7 @@ article p {
     margin: 0 0 5px
   }
 
-  .capabilities a::after {
+  .capabilities > a::after {
     display: none
   }
 
@@ -1028,6 +1046,22 @@ article pre {
 .examples p {
   margin: 15px auto 35px;
   padding: 0 15px
+}
+
+.examples .actions {
+  flex-wrap: wrap;
+  padding-inline: 5%
+}
+
+.examples .btn {
+  white-space: nowrap
+}
+
+@media(max-width:600px) {
+  .examples .actions {
+    display: grid;
+    grid-template-columns: 1fr
+  }
 }
 
 @media(max-width:1080px) {

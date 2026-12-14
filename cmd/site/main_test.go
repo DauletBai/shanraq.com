@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -8,6 +9,31 @@ import (
 	"shanraq.com"
 	"shanraq.com/config"
 )
+
+func TestBrowserNotFound(t *testing.T) {
+	mux := new(shanraq.Mux)
+	mux.HandleFunc("POST /write", func(w http.ResponseWriter, r *http.Request) {})
+	h := routes(t.Context(), mux)
+	for _, tc := range []struct {
+		path, accept string
+		status       int
+		html         bool
+	}{
+		{"/missing", "text/html,application/xhtml+xml", 404, true},
+		{"/missing", "application/json", 404, false},
+		{"/api/missing", "text/html", 404, false},
+		{"/write", "text/html", 405, false},
+		{"/hello/Pat", "text/html", 200, false},
+	} {
+		req := httptest.NewRequest("GET", tc.path, nil)
+		req.Header.Set("Accept", tc.accept)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != tc.status || strings.Contains(w.Body.String(), "<footer") != tc.html || tc.status == 405 && w.Header().Get("Allow") != "POST" {
+			t.Errorf("%s: got %d %v", tc.path, w.Code, w.Header())
+		}
+	}
+}
 
 func TestWebsite(t *testing.T) {
 	h := shanraq.Handler(config.HTTP{}, routes(t.Context(), new(shanraq.Mux)))

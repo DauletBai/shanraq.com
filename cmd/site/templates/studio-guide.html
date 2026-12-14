@@ -1,0 +1,124 @@
+{{define "studio-guide"}}
+<div class="guide wrap product-guide">
+  <aside aria-label="Guide topics">
+    <b>On this page</b>
+    {{if eq .Section "desktop"}}
+    <a href="#start">Local setup</a>
+    <a href="#project">Build a marketplace</a>
+    <a href="#run">Run the project</a>
+    <a href="#ai">Optional AI</a>
+    <a href="#review">Review changes</a>
+    <a href="#handover">Client handover</a>
+    {{else}}
+    <a href="#setup">Open Admin</a>
+    <a href="#access">Employee access</a>
+    <a href="#records">Manage records</a>
+    <a href="#workflows">Test an approval</a>
+    <a href="#notifications">Notifications</a>
+    <a href="#analytics">Dashboard &amp; reports</a>
+    <a href="#builder">Visual builder</a>
+    <a href="#media">Files &amp; media</a>
+    <a href="#backup">Backup &amp; recovery</a>
+    <a href="#health">System health</a>
+    {{end}}
+  </aside>
+  <article>
+    <nav class="guide-switch" aria-label="Studio guides">
+      <a href="/studio">Overview</a>
+      <a href="/studio/desktop" {{if eq .Section "desktop"}}aria-current="page"{{end}}>Desktop guide</a>
+      <a href="/studio/admin" {{if eq .Section "admin"}}aria-current="page"{{end}}>Admin guide</a>
+    </nav>
+    {{if eq .Section "desktop"}}{{template "desktop-guide"}}{{else}}{{template "admin-guide"}}{{end}}
+    <p class="guide-note">These guides describe the internal preview. See <a href="/studio#licensing">licensing and support</a> for the proposed commercial terms.</p>
+  </article>
+</div>
+{{end}}
+
+{{define "desktop-guide"}}
+<h1>Studio Desktop</h1>
+<p>A client needs a way to register sellers and manage a product catalog. Follow the project from the first brief to a working Go application. The <a href="/studio/admin">Admin guide</a> picks up where the client’s team starts using it.</p>
+<p class="guide-note"><strong>Before you start.</strong> You can read the whole walkthrough without a license. Running the steps requires the separate Studio package. The free <a href="/cli">framework CLI</a> can generate individual resources, pages and tests on its own.</p>
+
+<section id="start">
+  <h2>Open your local workspace</h2>
+  <p>The preview has been tested on macOS with Apple silicon and Go 1.27.5. Keep the package together with its signed <code>license.json</code>. Open <strong>Studio.command</strong> or run these commands from the Studio folder.</p>
+  <pre><code>./shnrq studio -doctor
+./shnrq studio</code></pre>
+  <p>Check the Go version, license and workspace in <strong>Diagnostics</strong>. If a check fails, fix it before generating a project. Use <strong>Save report</strong> to investigate a problem and remove any private details before sharing it.</p>
+  <p>A local service opens the workspace in your browser. Keep the launch link private. The terminal and browser share one active project. Switching projects clears pending reviews. Stop the service with <kbd>Ctrl+C</kbd>.</p>
+</section>
+
+<section id="project">
+  <h2>Build a marketplace</h2>
+  <p>Choose <strong>New project</strong> and open <strong>Marketplace</strong> in Builder. The build target determines how much business logic Studio generates.</p>
+  <ul>
+    <li><strong>Record starter</strong> gives staff forms and APIs for sellers, products and orders when you include Admin. Use this for the catalog walkthrough. Your team implements checkout and payouts.</li>
+    <li><strong>Connected application</strong> models a buyer and seller workflow with inventory, promotions and returns. Choose this for order rules. Its panel follows application permissions and has a different feature set.</li>
+  </ul>
+  {{template "studio-builder-image"}}
+  <ol>
+    <li>Choose <strong>Record starter</strong>. Keep the three default collections. Add Returns only if the client needs to store return records.</li>
+    <li>Check <strong>Include Shanraq Admin</strong>. Set the brand to <strong>Steppe Market</strong> and choose the Ocean accent. This option is available when creating a new project.</li>
+    <li>Leave the optional request blank. Select <strong>Review starter</strong> and check the proposed resources, Admin settings and work left for your team.</li>
+    <li>Enter <code>steppe-market</code> under <strong>Project folder</strong>. Choose <strong>Approve, test &amp; save locally</strong>. After checks pass, open <strong>Projects</strong> to find the saved project.</li>
+  </ol>
+  <p>For <strong>Download ZIP</strong>, extract the application into <code>app/</code> and put the matching MIT framework in <code>shanraq/</code> beside it. Local saves arrange these two directories for you.</p>
+</section>
+
+<section id="run">
+  <h2>Run the generated project</h2>
+  <p>Open the saved project’s <code>app/</code> directory. Read <code>STUDIO.md</code> and <code>ADMIN.md</code>. Review the handlers, OpenAPI contract, tests, SQL migrations and seed files. Run the following in a terminal from that directory.</p>
+  <pre><code>go test ./...
+go vet ./...</code></pre>
+  <p>For a disposable demo, keep production mode off and leave <code>DATABASE_URL</code> and <code>DB_DRIVER</code> unset. Supply a unique <code>ADMIN_PASSWORD</code> of at least 15 characters through your local environment. Run <code>go run .</code> with port 8080 free. Open <code>http://localhost:8080/admin/</code> and sign in as <code>admin</code>.</p>
+  <p><strong>Check the result.</strong> Create a sample seller, reopen the record and check its name. Restarting clears in-memory records. Follow the <a href="/studio/admin#setup">PostgreSQL setup</a> for persistent data, employees and workflows.</p>
+</section>
+
+<section id="ai">
+  <h2>Plan with an optional model</h2>
+  <p>Use manual planning when the blueprint covers the brief. When you want help mapping a request to available options, configure one supported model in your local environment before starting Studio.</p>
+  <ul>
+    <li><strong>OpenAI</strong> uses <code>OPENAI_API_KEY</code> and <code>STUDIO_OPENAI_MODEL</code>.</li>
+    <li><strong>Anthropic</strong> uses <code>ANTHROPIC_API_KEY</code> and <code>STUDIO_ANTHROPIC_MODEL</code>.</li>
+  </ul>
+  <p>Check <strong>Settings</strong> for available providers. In Builder, choose the planning model and describe one addition. An example request for a marketplace follows.</p>
+  <blockquote>We sell through independent sellers. Add a way to record returns against an order. Flag any refund steps our team still needs to implement.</blockquote>
+  <p>Review the request before selecting <strong>Plan with your model</strong>. The prompt and selected project details go to your provider, who may charge for usage. Use fictional examples and keep credentials and client data out of the brief.</p>
+  <p>Check that the proposal links returns to orders. Recording a return does not issue a refund. Review the remaining integration work before approving a build. To disconnect a model, remove its environment settings and restart Studio.</p>
+</section>
+
+<section id="review">
+  <h2>Review changes to an existing project</h2>
+  <p>Commit your current work. Choose a saved application under <strong>Projects</strong> or start Studio from the package directory with a path to a trusted application.</p>
+  <pre><code>./shnrq studio -project /path/to/app</code></pre>
+  <p>Studio inspects the project and shows the tools that apply. For a supported record resource, review a field validation patch. Check the diff and its tests. Discard the preview if the rule conflicts with your application.</p>
+  <h3>Example from a separate order fulfillment project</h3>
+  <p>Open an <strong>Order fulfillment</strong> build. Choose <strong>Separate warehouse stock</strong> and select <strong>Prepare update</strong>. Review the proposed changes and any SQL plan. Use <strong>Run checks</strong> to inspect the installed revision.</p>
+  <figure class="studio-preview">
+    <a href="/static/studio/desktop-review.jpg"><img src="/static/studio/desktop-review.jpg" width="884" height="631" loading="lazy" alt="Project review with warehouse stock, returns and loyalty options"></a>
+    <figcaption>Project review · Update choices depend on the installed revision.</figcaption>
+  </figure>
+  <p>The first release establishes a baseline. Later checks compare reference builds. Investigate failed checks or slower operations and run acceptance tests against your own code and database. These comparisons are limited to supported fulfillment builds.</p>
+  <h3>Apply an approved patch</h3>
+  <p>Approval provides a review ID. Download and inspect the patch first. To apply it, use the same workspace and project path and replace <code>REVIEW_ID</code> with the ID from Studio.</p>
+  <pre><code>./shnrq studio -project /path/to/app -apply REVIEW_ID</code></pre>
+  <p>Review the local diff and rerun your tests. If you need to undo the patch while the patched files are unchanged, use the following command.</p>
+  <pre><code>./shnrq studio -project /path/to/app -undo REVIEW_ID</code></pre>
+  <p>Undo covers project files. Review, deploy and recover database migrations separately.</p>
+</section>
+
+<section id="handover">
+  <h2>Hand the application to your client</h2>
+  <ol>
+    <li>In <strong>Client handover</strong>, enter the release, client, agency, support contact, service hours and escalation route. Choose <strong>Download draft</strong>.</li>
+    <li>Finish <code>HANDOVER.md</code> and review <code>MAINTENANCE.md</code>. Record acceptance checks, monitoring, recovery targets and a tested rollback procedure.</li>
+    <li>Deliver the agreed application, notices and operating instructions. Transfer access separately. Keep Studio, its license and your provider keys with your team.</li>
+  </ol>
+  <figure class="studio-preview">
+    <a href="/static/studio/desktop-deliver.jpg"><img src="/static/studio/desktop-deliver.jpg" width="843" height="577" loading="lazy" alt="Client handover form with contact details and delivery checklist"></a>
+    <figcaption>Client handover · The draft identifies who supports this release.</figcaption>
+  </figure>
+  <p>The application runs independently. Your team handles localization, deployment, incidents and client support. Report reproducible Studio defects to Shanraq using a minimal example with synthetic data.</p>
+  <a class="more" href="/studio/admin">Continue to Shanraq Admin {{template "arrow"}}</a>
+</section>
+{{end}}

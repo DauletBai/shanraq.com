@@ -1,0 +1,342 @@
+.studio-intro,
+.studio-workspace,
+.studio-notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr);
+  gap: 5%;
+  align-items: center
+}
+
+.studio-intro {
+  position: relative;
+  padding-block: clamp(60px, 6vw, 92px)
+}
+
+.studio-intro::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 26%;
+  background: radial-gradient(circle, var(--dots) 1px, transparent 1.1px) center/19px 19px;
+  mask-image: radial-gradient(ellipse, black 46%, transparent 75%)
+}
+
+.studio-intro h1 {
+  font-size: clamp(2.4rem, 4.9vw, 4rem);
+  letter-spacing: -.05em;
+  margin: 20px 0
+}
+
+.studio-intro .lede {
+  max-width: 39ch;
+  text-wrap: pretty
+}
+
+.studio-intro .actions {
+  justify-content: start;
+  flex-wrap: wrap
+}
+
+.studio-intro .more {
+  margin-top: 22px;
+  font-size: .9rem
+}
+
+.studio-preview {
+  margin: 0;
+  text-align: center;
+  font-size: .84rem;
+  color: var(--muted)
+}
+
+.studio-preview a {
+  display: block;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 12px 30px -5px var(--shadow-color);
+  cursor: zoom-in
+}
+
+:root:not([data-theme=dark]) .preview-dark,
+:root[data-theme=dark] .preview-light {
+  display: none
+}
+
+.studio-preview img {
+  display: block;
+  width: 100%;
+  height: auto
+}
+
+.studio-preview figcaption {
+  margin-top: 16px
+}
+
+.studio-summary {
+  color: var(--ink-soft);
+  font-size: 1.06rem;
+  max-width: 75ch;
+  margin-top: 16px;
+  text-wrap: pretty
+}
+
+.studio-summary + .capabilities,
+.studio-workspace,
+.studio-notes {
+  margin-top: 38px
+}
+
+.studio-workspace {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr)
+}
+
+.studio-desktop h3 {
+  font-size: 1.21rem;
+  font-weight: 620;
+  letter-spacing: -.025em
+}
+
+.studio-desktop p:not(.studio-summary) {
+  color: var(--ink-soft);
+  margin-top: 8px;
+  text-wrap: pretty
+}
+
+.studio-steps p + h3 {
+  margin-top: 20px
+}
+
+.studio-example {
+  margin-top: 32px;
+  padding: 16px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px
+}
+
+.studio-example summary {
+  cursor: pointer;
+  font-weight: 550
+}
+
+.studio-example summary::marker {
+  color: var(--accent)
+}
+
+.studio-example p {
+  max-width: 80ch
+}
+
+.studio-notes {
+  border-top: 1px solid var(--line-strong);
+  padding-top: 32px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start
+}
+
+.studio-terms {
+  border-top: 1px solid var(--line)
+}
+
+.studio-terms .capabilities article {
+  padding: 0;
+  border: 0
+}
+
+.studio-terms h3 {
+  margin-top: 0
+}
+
+.studio-terms .more {
+  margin-top: 16px;
+  text-decoration: none
+}
+
+.studio-terms .more svg {
+  position: static;
+  width: 18px;
+  height: 18px
+}
+
+@media (max-width: 940px) {
+  .studio-terms .capabilities {
+    row-gap: 24px
+  }
+
+  .studio-intro .btn {
+    padding-inline: 12px;
+    font-size: .875rem
+  }
+}
+
+@media (max-width: 800px) {
+  .studio-intro,
+  .studio-workspace,
+  .studio-notes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px
+  }
+
+  .studio-intro {
+    padding-block: 44px;
+    text-align: center
+  }
+
+  .studio-intro h1 {
+    font-size: clamp(2rem, 11vw, 3.6rem)
+  }
+
+  .studio-intro .actions {
+    justify-content: center
+  }
+
+  .studio-intro .lede,
+  .studio-intro .more,
+  .studio-preview {
+    margin-inline: auto
+  }
+
+  .studio-preview {
+    max-width: 580px
+  }
+
+  .studio-intro::before {
+    inset: 36% 0 0
+  }
+}
+
+@media (max-width: 360px) {
+  .studio-intro .btn {
+    width: 100%
+  }
+}
+
+.features .section-head {
+  margin-bottom: 16px
+}
+
+.product-guide article {
+  min-width: 0;
+  overflow-wrap: anywhere
+}
+
+.guide-switch {
+  display: flex;
+  gap: clamp(12px, 3vw, 26px);
+  flex-wrap: wrap;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+  font-size: .91rem
+}
+
+.guide-switch a {
+  position: relative;
+  padding-bottom: 10px;
+  text-decoration: none;
+  color: var(--ink-soft)
+}
+
+.guide-switch a[aria-current] {
+  color: var(--accent);
+  font-weight: 550
+}
+
+.product-guide h3 {
+  margin-top: 28px;
+  font-size: 1.18rem;
+  letter-spacing: -.02em
+}
+
+.product-guide :is(ul, ol) {
+  padding-left: 1.45em;
+  margin-block: 18px
+}
+
+.product-guide :is(li, dd, blockquote) {
+  color: var(--ink-soft);
+  line-height: 1.7
+}
+
+.product-guide li {
+  padding-left: .4em;
+  margin-bottom: 12px
+}
+
+.product-guide li::marker {
+  color: var(--accent);
+  font-weight: 600
+}
+
+.product-guide :is(strong, dt) {
+  font-weight: 600;
+  color: var(--ink)
+}
+
+.product-guide li code {
+  font-size: .9em;
+  color: var(--ink)
+}
+
+.product-guide :is(.guide-note, blockquote) {
+  margin: 24px 0;
+  padding: 16px 20px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  font-size: 1rem
+}
+
+.product-guide .studio-preview {
+  margin: 28px auto
+}
+
+.product-guide .studio-preview a,
+.product-guide .more {
+  text-decoration: none
+}
+
+.product-guide .studio-example {
+  margin-top: 10px
+}
+
+.product-guide .studio-example p {
+  margin-bottom: 0
+}
+
+.guide-roles {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 12px 26px;
+  margin: 22px 0
+}
+
+.guide-roles dd {
+  margin: 0
+}
+
+@media (max-width: 800px) {
+  .product-guide aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 12px
+  }
+
+  .product-guide aside a {
+    padding-block: 7px
+  }
+
+  .product-guide pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 14px
+  }
+
+  .guide-switch {
+    font-size: .84rem
+  }
+
+  .product-guide article p {
+    font-size: 1rem
+  }
+}

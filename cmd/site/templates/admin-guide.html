@@ -1,0 +1,131 @@
+{{define "admin-guide"}}
+<h1>Shanraq Admin</h1>
+<p>Imagine a marketplace where employees register sellers and an owner reviews activation requests. This walkthrough covers the setup, a sample approval and the day-to-day work of running the catalog.</p>
+<p class="guide-note"><strong>Where Admin runs.</strong> Your developer includes the panel when generating a new application in <a href="/studio/desktop#project">Studio Desktop</a>. Staff open the application’s <code>/admin/</code> address in a browser. They do not need a Studio installation or an AI account.</p>
+
+<section id="setup">
+  <h2>Open the right kind of project</h2>
+  <p>For this walkthrough, start with the <strong>Marketplace</strong> record starter and include Admin. The <a href="/studio/desktop#run">in-memory demo</a> lets you try editing records. It resets on restart. The remaining steps use a PostgreSQL record project. Connected applications have their own workflows, membership and ownership rules.</p>
+  <h3>For the developer</h3>
+  <ol>
+    <li>Read the generated <code>ADMIN.md</code>. Set up a dedicated staging database and register a PostgreSQL driver for <code>database/sql</code> in the application. Run the project tests and review the generated migrations before applying them.</li>
+    <li>Configure <code>DB_DRIVER</code> and <code>DATABASE_URL</code> for that database. Use the generated instructions for the runtime role, host settings and HTTPS. Build the application and initialize the first owner once with <code>-admin-init</code>, supplying the password through standard input.</li>
+    <li>Check <code>/readyz</code>, sign in at <code>/admin/</code> as the owner and confirm the expected collections. Create a test seller and restart the staging app. The record should still be there.</li>
+  </ol>
+  <p>Before delivery, you can replace the mark in <code>admin/mark.svg</code> and update <code>admin/brand.json</code>. Rebuild the application to apply those changes.</p>
+</section>
+
+<section id="access">
+  <h2>Give employees the right access</h2>
+  <p>As the owner, open <strong>Employees</strong> and select <strong>Add employee</strong>. Enter a username and an initial password, choose a role and review additional grants before selecting <strong>Create account</strong>.</p>
+  <dl class="guide-roles">
+    <dt>Viewer</dt><dd>Reads records. Use for a colleague checking the catalog.</dd>
+    <dt>Editor</dt><dd>Creates and changes records. Use for the seller registration exercise.</dd>
+    <dt>Auditor</dt><dd>Reads records and the audit log. Use to investigate who changed a record.</dd>
+    <dt>Owner</dt><dd>Manages staff, workflows, pages, data transfers, backups and monitoring. Set up during initialization.</dd>
+  </dl>
+  <p>Open a separate browser profile as the editor. Check that the editor can create a test record and cannot manage employees. Import requires write access. Editing an employee account revokes its active sessions.</p>
+  <p class="guide-note"><strong>Access scope.</strong> Roles apply across collections within one trusted organization. A shared database for unrelated clients needs additional tenant and ownership checks in the application.</p>
+</section>
+
+<section id="records">
+  <h2>Manage a seller and its products</h2>
+  <ol>
+    <li>In <strong>Sellers</strong>, choose <strong>New record</strong>. Enter <strong>Demo seller 1</strong>, set <strong>Active</strong> to <strong>No</strong> and select <strong>Create record</strong>. Keep this record for the workflow test.</li>
+    <li>In <strong>Products</strong>, create a sample product. Use <strong>Find</strong> to select its seller by name or ID. Return to the seller and follow the related product link to verify the relationship.</li>
+    <li>Search for <strong>Demo seller</strong>. Under <strong>Filters</strong>, choose inactive sellers and select <strong>Apply</strong>. Every condition must match.</li>
+  </ol>
+  <h3>Bulk edits and recovery</h3>
+  <p>Select up to 20 rows on the current page and choose <strong>Update field</strong> to set one value across the selection. If another employee changed a selected record, the batch fails together. Refresh and review the selection again.</p>
+  <p>Try <strong>Move to trash</strong> on a spare seller without products. In <strong>Trash</strong>, select it and restore it. Check that the original ID returns. Reassign or remove active children before deleting a parent. Restore the parent first when recovering a group.</p>
+  <h3>Transfer records</h3>
+  <p>Open <strong>Import</strong> and check <strong>View JSON format</strong>. For the sellers collection, save this sample as a UTF-8 JSON file. Review the validated count before confirming.</p>
+  <pre><code>{"Resource":"sellers","Rows":[{"name":"Steppe","active":true}]}</code></pre>
+  <p>Import appends rows with new IDs. Verify links in the destination. <strong>Export</strong> includes every active row in the collection, even when the view is filtered. Use <strong>Export next</strong> until all batches are saved. For a complete recovery point, use <a href="#backup">Backup &amp; recovery</a>.</p>
+</section>
+
+<section id="workflows">
+  <h2>Test a seller approval</h2>
+  <p>As the owner, open <strong>Workflows</strong> and choose <strong>New workflow</strong>. The goal is to propose activating each new demo seller for the owner to review.</p>
+  <ol>
+    <li>Name the rule <strong>Activate new sellers</strong>. Choose <strong>Sellers</strong> and the <strong>Record created</strong> event.</li>
+    <li>Set the condition to <strong>Name</strong> contains <strong>Demo seller</strong>. Text matching is case-sensitive. Choose <strong>Request approval</strong>, target <strong>Active</strong> and set the new value to <strong>Yes</strong>.</li>
+    <li>Choose the inactive seller from the earlier exercise. Select <strong>Test workflow</strong>. Expect a match. The test checks conditions without changing the record.</li>
+    <li>Check <strong>Enable on save</strong> and save the workflow. As the editor, create <strong>Demo seller 2</strong> with Active set to No. Enabling a rule affects future events only.</li>
+  </ol>
+  <figure class="studio-preview">
+    <a href="/static/studio/admin-workflow-editor.jpg"><img src="/static/studio/admin-workflow-editor.jpg" loading="lazy" width="1123" height="936" alt="New workflow with a seller name condition and a matching test for the Active field"></a>
+    <figcaption>Test workflow · The preview shows which change would require approval.</figcaption>
+  </figure>
+  <p>Open <strong>Workflows → Inbox</strong> as the owner. The seller already exists. Only activation is pending. Explore each outcome below before trying it in the application.</p>
+  <details class="studio-example">
+    <summary>Approve the request</summary>
+    <p>The seller becomes active. Reopen the seller, check <strong>Active</strong> and inspect <strong>Run history</strong> for the decision.</p>
+  </details>
+  <details class="studio-example">
+    <summary>Reject the request</summary>
+    <p>The seller stays in the catalog with Active set to No. The editor can see the decision in Notifications. Rejecting a request does not delete the record.</p>
+  </details>
+  <details class="studio-example">
+    <summary>The seller changed during review</summary>
+    <p>The old approval can no longer apply. Reject the stale request and review the latest record. The same protection applies if the rule changes or is paused.</p>
+  </details>
+  <p>For a reminder, use <strong>Create a task</strong>. For an automatic change, use <strong>Update a field</strong>. A workflow does not prevent direct edits by authorized staff. Enforce mandatory separation of duties in your business logic.</p>
+</section>
+
+<section id="notifications">
+  <h2>Follow up with the team</h2>
+  <p>Open <strong>Notifications</strong> from the bell. As owner, choose <strong>Notify employee</strong> and send the editor a task to check the seller’s catalog. The editor opens <strong>Open tasks</strong> and completes it. The sender receives confirmation.</p>
+  <p>Marking a message read leaves a task open. Resolve workflow decisions in <strong>Workflows</strong>. Schedule personal reminders in local time and cancel them under <strong>Scheduled</strong>. Optional email alerts require a configured mail relay, an application key, a verified recovery address and individual opt-in.</p>
+</section>
+
+<section id="analytics">
+  <h2>Read the dashboard and export a report</h2>
+  <p>Open <strong>Dashboard</strong> and choose <strong>Sellers</strong>. Select a 7, 30 or 90-day period and an end date. With audit access you can compare changes with the preceding period of equal length. Use <strong>Customize</strong> to choose widgets and a default period for this browser.</p>
+  {{template "studio-dashboard-image"}}
+  <p>In the sample, 1,612 records are active across collections. The 1,593 changes count activity over a period. Editing a seller can increase activity without adding a seller. Changing the date leaves the current totals intact.</p>
+  <p>Open <strong>Reports</strong> to inspect the daily table. Users with export access can download permitted aggregates as CSV. Order activity counts record changes and cannot be used as a revenue figure.</p>
+</section>
+
+<section id="builder">
+  <h2>Publish a seller workspace</h2>
+  <ol>
+    <li>Open <strong>Visual builder</strong> as owner. Start a new page, then open <strong>Page settings</strong> and name it <strong>Sellers workspace</strong>.</li>
+    <li>Add an <strong>Activity</strong> chart and a <strong>Breakdown</strong> for Sellers. Place a <strong>Table</strong> below them and choose the Name and Active columns. Add a <strong>Create form</strong> for editors.</li>
+    <li>Choose <strong>Preview</strong> to check live data with interactions disabled. Select <strong>Save draft</strong> to keep changes private. When ready, choose <strong>Publish</strong>.</li>
+  </ol>
+  <figure class="studio-preview">
+    <a href="/static/studio/admin-visual-builder.jpg"><img src="/static/studio/admin-visual-builder.jpg" loading="lazy" width="1152" height="856" alt="Visual builder arranging seller activity, a breakdown and a table on one page"></a>
+    <figcaption>Visual builder · Arrange up to 12 blocks on a page.</figcaption>
+  </figure>
+  <p>Refresh the team menu and open the page under <strong>Pages</strong>. Check it as a viewer. The form requires write access and the activity chart requires audit access. To reuse a past layout, load a revision from version history and publish it again. Export a layout as JSON to move its design to a compatible project without copying records.</p>
+</section>
+
+<section id="media">
+  <h2>Attach product files</h2>
+  <p>Configure permanent private storage with <code>ADMIN_FILES_DIR</code>. As an editor, open <strong>Files &amp; media</strong>, create a folder and select <strong>Upload files</strong>. Each JPG, PNG, PDF or TXT file may be up to 8 MiB. Images may contain up to 12 megapixels.</p>
+  <figure class="studio-preview">
+    <a href="/static/studio/admin-media-library.jpg"><img src="/static/studio/admin-media-library.jpg" loading="lazy" width="1181" height="804" alt="Private images, a PDF and notes in the Product photos folder"></a>
+    <figcaption>Files &amp; media · Uploads start private, even inside an attachment.</figcaption>
+  </figure>
+  <p>Choose <strong>Attach</strong> and select an active product. Check <strong>Files</strong> on that record. The link alone grants no access. <strong>Share with team</strong> allows every account with read access to download the original. <strong>Make private</strong> stops future downloads. Restoring a trashed file returns it to My files as private.</p>
+</section>
+
+<section id="backup">
+  <h2>Back up and rehearse recovery</h2>
+  <ol>
+    <li>Have the developer configure compatible PostgreSQL client tools, a dedicated private <code>ADMIN_BACKUP_DIR</code> and a persistent <code>ADMIN_BACKUP_KEY</code>. Keep a separate offline copy of the key.</li>
+    <li>As owner, select <strong>Backup &amp; recovery → Create backup</strong>. Wait for <strong>Verified</strong>. Choose manual runs or schedule backups every 6 or 12 hours, daily or weekly. Keep finished encrypted archives off site.</li>
+    <li>Follow the recovery drill in <code>ADMIN.md</code> on an isolated host with the matching build. Restore into a fresh database and directory. Sign in again, check the sample seller, open an attachment and confirm the published page.</li>
+  </ol>
+  <p>Each recovery point covers the database and registered media, including private and trashed files. Keep your build, configuration and keys separately. Sessions, API tokens and backup schedules are excluded. Verification alone cannot establish how long a full restore will take.</p>
+</section>
+
+<section id="health">
+  <h2>Check system health</h2>
+  <p>As owner, open <strong>System health</strong>. For a slow application, compare mean HTTP response time with the database probe and connection pool waits. Check server errors and queued jobs. For a storage alert, inspect space on the media and backup volumes and verify the latest backup.</p>
+  <p>Samples arrive every ten seconds. Each process retains 15 minutes of history in memory. A restart clears it. Disk readings are available on macOS and Linux. Arrange longer-term monitoring with the application operator.</p>
+  <p>Before sign-off, repeat the seller approval with client staff and record who will handle recovery and support.</p>
+  <a class="more" href="/studio/desktop#handover">Prepare the client handover {{template "arrow"}}</a>
+</section>
+{{end}}

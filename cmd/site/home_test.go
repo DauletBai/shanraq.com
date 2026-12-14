@@ -24,7 +24,7 @@ func TestHomeNavigation(t *testing.T) {
 				w := httptest.NewRecorder()
 				h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 				if w.Code != 200 {
-					t.Errorf("homepage links to %s which returned %d", path, w.Code)
+					t.Errorf("site links to %s which returned %d", path, w.Code)
 				}
 				pages[path] = w.Body.String()
 				return pages[path]
@@ -38,10 +38,31 @@ func TestHomeNavigation(t *testing.T) {
 					t.Errorf("overview missing documentation topic %q", section[1])
 				}
 			}
-			for _, link := range regexp.MustCompile(`href="(/[^"]*)"`).FindAllStringSubmatch(home, -1) {
-				path, id, fragment := strings.Cut(link[1], "#")
-				if body := get(path); fragment && !strings.Contains(body, `id="`+id+`"`) {
-					t.Errorf("missing target for %s", link[1])
+			studio := get("/studio")
+			if !strings.Contains(main, `href="/studio"`) || !strings.Contains(studio, `href="/studio" aria-current="page"`) {
+				t.Error("expected a Studio overview link and active navigation item")
+			}
+			links := regexp.MustCompile(`(?:href|src)="([/#][^"]*)"`)
+			for _, source := range []string{"/", "/studio", "/studio/desktop", "/studio/admin"} {
+				html := get(source)
+				header, _, _ := strings.Cut(html, "</header>")
+				if !strings.Contains(header, `href="https://github.com/DauletBai/shanraq.com"`) {
+					t.Errorf("missing GitHub link in header on %s", source)
+				}
+				if strings.HasPrefix(source, "/studio/") {
+					overview, _, _ := strings.Cut(studio, "</main>")
+					if !strings.Contains(overview, `href="`+source+`"`) || !strings.Contains(html, `class="guide wrap product-guide"`) {
+						t.Errorf("expected a guide linked from Studio at %s", source)
+					}
+				}
+				for _, link := range links.FindAllStringSubmatch(html, -1) {
+					path, id, fragment := strings.Cut(link[1], "#")
+					if path == "" {
+						path = source
+					}
+					if body := get(path); fragment && !strings.Contains(body, `id="`+id+`"`) {
+						t.Errorf("missing target for %s on %s", link[1], source)
+					}
 				}
 			}
 			for _, path := range []string{"/api/docs", "/examples/realtime"} {
@@ -62,9 +83,15 @@ func TestHomeNavigation(t *testing.T) {
 				icons[drawing] = true
 			}
 			first, _, _ := strings.Cut(nav, "</div>")
-			if !strings.Contains(first, `href="/docs"`) || !strings.Contains(first, `href="https://github.com/DauletBai/shanraq.com"`) ||
+			if !strings.Contains(first, `href="/docs"`) || !strings.Contains(first, `href="/studio"`) ||
+				strings.Contains(nav, "github.com") ||
 				!strings.Contains(signature, "Shanraq.com — Web Framework") {
-				t.Error("expected documentation and GitHub together above the footer signature")
+				t.Error("expected Documentation and Studio in the footer with GitHub only in the header")
+			}
+			for _, column := range strings.Split(nav, "<div>")[1:] {
+				if count := strings.Count(column, "<a "); count != 5 {
+					t.Errorf("footer column has %d links, want 5", count)
+				}
 			}
 		})
 	}
