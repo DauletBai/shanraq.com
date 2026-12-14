@@ -1,14 +1,17 @@
 {{define "studio"}}
 <section class="wrap studio-intro" aria-labelledby="studio">
   <div>
-    <div class="version"><i></i> Commercial package <span></span> Internal preview</div>
+    <div class="version"><i></i> Commercial package <span></span> Interactive demo</div>
     <h1 id="studio">Shanraq <em>Studio</em></h1>
     <p class="lede">Build Go applications on your own computer. Generate editable code, review changes and deliver a branded admin panel that runs on your client’s server.</p>
     <div class="actions">
-      <a class="btn primary" href="/studio/desktop">Desktop guide {{template "arrow"}}</a>
-      <a class="btn" href="/studio/admin">Admin guide</a>
+      <a class="btn primary" href="https://studio.shanraq.com/">Try live demo {{template "arrow"}}</a>
+      <a class="btn" href="#licensing">Licensing &amp; support</a>
     </div>
-    <a class="more" href="#licensing">Licensing &amp; support {{template "arrow"}}</a>
+    <div class="studio-guides">
+      <a class="more" href="/studio/desktop">Desktop guide {{template "arrow"}}</a>
+      <a class="more" href="/studio/admin">Admin guide {{template "arrow"}}</a>
+    </div>
   </div>
   {{template "studio-dashboard-image"}}
 </section>
@@ -109,7 +112,7 @@
 
 <section class="wrap features studio-terms" aria-labelledby="licensing">
   <h2 id="licensing">Licensing &amp; support<em>.</em></h2>
-  <p class="studio-summary">Studio is in internal preview. Pricing and final commercial terms are pending.</p>
+  <p class="studio-summary">The free browser demo lets you customize eight templates and try workflows with sample data. Sessions last up to 30 minutes and expire after 10 minutes of inactivity. Code generation and export are exclusive to Desktop. Pricing and final commercial terms are pending.</p>
   <div class="capabilities">
     <article>
       <h3>Free framework</h3>

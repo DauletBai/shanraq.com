@@ -73,6 +73,9 @@ func TestHomeNavigation(t *testing.T) {
 				}
 			}
 			studio := get("/studio")
+			if !strings.Contains(studio, `href="https://studio.shanraq.com/"`) {
+				t.Error("Studio should link to the interactive demo")
+			}
 			if !strings.Contains(main, `href="/studio"`) || !strings.Contains(studio, `href="/studio" aria-current="page"`) {
 				t.Error("expected a Studio overview link and active navigation item")
 			}

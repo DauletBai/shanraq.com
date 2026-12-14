@@ -37,8 +37,14 @@
   flex-wrap: wrap
 }
 
+.studio-guides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 22px
+}
+
 .studio-intro .more {
-  margin-top: 22px;
   font-size: .9rem
 }
 
@@ -187,12 +193,12 @@
     font-size: clamp(2rem, 11vw, 3.6rem)
   }
 
+  .studio-guides,
   .studio-intro .actions {
     justify-content: center
   }
 
   .studio-intro .lede,
-  .studio-intro .more,
   .studio-preview {
     margin-inline: auto
   }
