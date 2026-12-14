@@ -76,6 +76,11 @@ func TestHomeNavigation(t *testing.T) {
 			if !strings.Contains(studio, `href="https://studio.shanraq.com/"`) {
 				t.Error("Studio should link to the interactive demo")
 			}
+			for _, path := range []string{"/studio", "/studio/desktop"} {
+				if !strings.Contains(get(path), `href="https://studio.shanraq.com/ai"`) {
+					t.Errorf("missing AI simulation on %s", path)
+				}
+			}
 			for _, path := range []string{"/studio", "/studio/admin"} {
 				if !strings.Contains(get(path), `href="https://studio.shanraq.com/admin"`) {
 					t.Errorf("missing interactive Admin demo on %s", path)
