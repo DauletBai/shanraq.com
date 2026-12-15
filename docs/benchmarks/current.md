@@ -1,12 +1,12 @@
-# Seven-server HTTP comparison
+# Nine-server HTTP comparison
 
-[Shanraq 4849d2fb](https://github.com/DauletBai/shanraq.com/tree/4849d2fb366c446b1809f66f40293ea9063b412a) · [CI run 49495358283](https://github.com/DauletBai/shanraq.com/actions/runs/49495358283) · 2026-12-15 UTC
+[Shanraq d042fa11](https://github.com/DauletBai/shanraq.com/tree/d042fa11ff59c10127963c05a50523dac2506351) · [CI run 49522624217](https://github.com/DauletBai/shanraq.com/actions/runs/49522624217) · 2026-12-15 UTC
 
 go1.27.5 · linux/amd64 · INTEL(R) XEON(R) PLATINUM 8573C · 4 logical CPUs · GOMAXPROCS=2
 
 [All samples](../../cmd/site/static/benchmarks.json) · [Methodology](../performance.md#cold-and-warm-http-benchmarks)
 
-SHA-256 `fcfd598dd732be83c02e54fdeb86f2dc2039e800984744afd17e3a6edc584eef`
+SHA-256 `34c4686ca27c36388a27094825f76e7668cdd13b9d04f86c132e6e761e107d79`
 
 Medians over seven rounds. Cold measures the first response. Warm columns use eight workers.
 
@@ -14,22 +14,26 @@ Medians over seven rounds. Cold measures the first response. Warm columns use ei
 
 | Server | Cold (µs) | Warm requests/s | Warm p95 (µs) |
 | --- | ---: | ---: | ---: |
-| Shanraq | 447.68 | 51942 | 369.77 |
-| net-http | 476.23 | 50767 | 377.28 |
-| Chi-v5.5.0 | 485.67 | 49835 | 379.85 |
-| Gin-v1.12.0 | 473.49 | 51439 | 382.32 |
-| Echo-v5.5.0 | 492.34 | 50939 | 385.20 |
-| Fiber-v3.7.0 | 478.12 | 56032 | 324.98 |
-| Goravel-Gin-v1.18.1 | 577.02 | 47131 | 416.10 |
+| Shanraq | 413.69 | 53436 | 358.58 |
+| net-http | 436.20 | 51908 | 361.54 |
+| Chi-v5.5.0 | 467.46 | 50995 | 384.43 |
+| Gin-v1.12.0 | 445.72 | 52159 | 358.46 |
+| Echo-v5.5.0 | 469.31 | 52322 | 356.92 |
+| Fiber-v3.7.0 | 418.15 | 58816 | 308.41 |
+| Goravel-Gin-v1.18.1 | 555.72 | 48143 | 397.21 |
+| Laravel-Go-v0.3.0 | 474.88 | 41733 | 526.41 |
+| Shanraq-Read | 401.06 | 57740 | 324.99 |
 
 ## GET /items
 
 | Server | Cold (µs) | Warm requests/s | Warm p95 (µs) |
 | --- | ---: | ---: | ---: |
-| Shanraq | 399.37 | 51066 | 374.89 |
-| net-http | 471.06 | 47643 | 378.63 |
-| Chi-v5.5.0 | 454.26 | 47104 | 396.28 |
-| Gin-v1.12.0 | 471.08 | 46839 | 392.11 |
-| Echo-v5.5.0 | 511.39 | 48377 | 387.90 |
-| Fiber-v3.7.0 | 488.66 | 56764 | 324.61 |
-| Goravel-Gin-v1.18.1 | 554.50 | 44503 | 426.87 |
+| Shanraq | 393.89 | 52594 | 365.84 |
+| net-http | 446.00 | 49327 | 387.04 |
+| Chi-v5.5.0 | 452.66 | 48633 | 385.62 |
+| Gin-v1.12.0 | 496.13 | 49332 | 382.85 |
+| Echo-v5.5.0 | 497.59 | 49083 | 377.51 |
+| Fiber-v3.7.0 | 476.55 | 58631 | 315.19 |
+| Goravel-Gin-v1.18.1 | 552.31 | 45917 | 408.59 |
+| Laravel-Go-v0.3.0 | 481.80 | 39370 | 544.87 |
+| Shanraq-Read | 409.86 | 57540 | 317.55 |
