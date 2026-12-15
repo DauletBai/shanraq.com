@@ -83,6 +83,7 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		}
 		rates := map[string][]float64{}
 		var previous time.Time
+		var coldStarts, timedRequests int
 		for i, run := range runs {
 			revision := latestM2
 			if i < 2 {
@@ -97,7 +98,11 @@ func TestBenchmarkSnapshot(t *testing.T) {
 				t.Fatal("invalid series metadata", i)
 			}
 			previous = r.Date
+			for _, c := range r.Cold {
+				coldStarts += len(c.First)
+			}
 			for _, group := range r.Groups {
+				timedRequests += len(group.Runs) * r.Requests
 				if group.Workers != 8 {
 					continue
 				}
@@ -111,7 +116,13 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		if err != nil || !strings.Contains(string(doc), fmt.Sprintf("%x", sha256.Sum256(raw))) {
 			t.Fatal("check peak table and digest against the raw reports")
 		}
-		home := get("/")
+		plain := strings.ReplaceAll(string(doc), ",", "")
+		for _, total := range []string{fmt.Sprintf("**%d cold starts**", coldStarts), fmt.Sprintf("**%d timed warm requests**", timedRequests)} {
+			if !strings.Contains(plain, total) {
+				t.Errorf("missing combined total %s", total)
+			}
+		}
+		home := strings.ReplaceAll(get("/"), ",", "")
 		for key, samples := range rates {
 			peak := slices.Max(samples)
 			index := slices.Index(samples, peak)
@@ -120,13 +131,13 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			server, path, _ := strings.Cut(key, "/items")
 			if path == "/42" && (server == "Shanraq" || server == "Shanraq-Read") {
 				for _, value := range []float64{peak, median} {
-					if !strings.Contains(strings.ReplaceAll(home, ",", ""), fmt.Sprintf("%.0f", value)) {
+					if !strings.Contains(home, fmt.Sprintf("%.0f", value)) {
 						t.Errorf("homepage missing %s rate %.0f", key, value)
 					}
 				}
 			}
 			cell := fmt.Sprintf("| %.0f | %.0f | %d.%d |", peak, median, index/7+1, index%7+1)
-			if !strings.Contains(strings.ReplaceAll(string(doc), ",", ""), cell) {
+			if !strings.Contains(plain, cell) {
 				t.Errorf("documented results missing %s %s", key, cell)
 			}
 		}

@@ -153,8 +153,10 @@ the same two routes, pinned dependencies and measurement protocol.
   changes only the site and documentation. The server implementations,
   benchmark code and module files are identical. Linux results stay separate.
 - Six runs of seven rounds give 42 observations per configuration, route
-  and worker count. The full comparison includes **504 cold starts** and
-  **10,080,000 timed warm requests**. All six runs are included.
+  and worker count. Across all six runs, 9 servers × 2 routes × 42 rounds
+  yield **756 cold starts**. Two worker counts and 10,000 timed requests
+  per batch yield **15,120,000 timed warm requests**. The four additional
+  runs alone account for 504 cold starts and 10,080,000 timed warm requests.
 - **Peak** is the highest measured requests/s for a complete batch of
   10,000 verified requests, selected independently for every row and route.
   **Run.round** identifies that batch in the JSON, counting from 1.
