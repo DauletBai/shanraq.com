@@ -258,6 +258,10 @@ Run `make perf-pair` to [compare two Shanraq revisions](docs/performance.md#comp
 offline. The report includes first-request time, process launch through first
 response, steady-state latency, throughput and server allocations.
 
+Run `make perf-generated` to [measure generated JSON](docs/performance.md#generated-json-benchmarks)
+offline. It builds the same application twice and compares handlers, cold
+starts and warm HTTP requests for one record, a list and a versioned page.
+
 Run `make perf` to measure local HTTP throughput and p50, p95 and p99
 latency for text, JSON and templates. Open `bin/perf/current.json` in
 the [report viewer](http://localhost:8080/docs#performance) with the docs
@@ -322,6 +326,7 @@ PostgreSQL worker, scheduler and SMTP transport.
 | `internal/notifications/<name>/` | Edit the typed input, translated text and HTML templates and rendering test. |
 | `internal/products/postgres.go` | Edit the typed repository and parameterized queries together with the schema. |
 | `internal/products/api.go` | Review the API columns and full input decoder. |
+| `internal/products/json_gen.go` | Typed JSON response encoder. Update it with [`shnrq json products`](docs/cli.md#generate-a-json-encoder) in the current checkout. |
 | `internal/products/resource_test.go` | Extend the creation and contract tests. |
 | `migrations/*.up.sql`, `*.down.sql` | Review the SQL before applying it. Create additional migrations for later changes. |
 | `seeds/*.sql` | Review or replace development data before first use. |
@@ -329,7 +334,7 @@ PostgreSQL worker, scheduler and SMTP transport.
 
 Run resource commands from the application root. Existing resource directories
 are never replaced. Wiring is deterministic and uses explicit constructors.
-There is no runtime service registry. Only `routes_gen.go` is regenerated.
+There is no runtime service registry. The `wire` command only regenerates `routes_gen.go`.
 
 ## Write a handler without the CLI
 

@@ -16,6 +16,12 @@ products** to read the result. The explorer sends real requests to this
 application. The starter shares an in-memory store between the original
 and versioned routes. A restart clears that store.
 
+The current checkout generates a [typed response encoder](cli.md#generate-a-json-encoder)
+for each new resource. Both APIs use it for single models, including
+successful creates and updates. Collections keep their existing shape,
+an array on the original routes and an object with `items` and `next_cursor`
+on versioned routes. Input decoding, validation and OpenAPI stay unchanged.
+
 The framework checkout has its own [tea demo](http://127.0.0.1:8080/api/docs)
 when running `go run ./cmd/site` in development. Its editable collection is
 independent of the read-only menu. A tiyn is one hundredth of a Kazakhstani

@@ -17,6 +17,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-generated` | Compare the same generated application with and without its typed JSON encoder | `generated.json` |
 | `make perf-pair` | Compare cold and warm runs of two Shanraq revisions offline | `pair.json` |
 | `make perf-independent` | Compare cold and warm runs against pinned releases | `independent.json`, `modules.txt` |
 | `make perf-frameworks` | Compare seven servers on one parameterized JSON route | `frameworks.json` |
@@ -234,6 +235,78 @@ substantially even for the string controls. For example, the 16 KiB case
 ranged from 16.6 to 32.8 µs before and 16.6 to 43.2 µs after. All observations,
 including outliers, contribute to the medians.
 
+## Generated JSON benchmarks
+
+Performance Optimization III moves field selection and JSON key generation
+into [the resource generator](cli.md#generate-a-json-encoder). Run
+`make perf-generated` in a clean checkout on Linux or macOS with Bash,
+Git and Go 1.27.5. The script works offline and removes its temporary app
+on exit. The two builds use the same framework, store and routes. The
+reference omits only `internal/products/json_gen.go`.
+
+The script first times the complete handler, including routing and the
+in-memory store, with a reusable request and a writer that discards bytes.
+It checks the response before each benchmark. Each variant runs four times
+at 300 ms per sample, in two pairs with the order reversed.
+
+The HTTP test uses the [paired protocol](#compare-two-revisions) with
+three routes. Each build serves one product, a list of 20 products and a
+versioned page of 20 products. Each row includes a quoted UTF-8 name, an
+integer price and a boolean. The client checks the response against
+`encoding/json/v2` and probes a second ID after the first request.
+The server never marshals the expected bytes before that request.
+Each build and route gets 64 fresh processes and eight warm batches per
+worker count. Each batch measures 10,000 requests after 500 warmups.
+The script prints handler results and writes the complete HTTP samples
+to `bin/perf/generated.json`.
+
+### Generated resource results
+
+[HTTP samples](benchmarks/f611da1.json) and [handler measurements](benchmarks/f611da1-handlers.txt)
+come from [one CI job](https://github.com/DauletBai/shanraq.com/actions/runs/49483592847/job/152332838358)
+on `f611da1`, Linux amd64, Intel Xeon 6975P-C, four logical CPUs,
+Go 1.27.5 and `GOMAXPROCS=2` per process. Each pair shows the median
+without the generated file followed by the median with it. The
+[seven-server charts](https://shanraq.com/benchmarks) still use the
+published release candidate.
+
+| Handler | Time, ns/op | Bytes/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| Record | 379.7 → 323.05 | 48 → 48 | 2 → 2 |
+| List | 2,829.5 → 2,228 | 1,136 → 1,136 | 4 → 4 |
+| Page | 8,094.5 → 4,284 | 1,408 → 1,360 | 7 → 6 |
+
+| Cold GET | First request, µs | Process launch through first response, µs |
+| --- | ---: | ---: |
+| `/api/products/1` | 298.4 → 273.4 | 2,181.2 → 2,150.3 |
+| `/api/products` | 320.5 → 297.0 | 2,194.6 → 2,161.9 |
+| `/api/v1/products?limit=20` | 368.0 → 302.9 | 2,282.0 → 2,176.2 |
+
+| Warm GET | Workers | Requests/s | p95, µs | p99, µs | Server allocations/request |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Record | 1 | 18,239 → 18,569 | 77.4 → 76.0 | 91.6 → 90.2 | 20.00 → 20.00 |
+| Record | 8 | 83,334 → 85,814 | 186.1 → 182.8 | 439.9 → 419.9 | 20.01 → 20.01 |
+| List | 1 | 15,853 → 16,306 | 87.9 → 85.8 | 104.7 → 101.8 | 22.01 → 22.02 |
+| List | 8 | 70,829 → 71,669 | 222.8 → 223.7 | 490.6 → 482.9 | 22.01 → 22.01 |
+| Page | 1 | 13,683 → 15,351 | 99.4 → 90.2 | 116.3 → 107.6 | 25.02 → 24.01 |
+| Page | 8 | 60,293 → 69,827 | 264.7 → 233.1 | 530.0 → 494.4 | 25.02 → 24.02 |
+
+The versioned page saw the largest improvement. Its handler took 47.1%
+less time and saved one allocation. Throughput over HTTP rose by 15.8%
+at eight workers. The original list already had an optimized record path.
+Its throughput rose by 1.2% at eight workers while p95 rose by 0.9 µs.
+Small differences can change direction on another run.
+
+A [separate Apple M2 run](benchmarks/f611da1-macos.json) from the same
+commit used macOS arm64 and Go 1.27.5. With eight workers the page rose
+from 37,386 to 41,201 requests/s and the record rose from 54,363 to 59,685.
+The list fell from 49,819 to 48,458 requests/s (−2.7%). Its first request
+also took longer, 405.0 → 459.2 µs. With one worker the record fell from
+14,497 to 14,219 requests/s. An earlier development run that overlapped
+other tests also saw lower list throughput at eight workers (40,051 →
+37,073 requests/s). Recheck this route on deployment hardware before
+assuming a throughput gain.
+
 ## Response optimization
 
 Shanraq renders JSON and HTML before committing headers. A render failure
@@ -243,7 +316,14 @@ capacity up to 64 KiB. This cap applies to individual buffers and does
 not limit response size or total memory.
 
 The core and versioned APIs share [one response encoder](../internal/respond/).
-For plain records, the handler checks the type and prepares JSON keys and
+At registration the handler looks for a typed encoder for the exact model.
+Generated encoders access fields directly and append to a request-local
+buffer. A custom JSON or text marshaler takes precedence. A wrapper that
+embeds the model keeps its own representation. The typed path covers model
+values, resource lists and versioned pages. It rejects invalid UTF-8 before
+writing headers. The pool discards oversized buffers.
+
+Without a generated encoder, the handler checks the type and prepares JSON keys and
 field positions once at registration. This includes a single embedded
 input level used by generated resources. The encoder reads those fields
 by index with Go reflection, quotes strings with `jsontext.AppendQuote`
@@ -256,11 +336,11 @@ and built-in strings, integers or booleans. Tag options, custom methods,
 named scalar types, ambiguous field names and more complex shapes use
 `encoding/json/v2`. The general encoder receives addressable values to
 avoid a reflective copy. Pointer and interface results go directly to it.
-Both paths set the JSON content type and `X-Content-Type-Options: nosniff`
+All paths set the JSON content type and `X-Content-Type-Options: nosniff`
 on successful JSON responses. An HTTP 204 skips encoding. Versioned API
 errors keep their problem document format.
 
-If the record encoder detects invalid UTF-8 or exceeds its working budget,
+If the reflection-based record encoder detects invalid UTF-8 or exceeds its working budget,
 it discards its partial output and retries with the standard encoder.
 After an oversized buffer or a retry, the endpoint uses ordinary marshaling
 until it observes two small responses of at most 32 KiB each. The size

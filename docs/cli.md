@@ -174,6 +174,37 @@ See [PostgreSQL performance](postgres.md) for examples and limits.
 Edit the generated package to add business rules. The generator refuses
 to overwrite an existing resource. Add a new migration for schema changes.
 
+## Generate a JSON encoder
+
+Build both the CLI and the application against the current framework
+checkout. The published `v0.1.0-rc.1` predates this feature. Follow
+[Create an application](../README.md#create-an-application) for a local build.
+
+New resources include `internal/<name>/json_gen.go`. Commit this file
+alongside the model. A normal Go build compiles it without running the CLI.
+To add the encoder to an older generated package or refresh it after a
+supported model change, run these commands from the application root.
+
+```sh
+shnrq json products
+go test ./...
+```
+
+The command reads `internal/products/resource.go` as Go source. Keep its
+`// Shanraq resource` marker, the `Model` with an `int64` ID and embedded
+`Input`, and the generated field naming convention. Each input field needs
+a single plain JSON tag, for example `PriceTiyn int64` with `json:"price_tiyn"`.
+The supported types are `string`, `int64` and `bool`. The command only
+creates or updates the marked encoder file. Review validation, SQL,
+migrations and the API contract separately after a schema change.
+
+The compiler checks both struct declarations against the encoder, including
+field order and tags. A mismatch fails the build. If you need a custom
+shape, such as a field tagged `json:"-"` or `omitempty`, remove the generated
+`json_gen.go` file to use the framework's regular encoding path. Rerun
+your application tests and review the resulting API responses.
+The generator refuses unsupported declarations and unmarked files.
+
 ## Generate a notification
 
 ```sh

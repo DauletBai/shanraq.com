@@ -22,6 +22,11 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/benchmarks")
+	for _, anchor := range []string{"performance-optimization-ii", "generated-json-benchmarks"} {
+		if !strings.Contains(page, "/docs/performance.md#"+anchor) {
+			t.Errorf("missing link to %s", anchor)
+		}
+	}
 	for _, path := range []string{"/static/benchmarks.json", "/static/benchmarks.css", "/static/benchmarks.js"} {
 		if !strings.Contains(page, path) || get(path) == "" {
 			t.Fatal(path)
@@ -94,5 +99,16 @@ func TestBenchmarkSnapshot(t *testing.T) {
 	}
 	if len(want) > 0 {
 		t.Fatal("missing results", want)
+	}
+}
+
+func TestJSONCommandReference(t *testing.T) {
+	h := routes(t.Context(), new(shanraq.Mux))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/cli", nil))
+	for _, part := range []string{`href="#json"`, `<section id="json">`, "shnrq json products", "internal/products/json_gen.go"} {
+		if !strings.Contains(w.Body.String(), part) {
+			t.Errorf("missing CLI reference %s", part)
+		}
 	}
 }
