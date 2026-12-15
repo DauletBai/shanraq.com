@@ -7,7 +7,7 @@
   {{$guide := eq .Section "desktop" "admin"}}
   {{$studio := or $guide (eq .Section "studio" "waitlist")}}
   {{if eq .Section "benchmarks"}}
-  <meta name="description" content="Compare cold starts, throughput, latency and allocations for Go HTTP servers. Inspect all seven rounds and reproduce the measurements.">
+  <meta name="description" content="Compare cold starts, throughput, latency and allocations for Go HTTP servers. Compare peak and median requests per second across 42 rounds on Apple M2. Inspect Linux CI separately.">
   {{else if eq .Section "store"}}
   <meta name="description" content="Explore Shanraq Studio Desktop, Shanraq Admin, the free Go framework and forthcoming books.">
   {{else if eq .Section "waitlist"}}
@@ -26,8 +26,8 @@
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/static/site.css">
   {{if eq .Section "benchmarks"}}
-  <link rel="stylesheet" href="/static/benchmarks.css">
-  <script defer src="/static/benchmarks.js?v={{benchRevision}}"></script>
+  <link rel="stylesheet" href="/static/benchmarks.css?v=peak1">
+  <script defer src="/static/benchmarks.js?v={{benchRevision}}-peak1"></script>
   {{end}}
   {{if eq .Section "store"}}<link rel="stylesheet" href="/static/store.css">{{end}}
   {{if or $studio (eq .Section "store")}}<link rel="stylesheet" href="/static/studio.css">{{end}}
@@ -146,7 +146,7 @@
     <a href="/docs#auth">Authentication <span>Sessions · roles · permissions · passwords · tokens · MFA · recovery · devices</span></a>
     <a href="/docs#jobs">Background jobs <span>Queues · scheduler · retries</span></a>
     <a href="/docs#production">Production readiness <span>Release · configuration · secrets · deployment · systemd · shutdown</span></a>
-    <a href="/benchmarks">HTTP benchmarks <span>Goravel · Laravel Go · Cold start · warm runs · throughput · latency · allocations</span></a>
+    <a href="/benchmarks">HTTP benchmarks <span>Fiber · Goravel · Laravel Go · Cold start · warm peaks and medians · throughput · latency · allocations</span></a>
     <a href="/docs#performance">Performance <span>RPS · p95 · p99 · profiles · load tests · benchmarks</span></a>
     <a href="/docs#observe">Observability <span>Metrics · Prometheus · slog · request ID · health checks · benchmarks</span></a>
     <a href="/docs#ratelimit">Rate limits <span>Quotas · IP address · users · API keys · 429 · Retry-After</span></a>

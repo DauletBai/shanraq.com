@@ -59,17 +59,14 @@ settings consistent. Compare runs from the same machine and settings.
 
 ## Cold and warm HTTP benchmarks
 
-[Explore the charts](https://shanraq.com/benchmarks) or inspect the
-[per-round JSON](../cmd/site/static/benchmarks.json). Shanraq maintains
-the harness. Anyone can reproduce the measurements independently. The
-[current results](benchmarks/current.md) identify the measured commit, the
-GitHub Actions run, its SHA-256 digest and both route tables. Compare servers
-within one run. Hardware and scheduler load can change between runs.
+[Explore the charts](https://shanraq.com/benchmarks) or download
+[all six Apple M2 runs](../cmd/site/static/benchmarks-peak.json).
+Shanraq maintains the harness. Each run uses a single binary for all nine
+configurations. The [Linux CI report](benchmarks/current.md) identifies the
+measured commit, GitHub Actions run and digest of the [CI JSON](../cmd/site/static/benchmarks.json).
+[View Linux separately](https://shanraq.com/benchmarks?sample=ci).
+Hardware and scheduler load can change between runs.
 
-The two Apple M2 runs from 15 December 2026 measure nine server
-configurations on macOS at revision `a6b0323`. Choose **Apple M2 · Run 1**
-or **Apple M2 · Run 2** on the charts page. Both are separate from the
-Linux CI snapshot. Each run uses one binary for all configurations.
 The temporary module pins OpenTelemetry core and tracing to 1.45.0 and
 the log API to 0.20.0 for compatibility with Goravel's logging SDK.
 Tracing and log exporters are inactive.
@@ -81,7 +78,7 @@ includes the exact checkout command.
 
 Choose **Open local JSON** on the charts page to inspect your own
 `bin/perf/independent.json`. Your browser reads the file locally. Use
-**Return to selected run** to return to the GitHub Actions measurements.
+**Return to selected run** to return to the selected public report.
 
 The [build script](../scripts/perf/frameworks.sh) builds Shanraq from the clean checkout
 and pins the other servers in a disposable module. It verifies the local
@@ -94,7 +91,7 @@ make perf-snapshot REPORT=/absolute/path/to/independent.json SHA256="$digest"
 ```
 
 Set the digest variable to the 64 hex digits before running the command. This validates all
-groups and updates the chart and the documentation together. Review the
+groups and updates the Linux CI chart and its documentation together. Review the
 diff and publish the site from the same commit as the updated report.
 The version on the chart identifies the measured source, which precedes
 the publication commit. This HTTP workload excludes database operations.
@@ -138,9 +135,65 @@ logger. Earlier seven-server reports omit Laravel Go. Run the current harness
 to measure both Shanraq configurations alongside the other seven servers. Fiber uses its native HTTP stack. This compares those complete
 paths, including serialization. It cannot isolate router speed.
 
-Use the [current medians](benchmarks/current.md) and inspect each range
+Use the [Linux CI medians](benchmarks/current.md) and inspect each range
 before drawing conclusions. For a capacity estimate test your own workload
 with TLS, authentication and database access.
+
+### Apple M2 peaks and medians
+
+15 December 2026 · Apple M2 · darwin/arm64 · Go 1.27.5 · eight logical CPUs ·
+`GOMAXPROCS=2` per process. The table covers warm loopback HTTP with eight
+workers and no TLS, database or application middleware. Every result uses
+the same two routes, pinned dependencies and measurement protocol.
+
+- Runs 1–2 used [a6b0323](https://github.com/DauletBai/shanraq.com/tree/a6b0323cb264ce41e5a161ce3a125ec885e7b049).
+  [Runs 3–6](https://shanraq.com/benchmarks?sample=latest) used
+  [13786a9](https://github.com/DauletBai/shanraq.com/tree/13786a9e4002813e677154af1b56f695abf4f509).
+  The [diff](https://github.com/DauletBai/shanraq.com/compare/a6b0323...13786a9)
+  changes only the site and documentation. The server implementations,
+  benchmark code and module files are identical. Linux results stay separate.
+- Six runs of seven rounds give 42 observations per configuration, route
+  and worker count. The full comparison includes **504 cold starts** and
+  **10,080,000 timed warm requests**. All six runs are included.
+- **Peak** is the highest measured requests/s for a complete batch of
+  10,000 verified requests, selected independently for every row and route.
+  **Run.round** identifies that batch in the JSON, counting from 1.
+  Peaks may occur at different times and do not predict sustained capacity.
+- **Median** averages the 21st and 22nd sorted observations. All calculations
+  use unrounded data. Rates are rounded to whole requests/s for display.
+  Use medians to compare typical performance. The chart also shows cold
+  starts, latency, allocations and one-worker results. Each metric is
+  calculated independently, so the latency median need not describe the peak batch.
+
+| Server | /items/42 peak | Median | Run.round | /items peak | Median | Run.round |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shanraq | 106,370 | 61,774 | 2.3 | 102,481 | 63,122 | 2.2 |
+| net-http | 103,272 | 64,565 | 2.4 | 98,944 | 60,431 | 2.3 |
+| Chi-v5.5.0 | 100,719 | 64,164 | 2.6 | 97,951 | 61,156 | 2.5 |
+| Gin-v1.12.0 | 102,602 | 63,530 | 2.2 | 97,525 | 58,587 | 2.3 |
+| Echo-v5.5.0 | 105,503 | 65,540 | 2.5 | 100,214 | 60,873 | 1.1 |
+| Fiber-v3.7.0 | 119,814 | 77,164 | 1.2 | 117,742 | 73,731 | 1.2 |
+| Goravel-Gin-v1.18.1 | 95,253 | 60,227 | 2.2 | 92,132 | 58,287 | 1.1 |
+| Laravel-Go-v0.3.0 | 84,204 | 49,572 | 1.1 | 80,504 | 46,065 | 2.7 |
+| Shanraq-Read | 118,839 | 75,041 | 1.7 | 117,940 | 75,748 | 2.4 |
+
+All eight-worker peaks in this table came from runs 1–2. Runs 3–6 did
+not repeat the six-figure rates. For `GET /items/42` with eight workers
+the four additional runs yielded 68,012 peak and 59,276 median requests/s
+for Shanraq, 78,962 and 67,750 for Read, and 78,457 and 72,998 for Fiber.
+The change affected multiple servers. These measurements do not establish
+the cause. Use the full distribution when planning further tests.
+
+[Raw JSON array in run order](../cmd/site/static/benchmarks-peak.json) ·
+SHA-256 `e765117351dc34a1ceca0e17f4e7a7cd660949c0efb82716c7344b5a3f213d6b`
+
+To repeat, follow **Reproduce this run** on the [combined chart](https://shanraq.com/benchmarks).
+Use one machine and a clean checkout. Run `make perf-independent` twice
+on the first revision and four times on the second. Save each report
+before the next run overwrites it. To inspect a new set of results from
+one revision, save four or six reports in chronological order as a JSON
+array and choose **Open local JSON**. Only combine measurements from
+the same machine and protocol.
 
 ### Apple M2 comparison with Fiber
 

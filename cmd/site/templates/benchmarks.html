@@ -3,11 +3,11 @@
   <div class="bench-intro">
     <div>
       <h1 id="bench-title">HTTP benchmarks<span>.</span></h1>
-      <p><span id="bench-source">Shanraq {{benchRevision | printf "%.8s"}}</span> · Two JSON routes and seven rounds on the same machine.</p>
+      <p><span id="bench-source">Nine server configurations · 42 rounds per scenario</span> · Two JSON routes</p>
     </div>
     <div class="bench-files">
       <label class="btn" id="local-label" hidden>Open local JSON<input type="file" accept=".json" id="local-report"></label>
-      <a class="btn" id="bench-download" href="/static/benchmarks.json" download>
+      <a class="btn" id="bench-download" href="/static/benchmarks-peak.json" download>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
         Download JSON
       </a>
@@ -15,7 +15,7 @@
     </div>
   </div>
 
-  <p class="bench-reports">Report · <a href="/benchmarks" id="bench-ci">Linux CI</a> · <a href="/benchmarks?sample=m2-first" id="bench-m2-first">Apple M2 · Run 1</a> · <a href="/benchmarks?sample=m2" id="bench-m2">Apple M2 · Run 2</a></p>
+  <p class="bench-reports">Report · <a href="/benchmarks" id="bench-peak">Apple M2 · All six runs</a> · <a href="/benchmarks?sample=latest" id="bench-latest">M2 · Runs 3–6</a> · <a href="/benchmarks?sample=ci" id="bench-ci">Linux CI</a> · <a href="/benchmarks?sample=m2-first" id="bench-m2-first">M2 · Run 1</a> · <a href="/benchmarks?sample=m2" id="bench-m2">M2 · Run 2</a></p>
   <p id="bench-file-status" role="status"></p>
   <div class="bench-panel">
     <div id="bench-controls" hidden>
@@ -34,6 +34,7 @@
       <label>Metric<select id="metric"></select></label>
     </div>
     <p role="status" id="bench-status">The full results are available in the JSON download. Enable JavaScript for interactive charts.</p>
+    <noscript><p>On Apple M2, Shanraq peaked at 106,370 requests/s with a median of 61,774 across 42 rounds. The experimental Read server peaked at 118,839 with a median of 75,041. Measured on 15 December 2026 with eight workers on <code>GET /items/42</code>.</p></noscript>
     <div id="bench-chart"></div>
     <p id="bench-note"></p>
   </div>
@@ -46,7 +47,8 @@
       <p><strong>Warm.</strong> After 500 warmup requests, one or eight workers complete 10,000 requests in total over persistent connections. Each worker waits for a response before sending the next request.</p>
       <p id="bench-read" hidden><strong>Shanraq · Read.</strong> This experimental HTTP/1.1 server accepts bounded GET and HEAD requests on loopback. The Shanraq row uses the default Go server. Both run the same handlers. This workload repeats public headers, so Read can reuse their layout. Requests with cookies or authorization use the full parser. The benchmark excludes the reverse proxy.</p>
       <p><strong>Laravel Go and Goravel.</strong> The current test measures Laravel Go with its own HTTP kernel and router, Goravel with its Gin driver, and Gin directly. Older seven-server reports omit Laravel Go.</p>
-      <p><strong>Variation.</strong> Each bar shows the median of seven rounds. Expand a server to see individual values. Overlapping ranges and small differences call for another run on your hardware.</p>
+      <p><strong>Peaks and medians.</strong> The combined M2 reports rank each server by its fastest 10,000-request batch for the selected route and worker count. Peaks can come from different rounds. They describe short bursts, not sustained capacity. The median uses every round, averaging the middle pair for even counts. Single runs, cold starts, latency and allocations always use medians.</p>
+      <p><strong>Source.</strong> On 15 December 2026 we ran two series at <code>a6b0323</code> and four at <code>13786a9</code>. Only the website and documentation changed between these revisions. The benchmark and server code stayed the same. At eight workers, all peaks above 100,000 requests/s came from runs 1–2. The four later runs did not reach that level. The <a href="/static/benchmarks.json" download><u>Linux CI data</u></a> are separate.</p>
     </div>
     <div>
       <h2>Reproduce this run</h2>
@@ -57,8 +59,14 @@
         <div class="editor-head"><span>{{template "icon-cli"}}Terminal</span>{{template "copy"}}</div>
         <pre tabindex="0"><code id="bench-command">git clone https://github.com/DauletBai/shanraq.com
 cd shanraq.com
-git checkout {{benchRevision}}
-make perf-independent</code></pre>
+git checkout a6b0323cb264ce41e5a161ce3a125ec885e7b049
+for i in 1 2; do
+  make perf-independent &amp;&amp; cp bin/perf/independent.json bin/perf/run-$i.json
+done
+git checkout 13786a9e4002813e677154af1b56f695abf4f509
+for i in 3 4 5 6; do
+  make perf-independent &amp;&amp; cp bin/perf/independent.json bin/perf/run-$i.json
+done</code></pre>
       </div>
       <a class="more" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#cold-and-warm-http-benchmarks">Full methodology {{template "arrow"}}</a>
     </div>

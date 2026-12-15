@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"net/http/httptest"
@@ -13,6 +14,11 @@ import (
 	"time"
 
 	"shanraq.com"
+)
+
+const (
+	earlierM2 = "a6b0323cb264ce41e5a161ce3a125ec885e7b049"
+	latestM2  = "13786a9e4002813e677154af1b56f695abf4f509"
 )
 
 func TestBenchmarkSnapshot(t *testing.T) {
@@ -48,7 +54,7 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			if fmt.Sprintf("%x", sha256.Sum256(raw)) != digest {
 				t.Fatal("verify the Apple M2 results in docs/performance.md before replacing this sample")
 			}
-			checkHTTPReport(t, raw, page, "", true)
+			checkHTTPReport(t, raw, "", earlierM2)
 		})
 	}
 	raw := []byte(get("/static/benchmarks.json"))
@@ -63,44 +69,108 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		}
 		raw = b
 	}
-	checkHTTPReport(t, raw, page, source, false)
+	checkHTTPReport(t, raw, source, "")
+	t.Run("peaks", func(t *testing.T) {
+		for _, section := range []string{"/static/benchmarks-peak.json", "?sample=latest", "?sample=ci", "42 rounds", earlierM2, latestM2} {
+			if !strings.Contains(page, section) {
+				t.Fatal("missing benchmark context", section)
+			}
+		}
+		raw := []byte(get("/static/benchmarks-peak.json"))
+		var runs []jsontext.Value
+		if err := json.Unmarshal(raw, &runs); err != nil || len(runs) != 6 {
+			t.Fatal("expected six Apple M2 reports", err)
+		}
+		rates := map[string][]float64{}
+		var previous time.Time
+		for i, run := range runs {
+			revision := latestM2
+			if i < 2 {
+				revision = earlierM2
+				name := []string{"m2-first", "m2"}[i]
+				if strings.TrimSpace(get("/static/benchmarks-"+name+".json")) != string(run) {
+					t.Fatal("earlier run changed", name)
+				}
+			}
+			r := checkHTTPReport(t, run, "", revision)
+			if !r.Date.After(previous) || r.Go != "go1.27.5" || r.CPUs != 8 {
+				t.Fatal("invalid series metadata", i)
+			}
+			previous = r.Date
+			for _, group := range r.Groups {
+				if group.Workers != 8 {
+					continue
+				}
+				key := group.Server + group.Route
+				for _, round := range group.Runs {
+					rates[key] = append(rates[key], round["rps"])
+				}
+			}
+		}
+		doc, err := os.ReadFile("../../docs/performance.md")
+		if err != nil || !strings.Contains(string(doc), fmt.Sprintf("%x", sha256.Sum256(raw))) {
+			t.Fatal("check peak table and digest against the raw reports")
+		}
+		home := get("/")
+		for key, samples := range rates {
+			peak := slices.Max(samples)
+			index := slices.Index(samples, peak)
+			slices.Sort(samples)
+			median := (samples[20] + samples[21]) / 2
+			server, path, _ := strings.Cut(key, "/items")
+			if path == "/42" && (server == "Shanraq" || server == "Shanraq-Read") {
+				for _, value := range []float64{peak, median} {
+					if !strings.Contains(strings.ReplaceAll(home, ",", ""), fmt.Sprintf("%.0f", value)) {
+						t.Errorf("homepage missing %s rate %.0f", key, value)
+					}
+				}
+			}
+			cell := fmt.Sprintf("| %.0f | %.0f | %d.%d |", peak, median, index/7+1, index%7+1)
+			if !strings.Contains(strings.ReplaceAll(string(doc), ",", ""), cell) {
+				t.Errorf("documented results missing %s %s", key, cell)
+			}
+		}
+	})
 }
 
-func checkHTTPReport(t *testing.T, raw []byte, page, source string, sample bool) {
+type httpReport struct {
+	Date      time.Time `json:"date"`
+	Framework string    `json:"framework"`
+	Go        string    `json:"go"`
+	Platform  string    `json:"platform"`
+	CPU       string    `json:"cpu"`
+	CPUs      int       `json:"cpus"`
+	Procs     int       `json:"procs"`
+	Revision  string    `json:"revision"`
+	Run       string    `json:"run"`
+	Requests  int       `json:"requests"`
+	Warmup    int       `json:"warmup"`
+	Cold      []struct {
+		Server string    `json:"server"`
+		Route  string    `json:"route"`
+		First  []float64 `json:"first_us"`
+		Launch []float64 `json:"launch_us"`
+	} `json:"cold"`
+	Groups []struct {
+		Server  string               `json:"server"`
+		Route   string               `json:"route"`
+		Workers int                  `json:"workers"`
+		Runs    []map[string]float64 `json:"runs"`
+	} `json:"groups"`
+}
+
+func checkHTTPReport(t *testing.T, raw []byte, source, revision string) httpReport {
 	t.Helper()
-	var r struct {
-		Date      time.Time `json:"date"`
-		Framework string    `json:"framework"`
-		Go        string    `json:"go"`
-		Platform  string    `json:"platform"`
-		CPU       string    `json:"cpu"`
-		CPUs      int       `json:"cpus"`
-		Procs     int       `json:"procs"`
-		Revision  string    `json:"revision"`
-		Run       string    `json:"run"`
-		Requests  int       `json:"requests"`
-		Warmup    int       `json:"warmup"`
-		Cold      []struct {
-			Server string    `json:"server"`
-			Route  string    `json:"route"`
-			First  []float64 `json:"first_us"`
-			Launch []float64 `json:"launch_us"`
-		} `json:"cold"`
-		Groups []struct {
-			Server  string               `json:"server"`
-			Route   string               `json:"route"`
-			Workers int                  `json:"workers"`
-			Runs    []map[string]float64 `json:"runs"`
-		} `json:"groups"`
-	}
+	var r httpReport
+	sample := revision != ""
 	if err := json.Unmarshal(raw, &r); err != nil {
 		t.Fatal(err)
 	}
 	if sample {
-		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != "a6b0323cb264ce41e5a161ce3a125ec885e7b049" || r.Date.UTC().Format("2006-01-02") != "2026-12-15" {
+		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != revision || r.Date.UTC().Format("2006-01-02") != "2026-12-15" {
 			t.Fatal("unexpected local sample provenance")
 		}
-	} else if (source == "" && !strings.Contains(page, "git checkout "+r.Revision)) || !regexp.MustCompile("^[0-9]+$").MatchString(r.Run) {
+	} else if (source == "" && benchmarkRevision() != r.Revision) || !regexp.MustCompile("^[0-9]+$").MatchString(r.Run) {
 		t.Fatal("snapshot and reproduction instructions disagree")
 	}
 	if r.Framework != r.Revision || !regexp.MustCompile("^[a-f0-9]{40}$").MatchString(r.Revision) || r.Date.IsZero() || r.Procs != 2 || r.CPUs < 1 || r.Requests != 10000 || r.Warmup != 500 {
@@ -157,7 +227,7 @@ func checkHTTPReport(t *testing.T, raw []byte, page, source string, sample bool)
 		t.Fatal("missing results", want)
 	}
 	if sample {
-		return
+		return r
 	}
 	var summary strings.Builder
 	fmt.Fprintf(&summary, "# %s-server HTTP comparison\n\n[Shanraq %s](https://github.com/DauletBai/shanraq.com/tree/%s) · [CI run %s](https://github.com/DauletBai/shanraq.com/actions/runs/%s) · %s UTC\n\n", title, r.Framework[:8], r.Framework, r.Run, r.Run, r.Date.UTC().Format("2006-01-02"))
@@ -197,7 +267,7 @@ func checkHTTPReport(t *testing.T, raw []byte, page, source string, sample bool)
 	} else if got, err := os.ReadFile(doc); err != nil || string(got) != summary.String() {
 		t.Fatal("benchmark report and documented medians disagree")
 	}
-
+	return r
 }
 
 func TestJSONCommandReference(t *testing.T) {

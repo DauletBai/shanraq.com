@@ -224,13 +224,21 @@
 #bench-chart ol {
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(105px,1fr));
+  grid-template-columns: repeat(auto-fit, minmax(124px,1fr));
   gap: 12px;
   background: var(--surface-2);
   border-radius: 10px;
   padding: 16px;
   margin: 0 0 14px;
   font-size: .85rem;
+}
+
+.bench-mobile {
+  display: none;
+}
+
+#bench-chart li strong {
+  color: var(--accent);
 }
 
 #bench-chart li {
@@ -296,6 +304,9 @@
 }
 
 @media (max-width: 730px) {
+  .bench-mobile {
+    display: inline;
+  }
   .bench-grid {
     grid-template-columns: 1fr auto;
     gap: 6px;
@@ -349,6 +360,7 @@
   line-height: 1.8;
 }
 .bench-reports a {
+  white-space: nowrap;
   text-decoration: underline;
   text-underline-offset: 3px;
 }

@@ -259,7 +259,8 @@ bin/server</code></pre>
   </section>
   <section id="performance">
     <h2>Performance</h2>
-    <p><a href="/benchmarks">Compare cold and warm HTTP benchmarks</a> for servers on the same Linux runner, including the Shanraq release candidate.</p>
+    <p><a href="/benchmarks">Compare cold and warm HTTP benchmarks</a> for nine server configurations. On 15 December 2026 we measured two JSON routes on Apple M2 with one and eight workers. The chart shows the fastest batch and median over 42 rounds. Expand any row to inspect every round, or view the <a href="/benchmarks?sample=ci">Linux CI report</a> separately.</p>
+    <p>Use <code>make perf-independent</code> in a clean checkout to repeat one seven-round run. The Shanraq row uses the standard HTTP server. Shanraq · Read uses the experimental loopback server. The benchmark identifies the source commit for each run. The downloadable release candidate may differ.</p>
     <p>The historical reports below show median results from local HTTP runs on an Apple M2. Each worker waits for its response before sending the next request. Client and server share one machine. The net/http and PostgreSQL reports use the optimized handlers. The other bundled reports predate that change. Compare results within each report.</p>
     <div class="perf-report">
       <div class="perf-controls">
