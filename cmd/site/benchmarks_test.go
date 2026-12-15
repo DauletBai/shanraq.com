@@ -32,6 +32,31 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/benchmarks")
+	t.Run("linux multiplexing", func(t *testing.T) {
+		if !strings.Contains(get("/"), `href="/benchmarks#linux-http2"`) || !strings.Contains(page, `id="linux-http2"`) {
+			t.Fatal("missing Linux benchmark link or target")
+		}
+		doc, err := os.ReadFile("../../docs/performance.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, section, _ := strings.Cut(string(doc), "## Stage XX HTTP/2 and multiplexing")
+		section, _, _ = strings.Cut(section, "\n## ")
+		rows := 0
+		for line := range strings.SplitSeq(section, "\n") {
+			if !strings.HasPrefix(line, "| HTTP/") {
+				continue
+			}
+			cells := strings.Split(strings.Trim(line, "| "), " | ")
+			if len(cells) != 7 || !strings.Contains(page, `<th scope="row">`+cells[0]+"</th><td>"+strings.Join(cells[1:], "</td><td>")+"</td>") {
+				t.Errorf("published values disagree with %s", line)
+			}
+			rows++
+		}
+		if rows != 4 {
+			t.Errorf("expected four Linux configurations, got %d", rows)
+		}
+	})
 	for _, anchor := range []string{"performance-optimization-ii", "generated-json-benchmarks", "http-routing-and-memory", "concurrency-and-scalability", "database-and-high-load-engineering"} {
 		if !strings.Contains(page, "/docs/performance.md#"+anchor) {
 			t.Errorf("missing link to %s", anchor)

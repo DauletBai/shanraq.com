@@ -115,6 +115,7 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
   <div>
     <h2 id="operations">Run in production<em>.</em></h2>
     <p>On 15 December 2026, we tested <code>GET /items/42</code> over loopback on Apple M2 with eight workers. Across 42 rounds, Shanraq reached 106,370 requests/s (median 61,774). Experimental Read reached 118,839 (median 75,041). Both peaks came from the first two runs. <a href="/benchmarks">Compare HTTP benchmarks</a>.</p>
+    <p>On Linux, four HTTP/2 connections handled all 120,000 scheduled requests at 6,000 requests/s. HTTP/1.1 recorded lower p99 latency. <a href="/benchmarks#linux-http2">Explore the Linux results</a>.</p>
     <a class="more" href="/docs#production">Deployment guide {{template "arrow"}}</a>
   </div>
   <div class="guides">
