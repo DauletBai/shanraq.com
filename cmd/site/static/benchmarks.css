@@ -414,3 +414,28 @@
   left: 0;
   background: var(--surface);
 }
+
+@media (max-width: 820px) {
+  .network-table table {
+    font-size: .875rem;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .network-table :is(th, td) {
+    padding-inline: 6px;
+  }
+
+  .network-table th:first-child {
+    box-sizing: border-box;
+    width: 5rem;
+    min-width: 5rem;
+  }
+
+  .network-table tr > :nth-child(2) {
+    position: sticky;
+    left: 5rem;
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+  }
+}
