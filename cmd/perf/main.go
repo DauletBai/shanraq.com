@@ -34,6 +34,7 @@ func run(ctx context.Context) error {
 	flag.IntVar(&cfg.Requests, "requests", 5000, "measured requests per case per run")
 	flag.IntVar(&cfg.Runs, "runs", 5, "repetitions per case")
 	out := flag.String("out", "", "write a JSON report")
+	resume := flag.Bool("resume", false, "continue a shorter run from the output report")
 	base := flag.String("baseline", "", "compare against an earlier JSON report")
 	tolerance := flag.Float64("tolerance", 30, "maximum percentage loss in RPS or increase in p95 and p99")
 	flag.Parse()
@@ -75,7 +76,22 @@ func run(ctx context.Context) error {
 		defer stop()
 		cases = append(cases, group...)
 	}
-	for round := range cfg.Runs {
+	first := 0
+	if *resume {
+		b, err := os.ReadFile(*out)
+		if err != nil {
+			return err
+		}
+		var partial reportData
+		if err := json.Unmarshal(b, &partial); err != nil {
+			return err
+		}
+		if err := report.resume(partial, cases); err != nil {
+			return err
+		}
+		first = partial.Settings.Runs
+	}
+	for round := first; round < cfg.Runs; round++ {
 		for i := range cases {
 			c := cases[(i+round)%len(cases)]
 			result, err := c.measure(ctx, cfg)

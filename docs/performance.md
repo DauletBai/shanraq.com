@@ -17,6 +17,8 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-stability` | Compare Read revisions at 1, 8, 32 and 128 clients | `read-stability.json` |
+| `make perf-transfer` | Measure fixed-size response transfers and allocations over TCP | Console |
 | `make perf-lifecycle` | Replay typed JSON requests with four context usage patterns | Console |
 | `make perf-parser` | Measure request scanning and creation of handler-owned requests | Console |
 | `make perf-fiber` | Compare Shanraq, Read and Fiber in separate processes | `fiber.json`, `fiber-modules.txt` |
@@ -516,6 +518,145 @@ near 3.00 and used fewer bytes on both routes. Use the paired lifecycle
 measurements above to assess the code change. These multi-server runs
 compare the engines under varying machine load.
 
+## Stage XII HTTP throughput and stability
+
+Read validates the first request before learning a canonical public header
+block. A byte-for-byte match on the same connection reuses that admission
+decision for those fields. The scanner still checks each request line and
+builds a fresh request. Changed headers, credentials and partial input go
+through the full parser and admission checks. The standard server and
+application middleware are unchanged.
+
+When a response including its headers would exceed 64 KiB, Read passes
+the header and body slices to `net.Buffers.WriteTo`. This avoids copying
+the entire body into a second large buffer. The handler still writes into
+private storage with a 1 MiB body limit. HEAD sends only headers, and a
+short or failed transfer ends the connection. Test coverage includes a
+partial body write and mixed response sizes on one persistent connection.
+
+### Compare Read revisions
+
+Run `PERF_BASE=ca56578 make perf-stability` from a clean checkout on Linux
+or macOS. Both revisions need the Read package. The command uses the same
+offline build and validation protocol as [perf-pair](#compare-two-revisions)
+with the Read server on both sides and 1, 8, 32 and 128 clients. The order
+rotates across eight rounds. Each worker count goes first twice, once with
+each build leading the pair. Each build and route has 64 fresh processes.
+The last process in each round also serves the warm batches. Each client
+waits for its previous response. This measures closed-loop capacity on
+loopback and excludes TLS, the proxy, application middleware and storage.
+
+The console includes minimum and maximum warm throughput, relative median
+absolute deviation (MAD) and the slowest round's p99. MAD is the median
+absolute distance from the median rate, divided by that median and expressed
+as a percentage. A small value can hide one slow round, so inspect the
+minimum and worst p99 too. Use `bin/perf/read-stability.json` for individual
+rounds in their original order. The paired report has its own format.
+
+### Three paired series on Apple M2
+
+[Series 1](benchmarks/9286b4d-stability-m2-1.json) ·
+[Series 2](benchmarks/9286b4d-stability-m2-2.json) ·
+[Series 3](benchmarks/9286b4d-stability-m2-3.json).
+All series used Go 1.27.5 on darwin/arm64 on 15 December 2026, with
+GOMAXPROCS=2 in each process. XI is `ca56578`, XII is `9286b4d`.
+The 192 cold requests per build and route had median first-response
+times of 419.1 → 388.8 µs for the lookup and 406.1 → 429.4 µs for the list.
+
+Warm throughput is the median of all 24 batches per setting in requests/s.
+Wins count adjacent pairs where XII completed more requests/s. The change
+compares the two pooled medians. The last two columns show the median and
+maximum of XII's batch p99 latencies in microseconds.
+
+| Route | Clients | XI | XII | Change | XII wins | XII peak | MAD % XI / XII | p99 µs | Worst p99 µs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `/items/42` | 1 | 18,234 | 18,194 | -0.2% | 7/24 | 21,668 | 2.0 / 3.4 | 101.1 | 180.6 |
+| `/items/42` | 8 | 77,139 | 79,748 | +3.4% | 15/24 | 88,342 | 9.1 / 3.6 | 362.1 | 442.8 |
+| `/items/42` | 32 | 61,860 | 67,999 | +9.9% | 15/24 | 92,404 | 27.8 / 19.1 | 1,525.2 | 2,420.9 |
+| `/items/42` | 128 | 45,381 | 49,156 | +8.3% | 13/24 | 82,189 | 22.7 / 27.7 | 6,288.5 | 10,397.7 |
+| `/items` | 1 | 17,955 | 17,959 | +0.0% | 14/24 | 21,444 | 3.1 / 2.4 | 98.7 | 131.9 |
+| `/items` | 8 | 75,092 | 74,660 | -0.6% | 11/24 | 86,975 | 9.3 / 10.2 | 408.3 | 1,182.5 |
+| `/items` | 32 | 50,161 | 53,387 | +6.4% | 12/24 | 92,464 | 24.3 / 26.0 | 2,030.2 | 4,848.2 |
+| `/items` | 128 | 42,122 | 49,017 | +16.4% | 11/24 | 69,857 | 14.8 / 19.4 | 6,215.2 | 42,114.5 |
+
+The eight-client lookup improved in 15 of 24 pairs and had a tighter
+spread. The list was close at eight clients. At 128 clients the list
+median rose 16.4% but XII led only 11 pairs and its worst p99 reached
+42.1 ms. Throughput at high concurrency remains variable. Neither the
+peak nor the difference of pooled medians predicts production capacity.
+
+### Response size and production measurements
+
+[All seven pairs](benchmarks/9286b4d-transfer-m2.txt) · Apple M2 ·
+darwin/arm64 · Go 1.27.5 · GOMAXPROCS=4 · 15 December 2026.
+We copied `readhttp/throughput_test.go` from `9286b4d` to a temporary
+checkout of `ca56578` and alternated the build running first each round.
+The tables show medians. Run `make perf-transfer` for the four fixed body
+sizes. Each 500 ms sample includes one TCP client reading and checking
+every byte over a persistent connection. MB/s counts payload only.
+The allocation figures cover both ends, including the client HTTP parser.
+
+| Body | XI MB/s | XII MB/s | Change | XI → XII bytes/op | XI → XII allocs/op |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 256 B | 9.14 | 9.21 | +0.8% | 1,372 → 1,372 | 12 → 12 |
+| 32 KiB | 813.86 | 818.84 | +0.6% | 1,378 → 1,378 | 12 → 12 |
+| 64 KiB | 1,189.95 | 1,310.56 | +10.1% | 75,581 → 1,380 | 21 → 12 |
+| 256 KiB | 2,270.95 | 2,867.20 | +26.3% | 534,332 → 263,522 | 22 → 13 |
+
+Both larger transfers improved in all seven pairs. The 64 KiB body fits
+the retention limit on its own, but the previous combined buffer exceeded
+it once headers were added. At 256 KiB the body still needs a fresh buffer
+on each request. The smaller sizes changed by less than 1%.
+
+| Read measurement | XI | XII | XII faster in |
+| --- | ---: | ---: | ---: |
+| JSON lifecycle, no sockets (ns) | 859.0 | 792.6 | 6/7 |
+| Production cold (µs) | 196.424 | 168.008 | 4/7 |
+| Production warm (req/s) | 54,261 | 58,781 | 4/7 |
+| Production warm with cookie (req/s) | 47,941 | 48,007 | 3/7 |
+
+The JSON replay took 7.7% less time at the same 976 B/op. The
+[production test](#production-http-engine) includes a TCP client, host
+checks, request IDs and metrics. Each cold sample averaged 150 starts
+with teardown. The warm runs used four clients for one second per sample.
+Their sample counts and win rates leave uncertainty about small differences.
+
+### Regression check stability
+
+[All six local comparisons](benchmarks/9286b4d-regression-m2.json) used
+`PERF_BASE=ca56578 make perf-ci` on the same M2 with GOMAXPROCS=4. The
+standard HTTP server used for these workloads was unchanged. In two of
+three sequential comparisons the decode p99 increased by more than the
+50% limit. Even within the first reference run the decode rate moved
+from 74,541 to 42,581 requests/s. The revised test alternates builds
+each round and restarts both processes between rounds. All three local
+repeats passed with the same threshold and request counts. Host load
+was uncontrolled, so the repeats cannot isolate the effect of ordering.
+
+### Focused comparison with Fiber
+
+[All seven rounds](benchmarks/9286b4d-fiber-m2.json) from one
+`make perf-fiber` run at `9286b4d`. The protocol is unchanged from
+[Stage XI](#stage-xi-comparison-with-fiber). The table shows median first
+request latency and warm throughput. The last three columns use eight
+clients. Each peak is one 10,000-request batch.
+
+| Route | Server | Cold µs | 1 client req/s | 8 clients req/s | Peak req/s | Relative MAD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `/items/42` | Shanraq | 438.6 | 14,887 | 49,045 | 78,897 | 10.1% |
+| `/items/42` | Read | 434.9 | 18,263 | 64,245 | 88,037 | 15.6% |
+| `/items/42` | Fiber v3.7.0 | 507.5 | 18,570 | 80,990 | 87,280 | 7.6% |
+| `/items` | Shanraq | 528.9 | 14,705 | 58,723 | 76,791 | 18.2% |
+| `/items` | Read | 474.5 | 16,810 | 56,970 | 78,796 | 29.1% |
+| `/items` | Fiber v3.7.0 | 499.2 | 16,099 | 51,144 | 77,872 | 24.1% |
+
+Read's peak exceeded Fiber's on both routes. At eight clients its median
+was 20.7% lower on the lookup and 11.4% higher on the list. Read led in
+three and four of seven rounds respectively. Fiber used about 3.01 server
+allocations per request and Read used 5.13 and 4.13. The default Shanraq
+server had the highest list median in this run. These short batches do
+not establish a sustained throughput lead.
+
 ## Memory and allocation engineering
 
 The [handler results](benchmarks/a6b0323-allocations.txt) isolate the
@@ -557,7 +698,12 @@ CI runs `make perf-ci` on pushes and pull requests. It compiles today's
 harness twice against different framework revisions, then runs both on
 the same runner. The default Git reference is `HEAD^`, the first parent of
 the checkout. The comparison uses five rounds of 10,000 requests per
-case, eight workers and 500 warmup requests. The default 50% threshold
+case, eight workers and 500 warmup requests. The two builds alternate
+which one runs first each round. Each starts a fresh process per round
+and rotates through the cases in the same order. The first round writes
+fresh files and subsequent rounds use `-resume` to append verified samples
+from the same environment, settings and case names. Keep the build and
+workload unchanged when resuming a report manually. The default 50% threshold
 aims to catch large regressions on noisy shared runners. Inspect both sets
 of medians in the job log and rerun warnings on dedicated hardware.
 

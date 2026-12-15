@@ -267,6 +267,10 @@ with host checks, request IDs and metrics enabled.
 Run `make perf-parser` to [measure scanning and request creation](docs/performance.md#stage-x-request-parsing).
 Run `make perf-lifecycle` to [measure complete Read requests](docs/performance.md#stage-xi-request-lifecycle)
 with and without cancellation observers.
+Run `make perf-transfer` to check response sizes from 256 B to 256 KiB.
+Use `PERF_BASE=ca56578 make perf-stability` to [compare Read revisions](docs/performance.md#stage-xii-http-throughput-and-stability)
+with up to 128 clients, including throughput spread and worst p99 latency.
+
 For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
 run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`
 with **Open local JSON** on the local `/benchmarks` page.

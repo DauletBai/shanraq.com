@@ -18,6 +18,27 @@ func newReport(cfg settings) reportData {
 	return reportData{fmt.Sprintf("v1/%s/%s/%s/%d", runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.GOMAXPROCS(0)), cfg, make(map[string][]sample)}
 }
 
+// Continue in the original round order. Only the requested number of
+// rounds may change between invocations.
+func (r *reportData) resume(partial reportData, cases []activeCase) error {
+	want := r.Settings
+	want.Runs = partial.Settings.Runs
+	if want.Runs < 1 || want.Runs >= r.Settings.Runs || partial.Settings != want ||
+		partial.Environment != r.Environment || len(partial.Samples) != len(cases) {
+		return errors.New("incompatible partial benchmark report")
+	}
+	for _, c := range cases {
+		if len(partial.Samples[c.name]) != want.Runs {
+			return fmt.Errorf("%s: missing or incomplete case", c.name)
+		}
+	}
+	if err := validateSamples(partial); err != nil {
+		return err
+	}
+	r.Samples = partial.Samples
+	return nil
+}
+
 func median(values []sample) sample {
 	field := func(get func(sample) float64) float64 {
 		data := make([]float64, len(values))
@@ -43,21 +64,31 @@ func (r reportData) print() {
 	}
 }
 
+func validateSamples(report reportData) error {
+	for name, runs := range report.Samples {
+		if len(runs) != report.Settings.Runs || len(runs) == 0 {
+			return fmt.Errorf("%s: incorrect run count", name)
+		}
+		for _, s := range runs {
+			if s.RPS <= 0 || s.P50 <= 0 || s.P95 < s.P50 || s.P99 < s.P95 {
+				return fmt.Errorf("%s: invalid sample", name)
+			}
+		}
+	}
+	return nil
+}
+
 func compare(base, current reportData, tolerance float64) error {
 	if base.Settings != current.Settings || base.Environment != current.Environment || len(base.Samples) == 0 || len(base.Samples) != len(current.Samples) {
 		return errors.New("incompatible reports")
 	}
+	if err := errors.Join(validateSamples(base), validateSamples(current)); err != nil {
+		return err
+	}
 	var failures []error
 	for _, name := range slices.Sorted(maps.Keys(current.Samples)) {
-		for _, runs := range [][]sample{base.Samples[name], current.Samples[name]} {
-			if len(runs) != current.Settings.Runs || len(runs) == 0 {
-				return fmt.Errorf("%s: missing case or incorrect run count", name)
-			}
-			for _, s := range runs {
-				if s.RPS <= 0 || s.P50 <= 0 || s.P95 < s.P50 || s.P99 < s.P95 {
-					return fmt.Errorf("%s: invalid sample", name)
-				}
-			}
+		if _, ok := base.Samples[name]; !ok {
+			return fmt.Errorf("%s: missing case", name)
 		}
 		a, b := median(base.Samples[name]), median(current.Samples[name])
 		for _, metric := range []struct {

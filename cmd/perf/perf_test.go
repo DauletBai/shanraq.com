@@ -208,3 +208,34 @@ func TestThroughputSpread(t *testing.T) {
 		}
 	}
 }
+
+func TestResumeReport(t *testing.T) {
+	cfg := settings{Workers: 1, Requests: 10, Warmup: 1, Runs: 2}
+	cases := []activeCase{{name: "json"}}
+	first := sample{100, 1, 10, 20}
+	newPartial := func() reportData {
+		r := newReport(cfg)
+		r.Settings.Runs = 1
+		r.Samples["json"] = []sample{first}
+		return r
+	}
+	r := newReport(cfg)
+	if err := r.resume(newPartial(), cases); err != nil || r.Settings != cfg || !slices.Equal(r.Samples["json"], []sample{first}) {
+		t.Fatalf("could not continue report: %v, %+v", err, r)
+	}
+	for _, change := range []func(*reportData){
+		func(p *reportData) { p.Environment = "other" },
+		func(p *reportData) { p.Settings.Warmup++ },
+		func(p *reportData) { p.Settings.Runs = 2; p.Samples["json"] = []sample{first, first} },
+		func(p *reportData) { p.Samples = map[string][]sample{"other": {first}} },
+		func(p *reportData) { p.Samples["json"] = nil },
+		func(p *reportData) { p.Samples["json"][0].P99 = 0 },
+	} {
+		bad := newPartial()
+		change(&bad)
+		dst := newReport(cfg)
+		if dst.resume(bad, cases) == nil || len(dst.Samples) != 0 {
+			t.Fatal("accepted invalid partial report")
+		}
+	}
+}

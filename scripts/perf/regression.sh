@@ -19,9 +19,22 @@ cp cmd/perf/*.go "$work/harness/"
   go mod edit -replace="shanraq.com=$root"
   go build -o "$work/after" .
 )
-args=(-runs 5 -requests 10000 -warmup 500 -workers 8)
-echo "Reference commit $ref"
-"$work/before" "${args[@]}" -out bin/perf/reference.json
-echo "Working tree"
-"$work/after" "${args[@]}" -out bin/perf/candidate.json \
-  -baseline bin/perf/reference.json -tolerance "${PERF_TOLERANCE:-50}"
+# Keep the two builds close in time when host load or CPU frequency changes.
+# Start fresh reports, then rotate the leading build and the first case.
+args=(-requests 10000 -warmup 500 -workers 8)
+echo "Reference commit $ref vs working tree"
+for round in 1 2 3 4 5; do
+  if ((round % 2)); then order=(before after); else order=(after before); fi
+  for build in "${order[@]}"; do
+    echo "Round $round: $build"
+    if [[ $build == before ]]; then
+      "$work/before" "${args[@]}" -runs "$round" -out bin/perf/reference.json
+    elif ((round == 5)); then
+      "$work/after" "${args[@]}" -runs "$round" -out bin/perf/candidate.json \
+        -baseline bin/perf/reference.json -tolerance "${PERF_TOLERANCE:-50}"
+    else
+      "$work/after" "${args[@]}" -runs "$round" -out bin/perf/candidate.json
+    fi
+  done
+  if ((round == 1)); then args+=(-resume); fi
+done
