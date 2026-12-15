@@ -27,6 +27,7 @@ cp "$root/scripts/perf/frameworks.go.tmpl" "$work/frameworks.go"
   go mod init example.com/compare
   go mod edit -require=shanraq.com@v0.0.0 -replace="shanraq.com=$root"
   pins=(github.com/gin-gonic/gin@v1.12.0 github.com/gofiber/fiber/v3@v3.7.0
+    go.laravel.com@v0.3.0
     github.com/goravel/framework@v1.18.1 github.com/goravel/gin@v1.18.1
     github.com/labstack/echo/v5@v5.5.0 github.com/go-chi/chi/v5@v5.5.0)
   for pin in "${pins[@]}"; do go mod edit -require="$pin"; done

@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -15,6 +16,9 @@ import (
 	gh "github.com/goravel/framework/contracts/http"
 	goravel "github.com/goravel/gin"
 	"github.com/labstack/echo/v5"
+	laravelconfig "go.laravel.com/config"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
 )
 
 type fiberServer struct{ app *fiber.App }
@@ -25,7 +29,7 @@ func (s fiberServer) Serve(l net.Listener) error {
 func (s fiberServer) Close() error { return s.app.ShutdownWithTimeout(3 * time.Second) }
 
 // Construct just the selected server in each benchmark child.
-var serverNames = []string{"Shanraq", "net-http", "Chi-v5.5.0", "Gin-v1.12.0", "Echo-v5.5.0", "Fiber-v3.7.0", "Goravel-Gin-v1.18.1"}
+var serverNames = []string{"Shanraq", "net-http", "Chi-v5.5.0", "Gin-v1.12.0", "Echo-v5.5.0", "Fiber-v3.7.0", "Goravel-Gin-v1.18.1", "Laravel-Go-v0.3.0"}
 
 const coldStarts = 1
 const rounds = 7
@@ -106,6 +110,24 @@ func adapter(name string, list []item) target {
 			})
 		}
 		return target{name, fiberServer{f}, []workload{lookup}}
+	case "Laravel-Go-v0.3.0":
+		// Use Laravel Go's HTTP kernel and router without application services.
+		router := routing.New()
+		router.Get(route, func(r *web.Request) *web.Response {
+			return web.JSON(item{r.PathValue("id")}).WithHeader("X-Content-Type-Options", "nosniff")
+		})
+		if list != nil {
+			router.Get(path, func(*web.Request) *web.Response {
+				return web.JSON(list).WithHeader("X-Content-Type-Options", "nosniff")
+			})
+		}
+		handler, err := router.Handler()
+		if err != nil {
+			panic(err)
+		}
+		cfg := laravelconfig.Default()
+		cfg.App.Env = laravelconfig.Production
+		return jsonTarget(name, &web.Kernel{Config: cfg, Handler: handler, Logger: slog.New(slog.DiscardHandler)})
 	case "Goravel-Gin-v1.18.1":
 		gin.SetMode(gin.ReleaseMode)
 		// Use Goravel's HTTP pipeline without application-specific services.
