@@ -22,7 +22,7 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/benchmarks")
-	for _, anchor := range []string{"performance-optimization-ii", "generated-json-benchmarks"} {
+	for _, anchor := range []string{"performance-optimization-ii", "generated-json-benchmarks", "http-routing-and-memory"} {
 		if !strings.Contains(page, "/docs/performance.md#"+anchor) {
 			t.Errorf("missing link to %s", anchor)
 		}

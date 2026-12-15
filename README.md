@@ -258,6 +258,10 @@ Run `make perf-pair` to [compare two Shanraq revisions](docs/performance.md#comp
 offline. The report includes first-request time, process launch through first
 response, steady-state latency, throughput and server allocations.
 
+Run `make perf-routing` to [compare routing and memory use](docs/performance.md#http-routing-and-memory)
+across revisions. Both builds run the same generated API and HTML route
+with request monitoring, the default security policy and browser 404 handling.
+
 Run `make perf-generated` to [measure generated JSON](docs/performance.md#generated-json-benchmarks)
 offline. It builds the same application twice and compares handlers, cold
 starts and warm HTTP requests for one record, a list and a versioned page.

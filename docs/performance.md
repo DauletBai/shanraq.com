@@ -17,6 +17,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-routing` | Compare two revisions with the same generated routes and HTTP middleware | `routing.json` |
 | `make perf-generated` | Compare the same generated application with and without its typed JSON encoder | `generated.json` |
 | `make perf-pair` | Compare cold and warm runs of two Shanraq revisions offline | `pair.json` |
 | `make perf-independent` | Compare cold and warm runs against pinned releases | `independent.json`, `modules.txt` |
@@ -306,6 +307,119 @@ also took longer, 405.0 → 459.2 µs. With one worker the record fell from
 other tests also saw lower list throughput at eight workers (40,051 →
 37,073 requests/s). Recheck this route on deployment hardware before
 assuming a throughput gain.
+
+## HTTP routing and memory
+
+Performance Optimization IV keeps routing decisions in Go's `http.ServeMux`.
+The browser 404 middleware records literal GET paths at startup, so normal
+GET and HEAD visits to those pages need only one lookup. The index contains
+registered paths only. Wildcards, encoded paths and misses still use the
+existing fallback. Host-specific routes, redirects and method handling stay
+with the standard mux. HTTP monitoring stores the request metadata and its
+parent context together. Each request still gets a fresh identifier.
+
+For an empty or simple page-size query, the versioned API reuses a default
+cursor scope prepared for that route. Filters, sort orders, cursor values
+and encoded parameters still use the full query parser. A plain collection
+request skips query parsing when there is no query.
+
+The in-memory store keeps an ascending ID index. Lists seek past the cursor,
+skip deleted entries and copy only the requested page. Unfiltered ascending
+ID queries read one extra row to detect more results. Other sorts and filters
+still use a snapshot. The index costs eight bytes per ID plus spare capacity.
+When at least half its entries have been deleted, the store compacts the
+index under the write lock. That delete takes linear time. A cluster of
+deleted IDs can also make a short page scan more entries than it returns.
+PostgreSQL queries and indexes are unchanged.
+
+### Reproduce the comparison
+
+Run `PERF_BASE=7815f4a make perf-routing` from the checkout. The default
+reference is the first parent of HEAD. Use `PERF_BASE=HEAD` to measure local
+edits. The script creates one temporary application using the current CLI.
+Both builds use identical generated source, including the JSON encoder.
+Only the framework module replacement changes. Use a reference that
+supports generated encoders (starting at `f611da1`).
+
+Both servers run the default HTTP monitor, browser security policy and
+custom 404 middleware. The test covers a product record, a list of 20
+products, a versioned page of 20 products and an HTML visit to `/catalog`
+with `Accept: text/html`. The catalog returns a fixed body to isolate routing
+from template execution. The HTTP test checks status, media type and bytes.
+It uses the [paired protocol](#compare-two-revisions) with 64 fresh starts
+per route and build, then eight warm batches per worker count. Each batch
+measures 10,000 requests after 500 warmups. The report goes to
+`bin/perf/routing.json`. The separate handler timings exclude network I/O.
+
+### Measured routing results
+
+[Linux HTTP samples](benchmarks/b3945ca.json) and
+[handler samples](benchmarks/b3945ca-handlers.txt) come from
+[one GitHub Actions job](https://github.com/DauletBai/shanraq.com/actions/runs/49485978422/job/152340680853).
+It ran on Linux amd64, AMD EPYC 9V45, four logical CPUs, Go 1.27.5 and
+`GOMAXPROCS=2` per process. Each pair shows the median for `7815f4a`
+followed by `b3945ca`. These are loopback measurements with in-memory
+data. Database latency, TLS and the public site's HTML rendering are
+outside the measurement.
+
+| Handler | Time, ns/op | Bytes/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| Record | 843.4 → 834.45 | 632 → 608 | 9 → 8 |
+| List | 2,223 → 1,915 | 1,720 → 1,488 | 11 → 8 |
+| Page | 3,754 → 1,951 | 1,944 → 1,488 | 13 → 8 |
+| HTML | 695.7 → 632.25 | 624 → 600 | 9 → 8 |
+
+| Cold GET | First request, µs | Process launch through first response, µs |
+| --- | ---: | ---: |
+| `/api/products/1` | 348.9 → 349.5 | 2,600.4 → 2,639.1 |
+| `/api/products` | 368.9 → 348.9 | 2,648.8 → 2,647.2 |
+| `/api/v1/products?limit=20` | 387.6 → 361.7 | 2,676.9 → 2,650.5 |
+| `/catalog` | 358.9 → 343.1 | 2,659.4 → 2,649.4 |
+
+| Warm GET | Workers | Requests/s | Change | p95, µs | p99, µs | Bytes/request | Allocations/request |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Record | 1 | 16,311 → 16,472 | +1.0% | 75.0 → 73.5 | 93.9 → 90.1 | 2,963 → 2,938 | 27.01 → 26.01 |
+| Record | 8 | 68,926 → 69,557 | +0.9% | 236.8 → 236.9 | 426.0 → 415.5 | 2,963 → 2,939 | 27.01 → 26.01 |
+| List | 1 | 15,120 → 15,794 | +4.5% | 80.6 → 76.5 | 110.8 → 100.5 | 4,052 → 3,820 | 29.02 → 26.02 |
+| List | 8 | 64,521 → 65,136 | +1.0% | 268.0 → 261.9 | 471.8 → 463.8 | 4,053 → 3,820 | 29.02 → 26.01 |
+| Page | 1 | 14,840 → 15,723 | +6.0% | 82.0 → 77.1 | 106.6 → 100.4 | 4,292 → 3,835 | 31.02 → 26.01 |
+| Page | 8 | 59,435 → 66,130 | +11.3% | 280.8 → 252.8 | 478.9 → 459.2 | 4,293 → 3,836 | 31.02 → 26.02 |
+| HTML | 1 | 15,885 → 16,137 | +1.6% | 76.6 → 75.3 | 94.7 → 92.0 | 2,978 → 2,954 | 28.01 → 27.01 |
+| HTML | 8 | 66,583 → 68,277 | +2.5% | 247.2 → 237.8 | 442.7 → 435.7 | 2,979 → 2,954 | 28.01 → 27.01 |
+
+The versioned page saved five allocations per request and handled 11.3%
+more requests per second at eight workers. The single record saw little
+change. Its cold launch through first response increased by 38.7 µs.
+Small differences in these samples may be ordinary run-to-run variation.
+
+### Apple Silicon cross-check
+
+The [Apple M2 run](benchmarks/b3945ca-macos.json) used the same two
+commits, Go 1.27.5 and `GOMAXPROCS=2` per process. Median warm
+throughput with eight workers was mixed.
+
+| Route | Requests/s | Change | Allocations/request |
+| --- | ---: | ---: | ---: |
+| Record | 43,606 → 52,706 | +20.9% | 27.01 → 26.01 |
+| List | 37,486 → 35,623 | −5.0% | 29.02 → 26.02 |
+| Page | 32,485 → 38,605 | +18.8% | 31.02 → 26.02 |
+| HTML | 44,899 → 40,892 | −8.9% | 28.01 → 27.01 |
+
+The list's first request increased from 502.0 to 567.4 µs and HTML from
+477.8 to 608.2 µs. A development run on the same machine also saw lower
+list throughput (40,454 → 38,397 requests/s), while HTML moved in the
+opposite direction (42,395 → 47,568 requests/s). Memory savings were
+consistent across both hosts. Throughput improvements depend on the route
+and host.
+
+A separate [encoder-only comparison](benchmarks/b3945ca-generated-macos.json)
+ran `make perf-generated` on the same Mac at `b3945ca`. Both builds used
+that revision without middleware. Enabling generated encoding raised list
+throughput at eight workers from 47,968 to 50,390 requests/s (+5.0%).
+The cold list took longer (485.2 → 527.2 µs). This test changes the encoder,
+whereas the routing test changes the framework with the encoder enabled
+in both builds. Neither experiment isolates the cause of the Mac list
+regression in the full HTTP stack.
 
 ## Response optimization
 
