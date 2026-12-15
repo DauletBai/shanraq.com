@@ -22,7 +22,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-generated` | Compare the same generated application with and without its typed JSON encoder | `generated.json` |
 | `make perf-pair` | Compare cold and warm runs of two Shanraq revisions offline | `pair.json` |
 | `make perf-independent` | Compare cold and warm runs against pinned releases | `independent.json`, `modules.txt` |
-| `make perf-frameworks` | Compare seven servers on one parameterized JSON route | `frameworks.json` |
+| `make perf-frameworks` | Compare eight servers on one parameterized JSON route | `frameworks.json` |
 | `make perf-postgres-scale` | Measure fresh pool connections, concurrent reads and committed writes | `postgres-scale.json` |
 | `make perf-postgres` | Exercise generated HTTP handlers against a temporary PostgreSQL database | `postgres.json` |
 | `make perf-profile` | Profile the four server handlers in isolation | CPU and memory profiles, binary and text summaries |
@@ -66,6 +66,14 @@ the harness. Anyone can reproduce the measurements independently. The
 GitHub Actions run, its SHA-256 digest and both route tables. Compare servers
 within one run. Hardware and scheduler load can change between runs.
 
+The [Apple M2 sample](../cmd/site/static/benchmarks-m2.json) from 15 December
+2026 measures all eight servers on macOS at revision `fdcf579`. Choose
+**Apple M2 with Laravel Go** on the charts page. Its results are separate
+from the Linux CI snapshot. Both workloads use the same binary per run.
+The temporary module pins OpenTelemetry core and tracing to 1.45.0 and
+the log API to 0.20.0 for compatibility with Goravel's logging SDK.
+Tracing and log exporters are inactive.
+
 Use Bash, Git, Make and Go 1.27.5 on Linux or macOS with Go proxy access.
 Check out the commit linked in the results in a clean clone, then run
 `make perf-independent`. The [chart page](https://shanraq.com/benchmarks)
@@ -96,7 +104,7 @@ See [PostgreSQL under load](#database-and-high-load-engineering) and
 ### Protocol
 
 The [driver](../scripts/perf/independent.go.tmpl) rotates server order across
-seven rounds so each server runs first once. Each server and route gets a
+seven rounds, shifting the starting server by one position each time. Each server and route gets a
 fresh child process per round. Only one server listens at a time. The
 client and child each use `GOMAXPROCS=2`. Both share a Linux runner in CI. The report records its CPU and platform.
 
@@ -111,7 +119,7 @@ client and child each use `GOMAXPROCS=2`. Both share a Linux runner in CI. The r
 - **Warm** follows the cold request and a correctness probe with a different
   ID. One and eight workers take turns going first. Each group gets a new
   transport, 500 untimed requests and 10,000 timed requests on persistent
-  connections. Seven rounds yield 98 cold samples and 1,960,000 timed warm
+  connections. Seven rounds yield 112 cold samples and 2,240,000 timed warm
   requests across both routes. Failed responses invalidate the report.
 - **Allocations** use the server process's `runtime.MemStats` counters just
   after warmup and after the timed batch. Deltas in `TotalAlloc` and
@@ -122,9 +130,12 @@ client and child each use `GOMAXPROCS=2`. Both share a Linux runner in CI. The r
 The [adapters](../scripts/perf/frameworks.go.tmpl) extract the path ID for
 `GET /items/42` and serialize an in-memory list of 20 IDs for `GET /items`.
 Each response sets the nosniff header. Shanraq uses its Mux and JSON handler.
-Chi and net/http use Go's JSON v2 encoder. Gin, Echo, Fiber and Goravel use
+Chi and net/http use Go's JSON v2 encoder. Gin, Echo, Fiber, Goravel and Laravel Go use
 their respective JSON helpers. Goravel uses its Gin driver without global
-middleware. Fiber uses its native HTTP stack. This compares those complete
+middleware. [Laravel Go](https://github.com/laravel/go-framework) v0.3.0
+uses its production web kernel, router and JSON response helper with a discard
+logger. Earlier seven-server reports omit Laravel Go. Run the current harness
+to measure all eight together. Fiber uses its native HTTP stack. This compares those complete
 paths, including serialization. It cannot isolate router speed.
 
 Use the [current medians](benchmarks/current.md) and inspect each range
@@ -164,7 +175,7 @@ reference is the first parent of HEAD. Use `PERF_BASE=HEAD` to measure local
 edits. Keep a clean checkout when publishing a result.
 
 The command prints medians and writes all samples to `bin/perf/pair.json`.
-This two-build format is separate from the seven-server snapshot used by
+This two-build format is separate from the multi-server snapshot used by
 the [charts](https://shanraq.com/benchmarks). The CI job uploads the paired
 report as a separate artifact.
 
@@ -182,7 +193,7 @@ for connection setup, validation, warmup and memory counters.
 [paired CI run](https://github.com/DauletBai/shanraq.com/actions/runs/49480686475/job/152323132600)
 compare `2489420` and `4a73de7` on one Linux amd64 runner with four logical
 CPUs, AMD EPYC 9V45, Go 1.27.5 and `GOMAXPROCS=2` per process.
-The separate seven-server benchmark measures the revision printed on the chart.
+The separate multi-server benchmark measures the revision printed on the chart.
 
 | Route | Cold first request, µs | Launch through first response, µs |
 | --- | ---: | ---: |
@@ -256,7 +267,7 @@ come from [one CI job](https://github.com/DauletBai/shanraq.com/actions/runs/494
 on `f611da1`, Linux amd64, Intel Xeon 6975P-C, four logical CPUs,
 Go 1.27.5 and `GOMAXPROCS=2` per process. Each pair shows the median
 without the generated file followed by the median with it. The
-[seven-server charts](https://shanraq.com/benchmarks) use the generic JSON handler.
+[HTTP charts](https://shanraq.com/benchmarks) use the generic JSON handler.
 
 | Handler | Time, ns/op | Bytes/op | Allocations/op |
 | --- | ---: | ---: | ---: |
@@ -683,7 +694,7 @@ unless their modules are already cached.
 Every server registers a single parameterized GET route. The client checks
 `/items/42` for HTTP 200 and `{"id":"42"}` with a JSON content type.
 Shanraq uses its typed handler. Standard Go and Chi use `encoding/json/v2`.
-Gin, Fiber, Echo and Goravel use their own JSON helpers. Fiber runs its
+Gin, Fiber, Echo, Goravel and Laravel Go use their own JSON helpers. Fiber runs its
 native listener. Goravel uses the Gin driver with application-dependent
 global middleware cleared and its route and response pipeline enabled.
 Each case uses its own server. The comparison excludes application

@@ -7,7 +7,7 @@
   {{$guide := eq .Section "desktop" "admin"}}
   {{$studio := or $guide (eq .Section "studio" "waitlist")}}
   {{if eq .Section "benchmarks"}}
-  <meta name="description" content="Compare cold starts, throughput, latency and allocations for seven Go HTTP servers. Inspect all seven rounds and reproduce the measurements.">
+  <meta name="description" content="Compare cold starts, throughput, latency and allocations for Go HTTP servers. Inspect all seven rounds and reproduce the measurements.">
   {{else if eq .Section "waitlist"}}
   <meta name="description" content="Join the Shanraq Studio Desktop waitlist for launch pricing and supported platforms.">
   {{else if eq .Section "desktop"}}
@@ -141,7 +141,7 @@
     <a href="/docs#auth">Authentication <span>Sessions · roles · permissions · passwords · tokens · MFA · recovery · devices</span></a>
     <a href="/docs#jobs">Background jobs <span>Queues · scheduler · retries</span></a>
     <a href="/docs#production">Production readiness <span>Release · configuration · secrets · deployment · systemd · shutdown</span></a>
-    <a href="/benchmarks">HTTP benchmarks <span>Cold start · warm runs · throughput · latency · allocations</span></a>
+    <a href="/benchmarks">HTTP benchmarks <span>Goravel · Laravel Go · Cold start · warm runs · throughput · latency · allocations</span></a>
     <a href="/docs#performance">Performance <span>RPS · p95 · p99 · profiles · load tests · benchmarks</span></a>
     <a href="/docs#observe">Observability <span>Metrics · Prometheus · slog · request ID · health checks · benchmarks</span></a>
     <a href="/docs#ratelimit">Rate limits <span>Quotas · IP address · users · API keys · 429 · Retry-After</span></a>

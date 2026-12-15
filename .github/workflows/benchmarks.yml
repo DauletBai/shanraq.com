@@ -135,7 +135,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Compare seven HTTP servers
+      - name: Compare eight HTTP servers
         run: make perf-independent
         env:
           GOPROXY: https://proxy.golang.org

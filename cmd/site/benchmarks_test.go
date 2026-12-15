@@ -36,6 +36,9 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			t.Fatal(path)
 		}
 	}
+	t.Run("Apple M2", func(t *testing.T) {
+		checkHTTPReport(t, []byte(get("/static/benchmarks-m2.json")), page, "", true)
+	})
 	raw := []byte(get("/static/benchmarks.json"))
 	source := os.Getenv("SHANRAQ_PUBLISH_REPORT")
 	if source != "" {
@@ -48,6 +51,11 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		}
 		raw = b
 	}
+	checkHTTPReport(t, raw, page, source, false)
+}
+
+func checkHTTPReport(t *testing.T, raw []byte, page, source string, sample bool) {
+	t.Helper()
 	var r struct {
 		Date      time.Time `json:"date"`
 		Framework string    `json:"framework"`
@@ -76,7 +84,14 @@ func TestBenchmarkSnapshot(t *testing.T) {
 	if err := json.Unmarshal(raw, &r); err != nil {
 		t.Fatal(err)
 	}
-	if r.Framework != r.Revision || !regexp.MustCompile("^[a-f0-9]{40}$").MatchString(r.Revision) || (source == "" && !strings.Contains(page, "git checkout "+r.Revision)) || !regexp.MustCompile("^[0-9]+$").MatchString(r.Run) || r.Date.IsZero() || r.Procs != 2 || r.CPUs < 1 || r.Requests != 10000 || r.Warmup != 500 {
+	if sample {
+		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != "fdcf579c7f67b0e2d1e1d03b0af7234c436e3d02" || r.Date.UTC().Format("2006-01-02") != "2026-12-15" {
+			t.Fatal("unexpected local sample provenance")
+		}
+	} else if (source == "" && !strings.Contains(page, "git checkout "+r.Revision)) || !regexp.MustCompile("^[0-9]+$").MatchString(r.Run) {
+		t.Fatal("snapshot and reproduction instructions disagree")
+	}
+	if r.Framework != r.Revision || !regexp.MustCompile("^[a-f0-9]{40}$").MatchString(r.Revision) || r.Date.IsZero() || r.Procs != 2 || r.CPUs < 1 || r.Requests != 10000 || r.Warmup != 500 {
 		t.Fatal("snapshot and reproduction instructions disagree")
 	}
 	type key struct {
@@ -84,7 +99,14 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		workers       int
 	}
 	want := map[key]bool{}
-	for _, name := range []string{"Shanraq", "net-http", "Chi-v5.5.0", "Gin-v1.12.0", "Echo-v5.5.0", "Fiber-v3.7.0", "Goravel-Gin-v1.18.1"} {
+	servers := []string{"Shanraq", "net-http", "Chi-v5.5.0", "Gin-v1.12.0", "Echo-v5.5.0", "Fiber-v3.7.0", "Goravel-Gin-v1.18.1"}
+	title := "Seven"
+	// Published history predates the Laravel Go adapter. Require it for new snapshots.
+	if sample || source != "" || len(r.Cold) != 2*len(servers) {
+		servers = append(servers, "Laravel-Go-v0.3.0")
+		title = "Eight"
+	}
+	for _, name := range servers {
 		for _, route := range []string{"/items/42", "/items"} {
 			for _, workers := range []int{0, 1, 8} {
 				want[key{name, route, workers}] = true
@@ -118,8 +140,11 @@ func TestBenchmarkSnapshot(t *testing.T) {
 	if len(want) > 0 {
 		t.Fatal("missing results", want)
 	}
+	if sample {
+		return
+	}
 	var summary strings.Builder
-	fmt.Fprintf(&summary, "# Seven-server HTTP comparison\n\n[Shanraq %s](https://github.com/DauletBai/shanraq.com/tree/%s) · [CI run %s](https://github.com/DauletBai/shanraq.com/actions/runs/%s) · %s UTC\n\n", r.Framework[:8], r.Framework, r.Run, r.Run, r.Date.UTC().Format("2006-01-02"))
+	fmt.Fprintf(&summary, "# %s-server HTTP comparison\n\n[Shanraq %s](https://github.com/DauletBai/shanraq.com/tree/%s) · [CI run %s](https://github.com/DauletBai/shanraq.com/actions/runs/%s) · %s UTC\n\n", title, r.Framework[:8], r.Framework, r.Run, r.Run, r.Date.UTC().Format("2006-01-02"))
 	fmt.Fprintf(&summary, "%s · %s · %s · %d logical CPUs · GOMAXPROCS=%d\n\n", r.Go, r.Platform, r.CPU, r.CPUs, r.Procs)
 	fmt.Fprintf(&summary, "[All samples](../../cmd/site/static/benchmarks.json) · [Methodology](../performance.md#cold-and-warm-http-benchmarks)\n\nSHA-256 `%x`\n\n", sha256.Sum256(raw))
 	summary.WriteString("Medians over seven rounds. Cold measures the first response. Warm columns use eight workers.\n")

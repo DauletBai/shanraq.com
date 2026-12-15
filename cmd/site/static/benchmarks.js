@@ -23,6 +23,12 @@
     }
   };
   const params = new URLSearchParams(location.search);
+  const sample = params.get('sample') === 'm2';
+  const reportURL = sample ? '/static/benchmarks-m2.json' : '/static/benchmarks.json';
+  const download = document.querySelector('#bench-download');
+  download.href = reportURL;
+  document.querySelector(sample ? '#bench-m2' : '#bench-ci').setAttribute('aria-current', 'page');
+  const description = sample ? 'Measured locally on 15 Dec 2026 with Go 1.27.5.' : '';
   let mode = params.get('mode') === 'cold' ? 'cold' : 'warm';
   const restore = document.querySelector('#restore-report');
   const fileStatus = document.querySelector('#bench-file-status');
@@ -64,7 +70,7 @@
     chart.replaceChildren(heading);
     for (const {server, median, low, high, values} of rows) {
       const [base, version] = server.split('-v');
-      const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin'}[base] || base;
+      const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin', 'Laravel-Go': 'Laravel Go'}[base] || base;
       const label = el('span', name, 'bench-name');
       label.append(el('small', version ? 'v' + version : base === 'Shanraq' ? report.framework.slice(0, 8) : report.go));
       const details = el('details');
@@ -90,6 +96,11 @@
     params.set('route', workload.value);
     if (!cold) params.set('workers', workers.value);
     params.set('metric', key);
+    const settings = new URLSearchParams(params);
+    settings.delete('sample');
+    document.querySelector('#bench-ci').href = '/benchmarks?' + settings;
+    settings.set('sample', 'm2');
+    document.querySelector('#bench-m2').href = '/benchmarks?' + settings;
     if (updateURL && report === published) history.replaceState(null, '', '?' + params + location.hash);
   }
 
@@ -99,15 +110,17 @@
     if (data.framework !== data.revision || data.requests !== 10000 || data.warmup !== 500 || data.procs !== 2 ||
         !Number.isInteger(data.cpus) || !valid(data.cpus) || !Number.isFinite(Date.parse(data.date)) || !/^[0-9a-f]{40}$/.test(data.revision) || typeof data.run !== 'string' ||
         ![data.date, data.cpu, data.go, data.platform].every(v => typeof v === 'string' && v.length <= 150)) throw Error();
+    const servers = ['Shanraq', 'net-http', 'Chi-v5.5.0', 'Gin-v1.12.0', 'Echo-v5.5.0', 'Fiber-v3.7.0', 'Goravel-Gin-v1.18.1'];
+    if (data.cold.length === 16) servers.push('Laravel-Go-v0.3.0');
     for (const section of ['cold', 'groups']) {
       const cold = section === 'cold';
       const groups = data[section];
-      if (!Array.isArray(groups) || groups.length !== (cold ? 14 : 28)) throw Error();
+      if (!Array.isArray(groups) || groups.length !== servers.length * (cold ? 2 : 4)) throw Error();
       const seen = new Set();
       for (const g of groups) {
         const key = JSON.stringify([g.server, g.route, g.workers]);
-        if (seen.has(key) || !published[section].some(p =>
-          g.server === p.server && g.route === p.route && g.workers === p.workers)) throw Error();
+        if (seen.has(key) || !servers.includes(g.server) || !['/items/42', '/items'].includes(g.route) ||
+            (cold ? g.workers !== undefined : ![1, 8].includes(g.workers))) throw Error();
         seen.add(key);
         if (cold) {
           for (const k of Object.keys(metrics.cold)) {
@@ -124,9 +137,10 @@
     validate(data);
     const local = data !== published;
     restore.hidden = !local;
-    document.querySelector('#bench-download').hidden = local;
+    download.hidden = local;
     meta.replaceChildren();
     report = data;
+    document.querySelector('#bench-source').textContent = 'Shanraq ' + data.framework.slice(0, 8) + ' · ' + data.cold.length / 2 + ' Go servers';
     const repo = 'https://github.com/DauletBai/shanraq.com';
     const source = el('a', 'Shanraq ' + data.framework.slice(0, 8) + ' ↗');
     source.href = repo + '/tree/' + data.revision;
@@ -134,7 +148,8 @@
     job.href = repo + '/actions/runs/' + data.run;
     meta.append(el('span', data.date.slice(0, 10) + ' UTC'), el('span', data.go + ' · ' + data.platform),
       el('span', data.cpu + ' · ' + data.cpus + ' logical CPUs'), el('span', 'GOMAXPROCS=' + data.procs));
-    if (!local) meta.append(source, job);
+    if (!local && !sample) meta.append(source, job);
+    else meta.append(el('span', 'Revision ' + data.revision.slice(0, 12)));
     workload.value = params.get('route') === '/items' ? '/items' : '/items/42';
     selectMode();
     draw(false);
@@ -151,15 +166,16 @@
   }
 
   status.textContent = 'Loading benchmark results…';
-  fetch('/static/benchmarks.json', {cache: 'no-cache'}).then(response => {
+  fetch(reportURL, {cache: 'no-cache'}).then(response => {
     if (!response.ok) throw Error();
     return response.json();
   }).then(data => {
     published = data;
+    fileStatus.textContent = description;
     show(data);
     document.querySelector('#local-label').hidden = false;
     restore.onclick = () => {
-      fileStatus.textContent = '';
+      fileStatus.textContent = description;
       show(published);
       history.replaceState(null, '', '?' + params + location.hash);
     };

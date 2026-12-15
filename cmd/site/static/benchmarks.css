@@ -342,3 +342,17 @@
     font-size: .74rem;
   }
 }
+
+.bench-reports {
+  margin-top: 18px;
+  color: var(--ink-soft);
+  line-height: 1.8;
+}
+.bench-reports a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bench-reports a[aria-current] {
+  color: var(--accent);
+  text-decoration: none;
+}
