@@ -26,8 +26,11 @@ func replay(path string, out io.Writer) error {
 	if len(raw) > limit || json.Unmarshal(raw, &r) != nil || r.Config.validate() != nil || len(r.Windows) != r.Config.Windows {
 		return errors.New("expected a complete soak report up to 4 MiB")
 	}
+	if r.Config.Protocol != "" && (r.Edge == nil || r.Handshakes == nil) {
+		return errors.New("missing TLS connection metadata")
+	}
 	if h := r.Handshakes; h != nil {
-		if r.Edge == nil || h.Full < 0 || h.Full >= r.Config.Workers || h.Resumed != r.Config.Workers-1-h.Full || (!h.Cache && h.Resumed != 0) {
+		if r.Edge == nil || h.Full < 0 || h.Full >= r.Config.sockets() || h.Resumed != r.Config.sockets()-1-h.Full || (!h.Cache && h.Resumed != 0) {
 			return errors.New("TLS preflight count mismatch")
 		}
 	}
@@ -53,8 +56,10 @@ func (r report) summary(out io.Writer) {
 	var truncated bool
 	var tcp tcpStats
 	var dials uint64
+	var peakConn int64
 	samples := 0
 	for i, w := range r.Windows {
+		peakConn = max(peakConn, w.PeakPerConn)
 		dials += w.UpstreamDials
 		if w.TCP != nil {
 			samples++
@@ -80,7 +85,14 @@ func (r report) summary(out io.Writer) {
 		}
 	}
 	if r.Edge != nil {
-		fmt.Fprintf(out, "HTTP/1.1 via TLS 1.3 proxy (pooled=%t), %s backend on %s %s, %s %s\n", r.Edge.Pooled, r.Edge.Backend, r.Edge.Platform, r.Edge.Kernel, r.Edge.Go, r.Edge.Revision)
+		protocol := "HTTP/1.1"
+		if r.Config.Protocol == "h2" {
+			protocol = "HTTP/2"
+		}
+		fmt.Fprintf(out, "%s via TLS 1.3 proxy (pooled=%t), %s backend on %s %s, %s %s\n", protocol, r.Edge.Pooled, r.Edge.Backend, r.Edge.Platform, r.Edge.Kernel, r.Edge.Go, r.Edge.Revision)
+		if peakConn > 0 {
+			fmt.Fprintf(out, "Peak concurrent handlers on one connection: %d\n", peakConn)
+		}
 		if r.Edge.Upstream != "" {
 			fmt.Fprintf(out, "Upstream %s, %d new connections during measured windows\n", r.Edge.Upstream, dials)
 		}
@@ -103,7 +115,7 @@ func (r report) summary(out io.Writer) {
 			fmt.Fprintf(out, "TCP dial %.1f µs, TLS handshake %.1f µs\n", r.TCPUS, r.TLSUS)
 		}
 	}
-	fmt.Fprintf(out, "%s at %d scheduled req/s, %d connections, mixed=%t, text=%t, json=%t\n", time.Duration(len(r.Windows))*interval, r.Config.Rate, r.Config.Workers, r.Config.Mixed, r.Config.Text, r.Config.JSON)
+	fmt.Fprintf(out, "%s at %d scheduled req/s, connections=%d, workers=%d, mixed=%t, text=%t, json=%t\n", time.Duration(len(r.Windows))*interval, r.Config.Rate, r.Config.sockets(), r.Config.Workers, r.Config.Mixed, r.Config.Text, r.Config.JSON)
 	fmt.Fprintf(out, "%d verified, %d missed (%.3f%%)\n", verified, missed, 100*float64(missed)/float64(verified+missed))
 	if len(p99) > 0 {
 		fmt.Fprintf(out, "Across %d nonempty windows, median scheduled p99 %.1f µs, p99.9 %.1f µs, RTT p99 %.1f µs\n", len(p99), median(p99), median(p999), median(rtt))

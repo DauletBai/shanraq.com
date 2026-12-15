@@ -20,9 +20,12 @@ const (
 )
 
 var (
-	items = [...]struct{ request, body []byte }{
-		{[]byte("GET /items/42 HTTP/1.1\r\nHost: test\r\nAccept: application/json\r\n\r\n"), []byte(`{"id":"42","available":true}`)},
-		{[]byte("GET /items/73 HTTP/1.1\r\nHost: test\r\nAccept: application/json\r\n\r\n"), []byte(`{"id":"73","available":false}`)},
+	items = [...]struct {
+		path          string
+		request, body []byte
+	}{
+		{"/items/42", []byte("GET /items/42 HTTP/1.1\r\nHost: test\r\nAccept: application/json\r\n\r\n"), []byte(`{"id":"42","available":true}`)},
+		{"/items/73", []byte("GET /items/73 HTTP/1.1\r\nHost: test\r\nAccept: application/json\r\n\r\n"), []byte(`{"id":"73","available":false}`)},
 	}
 	textRequest  = []byte("GET /text HTTP/1.1\r\nHost: test\r\n\r\n")
 	smallRequest = []byte("GET /small HTTP/1.1\r\nHost: test\r\n\r\n")
@@ -32,29 +35,64 @@ var (
 
 type client struct {
 	net.Conn
+	cc     *http.ClientConn
 	reader *bufio.Reader
 	buf    []byte
 }
 
-func (cfg config) request(c client, slot int) error {
-	req, want := smallRequest, expected[:128]
+func rawOpener(dial func(context.Context) (net.Conn, error)) func(context.Context) (client, error) {
+	return func(ctx context.Context) (client, error) {
+		conn, err := dial(ctx)
+		if err != nil {
+			return client{}, err
+		}
+		return client{Conn: conn, reader: bufio.NewReader(conn)}, nil
+	}
+}
+
+func (c client) close() {
+	if c.cc != nil {
+		c.cc.Close()
+	} else {
+		c.Conn.Close()
+	}
+}
+
+func (cfg config) request(ctx context.Context, c client, slot int) error {
+	path, req, want := "/small", smallRequest, expected[:128]
 	if cfg.JSON {
-		// Alternate IDs on each socket, even with an even worker count.
+		// Alternate IDs for each worker, even with an even worker count.
 		it := items[(slot/cfg.Workers+slot%cfg.Workers)%len(items)]
-		req, want = it.request, it.body
+		path, req, want = it.path, it.request, it.body
 	} else if cfg.Text {
-		req, want = textRequest, expected[:textSize]
+		path, req, want = "/text", textRequest, expected[:textSize]
 	} else if cfg.large(slot) {
-		req, want = largeRequest, expected
+		path, req, want = "/large", largeRequest, expected
 	}
-	if _, err := c.Write(req); err != nil {
-		return err
+	var resp *http.Response
+	var err error
+	if c.cc == nil {
+		if _, err = c.Write(req); err != nil {
+			return err
+		}
+		resp, err = http.ReadResponse(c.reader, nil)
+	} else {
+		r, e := http.NewRequestWithContext(ctx, "GET", "https://test"+path, nil)
+		if e != nil {
+			return e
+		}
+		if cfg.JSON {
+			r.Header.Set("Accept", "application/json")
+		}
+		resp, err = c.cc.RoundTrip(r)
 	}
-	resp, err := http.ReadResponse(c.reader, nil)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
+	if c.cc != nil && (resp.TLS == nil || resp.TLS.NegotiatedProtocol != cfg.alpn() || resp.ProtoMajor != cfg.major()) {
+		return fmt.Errorf("unexpected negotiated protocol %s", resp.Proto)
+	}
 	if resp.StatusCode != 200 || resp.ContentLength != int64(len(want)) {
 		return fmt.Errorf("unexpected HTTP %d, length %d", resp.StatusCode, resp.ContentLength)
 	}
@@ -64,6 +102,13 @@ func (cfg config) request(c client, slot int) error {
 	body := c.buf[:len(want)]
 	if _, err := io.ReadFull(resp.Body, body); err != nil {
 		return err
+	}
+	if c.cc != nil {
+		// Read through END_STREAM before considering the worker available.
+		var extra [1]byte
+		if n, err := io.ReadFull(resp.Body, extra[:]); n != 0 || err != io.EOF {
+			return fmt.Errorf("invalid end of response: %d bytes, %v", n, err)
+		}
 	}
 	if !bytes.Equal(body, want) {
 		return fmt.Errorf("incorrect response body")
@@ -85,7 +130,13 @@ func (cfg config) due(i int) time.Duration {
 }
 
 func (cfg config) send(ctx context.Context, c client, w int, b *batch) error {
-	if err := c.SetDeadline(b.start.Add(interval + 5*time.Second)); err != nil {
+	until := b.start.Add(interval + 5*time.Second)
+	if c.cc != nil {
+		// A socket deadline would interrupt unrelated HTTP/2 streams.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, until)
+		defer cancel()
+	} else if err := c.SetDeadline(until); err != nil {
 		return err
 	}
 	for i := w; i < len(b.slots); i += cfg.Workers {
@@ -101,7 +152,7 @@ func (cfg config) send(ctx context.Context, c client, w int, b *batch) error {
 			b.slots[i] = transfer{lag: lag}
 			continue
 		}
-		if err := cfg.request(c, i); err != nil {
+		if err := cfg.request(ctx, c, i); err != nil {
 			return err
 		}
 		b.slots[i] = transfer{lag, time.Since(start)}
@@ -117,10 +168,10 @@ func (cfg config) large(i int) bool {
 
 func (cfg config) measure(parent context.Context, addr string, sample func() (snapshot, error), report *report) error {
 	dialer := net.Dialer{Timeout: 5 * time.Second}
-	return cfg.runLoad(parent, func(ctx context.Context) (net.Conn, error) { return dialer.DialContext(ctx, "tcp4", addr) }, sample, report)
+	return cfg.runLoad(parent, rawOpener(func(ctx context.Context) (net.Conn, error) { return dialer.DialContext(ctx, "tcp4", addr) }), sample, report)
 }
 
-func (cfg config) runLoad(parent context.Context, dial func(context.Context) (net.Conn, error), sample func() (snapshot, error), report *report) error {
+func (cfg config) runLoad(parent context.Context, open func(context.Context) (client, error), sample func() (snapshot, error), report *report) error {
 	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
 	var workers sync.WaitGroup
@@ -135,27 +186,47 @@ func (cfg config) runLoad(parent context.Context, dial func(context.Context) (ne
 	}()
 	preflight := cfg
 	preflight.Mixed = false // Always start mixed connections with a small response.
+	sockets := make([]client, cfg.sockets())
 	for w := range cfg.Workers {
-		startDial := time.Now()
-		conn, err := dial(ctx)
-		if err != nil {
-			return err
+		idx := w % len(sockets)
+		if w < len(sockets) {
+			startDial := time.Now()
+			socket, err := open(ctx)
+			if err != nil {
+				return err
+			}
+			if w == 0 {
+				report.ConnectUS = micros(time.Since(startDial))
+			}
+			sockets[idx] = socket
+			defer socket.close()
+			defer context.AfterFunc(ctx, socket.close)()
 		}
-		if w == 0 {
-			report.ConnectUS = micros(time.Since(startDial))
+		c := sockets[idx]
+		size := 128
+		if cfg.Mixed {
+			size = largeSize
+		} else if cfg.Text {
+			size = textSize
 		}
-		defer conn.Close()
-		defer context.AfterFunc(ctx, func() { conn.Close() })()
-		c := client{conn, bufio.NewReader(conn), make([]byte, largeSize)}
-		if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-			return err
-		}
-		start := time.Now()
-		if err := preflight.request(c, w); err != nil {
-			return err
-		}
-		if w == 0 {
-			report.FirstUS = micros(time.Since(start))
+		c.buf = make([]byte, size)
+		if w < len(sockets) {
+			if c.cc == nil {
+				if err := c.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+					return err
+				}
+			}
+			probe, stop := context.WithTimeout(ctx, 5*time.Second)
+			start := time.Now()
+			err := preflight.request(probe, c, w)
+			elapsed := time.Since(start)
+			stop()
+			if err != nil {
+				return err
+			}
+			if w == 0 {
+				report.FirstUS = micros(elapsed)
+			}
 		}
 		ch := make(chan *batch, 2)
 		jobs[w] = ch

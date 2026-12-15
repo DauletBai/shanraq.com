@@ -32,6 +32,7 @@ type report struct {
 }
 
 type window struct {
+	PeakPerConn                          int64     `json:",omitempty"`
 	UpstreamDials                        uint64    `json:",omitempty"`
 	TCP                                  *tcpStats `json:",omitempty"`
 	ClientScheduler, ServerScheduler     observe.SchedulerStats
@@ -117,6 +118,7 @@ func selectBuckets(data []time.Duration, ranks *[4]int) []time.Duration {
 
 func (cfg config) summarize(b *batch, before, after snapshot) window {
 	result := window{
+		PeakPerConn:   after.PeakPerConn,
 		UpstreamDials: after.UpstreamDials - before.UpstreamDials,
 		HeapBytes:     after.Heap, LiveBytes: after.Live, AllocatedBytes: after.Allocated - before.Allocated,
 		Goroutines: after.Goroutines, GC: after.Cycles - before.Cycles, PauseUS: micros(after.Pause - before.Pause),

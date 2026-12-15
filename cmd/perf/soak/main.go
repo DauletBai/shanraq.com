@@ -17,11 +17,27 @@ import (
 )
 
 type config struct {
+	Protocol               string `json:",omitempty"`
+	Connections            int    `json:",omitempty"`
 	Rate, Workers, Windows int
 	Mixed, Text, JSON      bool
 }
 
+// The original raw client and HTTP/1.1 each require one socket per worker.
+func (cfg config) sockets() int {
+	if cfg.Protocol != "h2" {
+		return cfg.Workers
+	}
+	return max(1, cfg.Connections)
+}
+
 func (cfg config) validate() error {
+	if cfg.Protocol != "" && cfg.Protocol != "h1" && cfg.Protocol != "h2" {
+		return errors.New("choose -protocol h1 or h2")
+	}
+	if cfg.Connections < 0 || cfg.Connections > cfg.Workers || (cfg.Connections != 0 && cfg.Protocol != "h2") {
+		return errors.New("-connections requires h2 and cannot exceed -workers")
+	}
 	if cfg.Text && cfg.Mixed || cfg.JSON && (cfg.Text || cfg.Mixed) {
 		return errors.New("choose at most one of -text, -mixed and -json")
 	}
@@ -72,8 +88,10 @@ func run() error {
 	resume := flag.Bool("resume", false, "allow TLS 1.3 session resumption across generator preflights")
 	target := flag.String("connect", "", "private IPv4:port of a soak edge")
 	cert := flag.String("cert", "", "trusted benchmark certificate for -connect")
+	flag.StringVar(&cfg.Protocol, "protocol", "", "private TLS comparison using h1 or h2 (default raw HTTP/1.1)")
+	flag.IntVar(&cfg.Connections, "connections", 0, "HTTP/2 data connections (default one)")
 	flag.IntVar(&cfg.Rate, "rate", 20000, "scheduled requests per second")
-	flag.IntVar(&cfg.Workers, "workers", 128, "persistent TCP connections")
+	flag.IntVar(&cfg.Workers, "workers", 128, "concurrent request workers")
 	flag.IntVar(&cfg.Windows, "windows", 60, "measured five-second windows after one warmup window")
 	flag.BoolVar(&cfg.JSON, "json", false, "alternate small typed JSON responses on a parameterized route")
 	flag.BoolVar(&cfg.Text, "text", false, "send 32 KiB strings through observe.Measure")
@@ -99,6 +117,9 @@ func run() error {
 		Procs: runtime.GOMAXPROCS(0), StartedUTC: time.Now().UTC().Format(time.RFC3339),
 	}
 	r.Revision = revision()
+	if cfg.Protocol != "" && *target == "" {
+		return errors.New("-protocol requires -connect and -cert")
+	}
 	if *resume && *target == "" {
 		return errors.New("-resume needs -connect and -cert")
 	}

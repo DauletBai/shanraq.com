@@ -134,8 +134,8 @@ func TestResponseChecks(t *testing.T) {
 			}
 			peer.Write([]byte("HTTP/1.1 " + tc.status + "\r\nContent-Length: 128\r\n\r\n" + tc.data))
 		}()
-		c := client{conn, bufio.NewReader(conn), make([]byte, largeSize)}
-		err := (config{Workers: 1}).request(c, 0)
+		c := client{Conn: conn, reader: bufio.NewReader(conn), buf: make([]byte, largeSize)}
+		err := (config{Workers: 1}).request(t.Context(), c, 0)
 		conn.Close()
 		if (err == nil) != tc.valid {
 			t.Fatalf("unexpected result %v", err)

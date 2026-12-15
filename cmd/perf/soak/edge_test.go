@@ -109,10 +109,10 @@ func TestEdge(t *testing.T) {
 				}
 				defer c.Close()
 				c.SetDeadline(time.Now().Add(5 * time.Second))
-				cl := client{c, bufio.NewReader(c), make([]byte, largeSize)}
+				cl := client{Conn: c, reader: bufio.NewReader(c), buf: make([]byte, largeSize)}
 				for _, cfg := range []config{{Workers: 1, JSON: true}, {Workers: 1, Text: true}, {Workers: 1, Mixed: true}} {
 					for i := 0; i < 2; i++ {
-						if err := cfg.request(cl, i); err != nil {
+						if err := cfg.request(t.Context(), cl, i); err != nil {
 							t.Fatal(err)
 						}
 					}

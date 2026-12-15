@@ -166,6 +166,7 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, opts 
 	}
 	sample := sampler()
 	var mu sync.Mutex
+	var probe concurrencyProbe
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /_soak/sample", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -175,21 +176,26 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, opts 
 		v.Ends = nil
 		v.TCP = readTCP()
 		v.UpstreamDials = dials.Load()
+		v.PeakPerConn = probe.peak.Swap(0)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(reading{info, v})
 	})
-	mux.Handle("GET /", rp)
+	mux.Handle("GET /", probe.wrap(rp))
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetHTTP2(true)
 	srv := &http.Server{
+		ConnContext: probe.connection, Protocols: protocols, HTTP2: &http.HTTP2Config{MaxConcurrentStreams: 256},
 		Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second,
 		IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16 << 10,
 		TLSConfig: &tls.Config{
-			MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"},
+			MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair},
 		},
 	}
 	defer srv.Close()
 	done := make(chan error, 2)
 	go func() { done <- app.Serve(local) }()
-	go func() { done <- srv.Serve(tls.NewListener(ln, srv.TLSConfig)) }()
+	go func() { done <- srv.ServeTLS(ln, "", "") }()
 	fmt.Printf("Benchmark edge ready at %s (%s)\n", ln.Addr(), opts.backend)
 	select {
 	case err := <-done:
@@ -221,6 +227,7 @@ func (cfg config) network(ctx context.Context, addr, cert string, resume bool, r
 	}
 	// Never share tickets between runs or with the sampling connection.
 	control := tc.Clone()
+	tc.NextProtos = []string{cfg.alpn()}
 	if resume {
 		tc.ClientSessionCache = tls.NewLRUClientSessionCache(1)
 	}
@@ -243,6 +250,10 @@ func (cfg config) network(ctx context.Context, addr, cert string, resume bool, r
 			return nil, err
 		}
 		elapsed := time.Since(connected)
+		if c.ConnectionState().NegotiatedProtocol != cfg.alpn() {
+			c.Close()
+			return nil, fmt.Errorf("expected ALPN %s, got %q", cfg.alpn(), c.ConnectionState().NegotiatedProtocol)
+		}
 		if r.ConnectUS == 0 {
 			r.TCPUS = micros(connected.Sub(start))
 			r.TLSUS = micros(elapsed)
@@ -281,7 +292,7 @@ func (cfg config) network(ctx context.Context, addr, cert string, resume bool, r
 		v.Stats.Remote = true
 		return v.Stats, nil
 	}
-	if err := cfg.runLoad(ctx, dial, sample, r); err != nil {
+	if err := cfg.runLoad(ctx, cfg.opener(addr, dial), sample, r); err != nil {
 		return err
 	}
 	r.Handshakes = &handshakes{Cache: resume, Full: len(full), Resumed: len(resumed), FullUS: quantiles(full), ResumedUS: quantiles(resumed)}
