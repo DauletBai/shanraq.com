@@ -31,6 +31,9 @@ cp "$root/scripts/perf/frameworks.go.tmpl" "$work/frameworks.go"
     github.com/goravel/framework@v1.18.1 github.com/goravel/gin@v1.18.1
     github.com/labstack/echo/v5@v5.5.0 github.com/go-chi/chi/v5@v5.5.0)
   for pin in "${pins[@]}"; do go mod edit -require="$pin"; done
+  # Goravel's log SDK uses the pre-1.0 log API. Laravel's HTTP path
+  # does not import it, but its module graph selects an incompatible API.
+  go mod edit -replace=go.opentelemetry.io/otel/log@v1.47.0=go.opentelemetry.io/otel/log@v0.20.0
   go build -mod=mod -p 2 -ldflags="-s -w" -o compare .
   if [[ ${BENCH_FRAMEWORK:-} != "" ]]; then
     go version -m compare > "$root/bin/perf/modules.txt"
