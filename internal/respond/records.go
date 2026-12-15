@@ -67,21 +67,38 @@ func (p *plan) addFields(t reflect.Type, parent int, names map[string]bool) bool
 		default:
 			return false
 		}
-		key := `"` + name + `":`
+		prefix := "{"
+		if len(p.fields) > 0 {
+			prefix = ","
+		}
+		key := prefix + `"` + name + `":`
 		names[name] = true
 		p.fields = append(p.fields, field{key, parent, i, f.Type.Kind()})
 	}
 	return true
 }
 
+// Common short strings fit in the existing buffer and need no escaping.
+// Delegate all other cases, including UTF-8 validation, to jsontext.
+func quoteField(dst []byte, text string) ([]byte, error) {
+	if len(text) <= 32 && cap(dst)-len(dst) >= len(text)+2 {
+		for i := 0; i < len(text); i++ {
+			c := text[i]
+			if c < ' ' || c >= '\x7f' || c == '"' || c == '\\' {
+				return jsontext.AppendQuote(dst, text)
+			}
+		}
+		dst = append(dst, '"')
+		dst = append(dst, text...)
+		return append(dst, '"'), nil
+	}
+	return jsontext.AppendQuote(dst, text)
+}
+
 func (p *plan) appendRecord(dst []byte, v reflect.Value) []byte {
-	dst = append(dst, '{')
-	for i, f := range p.fields {
+	for _, f := range p.fields {
 		if len(dst) > maxBufferCap {
 			return nil
-		}
-		if i > 0 {
-			dst = append(dst, ',')
 		}
 		dst = append(dst, f.key...)
 		x := v
@@ -96,7 +113,7 @@ func (p *plan) appendRecord(dst []byte, v reflect.Value) []byte {
 				return nil
 			}
 			var err error
-			dst, err = jsontext.AppendQuote(dst, text)
+			dst, err = quoteField(dst, text)
 			if err != nil {
 				return nil
 			}

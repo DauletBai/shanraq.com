@@ -39,6 +39,10 @@ func lookupHandler() http.Handler {
 
 // Use identical Shanraq routes in the release and working tree comparisons.
 func shanraqTarget(name string, list []item) target {
+	return jsonTarget(name, shanraqRoutes(list))
+}
+
+func shanraqRoutes(list []item) *shanraq.Mux {
 	app := new(shanraq.Mux)
 	app.Handle("GET /items/{id}", lookupHandler())
 	if list != nil {
@@ -46,7 +50,7 @@ func shanraqTarget(name string, list []item) target {
 			return list, nil
 		}))
 	}
-	return jsonTarget(name, app)
+	return app
 }
 
 // Use the same control handler in the standard and extended comparisons.

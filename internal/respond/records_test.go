@@ -1,6 +1,7 @@
 package respond
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"math"
@@ -160,4 +161,22 @@ func FuzzRecord(f *testing.F) {
 		compare(t, true, m)
 		compare(t, true, []model{{}, m})
 	})
+}
+
+func TestQuoteField(t *testing.T) {
+	cases := []string{"", "Алматы", strings.Repeat("x", 32), strings.Repeat("x", 33)}
+	for i := range 256 {
+		cases = append(cases, "a"+string([]byte{byte(i)})+"z")
+	}
+	for _, text := range cases {
+		want, err := jsontext.AppendQuote([]byte{'['}, text)
+		for _, capacity := range []int{1, len(text) + 3, 80} {
+			buf := make([]byte, 1, capacity)
+			buf[0] = '['
+			got, gotErr := quoteField(buf, text)
+			if (err == nil) != (gotErr == nil) || string(got) != string(want) {
+				t.Fatalf("quote %q: %q %v, want %q %v", text, got, gotErr, want, err)
+			}
+		}
+	}
 }

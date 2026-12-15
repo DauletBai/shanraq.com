@@ -110,8 +110,18 @@ func writeJSON(w http.ResponseWriter, status int, value any, cooldown *atomic.Ui
 	return nil
 }
 
+// MediaType keeps the buffered response hook internal to Shanraq.
+type MediaType string
+
+type bufferedWriter interface {
+	WriteBuffered(int, MediaType, []byte) bool
+}
+
 // Write commits a complete response with isolated headers.
 func Write(w http.ResponseWriter, status int, media string, body []byte) {
+	if bw, ok := w.(bufferedWriter); ok && bw.WriteBuffered(status, MediaType(media), body) {
+		return
+	}
 	// One allocation per response. Limit capacity so appending to either
 	// header cannot overwrite the other.
 	h := w.Header()
