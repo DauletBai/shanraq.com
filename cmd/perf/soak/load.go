@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"shanraq.com/observe"
 )
 
 const (
@@ -155,8 +157,8 @@ func (cfg config) measure(parent context.Context, addr string, sample func() (sn
 		return err
 	}
 	report.ServerProcs = before.Procs
-	var probe schedulerProbe
-	probe.read()
+	var probe observe.SchedulerProbe
+	probe.Sample()
 	origin := time.Now().Add(20 * time.Millisecond)
 	queue := func(n int) {
 		b := &ring[n%len(ring)]
@@ -178,7 +180,7 @@ func (cfg config) measure(parent context.Context, addr string, sample func() (sn
 		if err != nil {
 			return err
 		}
-		clientStats := probe.read()
+		clientStats := probe.Sample()
 		if n+2 <= cfg.Windows {
 			queue(n + 2)
 		}

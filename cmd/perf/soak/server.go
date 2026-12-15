@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"time"
 
+	"shanraq.com/observe"
 	"shanraq.com/readhttp"
 )
 
@@ -24,7 +25,7 @@ const largeSize = 256 << 10
 
 // Only the child samples the runtime. The generator has its own heap and GC.
 type snapshot struct {
-	Scheduler             schedulerStats
+	Scheduler             observe.SchedulerStats
 	Procs                 int
 	At                    int64
 	Heap, Live, Allocated uint64
@@ -60,13 +61,13 @@ func serve() error {
 		{Name: "/gc/heap/allocs:bytes"},
 	}
 	var gc debug.GCStats
-	var probe schedulerProbe
+	var probe observe.SchedulerProbe
 	in := bufio.NewScanner(os.Stdin)
 	for in.Scan() {
 		metrics.Read(samples)
 		debug.ReadGCStats(&gc)
 		v := snapshot{
-			Scheduler: probe.read(), Procs: runtime.GOMAXPROCS(0),
+			Scheduler: probe.Sample(), Procs: runtime.GOMAXPROCS(0),
 			At: time.Now().UnixNano(), Heap: samples[0].Value.Uint64(),
 			Live: samples[1].Value.Uint64(), Allocated: samples[2].Value.Uint64(),
 			Goroutines: runtime.NumGoroutine(), Cycles: gc.NumGC, Pause: gc.PauseTotal,

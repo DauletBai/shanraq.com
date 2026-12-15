@@ -1,36 +1,49 @@
-package main
+package observe
 
 import (
 	"runtime/metrics"
 	"slices"
+	"sync"
 )
 
-// The runtime samples runnable-to-running transitions across the process.
-// Percentiles are inclusive lower bucket edges, never exact request times.
-type schedulerStats struct {
+// SchedulerStats reports sampled runnable-to-running waits across this process.
+// P99FloorUS and P999FloorUS are the lower edges of the corresponding
+// runtime histogram buckets in microseconds. AtLeast1ms counts only samples
+// in buckets entirely at or above one millisecond.
+type SchedulerStats struct {
 	Samples, AtLeast1ms     uint64
 	P99FloorUS, P999FloorUS float64
 }
 
-type schedulerProbe struct {
+// SchedulerProbe measures scheduler delays between successive samples.
+// The zero value is ready to use. Calls are serialized and share one
+// baseline. Use separate probes for independent consumers. Do not copy
+// a probe after first use.
+type SchedulerProbe struct {
+	mu       sync.Mutex
 	sample   [1]metrics.Sample
 	previous []uint64
 }
 
-func (p *schedulerProbe) read() schedulerStats {
+// Sample advances the baseline and returns interval statistics. The first
+// call establishes the baseline and returns zero statistics. A probe has
+// no worker goroutines and performs no work between calls.
+func (p *SchedulerProbe) Sample() SchedulerStats {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.sample[0].Name = "/sched/latencies:seconds"
 	metrics.Read(p.sample[:])
 	h := p.sample[0].Value.Float64Histogram()
 	if p.previous == nil {
 		// Read may reuse the histogram on the next call.
 		p.previous = slices.Clone(h.Counts)
-		return schedulerStats{}
+		return SchedulerStats{}
 	}
 	return schedulerDelta(h, p.previous)
 }
 
-func schedulerDelta(h *metrics.Float64Histogram, previous []uint64) schedulerStats {
-	var out schedulerStats
+func schedulerDelta(h *metrics.Float64Histogram, previous []uint64) SchedulerStats {
+	var out SchedulerStats
 	for i, count := range h.Counts {
 		n := count - previous[i]
 		out.Samples += n

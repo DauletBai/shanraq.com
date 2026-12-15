@@ -5,6 +5,8 @@ import (
 	"runtime"
 	"slices"
 	"time"
+
+	"shanraq.com/observe"
 )
 
 type report struct {
@@ -18,7 +20,7 @@ type report struct {
 }
 
 type window struct {
-	ClientScheduler, ServerScheduler     schedulerStats
+	ClientScheduler, ServerScheduler     observe.SchedulerStats
 	AnalysisUS                           float64
 	BoundarySlots, BoundaryMissed        int
 	Verified, Missed, Large              int
