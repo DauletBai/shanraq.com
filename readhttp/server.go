@@ -32,6 +32,7 @@ type Server struct {
 	// Zero uses 512. Excess connections are closed before parsing.
 	MaxConnections int
 
+	bodies   bodyCache
 	mu       sync.Mutex
 	ln       net.Listener
 	active   map[*connection]struct{}
@@ -124,7 +125,7 @@ func (s *Server) stop(force bool) <-chan struct{} {
 		ln = s.ln
 		s.drained = make(chan struct{})
 		if len(s.active) == 0 {
-			close(s.drained)
+			s.finishDrain()
 		}
 	}
 	done := s.drained
@@ -146,6 +147,13 @@ func (s *Server) stop(force bool) <-chan struct{} {
 	return done
 }
 
+// Called under s.mu once all connection workers have stopped using buffers.
+func (s *Server) finishDrain() {
+	clear(s.bodies.bufs[:])
+	s.bodies.count, s.bodies.bytes = 0, 0
+	close(s.drained)
+}
+
 func (s *Server) serveConn(ctx context.Context, c *connection) {
 	defer func() {
 		c.cancel()
@@ -153,7 +161,7 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 		s.mu.Lock()
 		delete(s.active, c)
 		if s.drained != nil && len(s.active) == 0 {
-			close(s.drained)
+			s.finishDrain()
 		}
 		s.mu.Unlock()
 		if v := recover(); v != nil && v != http.ErrAbortHandler {
@@ -163,20 +171,21 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 	remote := c.RemoteAddr().String()
 	limited := io.LimitedReader{R: c}
 	reader := bufio.NewReader(&limited)
-	w := response{header: make(http.Header)}
+	w := response{header: make(http.Header), cache: &s.bodies}
 	var headers headerBlock
 	var batch requestScopes
-	var refreshed int64
+	var refresh time.Time
 	for !s.stopping.Load() {
 		// Count bytes already read ahead for the next request against its limit.
 		limited.N = headerLimit - int64(reader.Buffered())
-		// Amortize deadline updates across busy keep-alive requests.
+		// Refresh relative to this connection so busy sockets do not all
+		// update their timers on the same wall-clock second.
 		now := time.Now()
-		if now.Unix() != refreshed {
+		if !now.Before(refresh) {
 			if c.SetDeadline(now.Add(15*time.Second)) != nil {
 				return
 			}
-			refreshed = now.Unix()
+			refresh = now.Add(time.Second)
 		}
 		r, err := headers.read(reader)
 		if err != nil {

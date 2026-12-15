@@ -213,3 +213,31 @@ func TestAdmissionAfterPublicHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnedHeaderSlots(t *testing.T) {
+	fields := []string{"Accept: a\r\n", "Accept-Encoding: b\r\n", "Accept-Language: c\r\n", "User-Agent: d\r\n"}
+	for n := 0; n <= len(fields); n++ {
+		var h headerBlock
+		wire := "GET /path HTTP/1.1\r\nHost: example.test\r\n" + strings.Join(fields[:n], "") + "\r\n"
+		br := bufio.NewReader(strings.NewReader(strings.Repeat(wire, 3)))
+		want, err := h.read(br)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err := h.read(br)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range first.Header {
+			if cap(v) != 1 {
+				t.Fatal("exposed adjacent values")
+			}
+			v[0] = "modified"
+		}
+		first.URL.Path = "/changed"
+		last, err := h.read(br)
+		if err != nil || !reflect.DeepEqual(last, want) || len(last.Header) != n {
+			t.Fatalf("header isolation with %d fields: %v", n, err)
+		}
+	}
+}

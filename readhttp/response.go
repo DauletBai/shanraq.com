@@ -25,6 +25,7 @@ type response struct {
 	wire                 bytes.Buffer
 	body                 []byte
 	parts                net.Buffers
+	cache                *bodyCache
 	status               int
 	failed, sniff, close bool
 }
@@ -150,6 +151,11 @@ func (w *response) Write(p []byte) (int, error) {
 		w.failed = true
 		return 0, http.ErrContentLength
 	}
+	if size := len(w.body) + len(p); size > retainedLimit && size > cap(w.body) && w.cache != nil {
+		if buf := w.cache.take(size); buf != nil {
+			w.body = append(buf, w.body...)
+		}
+	}
 	w.body = append(w.body, p...)
 	return len(p), nil
 }
@@ -200,6 +206,9 @@ func (w *response) send(c net.Conn, head, closeAfter bool) bool {
 		w.wire = bytes.Buffer{}
 	}
 	if cap(w.body) > retainedLimit {
+		if ok && w.cache != nil {
+			w.cache.put(w.body)
+		}
 		w.body = nil
 	}
 	return ok && !w.close && !closeAfter

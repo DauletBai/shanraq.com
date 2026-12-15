@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"shanraq.com"
 	"shanraq.com/observe"
 	"shanraq.com/security"
 )
@@ -22,6 +23,7 @@ func TestHandlerAllocationBudget(t *testing.T) {
 		limit      float64
 	}{
 		{"Lookup", "/items/42", mux, 2},
+		{"Limited", "/items/42", shanraq.LimitConcurrency(1)(mux), 2},
 		{"List", "/items", mux, 1},
 		{"Metrics", "/items/42", m.Measure(mux), 2},
 		{"Monitor", "/items/42", m.HTTP(mux), 5},

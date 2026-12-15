@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Replay identical TCP transfers against two revisions without a client pool.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export GOWORK=off GOPROXY=off GOTOOLCHAIN=local GOMAXPROCS=4
+ref=$(git rev-parse --verify --end-of-options "${PERF_BASE:-HEAD^}^{commit}")
+rev=$(git rev-parse HEAD)
+if [[ -n $(git status --porcelain) ]]; then rev+=-dirty; fi
+work=$(mktemp -d "${TMPDIR:-/tmp}/shanraq-tail.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work/base" bin/perf
+git archive "$ref" | tar -xf - -C "$work/base"
+cp readhttp/tail_test.go "$work/base/readhttp/"
+(cd "$work/base" && go test -c -o "$work/reference" ./readhttp)
+go test -c -o "$work/candidate" ./readhttp
+{
+  echo "Reference $ref"
+  echo "Candidate $rev"
+  go version
+  for round in {1..8}; do
+    if ((round % 2)); then order=(reference candidate); else order=(candidate reference); fi
+    for build in "${order[@]}"; do
+      echo "# round $round $build"
+      "$work/$build" -test.run '^$' -test.bench '^BenchmarkPersistentTail$' \
+        -test.benchtime=16384x -test.benchmem -test.cpu=4
+    done
+  done
+} | tee "$work/tail.txt"
+cp "$work/tail.txt" bin/perf/tail.txt

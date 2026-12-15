@@ -79,6 +79,13 @@ perf-routing:
 perf-generated:
 	bash scripts/perf/generated.sh
 
+.PHONY: perf-tail perf-phases
+perf-tail:
+	bash scripts/perf/tail.sh
+
+perf-phases:
+	go test -run '^$$' -bench '^BenchmarkReadTail$$' -benchtime=16384x -count=5 -cpu=4 ./cmd/perf
+
 .PHONY: perf-stability perf-transfer
 perf-stability:
 	bash scripts/perf/pair.sh --read
