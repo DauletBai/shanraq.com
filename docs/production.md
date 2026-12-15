@@ -87,7 +87,11 @@ See [protocol limits](performance.md#experimental-readhttp-server) and
 
 Allow up to 4 MiB per Read server for cleared idle large body buffers.
 Budget separately for active responses and per-connection buffers.
-See [the mixed workload](performance.md#stage-xiii-high-concurrency-and-tail-latency)
+HEAD still runs the handler and enforces the 1 MiB limit. Read counts
+the full length and keeps at most 512 bytes for content type detection.
+Set the content type before writing to avoid even that copy.
+See [HTTP transport measurements](performance.md#stage-xvi-network-io-and-http-transport)
+and [the mixed workload](performance.md#stage-xiii-high-concurrency-and-tail-latency)
 for latency and memory measurements.
 
 ## Limit expensive handlers

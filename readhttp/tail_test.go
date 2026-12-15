@@ -31,7 +31,15 @@ func BenchmarkPersistentTail(b *testing.B) {
 }
 
 func TestConcurrentTransfers(t *testing.T) {
-	runTransfers(t, 16, 512, transferCase{size: 128, mixed: true})
+	t.Run("mixed", func(t *testing.T) {
+		runTransfers(t, 16, 512, transferCase{size: 128, mixed: true})
+	})
+	t.Run("monitored text", func(t *testing.T) {
+		runTransfers(t, 8, 128, transferCase{size: 32 << 10, text: true})
+	})
+	t.Run("HEAD", func(t *testing.T) {
+		runTransfers(t, 8, 128, transferCase{size: 1 << 20, head: true})
+	})
 }
 
 type transferCase struct {

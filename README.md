@@ -286,6 +286,10 @@ while keeping the load generator at two Go execution slots. Use
 [`observe.SchedulerProbe`](docs/observability.md#scheduler-delays) to
 sample runnable waits in an application.
 
+Run `PERF_BASE=dcdc57e make perf-transport` to [compare HTTP transfers](docs/performance.md#stage-xvi-network-io-and-http-transport)
+over persistent TCP connections. Use `make perf-soak PERF_ARGS="-text -rate 20000 -windows 4"`
+to check monitored 32 KiB string responses at a fixed arrival rate.
+
 For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
 run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`
 with **Open local JSON** on the local `/benchmarks` page.

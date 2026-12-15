@@ -5,9 +5,42 @@ package readhttp
 import (
 	"bufio"
 	"context"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
+
+	"shanraq.com/observe"
 )
+
+// Isolate writes after the monitor pool and response buffers warm up.
+// Converting the string to []byte in either writer would allocate per call.
+func TestMonitoredStringAllocationBudget(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		t.Run(method, func(t *testing.T) {
+			size, kept := 32<<10, 32<<10
+			if method == http.MethodHead {
+				size, kept = bodyLimit, sniffLimit
+			}
+			text := strings.Repeat("x", size)
+			h := observe.New(observe.Options{}).Measure(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if n, err := io.WriteString(w, text); n != size || err != nil {
+					t.Fatalf("wrote %d bytes: %v", n, err)
+				}
+			}))
+			r := &http.Request{Method: method}
+			w := response{header: make(http.Header)}
+			got := testing.AllocsPerRun(100, func() {
+				w.reset()
+				w.head = method == http.MethodHead
+				h.ServeHTTP(&w, r)
+			})
+			if got != 0 || w.length != size || len(w.body) != kept {
+				t.Fatalf("allocations %.2f, length %d, buffered %d", got, w.length, len(w.body))
+			}
+		})
+	}
+}
 
 func TestHeaderAllocationBudget(t *testing.T) {
 	h := learned(t)

@@ -18,6 +18,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
 | `make perf-scheduler` | Alternate server GOMAXPROCS at a fixed arrival rate | `scheduler.*/` |
+| `make perf-transport` | Compare verified GET, monitored string and HEAD transfers over TCP | `transport.txt` |
 | `make perf-soak` | Track missed arrivals, tail latency, heap and GC on a fixed schedule | `soak.json` |
 | `make perf-tail` | Compare persistent TCP p99 and p99.9 for small and mixed responses | `tail.txt` |
 | `make perf-phases` | Trace connection, handler and response latency on one clock | Console |
@@ -531,8 +532,10 @@ builds a fresh request. Changed headers, credentials and partial input go
 through the full parser and admission checks. The standard server and
 application middleware are unchanged.
 
-When a response including its headers would exceed 64 KiB, Read passes
-the header and body slices to `net.Buffers.WriteTo`. This avoids copying
+When a GET response including its headers would exceed 64 KiB, Read passes
+the header and body slices to `net.Buffers.WriteTo`. On direct TCP sockets,
+[stage XVI](#stage-xvi-network-io-and-http-transport) also uses this path
+for bodies of at least 32 KiB. This avoids copying
 the entire body into a second large buffer. The handler still writes into
 private storage with a 1 MiB body limit. HEAD sends only headers, and a
 short or failed transfer ends the connection. Test coverage includes a
@@ -819,11 +822,13 @@ The last command summarizes an existing report offline. Use a different
 `-out` for each series. A successful run replaces the output atomically.
 The harness starts its own experimental Read child on a temporary IPv4
 loopback port. By default, Make sets GOMAXPROCS=2 for both processes. There is no
-external target, proxy, TLS, application middleware or database.
+external target, proxy, TLS or database. Only the text workload runs
+the request monitor.
 
 ### Reading a soak report
 
-- **FirstUS** measures the first verified 128 B request after TCP connect
+- **FirstUS** measures the first verified response (128 B by default,
+  32 KiB with `-text`) after TCP connect
   in a fresh server process. Each connection gets one such preflight.
   Window 0 is a five-second warmup. Both are separate from `Windows`.
 - **Rate** defaults to 20,000 scheduled starts per second over 128
@@ -834,6 +839,8 @@ external target, proxy, TLS, application middleware or database.
 - **Verified** counts HTTP 200 responses of the expected length with
   matching body bytes. Small transfers are 128 B. With `-mixed`, one
   scheduled slot in each full group of 16 requests a 256 KiB body.
+  With `-text`, every request returns a monitored 32 KiB string.
+  Choose at most one of `-text` and `-mixed`.
   Any I/O or validation error aborts the run. There are no retries.
 - **Missed** counts starts at least 10 ms late. The client skips those
   slots and preserves future deadlines. Every window must satisfy
@@ -1048,6 +1055,128 @@ is too large to recommend a universal limit. Keep the Go runtime
 default and repeat on the target hardware with its real CPU quota.
 Compare client and server scheduler samples with misses before tuning.
 
+## Stage XVI network I/O and HTTP transport
+
+The experimental Read server still runs behind a trusted local proxy.
+`shanraq.Run` continues to use the standard HTTP server. The largest gains
+in these tests came from avoiding unnecessary copies in two paths.
+
+- **Strings.** Use `io.WriteString(w, text)` when the handler already has
+  a string. The request monitor forwards the call and Read copies the
+  string directly into its own response buffer.
+- **HEAD.** The handler still runs. Read counts every accepted byte against
+  the 1 MiB limit and uses the full length for framing. Content detection
+  needs at most the first 512 bytes. An explicit content type lets Read
+  discard the entire body as the handler writes it.
+- **TCP.** For GET bodies of at least 32 KiB on a direct `*net.TCPConn`,
+  Read passes separate header and body slices to `net.Buffers.WriteTo`.
+  Wrapped connections keep the original 64 KiB combined size threshold.
+  Smaller responses use a single joined write. The number of kernel calls
+  depends on the socket and operating system.
+
+An [8 KiB threshold trial](benchmarks/b1c93f6-transport-trial-m2.txt)
+lost all four throughput pairs on 8 KiB GETs. Median throughput fell
+6.7% and p99 rose 9.9%. The trial used the lower threshold on wrappers
+too and allocated an unused HEAD client buffer. It is excluded from
+the final comparison.
+
+### Persistent TCP comparison
+
+```sh
+PERF_BASE=dcdc57e make perf-transport
+```
+
+Run on 15 December 2026 with Go 1.27.5 on Apple M2, darwin/arm64.
+The reference `dcdc57e` adds the benchmark to the stage XV server.
+The candidate is `b1c93f6`. With no explicit reference, the script uses
+`HEAD^`. Each invocation alternates build order over eight pairs and
+writes `bin/perf/transport.txt`. Save it before running the next series.
+
+Both sides use the same benchmark, eight persistent IPv4 loopback
+connections and four Go execution slots shared by client and server.
+Each connection completes one warmup request. Timed batches verify
+4,096 responses per case, checking status, content length and GET
+payloads. HEAD sends headers for a 1 MiB representation. Only Text
+runs through `observe.Measure`. No TLS, proxy or database participates.
+
+The tables give medians across 24 batches per build from
+[series 1](benchmarks/b1c93f6-transport-m2-1.txt),
+[series 2](benchmarks/b1c93f6-transport-m2-2.txt) and
+[series 3](benchmarks/b1c93f6-transport-m2-3.txt).
+Wins count faster candidate batches within pairs. Peak is the highest
+single candidate rate. B/op includes both client and server. Each
+latency percentile uses nearest rank within a batch.
+
+| Workload | Before req/s | After req/s | Change | Wins | Peak after | Before B/op | After B/op |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GET 256 B | 99,242 | 97,474 | -1.8% | 6/24 | 122,318 | 1,727 | 1,726 |
+| GET 8 KiB | 100,954 | 100,470 | -0.5% | 15/24 | 116,196 | 1,726 | 1,726 |
+| GET 32 KiB | 86,243 | 85,772 | -0.5% | 15/24 | 100,733 | 1,728 | 1,728 |
+| GET 60 KiB | 63,780 | 64,868 | +1.7% | 17/24 | 88,122 | 1,728 | 1,728 |
+| GET 256 KiB | 20,634 | 20,274 | -1.7% | 18/24 | 37,117 | 4,224 | 3,840 |
+| Text 32 KiB | 40,120 | 59,216 | +47.6% | 24/24 | 99,278 | 34,510 | 1,728 |
+| HEAD 1 MiB | 36,068 | 80,742 | +123.9% | 24/24 | 124,906 | 24,667 | 1,627 |
+
+| Workload | Before p99 µs | After p99 µs | Change | Before p99.9 µs | After p99.9 µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GET 256 B | 169.4 | 185.6 | +9.6% | 358.1 | 416.6 |
+| GET 8 KiB | 171.3 | 175.7 | +2.6% | 355.4 | 359.6 |
+| GET 32 KiB | 208.5 | 204.4 | -1.9% | 453.8 | 406.8 |
+| GET 60 KiB | 261.2 | 261.9 | +0.2% | 481.9 | 505.1 |
+| GET 256 KiB | 878.1 | 904.9 | +3.0% | 1,172.5 | 1,209.5 |
+| Text 32 KiB | 732.5 | 332.0 | -54.7% | 902.8 | 690.2 |
+| HEAD 1 MiB | 595.0 | 201.6 | -66.1% | 911.0 | 250.6 |
+
+Text and HEAD improved in every throughput pair. The byte-slice GET
+results vary by size. In a [longer 256 B check](benchmarks/b1c93f6-transport-256-m2.txt)
+with 12 alternating pairs of 32,768 operations, median throughput moved
+from 96,048 to 96,906 req/s (+0.9%) and p99 from 198.1 to 185.2 µs
+(−6.5%). The short-batch decline did not repeat. Treat small GET
+differences as inconclusive. To run one long batch on either revision,
+use `go test ./readhttp -run '^$' -bench '^BenchmarkHTTPTransport$/^GET-256$' -benchtime=32768x -benchmem -cpu=4`.
+
+### Monitored text at a fixed arrival rate
+
+```sh
+make perf-soak PERF_ARGS="-text -workers 128 -rate 20000 -windows 4"
+make perf-soak PERF_ARGS="-text -workers 128 -rate 20000 -windows 12"
+```
+
+Save each JSON report before the next run. Both processes use
+`GOMAXPROCS=2`. First measures the first response after connecting.
+Five seconds of warmup precede the measured windows. Runs 1 and 2
+used before/after then after/before order. Runs 3 and 4 reversed that
+order. The reference binary was built from a Git archive of `dcdc57e`,
+so its JSON revision field is empty.
+
+Total includes client scheduling delay. RTT starts at dispatch. The
+p99 and p99.9 columns give medians of five-second window percentiles.
+Missed starts were at least 10 ms late and never sent. Server B/op
+divides the change in allocated bytes, including sampling overhead,
+by the verified count. GC cycles are totals. Some reference windows
+exceeded the GC timestamp history, so avoid attributing individual
+delays to GC from those reports.
+
+| Build | Time | First µs | Verified | Missed | Total p99 µs | Total p99.9 µs | RTT p99 µs | Server B/op | GC cycles |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Before 1](benchmarks/dcdc57e-text-m2-1.json) | 20 s | 436.4 | 398,464 | 1,536 | 364.8 | 11,501.9 | 334.4 | 33,366 | 1,288 |
+| [After 1](benchmarks/b1c93f6-text-m2-1.json) | 20 s | 524.6 | 398,725 | 1,275 | 130.7 | 15,106.3 | 105.4 | 597 | 44 |
+| [Before 2](benchmarks/dcdc57e-text-m2-2.json) | 20 s | 2535.8 | 398,902 | 1,098 | 270.1 | 5,507.5 | 241.0 | 33,366 | 1,296 |
+| [After 2](benchmarks/b1c93f6-text-m2-2.json) | 20 s | 186.7 | 398,809 | 1,191 | 225.0 | 9,752.5 | 183.6 | 597 | 44 |
+| [Before 3](benchmarks/dcdc57e-text-m2-3.json) | 60 s | 1726.0 | 1,195,145 | 4,855 | 347.4 | 17,547.6 | 310.7 | 33,367 | 3,845 |
+| [After 3](benchmarks/b1c93f6-text-m2-3.json) | 60 s | 1376.2 | 1,198,306 | 1,694 | 124.8 | 208.9 | 100.6 | 597 | 131 |
+| [Before 4](benchmarks/dcdc57e-text-m2-4.json) | 60 s | 229.8 | 1,189,794 | 10,206 | 390.1 | 11,459.4 | 356.9 | 33,367 | 3,858 |
+| [After 4](benchmarks/b1c93f6-text-m2-4.json) | 60 s | 1655.3 | 1,197,055 | 2,945 | 120.7 | 204.4 | 96.5 | 597 | 131 |
+
+Server allocations fell by about 98% in every pair. In the two
+minute-long runs per build, missed starts fell from 15,061 to 4,639
+out of 2.4 million scheduled per build. A single five-second window
+accounted for 6,423 misses in Before 4. Scheduled p99 improved in
+all four pairs. Scheduled p99.9 increased in both short comparisons
+and decreased in both longer comparisons. First-response times also
+varied. Repeat on the target host with a separate load generator
+before predicting production latency.
+
 ## Memory and allocation engineering
 
 The [handler results](benchmarks/a6b0323-allocations.txt) isolate the
@@ -1074,6 +1203,10 @@ target in `make perf-ci` without race or coverage instrumentation. The
 parser tests use 1,000 calls after warmup. The lifecycle test averages
 ten batches of 1,024 requests to include fractional costs. Its limits
 are 5.25 allocations per JSON or `Err` request and 8.25 with `Done`.
+The monitored string test checks for zero allocations per write after
+warmup for a 32 KiB GET and a 1 MiB HEAD representation. It isolates
+the handler and response writer from request parsing and network I/O.
+
 For a differential check of request parsing and stream boundaries, run
 `go test -run '^$' -fuzz=FuzzRequestParity -fuzztime=30s ./readhttp`.
 

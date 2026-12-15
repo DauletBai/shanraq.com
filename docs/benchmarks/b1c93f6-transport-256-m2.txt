@@ -1,0 +1,170 @@
+Reference dcdc57e Candidate b1c93f6
+go version go1.27.5 darwin/arm64
+# round 1 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 9010 ns/op 110983 req/s 522.6 response-max-us 209.0 response-p99-us 341.8 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 1 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 8847 ns/op 113033 req/s 544.5 response-max-us 173.5 response-p99-us 351.5 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 2 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 8864 ns/op 112813 req/s 457.7 response-max-us 157.8 response-p99-us 328.5 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 2 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 9764 ns/op 102415 req/s 700.9 response-max-us 182.3 response-p99-us 376.0 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 3 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 13680 ns/op 73101 req/s 2457 response-max-us 387.0 response-p99-us 743.7 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 3 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 9939 ns/op 100610 req/s 534.8 response-max-us 178.0 response-p99-us 377.2 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 4 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 11630 ns/op 85983 req/s 936.0 response-max-us 235.5 response-p99-us 512.0 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 4 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 12819 ns/op 78011 req/s 783.5 response-max-us 251.6 response-p99-us 556.2 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 5 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 13098 ns/op 76350 req/s 42438 response-max-us 231.2 response-p99-us 1121 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 5 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 11822 ns/op 84591 req/s 913.8 response-max-us 228.8 response-p99-us 486.7 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 6 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 10413 ns/op 96036 req/s 628.8 response-max-us 192.2 response-p99-us 419.5 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 6 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 10421 ns/op 95959 req/s 612.1 response-max-us 184.4 response-p99-us 411.0 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 7 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 10402 ns/op 96136 req/s 534.9 response-max-us 187.2 response-p99-us 426.3 response-p999-us 1725 B/op 14 allocs/op
+PASS
+# round 7 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 10273 ns/op 97344 req/s 503.4 response-max-us 178.2 response-p99-us 387.5 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 8 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 10366 ns/op 96469 req/s 799.1 response-max-us 200.5 response-p99-us 459.4 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 8 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 9899 ns/op 101019 req/s 497.2 response-max-us 168.4 response-p99-us 397.7 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 9 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 9858 ns/op 101441 req/s 506.5 response-max-us 171.2 response-p99-us 386.3 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 9 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 9752 ns/op 102542 req/s 540.0 response-max-us 170.2 response-p99-us 393.2 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 10 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 9790 ns/op 102142 req/s 589.2 response-max-us 169.0 response-p99-us 390.0 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 10 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 10650 ns/op 93893 req/s 739.0 response-max-us 212.0 response-p99-us 442.8 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 11 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 12097 ns/op 82668 req/s 802.5 response-max-us 232.3 response-p99-us 520.8 response-p999-us 1725 B/op 14 allocs/op
+PASS
+# round 11 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 13396 ns/op 74647 req/s 13429 response-max-us 321.1 response-p99-us 3273 response-p999-us 1725 B/op 14 allocs/op
+PASS
+# round 12 cur256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 10770 ns/op 92847 req/s 587.1 response-max-us 195.7 response-p99-us 424.0 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 12 ref256
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 32768 9865 ns/op 101369 req/s 586.0 response-max-us 172.0 response-p99-us 398.3 response-p999-us 1726 B/op 14 allocs/op
+PASS

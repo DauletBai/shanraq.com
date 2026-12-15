@@ -66,6 +66,12 @@ with the same request ID. Keep sensitive values out of application errors
 and custom log fields. Count HTTP failures using the status counters to
 avoid counting two log records for one request.
 
+The monitor forwards `io.WriteString` to writers that support it and
+falls back to `Write` for other writers. It records the byte count
+returned by the writer, including partial writes. A HEAD handler can
+therefore report a positive byte count even though the response has
+no body on the wire.
+
 A panic in the handler goroutine before a final response produces a generic
 JSON 500. The server event includes a source location when available.
 After a response has started the middleware aborts the stream using

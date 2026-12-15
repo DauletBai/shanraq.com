@@ -1,0 +1,212 @@
+Benchmark BenchmarkHTTPTransport, 4096 requests per batch
+Reference dcdc57e985c07280d0f2cddd6e8cb4444f28acfe
+Candidate b1c93f6e5b25e18fb1843a7eacdc4a8b747daa46
+go version go1.27.5 darwin/arm64
+# round 1 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 11115 ns/op 89970 req/s 443.4 response-max-us 185.2 response-p99-us 338.5 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 8924 ns/op 112058 req/s 453.3 response-max-us 162.9 response-p99-us 348.2 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 10298 ns/op 97102 req/s 468.7 response-max-us 196.0 response-p99-us 429.4 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 11857 ns/op 84340 req/s 386.6 response-max-us 214.2 response-p99-us 365.2 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 27351 ns/op 36562 req/s 721.3 response-max-us 472.0 response-p99-us 675.2 response-p999-us 4161 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 16069 ns/op 62232 req/s 608.1 response-max-us 435.8 response-p99-us 509.0 response-p999-us 34511 B/op 15 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 23279 ns/op 42957 req/s 879.4 response-max-us 509.9 response-p99-us 708.4 response-p999-us 26203 B/op 12 allocs/op
+PASS
+# round 1 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 11121 ns/op 89917 req/s 447.5 response-max-us 197.0 response-p99-us 414.7 response-p999-us 1727 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 8884 ns/op 112558 req/s 454.3 response-max-us 152.3 response-p99-us 326.8 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 10611 ns/op 94244 req/s 433.4 response-max-us 200.4 response-p99-us 381.2 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 11553 ns/op 86561 req/s 390.3 response-max-us 201.3 response-p99-us 354.5 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 27214 ns/op 36746 req/s 940.8 response-max-us 502.5 response-p99-us 630.7 response-p999-us 3776 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 10138 ns/op 98638 req/s 374.2 response-max-us 178.5 response-p99-us 307.0 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 8031 ns/op 124516 req/s 176.8 response-max-us 134.2 response-p99-us 161.8 response-p999-us 1627 B/op 12 allocs/op
+PASS
+# round 2 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 8233 ns/op 121466 req/s 408.0 response-max-us 145.2 response-p99-us 365.6 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 8794 ns/op 113719 req/s 402.8 response-max-us 159.0 response-p99-us 346.1 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 9963 ns/op 100372 req/s 420.6 response-max-us 174.7 response-p99-us 349.3 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 11546 ns/op 86611 req/s 622.2 response-max-us 194.0 response-p99-us 436.4 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 29943 ns/op 33396 req/s 999.5 response-max-us 567.9 response-p99-us 748.7 response-p999-us 4930 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 11389 ns/op 87803 req/s 505.8 response-max-us 191.8 response-p99-us 413.7 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 9114 ns/op 109726 req/s 211.0 response-max-us 150.1 response-p99-us 175.1 response-p999-us 1627 B/op 12 allocs/op
+PASS
+# round 2 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 8324 ns/op 120135 req/s 337.2 response-max-us 148.6 response-p99-us 322.7 response-p999-us 1729 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 8746 ns/op 114338 req/s 374.1 response-max-us 146.5 response-p99-us 289.8 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 10818 ns/op 92441 req/s 480.1 response-max-us 192.3 response-p99-us 451.8 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 12244 ns/op 81675 req/s 459.0 response-max-us 207.7 response-p99-us 405.9 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 30761 ns/op 32509 req/s 824.8 response-max-us 551.3 response-p99-us 764.3 response-p999-us 4544 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 23113 ns/op 43266 req/s 805.9 response-max-us 642.1 response-p99-us 745.4 response-p999-us 34510 B/op 15 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 29772 ns/op 33589 req/s 1115 response-max-us 639.0 response-p99-us 877.6 response-p999-us 29531 B/op 12 allocs/op
+PASS
+# round 3 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 10848 ns/op 92186 req/s 475.5 response-max-us 194.5 response-p99-us 411.8 response-p999-us 1725 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 10797 ns/op 92619 req/s 415.5 response-max-us 191.0 response-p99-us 356.6 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 13154 ns/op 76025 req/s 510.4 response-max-us 231.3 response-p99-us 460.1 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 17305 ns/op 57788 req/s 786.5 response-max-us 302.8 response-p99-us 597.3 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 62527 ns/op 15993 req/s 3669 response-max-us 1348 response-p99-us 2429 response-p999-us 2945 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 29823 ns/op 33531 req/s 1285 response-max-us 856.0 response-p99-us 1059 response-p999-us 34511 B/op 15 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 29028 ns/op 34450 req/s 961.0 response-max-us 598.9 response-p99-us 927.7 response-p999-us 20059 B/op 12 allocs/op
+PASS
+# round 3 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 11107 ns/op 90033 req/s 571.3 response-max-us 185.7 response-p99-us 482.3 response-p999-us 1725 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 11266 ns/op 88760 req/s 461.2 response-max-us 191.9 response-p99-us 400.2 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 13030 ns/op 76744 req/s 520.5 response-max-us 225.4 response-p99-us 480.2 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 17321 ns/op 57734 req/s 757.5 response-max-us 286.2 response-p99-us 662.5 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 54863 ns/op 18227 req/s 2097 response-max-us 1034 response-p99-us 1685 response-p999-us 3648 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 16587 ns/op 60287 req/s 927.7 response-max-us 414.5 response-p99-us 665.8 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 12480 ns/op 80128 req/s 419.0 response-max-us 261.7 response-p99-us 352.5 response-p999-us 1627 B/op 12 allocs/op
+PASS
+# round 4 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 11970 ns/op 83543 req/s 590.1 response-max-us 211.8 response-p99-us 516.8 response-p999-us 1725 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 10050 ns/op 99500 req/s 479.5 response-max-us 177.2 response-p99-us 408.0 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 11180 ns/op 89443 req/s 417.3 response-max-us 188.4 response-p99-us 354.8 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 15412 ns/op 64884 req/s 718.4 response-max-us 256.8 response-p99-us 612.1 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 58854 ns/op 16991 req/s 2866 response-max-us 1261 response-p99-us 1716 response-p999-us 3648 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 23294 ns/op 42930 req/s 1722 response-max-us 467.1 response-p99-us 954.0 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 12292 ns/op 81357 req/s 351.8 response-max-us 194.9 response-p99-us 240.4 response-p999-us 1627 B/op 12 allocs/op
+PASS
+# round 4 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 9328 ns/op 107210 req/s 663.1 response-max-us 165.8 response-p99-us 513.8 response-p999-us 1727 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 9813 ns/op 101904 req/s 448.4 response-max-us 168.8 response-p99-us 412.7 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 12186 ns/op 82062 req/s 496.4 response-max-us 217.1 response-p99-us 456.0 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 17151 ns/op 58305 req/s 729.4 response-max-us 292.4 response-p99-us 639.3 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 49278 ns/op 20293 req/s 1333 response-max-us 907.0 response-p99-us 1188 response-p999-us 4224 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 27894 ns/op 35850 req/s 986.3 response-max-us 790.4 response-p99-us 952.4 response-p999-us 34509 B/op 15 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 28175 ns/op 35493 req/s 1323 response-max-us 573.3 response-p99-us 1050 response-p999-us 25947 B/op 12 allocs/op
+PASS
+# round 5 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 10553 ns/op 94756 req/s 434.6 response-max-us 181.5 response-p99-us 397.2 response-p999-us 1727 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 11298 ns/op 88513 req/s 575.3 response-max-us 201.6 response-p99-us 491.9 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 14960 ns/op 66845 req/s 644.7 response-max-us 251.8 response-p99-us 551.3 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 24690 ns/op 40501 req/s 1051 response-max-us 521.5 response-p99-us 819.1 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 71318 ns/op 14022 req/s 5289 response-max-us 1477 response-p99-us 2148 response-p999-us 3776 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 23470 ns/op 42608 req/s 892.5 response-max-us 684.0 response-p99-us 818.2 response-p999-us 34510 B/op 15 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 28845 ns/op 34668 req/s 1054 response-max-us 630.3 response-p99-us 836.8 response-p999-us 21851 B/op 12 allocs/op
+PASS
+# round 5 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 11513 ns/op 86857 req/s 533.1 response-max-us 198.5 response-p99-us 488.4 response-p999-us 1725 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 11386 ns/op 87827 req/s 484.8 response-max-us 204.2 response-p99-us 436.4 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 13036 ns/op 76712 req/s 519.2 response-max-us 225.4 response-p99-us 435.8 response-p999-us 1729 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 17703 ns/op 56488 req/s 886.3 response-max-us 295.3 response-p99-us 606.4 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 60263 ns/op 16594 req/s 3629 response-max-us 1261 response-p99-us 2539 response-p999-us 3968 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 16719 ns/op 59811 req/s 804.5 response-max-us 410.5 response-p99-us 686.7 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 15832 ns/op 63162 req/s 426.6 response-max-us 281.9 response-p99-us 389.6 response-p999-us 1627 B/op 12 allocs/op
+PASS
+# round 6 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 10096 ns/op 99045 req/s 521.4 response-max-us 176.7 response-p99-us 423.5 response-p999-us 1725 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 9669 ns/op 103419 req/s 471.0 response-max-us 174.2 response-p99-us 409.8 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 11628 ns/op 86002 req/s 435.6 response-max-us 204.3 response-p99-us 407.2 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 16256 ns/op 61514 req/s 727.3 response-max-us 271.9 response-p99-us 562.4 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 50148 ns/op 19941 req/s 1717 response-max-us 915.2 response-p99-us 1224 response-p999-us 4865 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 19908 ns/op 50231 req/s 824.5 response-max-us 357.4 response-p99-us 696.0 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 12856 ns/op 77784 req/s 286.8 response-max-us 208.3 response-p99-us 260.8 response-p999-us 1627 B/op 12 allocs/op
+PASS
+# round 6 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 9347 ns/op 106988 req/s 392.3 response-max-us 157.4 response-p99-us 338.6 response-p999-us 1725 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 9854 ns/op 101484 req/s 441.9 response-max-us 163.1 response-p99-us 390.6 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 11405 ns/op 87684 req/s 475.7 response-max-us 208.8 response-p99-us 455.7 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 15772 ns/op 63405 req/s 626.1 response-max-us 259.8 response-p99-us 497.5 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 54375 ns/op 18391 req/s 2329 response-max-us 995.6 response-p99-us 1330 response-p999-us 4224 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 27861 ns/op 35893 req/s 1098 response-max-us 801.9 response-p99-us 901.5 response-p999-us 34510 B/op 15 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 27672 ns/op 36137 req/s 1125 response-max-us 590.7 response-p99-us 915.0 response-p999-us 24667 B/op 12 allocs/op
+PASS
+# round 7 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 10592 ns/op 94407 req/s 432.1 response-max-us 169.6 response-p99-us 378.2 response-p999-us 1727 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 11267 ns/op 88755 req/s 517.3 response-max-us 192.2 response-p99-us 491.4 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 12801 ns/op 78121 req/s 563.8 response-max-us 208.2 response-p99-us 494.6 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 16604 ns/op 60228 req/s 552.9 response-max-us 267.7 response-p99-us 474.3 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 55307 ns/op 18081 req/s 6716 response-max-us 1158 response-p99-us 2153 response-p999-us 3968 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 33041 ns/op 30266 req/s 1263 response-max-us 915.9 response-p99-us 1103 response-p999-us 34511 B/op 15 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 30039 ns/op 33290 req/s 1119 response-max-us 653.7 response-p99-us 983.7 response-p999-us 24667 B/op 12 allocs/op
+PASS
+# round 7 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 11443 ns/op 87393 req/s 498.5 response-max-us 194.8 response-p99-us 442.8 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 11075 ns/op 90295 req/s 423.1 response-max-us 182.9 response-p99-us 392.3 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 12999 ns/op 76930 req/s 513.2 response-max-us 218.0 response-p99-us 421.4 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 17577 ns/op 56894 req/s 846.0 response-max-us 300.8 response-p99-us 720.6 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 65628 ns/op 15237 req/s 4019 response-max-us 1490 response-p99-us 2946 response-p999-us 3136 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 22630 ns/op 44189 req/s 1036 response-max-us 458.0 response-p99-us 845.9 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 13706 ns/op 72961 req/s 373.4 response-max-us 227.8 response-p99-us 276.0 response-p999-us 1627 B/op 12 allocs/op
+PASS
+# round 8 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 9851 ns/op 101509 req/s 485.7 response-max-us 176.3 response-p99-us 367.5 response-p999-us 1727 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 9967 ns/op 100335 req/s 378.3 response-max-us 167.5 response-p99-us 334.1 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 12651 ns/op 79044 req/s 536.3 response-max-us 222.9 response-p99-us 475.3 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 17437 ns/op 57348 req/s 637.2 response-max-us 293.1 response-p99-us 612.9 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 52072 ns/op 19204 req/s 2103 response-max-us 1018 response-p99-us 1376 response-p999-us 3584 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 17556 ns/op 56959 req/s 994.8 response-max-us 426.1 response-p99-us 845.9 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 14527 ns/op 68838 req/s 342.7 response-max-us 254.4 response-p99-us 311.4 response-p999-us 1627 B/op 12 allocs/op
+PASS
+# round 8 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkHTTPTransport/GET-256-4 4096 9308 ns/op 107431 req/s 430.3 response-max-us 166.8 response-p99-us 361.6 response-p999-us 1725 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-8K-4 4096 10059 ns/op 99415 req/s 510.4 response-max-us 178.0 response-p99-us 471.6 response-p999-us 1726 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-32K-4 4096 11648 ns/op 85853 req/s 529.0 response-max-us 207.3 response-p99-us 418.7 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-60K-4 4096 16378 ns/op 61059 req/s 724.1 response-max-us 276.6 response-p99-us 563.1 response-p999-us 1728 B/op 14 allocs/op
+BenchmarkHTTPTransport/GET-256K-4 4096 52813 ns/op 18935 req/s 1874 response-max-us 966.0 response-p99-us 1238 response-p999-us 4288 B/op 14 allocs/op
+BenchmarkHTTPTransport/Text-32K-4 4096 27272 ns/op 36668 req/s 1140 response-max-us 786.9 response-p99-us 946.2 response-p999-us 34510 B/op 15 allocs/op
+BenchmarkHTTPTransport/HEAD-1M-4 4096 27391 ns/op 36508 req/s 1206 response-max-us 600.4 response-p99-us 909.0 response-p999-us 30299 B/op 12 allocs/op
+PASS
