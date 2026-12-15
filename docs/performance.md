@@ -62,40 +62,43 @@ settings consistent. Compare runs from the same machine and settings.
 [Explore the charts](https://shanraq.com/benchmarks) or inspect the
 [per-round JSON](../cmd/site/static/benchmarks.json). Shanraq maintains
 the harness. Anyone can reproduce the measurements independently. The
-published numbers come from a [Shanraq GitHub Actions run](https://github.com/DauletBai/shanraq.com/actions/runs/49475496438)
-on 15 December 2026. No outside lab has certified these results.
+[current results](benchmarks/current.md) identify the measured commit, the
+GitHub Actions run, its SHA-256 digest and both route tables. Compare servers
+within one run. Hardware and scheduler load can change between runs.
 
 Use Bash, Git, Make and Go 1.27.5 on Linux or macOS with Go proxy access.
-Run on an idle machine with stable power settings. To reproduce this snapshot
-from a separate checkout, run the following commands.
-
-```sh
-git clone https://github.com/DauletBai/shanraq.com
-cd shanraq.com
-git checkout ca0e66b35e3d0b6e26b02536c4c1353d5760bd99
-make perf-independent
-```
+Check out the commit linked in the results in a clean clone, then run
+`make perf-independent`. The [chart page](https://shanraq.com/benchmarks)
+includes the exact checkout command.
 
 Choose **Open local JSON** on the charts page to inspect your own
 `bin/perf/independent.json`. Your browser reads the file locally. Use
 **Show published run** to return to the GitHub Actions measurements.
 
-The [build script](../scripts/perf/frameworks.sh) resolves the published
-Shanraq v0.1.0-rc.1 and the other servers in a disposable module. It verifies
-direct dependency versions against the binary and records its build information
-in `bin/perf/modules.txt`. The [workflow](../.github/workflows/benchmarks.yml)
-archives that file alongside `bin/perf/independent.json`. Pushes to main that
-change the harness trigger a new run. You can also start a run manually.
-Review all rounds before updating the website snapshot. A CI run never
-overwrites the published report automatically.
+The [build script](../scripts/perf/frameworks.sh) builds Shanraq from the clean checkout
+and pins the other servers in a disposable module. It verifies the local
+replacement and dependency versions in the binary. CI archives
+`modules.txt` and `independent.json` and prepares a reviewable snapshot patch.
+To refresh manually, use the SHA-256 printed by the CI comparison job.
+
+```sh
+make perf-snapshot REPORT=/absolute/path/to/independent.json SHA256="$digest"
+```
+
+Set the digest variable to the 64 hex digits before running the command. This validates all
+groups and updates the chart and the documentation together. Review the
+diff and publish the site from the same commit as the updated report.
+The version on the chart identifies the measured source, which precedes
+the publication commit. This HTTP workload excludes database operations.
+See [PostgreSQL under load](#database-and-high-load-engineering) and
+[concurrent clients](#concurrency-and-scalability) for those measurements.
 
 ### Protocol
 
 The [driver](../scripts/perf/independent.go.tmpl) rotates server order across
 seven rounds so each server runs first once. Each server and route gets a
 fresh child process per round. Only one server listens at a time. The
-client and child each use `GOMAXPROCS=2`. Both share a four-vCPU Linux
-amd64 runner in the published run.
+client and child each use `GOMAXPROCS=2`. Both share a Linux runner in CI. The report records its CPU and platform.
 
 - **Cold** records the first verified request over a fresh loopback TCP
   connection. `first_us` starts before the client builds that request.
@@ -124,26 +127,9 @@ their respective JSON helpers. Goravel uses its Gin driver without global
 middleware. Fiber uses its native HTTP stack. This compares those complete
 paths, including serialization. It cannot isolate router speed.
 
-### Published medians
-
-The table covers `GET /items/42`. Cold uses one request per fresh process.
-Warm uses eight workers. Each column is the median of seven round values.
-
-| Server | Cold first request (µs) | Warm requests/s | Warm p95 (µs) |
-| --- | ---: | ---: | ---: |
-| Fiber v3.7.0 | 321.350 | 85,293 | 208.196 |
-| Shanraq v0.1.0-rc.1 | 372.506 | 74,212 | 251.099 |
-| net/http Go 1.27.5 | 359.623 | 73,904 | 250.987 |
-| Gin v1.12.0 | 373.644 | 73,252 | 254.062 |
-| Echo v5.5.0 | 389.102 | 72,806 | 256.895 |
-| Chi v5.5.0 | 371.125 | 71,590 | 265.819 |
-| Goravel with Gin v1.18.1 | 451.374 | 66,864 | 279.146 |
-
-Shanraq ranged from 71,593 to 75,177 requests/s and net/http from 72,520 to
-76,736. Their ranges overlap. The shared host, client and scheduler can
-influence these numbers. Recheck small differences on your own hardware.
-For a capacity estimate, test your actual workload with TLS, authentication,
-database access and the intended traffic pattern.
+Use the [current medians](benchmarks/current.md) and inspect each range
+before drawing conclusions. For a capacity estimate test your own workload
+with TLS, authentication and database access.
 
 ## Regression checks
 
@@ -196,7 +182,7 @@ for connection setup, validation, warmup and memory counters.
 [paired CI run](https://github.com/DauletBai/shanraq.com/actions/runs/49480686475/job/152323132600)
 compare `2489420` and `4a73de7` on one Linux amd64 runner with four logical
 CPUs, AMD EPYC 9V45, Go 1.27.5 and `GOMAXPROCS=2` per process.
-The separate seven-server benchmark still measures the pinned release.
+The separate seven-server benchmark measures the revision printed on the chart.
 
 | Route | Cold first request, µs | Launch through first response, µs |
 | --- | ---: | ---: |
@@ -270,8 +256,7 @@ come from [one CI job](https://github.com/DauletBai/shanraq.com/actions/runs/494
 on `f611da1`, Linux amd64, Intel Xeon 6975P-C, four logical CPUs,
 Go 1.27.5 and `GOMAXPROCS=2` per process. Each pair shows the median
 without the generated file followed by the median with it. The
-[seven-server charts](https://shanraq.com/benchmarks) still use the
-published release candidate.
+[seven-server charts](https://shanraq.com/benchmarks) use the generic JSON handler.
 
 | Handler | Time, ns/op | Bytes/op | Allocations/op |
 | --- | ---: | ---: | ---: |

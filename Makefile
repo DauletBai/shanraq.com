@@ -82,6 +82,12 @@ perf-generated:
 perf-pair:
 	bash scripts/perf/pair.sh
 
+.PHONY: perf-snapshot
+perf-snapshot:
+	@test -n "$(REPORT)" && test -n "$(SHA256)"
+	SHANRAQ_PUBLISH_REPORT="$(abspath $(REPORT))" SHANRAQ_PUBLISH_SHA256="$(SHA256)" go test -count=1 -run '^TestBenchmarkSnapshot$$' ./cmd/site
+	go test -count=1 -run '^TestBenchmarkSnapshot$$' ./cmd/site
+
 perf-independent:
 	mkdir -p bin/perf
 	bash scripts/perf/frameworks.sh --independent bin/perf/independent.json

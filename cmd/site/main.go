@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"html/template"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -26,6 +28,18 @@ import (
 
 //go:embed templates/*.html static/*
 var site embed.FS
+
+var benchmarkRevision = sync.OnceValue(func() string {
+	raw, err := site.ReadFile("static/benchmarks.json")
+	if err != nil {
+		panic(err)
+	}
+	var meta struct{ Framework string }
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		panic(err)
+	}
+	return meta.Framework
+})
 
 type sample struct{ Label, URL, Code string }
 
@@ -69,8 +83,11 @@ func siteWithInterest(ctx context.Context, mux *shanraq.Mux, service *api.API, p
 		liveDemo(ctx, mux)
 	}
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
-	toggle.Funcs(template.FuncMap{"highlightGo": highlightGo})
+	toggle.Funcs(template.FuncMap{"highlightGo": highlightGo, "benchRevision": benchmarkRevision})
 	pages := template.Must(toggle.ParseFS(site, "templates/*.html"))
+	for path := range destinations {
+		mux.HandleFunc("GET "+path, demoRedirect)
+	}
 	mux.HandleFunc("GET /healthz", observe.Health)
 	mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second))
 	mux.Handle("GET "+waitPath, list.handler(pages))
@@ -163,9 +180,22 @@ func run(check, list, spec bool) error {
 		}
 		return nil
 	}
+	var stats *traffic
+	if dir := os.Getenv("SITE_STATS_DIR"); dir != "" {
+		stats, err = openTraffic(dir)
+		if err != nil {
+			return err
+		}
+	}
 	if check {
 		slog.Info("configuration valid", "production", cfg.Production)
 		return nil
+	}
+	if stats != nil {
+		monitor := observe.New(observe.Options{AccessLog: cfg.AccessLog})
+		stopExport := stats.export(monitor, interest)
+		defer stopExport()
+		return shanraq.RunWithMonitor(ctx, cfg, stats.wrap(handler), monitor)
 	}
 	return shanraq.Run(ctx, cfg, handler)
 }

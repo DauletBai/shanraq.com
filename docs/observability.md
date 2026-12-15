@@ -118,3 +118,22 @@ For the five-minute p95 across replicas, use this PromQL expression.
 ```promql
 histogram_quantile(0.95, sum by (le) (rate(shanraq_http_request_duration_seconds_bucket[5m])))
 ```
+
+## Aggregate site statistics
+
+The documentation site optionally exports a private JSON file when
+`SITE_STATS_DIR` points to an absolute directory owned by its service
+account with mode 0700. Keep this directory outside every web root.
+Leave the variable unset to disable collection. The exporter replaces
+`traffic.json` with a mode 0600 file every 30 seconds and on shutdown.
+No dashboard, metrics endpoint or visitor cookie is added to the public site.
+
+The site retains up to 168 UTC hour buckets across restarts. Counts cover
+GET requests to a fixed set of pages and three demo redirects. They include
+repeat visits and automated requests. A redirect does not confirm a demo
+login. Elapsed times cover application page handling, with upper bounds
+of 1, 2, 4, 8, 16, 32, 64 and 128 ms plus an overflow bucket. HTTP status
+totals cover all requests since the current process started. Waitlist counts
+cover active registrations grouped by platform and intended use, with no
+addresses or receipt hashes. The report excludes URLs outside the allowlist,
+query values, referrers, client IPs and request bodies.

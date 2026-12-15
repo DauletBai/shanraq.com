@@ -251,8 +251,8 @@ See the [observability guide](docs/observability.md) and
 [Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks) for
 Shanraq, net/http, Chi, Gin, Echo, Fiber and Goravel. Run `make perf-independent`
 to reproduce the [seven-server test](docs/performance.md#cold-and-warm-http-benchmarks)
-in a temporary Go module. It downloads the pinned releases separately from
-the framework.
+in a temporary Go module. It builds Shanraq from your clean checkout and
+pins the comparison servers. See the [current results and source revision](docs/benchmarks/current.md).
 
 Run `make perf-pair` to [compare two Shanraq revisions](docs/performance.md#compare-two-revisions)
 offline. The report includes first-request time, process launch through first

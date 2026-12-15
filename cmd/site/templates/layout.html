@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="/static/site.css">
   {{if eq .Section "benchmarks"}}
   <link rel="stylesheet" href="/static/benchmarks.css">
-  <script defer src="/static/benchmarks.js"></script>
+  <script defer src="/static/benchmarks.js?v={{benchRevision}}"></script>
   {{end}}
   {{if $studio}}<link rel="stylesheet" href="/static/studio.css">{{end}}
   <script defer src="/static/site.js"></script>

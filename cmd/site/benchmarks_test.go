@@ -5,8 +5,12 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"net/http/httptest"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"shanraq.com"
 )
@@ -22,7 +26,7 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/benchmarks")
-	for _, anchor := range []string{"performance-optimization-ii", "generated-json-benchmarks", "http-routing-and-memory", "concurrency-and-scalability"} {
+	for _, anchor := range []string{"performance-optimization-ii", "generated-json-benchmarks", "http-routing-and-memory", "concurrency-and-scalability", "database-and-high-load-engineering"} {
 		if !strings.Contains(page, "/docs/performance.md#"+anchor) {
 			t.Errorf("missing link to %s", anchor)
 		}
@@ -32,17 +36,31 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			t.Fatal(path)
 		}
 	}
-	// SHA-256 recorded by the linked comparison job, before publication.
-	raw := get("/static/benchmarks.json")
-	if fmt.Sprintf("%x", sha256.Sum256([]byte(raw))) != "96c3194f31bf366a80a33bb7f793805d1492f268cb88e16992d4e4f5f0916e57" {
-		t.Fatal("snapshot differs from the CI artifact")
+	raw := []byte(get("/static/benchmarks.json"))
+	source := os.Getenv("SHANRAQ_PUBLISH_REPORT")
+	if source != "" {
+		b, err := os.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fmt.Sprintf("%x", sha256.Sum256(b)) != os.Getenv("SHANRAQ_PUBLISH_SHA256") {
+			t.Fatal("expected the SHA-256 from the comparison job")
+		}
+		raw = b
 	}
 	var r struct {
-		Revision string `json:"revision"`
-		Run      string `json:"run"`
-		Requests int    `json:"requests"`
-		Warmup   int    `json:"warmup"`
-		Cold     []struct {
+		Date      time.Time `json:"date"`
+		Framework string    `json:"framework"`
+		Go        string    `json:"go"`
+		Platform  string    `json:"platform"`
+		CPU       string    `json:"cpu"`
+		CPUs      int       `json:"cpus"`
+		Procs     int       `json:"procs"`
+		Revision  string    `json:"revision"`
+		Run       string    `json:"run"`
+		Requests  int       `json:"requests"`
+		Warmup    int       `json:"warmup"`
+		Cold      []struct {
 			Server string    `json:"server"`
 			Route  string    `json:"route"`
 			First  []float64 `json:"first_us"`
@@ -55,10 +73,10 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			Runs    []map[string]float64 `json:"runs"`
 		} `json:"groups"`
 	}
-	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+	if err := json.Unmarshal(raw, &r); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Revision) != 40 || !strings.Contains(page, "git checkout "+r.Revision) || r.Run == "" || r.Requests != 10000 || r.Warmup != 500 {
+	if r.Framework != r.Revision || !regexp.MustCompile("^[a-f0-9]{40}$").MatchString(r.Revision) || (source == "" && !strings.Contains(page, "git checkout "+r.Revision)) || !regexp.MustCompile("^[0-9]+$").MatchString(r.Run) || r.Date.IsZero() || r.Procs != 2 || r.CPUs < 1 || r.Requests != 10000 || r.Warmup != 500 {
 		t.Fatal("snapshot and reproduction instructions disagree")
 	}
 	type key struct {
@@ -100,6 +118,45 @@ func TestBenchmarkSnapshot(t *testing.T) {
 	if len(want) > 0 {
 		t.Fatal("missing results", want)
 	}
+	var summary strings.Builder
+	fmt.Fprintf(&summary, "# Seven-server HTTP comparison\n\n[Shanraq %s](https://github.com/DauletBai/shanraq.com/tree/%s) · [CI run %s](https://github.com/DauletBai/shanraq.com/actions/runs/%s) · %s UTC\n\n", r.Framework[:8], r.Framework, r.Run, r.Run, r.Date.UTC().Format("2006-01-02"))
+	fmt.Fprintf(&summary, "%s · %s · %s · %d logical CPUs · GOMAXPROCS=%d\n\n", r.Go, r.Platform, r.CPU, r.CPUs, r.Procs)
+	fmt.Fprintf(&summary, "[All samples](../../cmd/site/static/benchmarks.json) · [Methodology](../performance.md#cold-and-warm-http-benchmarks)\n\nSHA-256 `%x`\n\n", sha256.Sum256(raw))
+	summary.WriteString("Medians over seven rounds. Cold measures the first response. Warm columns use eight workers.\n")
+	for _, route := range []string{"/items/42", "/items"} {
+		fmt.Fprintf(&summary, "\n## GET %s\n\n| Server | Cold (µs) | Warm requests/s | Warm p95 (µs) |\n| --- | ---: | ---: | ---: |\n", route)
+		for _, g := range r.Groups {
+			if g.Route != route || g.Workers != 8 {
+				continue
+			}
+			var cold, rps, p95 []float64
+			for _, c := range r.Cold {
+				if c.Route == route && c.Server == g.Server {
+					cold = c.First
+				}
+			}
+			for _, v := range g.Runs {
+				rps = append(rps, v["rps"])
+				p95 = append(p95, v["p95_us"])
+			}
+			slices.Sort(cold)
+			slices.Sort(rps)
+			slices.Sort(p95)
+			fmt.Fprintf(&summary, "| %s | %.2f | %.0f | %.2f |\n", g.Server, cold[3], rps[3], p95[3])
+		}
+	}
+	const doc = "../../docs/benchmarks/current.md"
+	if source != "" {
+		if err := os.WriteFile(doc, []byte(summary.String()), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile("static/benchmarks.json", raw, 0644); err != nil {
+			t.Fatal(err)
+		}
+	} else if got, err := os.ReadFile(doc); err != nil || string(got) != summary.String() {
+		t.Fatal("benchmark report and documented medians disagree")
+	}
+
 }
 
 func TestJSONCommandReference(t *testing.T) {

@@ -3,7 +3,7 @@
   <div class="bench-intro">
     <div>
       <h1 id="bench-title">HTTP benchmarks<span>.</span></h1>
-      <p>Seven Go servers, two JSON routes and seven rounds on the same machine.</p>
+      <p>Shanraq {{benchRevision | printf "%.8s"}} · Seven Go servers, two JSON routes and seven rounds on the same machine.</p>
     </div>
     <div class="bench-files">
       <label class="btn" id="local-label" hidden>Open local JSON<input type="file" accept=".json" id="local-report"></label>
@@ -48,13 +48,13 @@
     <div>
       <h2>Reproduce the published run</h2>
       <p>Shanraq maintains this test and runs it on GitHub Actions. The client and server use separate processes on one shared Linux runner. Results cover loopback HTTP without TLS, database access or application middleware.</p>
-      <p>These charts measure Shanraq v0.1.0-rc.1. Separate tests cover <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#performance-optimization-ii"><u>record encoding</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#generated-json-benchmarks"><u>generated JSON</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#http-routing-and-memory"><u>HTTP routing and memory</u></a> and <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#concurrency-and-scalability"><u>scaling to 128 clients</u></a> in newer builds.</p>
+      <p>These charts measure the Shanraq commit shown above. Separate tests cover <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#performance-optimization-ii"><u>record encoding</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#generated-json-benchmarks"><u>generated JSON</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#http-routing-and-memory"><u>HTTP routing and memory</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#concurrency-and-scalability"><u>scaling to 128 clients</u></a> and <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#database-and-high-load-engineering"><u>PostgreSQL under load</u></a>.</p>
       <p>Use Go 1.27.5 on Linux or macOS. The command downloads the pinned servers into a temporary module and writes the report to <code>bin/perf/independent.json</code>. Choose <strong>Open local JSON</strong> to inspect it in your browser. The file stays on your computer.</p>
       <div class="terminal">
         <div class="editor-head"><span>{{template "icon-cli"}}Terminal</span>{{template "copy"}}</div>
         <pre tabindex="0"><code id="bench-command">git clone https://github.com/DauletBai/shanraq.com
 cd shanraq.com
-git checkout ca0e66b35e3d0b6e26b02536c4c1353d5760bd99
+git checkout {{benchRevision}}
 make perf-independent</code></pre>
       </div>
       <a class="more" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#cold-and-warm-http-benchmarks">Full methodology {{template "arrow"}}</a>

@@ -57,8 +57,10 @@ func TestHomeNavigation(t *testing.T) {
 				}
 				w := httptest.NewRecorder()
 				h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-				if w.Code != 200 {
-					t.Errorf("site links to %s which returned %d", path, w.Code)
+				if suffix,ok:=destinations[path];ok {
+ if w.Code!=302 || w.Header().Get("Location")!="https://studio.shanraq.com/"+suffix{t.Errorf("wrong demo destination on %s",path)}
+ } else if w.Code != 200 {
+     t.Errorf("site links to %s which returned %d", path, w.Code)
 				}
 				pages[path] = w.Body.String()
 				return pages[path]
@@ -73,16 +75,16 @@ func TestHomeNavigation(t *testing.T) {
 				}
 			}
 			studio := get("/studio")
-			if !strings.Contains(studio, `href="https://studio.shanraq.com/"`) {
+			if !strings.Contains(studio, `href="/go/studio"`) {
 				t.Error("Studio should link to the interactive demo")
 			}
 			for _, path := range []string{"/studio", "/studio/desktop"} {
-				if !strings.Contains(get(path), `href="https://studio.shanraq.com/ai"`) {
+				if !strings.Contains(get(path), `href="/go/ai"`) {
 					t.Errorf("missing AI simulation on %s", path)
 				}
 			}
 			for _, path := range []string{"/studio", "/studio/admin"} {
-				if !strings.Contains(get(path), `href="https://studio.shanraq.com/admin"`) {
+				if !strings.Contains(get(path), `href="/go/admin"`) {
 					t.Errorf("missing interactive Admin demo on %s", path)
 				}
 			}

@@ -66,7 +66,7 @@
       const [base, version] = server.split('-v');
       const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin'}[base] || base;
       const label = el('span', name, 'bench-name');
-      label.append(el('small', version ? 'v' + version : base === 'Shanraq' ? 'v0.1.0-rc.1' : report.go));
+      label.append(el('small', version ? 'v' + version : base === 'Shanraq' ? report.framework.slice(0, 8) : report.go));
       const details = el('details');
       const summary = el('summary', undefined, 'bench-grid');
       const bar = el('progress');
@@ -96,7 +96,7 @@
   // Only display reports from the same protocol and version matrix.
   function validate(data) {
     const valid = n => Number.isFinite(n) && n > 0;
-    if (data.requests !== 10000 || data.warmup !== 500 || data.procs !== 2 ||
+    if (data.framework !== data.revision || data.requests !== 10000 || data.warmup !== 500 || data.procs !== 2 ||
         !Number.isInteger(data.cpus) || !valid(data.cpus) || !Number.isFinite(Date.parse(data.date)) || !/^[0-9a-f]{40}$/.test(data.revision) || typeof data.run !== 'string' ||
         ![data.date, data.cpu, data.go, data.platform].every(v => typeof v === 'string' && v.length <= 150)) throw Error();
     for (const section of ['cold', 'groups']) {
@@ -128,8 +128,8 @@
     meta.replaceChildren();
     report = data;
     const repo = 'https://github.com/DauletBai/shanraq.com';
-    const source = el('a', 'Source ↗');
-    source.href = repo + '/tree/' + data.revision + '/scripts/perf';
+    const source = el('a', 'Shanraq ' + data.framework.slice(0, 8) + ' ↗');
+    source.href = repo + '/tree/' + data.revision;
     const job = el('a', 'GitHub Actions ↗');
     job.href = repo + '/actions/runs/' + data.run;
     meta.append(el('span', data.date.slice(0, 10) + ' UTC'), el('span', data.go + ' · ' + data.platform),
@@ -151,7 +151,7 @@
   }
 
   status.textContent = 'Loading benchmark results…';
-  fetch('/static/benchmarks.json').then(response => {
+  fetch('/static/benchmarks.json', {cache: 'no-cache'}).then(response => {
     if (!response.ok) throw Error();
     return response.json();
   }).then(data => {
