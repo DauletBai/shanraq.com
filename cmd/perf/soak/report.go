@@ -7,6 +7,7 @@ import (
 )
 
 type report struct {
+	ServerProcs                        int
 	Config                             config
 	Revision, Go, Platform, StartedUTC string
 	Procs                              int
@@ -16,6 +17,9 @@ type report struct {
 }
 
 type window struct {
+	ClientScheduler, ServerScheduler     schedulerStats
+	AnalysisUS                           float64
+	BoundarySlots, BoundaryMissed        int
 	Verified, Missed, Large              int
 	Total, RTT, Lag, SmallRTT, LargeRTT  latency
 	SampleOffsetUS, WorstLagUS           float64
@@ -58,6 +62,12 @@ func (cfg config) summarize(b *batch, before, after snapshot) window {
 	data := make([]time.Duration, 0, len(b.slots))
 	var worst time.Duration
 	for i, x := range b.slots {
+		if cfg.due(i) < 100*time.Millisecond {
+			result.BoundarySlots++
+			if x.lag >= maxLag {
+				result.BoundaryMissed++
+			}
+		}
 		result.WorstLagUS = max(result.WorstLagUS, micros(x.lag))
 		if x.lag >= maxLag {
 			result.Missed++

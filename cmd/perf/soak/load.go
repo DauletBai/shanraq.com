@@ -150,6 +150,9 @@ func (cfg config) measure(parent context.Context, addr string, sample func() (sn
 	if err != nil {
 		return err
 	}
+	report.ServerProcs = before.Procs
+	var probe schedulerProbe
+	probe.read()
 	origin := time.Now().Add(20 * time.Millisecond)
 	queue := func(n int) {
 		b := &ring[n%len(ring)]
@@ -171,10 +174,15 @@ func (cfg config) measure(parent context.Context, addr string, sample func() (sn
 		if err != nil {
 			return err
 		}
+		clientStats := probe.read()
 		if n+2 <= cfg.Windows {
 			queue(n + 2)
 		}
+		analysisStart := time.Now()
 		result := cfg.summarize(b, before, after)
+		result.AnalysisUS = micros(time.Since(analysisStart))
+		result.ClientScheduler = clientStats
+		result.ServerScheduler = after.Scheduler
 		if n == 0 {
 			report.Warmup = result
 		} else {

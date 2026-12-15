@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"strconv"
 	"time"
 
 	"shanraq.com/readhttp"
@@ -23,6 +24,8 @@ const largeSize = 256 << 10
 
 // Only the child samples the runtime. The generator has its own heap and GC.
 type snapshot struct {
+	Scheduler             schedulerStats
+	Procs                 int
 	At                    int64
 	Heap, Live, Allocated uint64
 	Goroutines            int
@@ -57,11 +60,13 @@ func serve() error {
 		{Name: "/gc/heap/allocs:bytes"},
 	}
 	var gc debug.GCStats
+	var probe schedulerProbe
 	in := bufio.NewScanner(os.Stdin)
 	for in.Scan() {
 		metrics.Read(samples)
 		debug.ReadGCStats(&gc)
 		v := snapshot{
+			Scheduler: probe.read(), Procs: runtime.GOMAXPROCS(0),
 			At: time.Now().UnixNano(), Heap: samples[0].Value.Uint64(),
 			Live: samples[1].Value.Uint64(), Allocated: samples[2].Value.Uint64(),
 			Goroutines: runtime.NumGoroutine(), Cycles: gc.NumGC, Pause: gc.PauseTotal,
@@ -78,13 +83,16 @@ func serve() error {
 	return in.Err()
 }
 
-func child(ctx context.Context, run func(string, func() (snapshot, error)) error) error {
+func child(ctx context.Context, serverProcs int, run func(string, func() (snapshot, error)) error) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	cmd := exec.CommandContext(ctx, exe, "serve")
 	cmd.Stderr = os.Stderr
+	if serverProcs != 0 {
+		cmd.Env = append(os.Environ(), "GOMAXPROCS="+strconv.Itoa(serverProcs))
+	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

@@ -53,6 +53,7 @@ func run() error {
 	flag.IntVar(&cfg.Windows, "windows", 60, "measured five-second windows after one warmup window")
 	flag.BoolVar(&cfg.Mixed, "mixed", false, "schedule a 256 KiB response in every group of 16")
 	out := flag.String("out", "soak.json", "JSON report path")
+	serverProcs := flag.Int("server-procs", 0, "server GOMAXPROCS (0 inherits the environment)")
 	path := flag.String("report", "", "summarize an existing JSON report without starting a server")
 	flag.Parse()
 	if flag.NArg() != 0 {
@@ -60,6 +61,9 @@ func run() error {
 	}
 	if *path != "" {
 		return replay(*path, os.Stdout)
+	}
+	if *serverProcs < 0 || *serverProcs > 256 {
+		return errors.New("server-procs must be between 0 and 256")
 	}
 	if err := cfg.validate(); err != nil {
 		return err
@@ -82,7 +86,7 @@ func run() error {
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.Windows+1)*interval+30*time.Second)
 	defer cancel()
-	err := child(ctx, func(addr string, sample func() (snapshot, error)) error {
+	err := child(ctx, *serverProcs, func(addr string, sample func() (snapshot, error)) error {
 		return cfg.measure(ctx, addr, sample, &r)
 	})
 	if err != nil {

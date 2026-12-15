@@ -74,6 +74,19 @@ func (r report) summary(out io.Writer) {
 		fmt.Fprintf(out, "Slowest RTT %.1f µs in window %d\n", maxRTT, worst)
 	}
 	fmt.Fprintf(out, "Server live heap %.2f → %.2f MiB from first to last sample, GC pauses %.2f ms\n", float64(r.Windows[0].LiveBytes)/(1<<20), float64(r.Windows[len(r.Windows)-1].LiveBytes)/(1<<20), pause/1000)
+	if r.ServerProcs > 0 {
+		var boundary, slots, client, server int64
+		var analysis []float64
+		for _, w := range r.Windows {
+			boundary += int64(w.BoundaryMissed)
+			slots += int64(w.BoundarySlots)
+			client += int64(w.ClientScheduler.AtLeast1ms)
+			server += int64(w.ServerScheduler.AtLeast1ms)
+			analysis = append(analysis, w.AnalysisUS)
+		}
+		fmt.Fprintf(out, "GOMAXPROCS %d client / %d server, scheduler samples ≥1 ms %d client / %d server\n", r.Procs, r.ServerProcs, client, server)
+		fmt.Fprintf(out, "First 100 ms of each window missed %d of %d starts, median analysis %.2f ms\n", boundary, slots, median(analysis)/1000)
+	}
 	if truncated {
 		fmt.Fprintln(out, "GC history truncated, skipping overlap counts")
 	} else {
