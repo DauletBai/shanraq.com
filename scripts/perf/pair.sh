@@ -10,6 +10,7 @@ mkdir -p "$work/base" "$work/harness" bin/perf
 git archive "$ref" | tar -xf - -C "$work/base"
 cp cmd/perf/{workload,load}.go "$work/harness/"
 cp scripts/perf/independent.go.tmpl "$work/harness/main.go"
+cp scripts/perf/items.go.tmpl "$work/harness/items.go"
 cp scripts/perf/pair.go.tmpl "$work/harness/pair.go"
 root=$PWD
 (

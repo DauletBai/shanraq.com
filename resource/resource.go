@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"shanraq.com"
+	"shanraq.com/internal/respond"
 )
 
 var ErrNotFound = errors.New("resource not found")
@@ -37,7 +38,7 @@ func Register[T, Input any](mux shanraq.Registrar, base string, store Store[T, I
 		}
 		return in, err
 	}
-	mux.Handle("GET "+base, shanraq.JSON(200, func(r *http.Request) ([]T, error) {
+	mux.Handle("GET "+base, respond.Encoded(200, func(r *http.Request) ([]T, error) {
 		q := r.URL.Query()
 		var after int64
 		var err error
@@ -55,7 +56,7 @@ func Register[T, Input any](mux shanraq.Registrar, base string, store Store[T, I
 			return nil, &shanraq.Problem{Status: 400, Code: "invalid_limit"}
 		}
 		return store.List(r.Context(), after, limit)
-	}))
+	}, shanraq.WriteError, respond.ListEncoder[T]()))
 	mux.Handle("POST "+base, shanraq.JSON(201, func(r *http.Request) (T, error) {
 		in, err := read(r)
 		if err != nil {

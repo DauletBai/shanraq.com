@@ -1,0 +1,29 @@
+package main
+
+import (
+	"encoding/json/v2"
+	"strconv"
+)
+
+func items() []item {
+	list := make([]item, 20)
+	for i := range list {
+		list[i].ID = strconv.Itoa(i + 1)
+	}
+	return list
+}
+
+func benchmarkServer(name string) target { return adapter(name, items()) }
+
+func benchmarkCases() ([]workload, workload, error) {
+	data, err := json.Marshal(items())
+	if err != nil {
+		return nil, workload{}, err
+	}
+	index := workload{"list", "/items", "", "application/json", string(data)}
+	tests := []workload{lookup, index}
+	// A second ID catches handlers that return a constant response.
+	probe := lookup
+	probe.path, probe.want = "/items/73", `{"id":"73"}`
+	return tests, probe, nil
+}

@@ -26,6 +26,7 @@ const usage = `Shanraq.com — Web Framework
   shnrq check      Run doctor, formatting checks, go vet and tests
   shnrq page SLUG  Create a public HTML page at /SLUG
   shnrq resource NAME FIELD:TYPE ...
+  shnrq json NAME  Regenerate the typed JSON response encoder
   shnrq notification NAME  Create localized email and inbox templates
   shnrq wire
   shnrq migrate    Print transactional PostgreSQL migration SQL
@@ -82,6 +83,10 @@ func run(args []string) error {
 	case "notification":
 		if len(args) == 2 {
 			return scaffold.Notification(args[1])
+		}
+	case "json":
+		if len(args) == 2 {
+			return scaffold.JSON(args[1])
 		}
 	case "resource":
 		if len(args) >= 3 {

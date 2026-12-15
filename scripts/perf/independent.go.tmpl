@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"runtime"
 	"slices"
-	"strconv"
 	"time"
 )
 
@@ -59,20 +58,12 @@ type report struct {
 	Groups    []group `json:"groups"`
 }
 
-func items() []item {
-	list := make([]item, 20)
-	for i := range list {
-		list[i].ID = strconv.Itoa(i + 1)
-	}
-	return list
-}
-
 // File descriptor 3 keeps control messages separate from framework output.
 // Memory counters include the HTTP server and a small amount of control I/O.
 func serve(name string) error {
 	control := os.NewFile(3, "stats")
 	defer control.Close()
-	t := adapter(name, items())
+	t := benchmarkServer(name)
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -90,7 +81,7 @@ func serve(name string) error {
 	return in.Err()
 }
 
-func round(ctx context.Context, groups []group, offset int, test workload, first *cold) (err error) {
+func round(ctx context.Context, groups []group, offset int, test, probe workload, first *cold) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	r, w, err := os.Pipe()
@@ -134,9 +125,6 @@ func round(ctx context.Context, groups []group, offset int, test workload, first
 		_, err := fmt.Fscanln(out, bytes, allocs)
 		return err
 	}
-	// A second ID catches handlers that return a constant response.
-	probe := lookup
-	probe.path, probe.want = "/items/73", `{"id":"73"}`
 	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableCompression: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
 	c := activeCase{first.Server, "http://" + addr + test.path, test}
@@ -166,12 +154,10 @@ func round(ctx context.Context, groups []group, offset int, test workload, first
 }
 
 func run(path string) error {
-	data, err := json.Marshal(items())
+	tests, probe, err := benchmarkCases()
 	if err != nil {
 		return err
 	}
-	index := workload{"list", "/items", "", "application/json", string(data)}
-	tests := []workload{lookup, index}
 	report := report{
 		Date: time.Now().UTC().Format(time.RFC3339), Revision: os.Getenv("BENCH_REVISION"), Reference: os.Getenv("BENCH_REFERENCE"), Run: os.Getenv("GITHUB_RUN_ID"),
 		Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, CPU: os.Getenv("BENCH_CPU"),
@@ -199,7 +185,7 @@ func run(path string) error {
 					if attempt == coldStarts-1 {
 						batches = report.Groups[start : start+len(workers)]
 					}
-					if err := round(context.Background(), batches, n, tests[k], &report.Cold[slot]); err != nil {
+					if err := round(context.Background(), batches, n, tests[k], probe, &report.Cold[slot]); err != nil {
 						return err
 					}
 				}

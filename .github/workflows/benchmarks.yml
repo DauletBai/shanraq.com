@@ -9,6 +9,11 @@ on:
       - 'scripts/perf/independent.go.tmpl'
       - 'scripts/perf/frameworks.*'
       - 'scripts/perf/pair.*'
+      - 'scripts/perf/items.go.tmpl'
+      - 'scripts/perf/generated*'
+      - 'internal/scaffold/templates/json_gen.go.tmpl'
+      - 'api/api.go'
+      - 'resource/resource.go'
       - 'internal/respond/**'
       - 'cmd/perf/load.go'
       - 'cmd/perf/workload.go'
@@ -39,6 +44,28 @@ jobs:
         with:
           name: paired-http-benchmarks
           path: bin/perf/pair.json
+          if-no-files-found: error
+  generated:
+    name: Compare cold and warm generated JSON
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Measure the same resource with and without its generated encoder
+        run: |
+          make perf-generated
+          sha256sum bin/perf/generated.json
+          base64 -w 640 bin/perf/generated.json | sed 's/^/GENERATED /'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: generated-json-benchmarks
+          path: bin/perf/generated.json
           if-no-files-found: error
   compare:
     runs-on: ubuntu-24.04

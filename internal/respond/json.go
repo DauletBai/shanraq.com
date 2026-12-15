@@ -30,6 +30,15 @@ func Release(buf *bytes.Buffer) {
 
 // JSON adapts a typed endpoint. A 204 response discards the returned value.
 func JSON[T any](status int, fn func(*http.Request) (T, error), fail func(http.ResponseWriter, *http.Request, error)) http.HandlerFunc {
+	if status != http.StatusNoContent {
+		if encode := generated[T](); encode != nil {
+			return Encoded(status, fn, fail, encode)
+		}
+	}
+	return standard(status, fn, fail)
+}
+
+func standard[T any](status int, fn func(*http.Request) (T, error), fail func(http.ResponseWriter, *http.Request, error)) http.HandlerFunc {
 	t := reflect.TypeFor[T]()
 	var fast *plan
 	if status != http.StatusNoContent {

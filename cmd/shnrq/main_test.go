@@ -21,6 +21,10 @@ func TestProject(t *testing.T) {
 	if err := run(create); err == nil {
 		t.Fatal("overwrote existing project")
 	}
+	fixture, err := os.ReadFile("testdata/encoder_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Chdir(dir)
 	read := func(name string) []byte {
 		t.Helper()
@@ -90,6 +94,32 @@ func TestProject(t *testing.T) {
 	}
 	if !bytes.Contains(read("go.mod"), []byte("go 1.27.5")) {
 		t.Error("wrong module version")
+	}
+	const encoder = "internal/products/json_gen.go"
+	original := read(encoder)
+	if err := os.Remove(encoder); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"json", "products"}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(original, read(encoder)) {
+		t.Fatal("regenerated encoder differs")
+	}
+	const model = "internal/products/resource.go"
+	src := read(model)
+	if err := os.WriteFile(model, bytes.Replace(src, []byte(`json:"name"`), []byte(`json:"-"`), 1), 0644); err != nil {
+		t.Fatal(err)
+	}
+	build := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "./internal/products")
+	if out, err := build.CombinedOutput(); err == nil || !bytes.Contains(out, []byte("json_gen.go")) {
+		t.Fatalf("expected stale encoder build error, got %v: %s", err, out)
+	}
+	if err := os.WriteFile(model, src, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("internal/products/encoder_test.go", fixture, 0644); err != nil {
+		t.Fatal(err)
 	}
 	before := read("routes_gen.go")
 	for _, cmd := range [][]string{{"generate", "./..."}, {"test", "./..."}} {

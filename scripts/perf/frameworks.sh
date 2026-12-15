@@ -9,6 +9,7 @@ cp "$root"/cmd/perf/{workload,load}.go "$work/"
 if [[ ${1:-} == --independent ]]; then
   shift
   cp "$root/scripts/perf/independent.go.tmpl" "$work/main.go"
+  cp "$root/scripts/perf/items.go.tmpl" "$work/items.go"
   module=shanraq.com@v0.1.0-rc.1
   export GOMAXPROCS=2
   BENCH_REVISION=$(git -C "$root" rev-parse HEAD)

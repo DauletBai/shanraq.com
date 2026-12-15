@@ -3,6 +3,7 @@ package api
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"net/http"
@@ -25,6 +26,24 @@ type Store[T, Input any] interface {
 type Page[T any] struct {
 	Items []T    `json:"items"`
 	Next  string `json:"next_cursor"`
+}
+
+func pageEncoder[T any]() respond.Encoder[Page[T]] {
+	list := respond.ListEncoder[T]()
+	if list == nil {
+		return nil
+	}
+	return func(dst []byte, page Page[T]) ([]byte, error) {
+		dst, err := list(append(dst, `{"items":`...), page.Items)
+		if err != nil {
+			return nil, err
+		}
+		dst, err = jsontext.AppendQuote(append(dst, `,"next_cursor":`...), page.Next)
+		if err != nil {
+			return nil, err
+		}
+		return append(dst, '}'), nil
+	}
 }
 
 // API belongs to one mux and major version. Register resources at startup.
@@ -58,7 +77,7 @@ func Register[T, Input any](a *API, name string, store Store[T, Input], read fun
 	base := "/api/" + a.version + "/" + name
 	fields := append([]Field[T]{Column("id", id)}, columns...)
 	describe(a, base, name, fields)
-	a.mux.Handle("GET "+base, endpoint(200, func(r *http.Request) (Page[T], error) {
+	a.mux.Handle("GET "+base, respond.Encoded(200, func(r *http.Request) (Page[T], error) {
 		var page Page[T]
 		q, err := parse(r.URL.RawQuery, base, fields, id)
 		if err != nil {
@@ -74,7 +93,7 @@ func Register[T, Input any](a *API, name string, store Store[T, Input], read fun
 		}
 		page.Items = rows
 		return page, err
-	}))
+	}, WriteProblem, pageEncoder[T]()))
 	a.mux.Handle("POST "+base, endpoint(201, func(r *http.Request) (T, error) {
 		in, err := read(r)
 		if err != nil {
@@ -150,6 +169,7 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, err error) {
 		body = []byte(`{"type":"about:blank","title":"Internal Server Error","status":500,"code":"internal_error"}`)
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(body)

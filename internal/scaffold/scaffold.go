@@ -295,11 +295,11 @@ func Wire() error {
 	if err != nil {
 		return err
 	}
-	return replaceWire(b)
+	return replaceGenerated(wiring, b)
 }
 
-func replaceWire(b []byte) error {
-	tmp, err := os.CreateTemp(".", ".shnrq-*")
+func replaceGenerated(path string, b []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".shnrq-*")
 	if err != nil {
 		return err
 	}
@@ -308,7 +308,7 @@ func replaceWire(b []byte) error {
 	if err = errors.Join(writeErr, tmp.Chmod(0644), tmp.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), wiring)
+	return os.Rename(tmp.Name(), path)
 }
 
 var version = regexp.MustCompile(`^([0-9]+)_`)
@@ -352,7 +352,7 @@ func Resource(name string, specs []string) error {
 		return err
 	}
 	output := map[string][]byte{}
-	for _, file := range []string{"resource.go", "api.go", "postgres.go", "resource_test.go", "up.sql", "down.sql", "seed.sql"} {
+	for _, file := range []string{"resource.go", "json_gen.go", "api.go", "postgres.go", "resource_test.go", "up.sql", "down.sql", "seed.sql"} {
 		path := filepath.Join(dir, file)
 		if file == "seed.sql" {
 			path = filepath.Join("seeds", name+".sql")
@@ -381,7 +381,7 @@ func Resource(name string, specs []string) error {
 		_ = os.Remove(dir)
 		return err
 	}
-	if err = replaceWire(updated); err != nil {
+	if err = replaceGenerated(wiring, updated); err != nil {
 		for path := range output {
 			_ = os.Remove(path)
 		}
