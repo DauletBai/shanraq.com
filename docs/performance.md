@@ -17,6 +17,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-independent` | Compare cold and warm runs against pinned releases | `independent.json`, `modules.txt` |
 | `make perf-frameworks` | Compare seven servers on one parameterized JSON route | `frameworks.json` |
 | `make perf-postgres` | Exercise generated HTTP handlers against a temporary PostgreSQL database | `postgres.json` |
 | `make perf-profile` | Profile the four server handlers in isolation | CPU and memory profiles, binary and text summaries |
@@ -50,6 +51,94 @@ Client and server share one computer. This closed-loop test sends fewer
 requests during a slowdown. It does not model an independent arrival rate,
 a remote database, TLS or production capacity. Keep CPU load and power
 settings consistent. Compare runs from the same machine and settings.
+
+## Cold and warm HTTP benchmarks
+
+[Explore the charts](https://shanraq.com/benchmarks) or inspect the
+[per-round JSON](../cmd/site/static/benchmarks.json). Shanraq maintains
+the harness. Anyone can reproduce the measurements independently. The
+published numbers come from a [Shanraq GitHub Actions run](https://github.com/DauletBai/shanraq.com/actions/runs/49475496438)
+on 15 December 2026. No outside lab has certified these results.
+
+Use Bash, Git, Make and Go 1.27.5 on Linux or macOS with Go proxy access.
+Run on an idle machine with stable power settings. To reproduce this snapshot
+from a separate checkout, run the following commands.
+
+```sh
+git clone https://github.com/DauletBai/shanraq.com
+cd shanraq.com
+git checkout ca0e66b35e3d0b6e26b02536c4c1353d5760bd99
+make perf-independent
+```
+
+Choose **Open local JSON** on the charts page to inspect your own
+`bin/perf/independent.json`. Your browser reads the file locally. Use
+**Show published run** to return to the GitHub Actions measurements.
+
+The [build script](../scripts/perf/frameworks.sh) resolves the published
+Shanraq v0.1.0-rc.1 and the other servers in a disposable module. It verifies
+direct dependency versions against the binary and records its build information
+in `bin/perf/modules.txt`. The [workflow](../.github/workflows/benchmarks.yml)
+archives that file alongside `bin/perf/independent.json`. Pushes to main that
+change the harness trigger a new run. You can also start a run manually.
+Review all rounds before updating the website snapshot. A CI run never
+overwrites the published report automatically.
+
+### Protocol
+
+The [driver](../scripts/perf/independent.go.tmpl) rotates server order across
+seven rounds so each server runs first once. Each server and route gets a
+fresh child process per round. Only one server listens at a time. The
+client and child each use `GOMAXPROCS=2`. Both share a four-vCPU Linux
+amd64 runner in the published run.
+
+- **Cold** records the first verified request over a fresh loopback TCP
+  connection. `first_us` starts before the client builds that request.
+  `launch_us` starts just before starting the server process and ends at the
+  same response. It includes initialization of all packages linked into the
+  shared benchmark binary, setup of the selected server and control pipe
+  overhead. Treat this as a harness measurement. Standalone binaries can
+  have different startup costs. OS caches stay intact. No health check or
+  other HTTP request precedes the cold sample.
+- **Warm** follows the cold request and a correctness probe with a different
+  ID. One and eight workers take turns going first. Each group gets a new
+  transport, 500 untimed requests and 10,000 timed requests on persistent
+  connections. Seven rounds yield 98 cold samples and 1,960,000 timed warm
+  requests across both routes. Failed responses invalidate the report.
+- **Allocations** use the server process's `runtime.MemStats` counters just
+  after warmup and after the timed batch. Deltas in `TotalAlloc` and
+  `Mallocs` are divided by 10,000. They include HTTP, background runtime work
+  and a small amount of control traffic. These are allocation rates, distinct
+  from resident memory or peak heap size.
+
+The [adapters](../scripts/perf/frameworks.go.tmpl) extract the path ID for
+`GET /items/42` and serialize an in-memory list of 20 IDs for `GET /items`.
+Each response sets the nosniff header. Shanraq uses its Mux and JSON handler.
+Chi and net/http use Go's JSON v2 encoder. Gin, Echo, Fiber and Goravel use
+their respective JSON helpers. Goravel uses its Gin driver without global
+middleware. Fiber uses its native HTTP stack. This compares those complete
+paths, including serialization. It cannot isolate router speed.
+
+### Published medians
+
+The table covers `GET /items/42`. Cold uses one request per fresh process.
+Warm uses eight workers. Each column is the median of seven round values.
+
+| Server | Cold first request (µs) | Warm requests/s | Warm p95 (µs) |
+| --- | ---: | ---: | ---: |
+| Fiber v3.7.0 | 321.35 | 85,293 | 208.20 |
+| Shanraq v0.1.0-rc.1 | 372.51 | 74,212 | 251.10 |
+| net/http Go 1.27.5 | 359.62 | 73,904 | 250.99 |
+| Gin v1.12.0 | 373.64 | 73,252 | 254.06 |
+| Echo v5.5.0 | 389.10 | 72,806 | 256.89 |
+| Chi v5.5.0 | 371.13 | 71,590 | 265.82 |
+| Goravel with Gin v1.18.1 | 451.37 | 66,864 | 279.15 |
+
+Shanraq ranged from 71,593 to 75,177 requests/s and net/http from 72,520 to
+76,736. Their ranges overlap. The shared host, client and scheduler can
+influence these numbers. Recheck small differences on your own hardware.
+For a capacity estimate, test your actual workload with TLS, authentication,
+database access and the intended traffic pattern.
 
 ## Regression checks
 

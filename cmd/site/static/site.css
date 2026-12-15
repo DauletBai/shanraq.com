@@ -130,7 +130,7 @@ dialog form {
 }
 
 .bar nav {
-  gap: 32px;
+  gap: clamp(16px, 2vw, 28px);
   height: 100%;
   font-size: .92rem;
   font-weight: 500;
@@ -1064,9 +1064,24 @@ article pre {
   }
 }
 
-@media(max-width:1080px) {
+@media(min-width:801px) and (max-width:940px) {
   .bar nav {
-    gap: 22px
+    font-size: .84rem
+  }
+  .bar .brand {
+    font-size: 1.2rem
+  }
+  .bar .brand img {
+    width: 30px
+  }
+  .bar .utilities {
+    gap: 0
+  }
+}
+
+@media(max-width:1160px) {
+  .bar nav {
+    gap: clamp(10px, 1.5vw, 20px)
   }
 
   .search {
@@ -1587,4 +1602,9 @@ article pre {
     gap: 9px;
     font-size: 14px
   }
+}
+
+.operations p a {
+  text-decoration: underline;
+  text-underline-offset: 3px
 }

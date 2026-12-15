@@ -92,8 +92,12 @@ func TestValidationAndWarmup(t *testing.T) {
 	}
 	defer stop()
 	cfg := settings{Workers: 3, Warmup: 5, Requests: 10, Runs: 1}
-	if _, err := cases[0].measure(t.Context(), cfg); err != nil || n.Load() != 15 {
-		t.Fatal(n.Load(), err)
+	var baseline int64
+	if _, err := cases[0].measureWithBaseline(t.Context(), cfg, func() error {
+		baseline = n.Load()
+		return nil
+	}); err != nil || n.Load() != 15 || baseline != 5 {
+		t.Fatal(baseline, n.Load(), err)
 	}
 	if _, err := cases[0].measure(t.Context(), cfg); err == nil {
 		t.Fatal("counted an HTTP error")

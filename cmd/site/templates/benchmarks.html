@@ -1,0 +1,63 @@
+{{define "benchmarks"}}
+<section class="wrap benchmarks" aria-labelledby="bench-title">
+  <div class="bench-intro">
+    <div>
+      <h1 id="bench-title">HTTP benchmarks<span>.</span></h1>
+      <p>Seven Go servers, two JSON routes and seven rounds on the same machine.</p>
+    </div>
+    <div class="bench-files">
+      <label class="btn" id="local-label" hidden>Open local JSON<input type="file" accept=".json" id="local-report"></label>
+      <a class="btn" id="bench-download" href="/static/benchmarks.json" download>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+        Download JSON
+      </a>
+      <button class="btn" id="restore-report" type="button" hidden>Show published run</button>
+    </div>
+  </div>
+
+  <p id="bench-file-status" role="status"></p>
+  <div class="bench-panel">
+    <div id="bench-controls" hidden>
+      <div class="bench-switch" role="group" aria-label="Run mode">
+        <button type="button" value="cold" aria-pressed="false">Cold</button>
+        <button type="button" value="warm" aria-pressed="true">Warm</button>
+      </div>
+      <label>Workload<select id="workload">
+        <option value="/items/42">Single item · GET /items/42</option>
+        <option value="/items">20 items · GET /items</option>
+      </select></label>
+      <label>Workers<select id="workers">
+        <option value="1">1</option>
+        <option value="8" selected>8</option>
+      </select></label>
+      <label>Metric<select id="metric"></select></label>
+    </div>
+    <p role="status" id="bench-status">The full results are available in the JSON download. Enable JavaScript for interactive charts.</p>
+    <div id="bench-chart"></div>
+    <p id="bench-note"></p>
+  </div>
+
+  <div class="bench-meta" id="bench-meta"></div>
+  <div class="bench-guide">
+    <div>
+      <h2>How to read the results</h2>
+      <p><strong>Cold.</strong> Each route gets a fresh process. First request includes the TCP connection and response validation. Launch to response also includes starting the shared benchmark binary and setting up the selected server. The OS cache stays intact.</p>
+      <p><strong>Warm.</strong> After 500 warmup requests, one or eight workers complete 10,000 requests in total over persistent connections. Each worker waits for a response before sending the next request.</p>
+      <p><strong>Variation.</strong> Each bar shows the median of seven rounds. Expand a server to see individual values. Overlapping ranges and small differences call for another run on your hardware.</p>
+    </div>
+    <div>
+      <h2>Reproduce the published run</h2>
+      <p>Shanraq maintains this test and runs it on GitHub Actions. The client and server use separate processes on one shared Linux runner. Results cover loopback HTTP without TLS, database access or application middleware.</p>
+      <p>Use Go 1.27.5 on Linux or macOS. The command downloads the pinned servers into a temporary module and writes the report to <code>bin/perf/independent.json</code>. Choose <strong>Open local JSON</strong> to inspect it in your browser. The file stays on your computer.</p>
+      <div class="terminal">
+        <div class="editor-head"><span>{{template "icon-cli"}}Terminal</span>{{template "copy"}}</div>
+        <pre tabindex="0"><code id="bench-command">git clone https://github.com/DauletBai/shanraq.com
+cd shanraq.com
+git checkout ca0e66b35e3d0b6e26b02536c4c1353d5760bd99
+make perf-independent</code></pre>
+      </div>
+      <a class="more" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#cold-and-warm-http-benchmarks">Full methodology {{template "arrow"}}</a>
+    </div>
+  </div>
+</section>
+{{end}}

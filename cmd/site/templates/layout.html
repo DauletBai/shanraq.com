@@ -6,7 +6,9 @@
   <title>{{.Title}}</title>
   {{$guide := eq .Section "desktop" "admin"}}
   {{$studio := or $guide (eq .Section "studio" "waitlist")}}
-  {{if eq .Section "waitlist"}}
+  {{if eq .Section "benchmarks"}}
+  <meta name="description" content="Compare cold starts, throughput, latency and allocations for seven Go HTTP servers. Inspect all seven rounds and reproduce the measurements.">
+  {{else if eq .Section "waitlist"}}
   <meta name="description" content="Join the Shanraq Studio Desktop waitlist for launch pricing and supported platforms.">
   {{else if eq .Section "desktop"}}
   <meta name="description" content="Follow a marketplace project through Studio Desktop. Choose a starter, review a change, run checks and prepare a client handover.">
@@ -21,6 +23,10 @@
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/static/site.css">
+  {{if eq .Section "benchmarks"}}
+  <link rel="stylesheet" href="/static/benchmarks.css">
+  <script defer src="/static/benchmarks.js"></script>
+  {{end}}
   {{if $studio}}<link rel="stylesheet" href="/static/studio.css">{{end}}
   <script defer src="/static/site.js"></script>
 </head>
@@ -34,6 +40,7 @@
       <a href="/docs" {{if eq .Section "docs"}}aria-current="page"{{end}}>Documentation</a>
       <a href="/examples" {{if or (eq .Section "examples") (eq .Section "realtime")}}aria-current="page"{{end}}>Examples</a>
       <a href="/cli" {{if eq .Section "cli"}}aria-current="page"{{end}}>CLI</a>
+      <a href="/benchmarks" {{if eq .Section "benchmarks"}}aria-current="page"{{end}}>Benchmarks</a>
       <a href="/studio" {{if $guide}}aria-current="location"{{else if $studio}}aria-current="page"{{end}}>Studio</a>
     </nav>
     <div class="utilities">
@@ -51,6 +58,7 @@
   {{if eq .Section "home"}}{{template "home" .}}
   {{else if eq .Section "docs"}}{{template "docs" .}}
   {{else if eq .Section "examples"}}{{template "examples" .}}
+  {{else if eq .Section "benchmarks"}}{{template "benchmarks" .}}
   {{else if eq .Section "studio"}}{{template "studio" .}}
   {{else if eq .Section "waitlist"}}{{template "waitlist" .}}
   {{else if $guide}}{{template "studio-guide" .}}
@@ -118,6 +126,7 @@
     <a href="/docs#auth">Authentication <span>Sessions · roles · permissions · passwords · tokens · MFA · recovery · devices</span></a>
     <a href="/docs#jobs">Background jobs <span>Queues · scheduler · retries</span></a>
     <a href="/docs#production">Production readiness <span>Release · configuration · secrets · deployment · systemd · shutdown</span></a>
+    <a href="/benchmarks">HTTP benchmarks <span>Cold start · warm runs · throughput · latency · allocations</span></a>
     <a href="/docs#performance">Performance <span>RPS · p95 · p99 · profiles · load tests · benchmarks</span></a>
     <a href="/docs#observe">Observability <span>Metrics · Prometheus · slog · request ID · health checks · benchmarks</span></a>
     <a href="/docs#ratelimit">Rate limits <span>Quotas · IP address · users · API keys · 429 · Retry-After</span></a>

@@ -248,6 +248,12 @@ See the [observability guide](docs/observability.md) and
 
 ## Test performance
 
+[Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks) for
+Shanraq, net/http, Chi, Gin, Echo, Fiber and Goravel. Run `make perf-independent`
+to reproduce the [seven-server test](docs/performance.md#cold-and-warm-http-benchmarks)
+in a temporary Go module. It downloads the pinned releases separately from
+the framework.
+
 Run `make perf` to measure local HTTP throughput and p50, p95 and p99
 latency for text, JSON and templates. Open `bin/perf/current.json` in
 the [report viewer](http://localhost:8080/docs#performance) with the docs

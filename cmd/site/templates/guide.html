@@ -250,7 +250,8 @@ bin/server</code></pre>
   </section>
   <section id="performance">
     <h2>Performance</h2>
-    <p>Compare median results from local HTTP runs on an Apple M2. Each worker waits for its response before sending the next request. Client and server share one machine. The net/http and PostgreSQL reports use the optimized handlers. The other bundled reports predate that change. Compare results within each report.</p>
+    <p><a href="/benchmarks">Compare cold and warm HTTP benchmarks</a> for seven servers on the same Linux runner, including the Shanraq release candidate.</p>
+    <p>The historical reports below show median results from local HTTP runs on an Apple M2. Each worker waits for its response before sending the next request. Client and server share one machine. The net/http and PostgreSQL reports use the optimized handlers. The other bundled reports predate that change. Compare results within each report.</p>
     <div class="perf-report">
       <div class="perf-controls">
         <select id="perf-set" aria-label="Report">

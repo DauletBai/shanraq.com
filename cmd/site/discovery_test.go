@@ -35,7 +35,7 @@ func TestProductionDiscovery(t *testing.T) {
 	if err := xml.Unmarshal(sitemap.Body.Bytes(), &parsed); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{waitPath: true, "/": true, "/docs": true, "/examples": true, "/cli": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
+	want := map[string]bool{waitPath: true, "/": true, "/docs": true, "/examples": true, "/cli": true, "/benchmarks": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
 	for _, loc := range parsed.Locations {
 		u, err := url.Parse(loc)
 		if err != nil || u.Scheme != "https" || u.Host != "shanraq.com" || u.Fragment != "" || u.RawQuery != "" || !want[u.Path] {

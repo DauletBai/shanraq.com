@@ -81,6 +81,7 @@ func siteWithInterest(ctx context.Context, mux *shanraq.Mux, service *api.API, p
 		{"/docs", "docs", "Documentation · Shanraq"},
 		{"/examples", "examples", "Examples · Shanraq"},
 		{"/cli", "cli", "CLI reference · Shanraq"},
+		{"/benchmarks", "benchmarks", "HTTP benchmarks · Shanraq"},
 		{"/studio", "studio", "Shanraq Studio · Desktop tools and Shanraq Admin"},
 		{"/studio/desktop", "desktop", "Studio Desktop guide · Shanraq Studio"},
 		{"/studio/admin", "admin", "Shanraq Admin guide · Shanraq Studio"},
