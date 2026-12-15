@@ -57,7 +57,7 @@ bench:
 compare-http:
 	bash scripts/compare-http.sh
 
-.PHONY: perf perf-baseline perf-check perf-profile perf-frameworks perf-postgres perf-ci
+.PHONY: perf perf-baseline perf-check perf-profile perf-frameworks perf-postgres perf-ci perf-independent
 PERF_ARGS ?=
 perf:
 	mkdir -p bin/perf
@@ -69,6 +69,10 @@ perf-baseline:
 
 perf-check:
 	go run ./cmd/perf -baseline bin/perf/baseline.json -out bin/perf/current.json $(PERF_ARGS)
+
+perf-independent:
+	mkdir -p bin/perf
+	bash scripts/perf/frameworks.sh --independent bin/perf/independent.json
 
 perf-frameworks:
 	mkdir -p bin/perf

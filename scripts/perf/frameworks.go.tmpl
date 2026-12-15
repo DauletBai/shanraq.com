@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"shanraq.com"
+
 	"github.com/gin-gonic/gin"
 	"github.com/go-chi/chi/v5"
 	"github.com/gofiber/fiber/v3"
@@ -24,47 +26,115 @@ func (s fiberServer) Serve(l net.Listener) error {
 }
 func (s fiberServer) Close() error { return s.app.ShutdownWithTimeout(3 * time.Second) }
 
+// Construct just the selected server in each benchmark child.
+var serverNames = []string{"Shanraq", "net-http", "Chi-v5.5.0", "Gin-v1.12.0", "Echo-v5.5.0", "Fiber-v3.7.0", "Goravel-Gin-v1.18.1"}
+
 func targets() []target {
+	var all []target
+	for _, name := range serverNames {
+		all = append(all, adapter(name, nil))
+	}
+	return all
+}
+
+func adapter(name string, list []item) target {
 	const route = "/items/{id}"
 	const param = "/items/:id"
-	ch := chi.NewRouter()
-	ch.Get(route, func(w http.ResponseWriter, r *http.Request) { writeItem(w, chi.URLParam(r, "id")) })
-	gin.SetMode(gin.ReleaseMode)
-	g := gin.New()
-	g.GET(param, func(c *gin.Context) {
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.JSON(200, item{c.Param("id")})
-	})
-	e := echo.New()
-	e.GET(param, func(c *echo.Context) error {
-		c.Response().Header().Set("X-Content-Type-Options", "nosniff")
-		return c.JSON(200, item{c.Param("id")})
-	})
-	f := fiber.New()
-	f.Get(param, func(c fiber.Ctx) error {
-		c.Set("X-Content-Type-Options", "nosniff")
-		return c.JSON(item{c.Params("id")})
-	})
+	const path = "/items"
+	index := func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, list) }
+	switch name {
+	case "Shanraq":
+		app := new(shanraq.Mux)
+		app.Handle("GET "+route, lookupHandler())
+		if list != nil {
+			app.Handle("GET /items", shanraq.JSON(200, func(*http.Request) ([]item, error) {
+				return list, nil
+			}))
+		}
+		return jsonTarget(name, app)
+	case "net-http":
+		standard := http.NewServeMux()
+		standard.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
+			writeItem(w, r.PathValue("id"))
+		})
+		if list != nil {
+			standard.HandleFunc("GET /items", index)
+		}
+		return jsonTarget(name, standard)
+	case "Chi-v5.5.0":
+		ch := chi.NewRouter()
+		ch.Get(route, func(w http.ResponseWriter, r *http.Request) { writeItem(w, chi.URLParam(r, "id")) })
 
-	// Use Goravel's HTTP pipeline without application-specific services.
-	var key [16]byte
-	rand.Read(key[:])
-	if err := os.Setenv("APP_KEY", hex.EncodeToString(key[:])); err != nil {
-		panic(err)
+		if list != nil {
+			ch.Get(path, index)
+		}
+		return jsonTarget(name, ch)
+	case "Gin-v1.12.0":
+		gin.SetMode(gin.ReleaseMode)
+		g := gin.New()
+		g.GET(param, func(c *gin.Context) {
+			c.Header("X-Content-Type-Options", "nosniff")
+			c.JSON(200, item{c.Param("id")})
+		})
+		if list != nil {
+			g.GET(path, func(c *gin.Context) {
+				c.Header("X-Content-Type-Options", "nosniff")
+				c.JSON(200, list)
+			})
+		}
+		return jsonTarget(name, g)
+	case "Echo-v5.5.0":
+		e := echo.New()
+		e.GET(param, func(c *echo.Context) error {
+			c.Response().Header().Set("X-Content-Type-Options", "nosniff")
+			return c.JSON(200, item{c.Param("id")})
+		})
+		if list != nil {
+			e.GET(path, func(c *echo.Context) error {
+				c.Response().Header().Set("X-Content-Type-Options", "nosniff")
+				return c.JSON(200, list)
+			})
+		}
+		return jsonTarget(name, e)
+	case "Fiber-v3.7.0":
+		f := fiber.New()
+		f.Get(param, func(c fiber.Ctx) error {
+			c.Set("X-Content-Type-Options", "nosniff")
+			return c.JSON(item{c.Params("id")})
+		})
+
+		if list != nil {
+			f.Get(path, func(c fiber.Ctx) error {
+				c.Set("X-Content-Type-Options", "nosniff")
+				return c.JSON(list)
+			})
+		}
+		return target{name, fiberServer{f}, []workload{lookup}}
+	case "Goravel-Gin-v1.18.1":
+		gin.SetMode(gin.ReleaseMode)
+		// Use Goravel's HTTP pipeline without application-specific services.
+		var key [16]byte
+		rand.Read(key[:])
+		if err := os.Setenv("APP_KEY", hex.EncodeToString(key[:])); err != nil {
+			panic(err)
+		}
+		cfg := config.NewApplication(".bench.env")
+		goravel.ConfigFacade = cfg
+		gr, err := goravel.NewRoute(cfg, map[string]any{"driver": "gin"})
+		if err != nil {
+			panic(err)
+		}
+		gr.SetGlobalMiddleware(nil)
+		gr.Get(route, func(c gh.Context) gh.Response {
+			return c.Response().Header("X-Content-Type-Options", "nosniff").Json(200, item{c.Request().Route("id")})
+		})
+		if list != nil {
+			gr.Get(path, func(c gh.Context) gh.Response {
+				return c.Response().Header("X-Content-Type-Options", "nosniff").Json(200, list)
+			})
+		}
+		return jsonTarget(name, gr)
+	default:
+		panic("unknown benchmark server")
 	}
-	cfg := config.NewApplication(".bench.env")
-	goravel.ConfigFacade = cfg
-	gr, err := goravel.NewRoute(cfg, map[string]any{"driver": "gin"})
-	if err != nil {
-		panic(err)
-	}
-	gr.SetGlobalMiddleware(nil)
-	gr.Get(route, func(c gh.Context) gh.Response {
-		return c.Response().Header("X-Content-Type-Options", "nosniff").Json(200, item{c.Request().Route("id")})
-	})
-	return append(jsonPair(),
-		jsonTarget("Chi-v5.5.0", ch), jsonTarget("Gin-v1.12.0", g),
-		jsonTarget("Echo-v5.5.0", e), target{"Fiber-v3.7.0", fiberServer{f}, []workload{lookup}},
-		jsonTarget("Goravel-Gin-v1.18.1", gr),
-	)
 }

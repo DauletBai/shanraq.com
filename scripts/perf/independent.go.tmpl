@@ -1,0 +1,220 @@
+// The client and each server run in separate processes on the same machine.
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json/v2"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"time"
+)
+
+type settings struct{ Workers, Warmup, Requests int }
+
+const requests, warmup = 10000, 500
+
+var workers = []int{1, 8}
+
+type result struct {
+	sample
+	Bytes  float64 `json:"bytes"`
+	Allocs float64 `json:"allocs"`
+}
+
+type group struct {
+	Server  string   `json:"server"`
+	Route   string   `json:"route"`
+	Workers int      `json:"workers"`
+	Runs    []result `json:"runs"`
+}
+
+type cold struct {
+	Server string    `json:"server"`
+	Route  string    `json:"route"`
+	First  []float64 `json:"first_us"`
+	Launch []float64 `json:"launch_us"`
+}
+
+type report struct {
+	Cold     []cold  `json:"cold"`
+	Date     string  `json:"date"`
+	Revision string  `json:"revision"`
+	Run      string  `json:"run"`
+	Go       string  `json:"go"`
+	Platform string  `json:"platform"`
+	CPU      string  `json:"cpu"`
+	CPUs     int     `json:"cpus"`
+	Procs    int     `json:"procs"`
+	Requests int     `json:"requests"`
+	Warmup   int     `json:"warmup"`
+	Groups   []group `json:"groups"`
+}
+
+func items() []item {
+	list := make([]item, 20)
+	for i := range list {
+		list[i].ID = strconv.Itoa(i + 1)
+	}
+	return list
+}
+
+// File descriptor 3 keeps control messages separate from framework output.
+// Memory counters include the HTTP server and a small amount of control I/O.
+func serve(name string) error {
+	control := os.NewFile(3, "stats")
+	defer control.Close()
+	t := adapter(name, items())
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	go t.server.Serve(ln)
+	defer t.server.Close()
+	fmt.Fprintln(control, ln.Addr())
+	in := bufio.NewScanner(os.Stdin)
+	var m runtime.MemStats
+	for in.Scan() {
+		runtime.ReadMemStats(&m)
+		fmt.Fprintln(control, m.TotalAlloc, m.Mallocs)
+	}
+	return in.Err()
+}
+
+func round(ctx context.Context, groups []group, offset int, test workload, first *cold) (err error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	r, w, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	defer w.Close()
+	cmd := exec.CommandContext(ctx, os.Args[0], "serve", groups[0].Server)
+	cmd.ExtraFiles = []*os.File{w}
+	cmd.Stderr = os.Stderr
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	launch := time.Now()
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	w.Close()
+	defer func() {
+		in.Close()
+		if e := cmd.Wait(); err == nil {
+			err = e
+		}
+	}()
+	out := bufio.NewReader(r)
+	var addr string
+	if _, err = fmt.Fscanln(out, &addr); err != nil {
+		return err
+	}
+	tcp, err := net.ResolveTCPAddr("tcp4", addr)
+	if err != nil || !tcp.IP.IsLoopback() {
+		return fmt.Errorf("invalid listener %q", addr)
+	}
+	counters := func(bytes, allocs *uint64) error {
+		if _, err := fmt.Fprintln(in, "stats"); err != nil {
+			return err
+		}
+		_, err := fmt.Fscanln(out, bytes, allocs)
+		return err
+	}
+	// A second ID catches handlers that return a constant response.
+	probe := lookup
+	probe.path, probe.want = "/items/73", `{"id":"73"}`
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableCompression: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	defer client.CloseIdleConnections()
+	c := activeCase{first.Server, "http://" + addr + test.path, test}
+	start := time.Now()
+	if err := c.request(ctx, client); err != nil {
+		return err
+	}
+	end := time.Now()
+	first.First = append(first.First, float64(end.Sub(start))/1e3)
+	first.Launch = append(first.Launch, float64(end.Sub(launch))/1e3)
+	if err := (activeCase{"probe", "http://" + addr + probe.path, probe}).request(ctx, client); err != nil {
+		return err
+	}
+	for i := range groups {
+		g := &groups[(i+offset)%len(groups)]
+		var b0, a0, b1, a1 uint64
+		s, err := c.measureWithBaseline(ctx, settings{g.Workers, warmup, requests}, func() error { return counters(&b0, &a0) })
+		if err != nil {
+			return err
+		}
+		if err := counters(&b1, &a1); err != nil {
+			return err
+		}
+		g.Runs = append(g.Runs, result{s, float64(b1-b0) / requests, float64(a1-a0) / requests})
+	}
+	return nil
+}
+
+func run(path string) error {
+	data, err := json.Marshal(items())
+	if err != nil {
+		return err
+	}
+	index := workload{"list", "/items", "", "application/json", string(data)}
+	tests := []workload{lookup, index}
+	report := report{
+		Date: time.Now().UTC().Format(time.RFC3339), Revision: os.Getenv("BENCH_REVISION"), Run: os.Getenv("GITHUB_RUN_ID"),
+		Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, CPU: os.Getenv("BENCH_CPU"),
+		CPUs: runtime.NumCPU(), Procs: runtime.GOMAXPROCS(0), Requests: requests, Warmup: warmup,
+	}
+	for _, name := range serverNames {
+		for _, test := range tests {
+			report.Cold = append(report.Cold, cold{Server: name, Route: test.path})
+			for _, n := range workers {
+				report.Groups = append(report.Groups, group{name, test.path, n, nil})
+			}
+		}
+	}
+	for n := range serverNames {
+		for i := range serverNames {
+			server := (i + n) % len(serverNames)
+			fmt.Fprintf(os.Stderr, "Round %d: %s\n", n+1, serverNames[server])
+			for j := range tests {
+				k := (j + n) % len(tests)
+				slot := server*len(tests) + k
+				start := slot * len(workers)
+				if err := round(context.Background(), report.Groups[start:start+len(workers)], n, tests[k], &report.Cold[slot]); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	b, err := json.Marshal(report)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0644)
+}
+
+func main() {
+	if len(os.Args) == 3 && os.Args[1] == "serve" {
+		if err := serve(os.Args[2]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(os.Args) != 2 {
+		log.Fatal("expected report path")
+	}
+	if err := run(os.Args[1]); err != nil {
+		log.Fatal(err)
+	}
+}

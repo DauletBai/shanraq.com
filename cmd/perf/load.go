@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// A case can only connect to a listener created by this process.
+// A case can only connect to a listener created by the benchmark.
 type activeCase struct {
 	name, url string
 	test      workload
@@ -92,6 +92,10 @@ func summarize(latency []time.Duration, elapsed time.Duration) sample {
 // Each worker has one outstanding request. All workers finish warming their
 // connections before timing starts. A bad response invalidates the entire run.
 func (c activeCase) measure(parent context.Context, cfg settings) (sample, error) {
+	return c.measureWithBaseline(parent, cfg, nil)
+}
+
+func (c activeCase) measureWithBaseline(parent context.Context, cfg settings, baseline func() error) (sample, error) {
 	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
 	transport := &http.Transport{MaxIdleConnsPerHost: cfg.Workers, DisableCompression: true}
@@ -122,6 +126,11 @@ func (c activeCase) measure(parent context.Context, cfg settings) (sample, error
 		})
 	}
 	ready.Wait()
+	if baseline != nil && ctx.Err() == nil {
+		if err := baseline(); err != nil {
+			cancel(err)
+		}
+	}
 	start := time.Now()
 	close(begin)
 	done.Wait()

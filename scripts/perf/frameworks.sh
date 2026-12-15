@@ -5,15 +5,40 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/shanraq-compare.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 export GOWORK=off
-cp "$root"/cmd/perf/{main,workload,report,load}.go "$work/"
+cp "$root"/cmd/perf/{workload,load}.go "$work/"
+if [[ ${1:-} == --independent ]]; then
+  shift
+  cp "$root/scripts/perf/independent.go.tmpl" "$work/main.go"
+  module=shanraq.com@v0.1.0-rc.1
+  export GOMAXPROCS=2
+  BENCH_REVISION=$(git -C "$root" rev-parse HEAD)
+  export BENCH_REVISION
+  export BENCH_CPU=$(awk -F ': ' '/^model name/{print $2;exit}' /proc/cpuinfo 2>/dev/null || sysctl -n machdep.cpu.brand_string)
+else
+  cp "$root"/cmd/perf/{main,report}.go "$work/"
+  module=shanraq.com@v0.0.0
+fi
 cp "$root/scripts/perf/frameworks.go.tmpl" "$work/frameworks.go"
 (
   cd "$work"
   go mod init example.com/compare
-  go mod edit -replace="shanraq.com=$root" -require=shanraq.com@v0.0.0 \
-    -require=github.com/gin-gonic/gin@v1.12.0 -require=github.com/gofiber/fiber/v3@v3.7.0 \
-    -require=github.com/goravel/framework@v1.18.1 -require=github.com/goravel/gin@v1.18.1 \
-    -require=github.com/labstack/echo/v5@v5.5.0 -require=github.com/go-chi/chi/v5@v5.5.0
+  if [[ $module == shanraq.com@v0.0.0 ]]; then
+    go mod edit -replace="shanraq.com=$root"
+  fi
+  pins=("$module" github.com/gin-gonic/gin@v1.12.0 github.com/gofiber/fiber/v3@v3.7.0
+    github.com/goravel/framework@v1.18.1 github.com/goravel/gin@v1.18.1
+    github.com/labstack/echo/v5@v5.5.0 github.com/go-chi/chi/v5@v5.5.0)
+  for pin in "${pins[@]}"; do go mod edit -require="$pin"; done
   go build -mod=mod -p 2 -ldflags="-s -w" -o compare .
+  if [[ $module != shanraq.com@v0.0.0 ]]; then
+    go version -m compare > "$root/bin/perf/modules.txt"
+    # Reject silent upgrades of directly compared modules.
+    for pin in "${pins[@]}"; do
+      grep -Fq "$(printf 'dep\t%s\t%s\t' "${pin%@*}" "${pin#*@}")" "$root/bin/perf/modules.txt" || {
+        echo "Unexpected dependency version for $pin" >&2
+        exit 1
+      }
+    done
+  fi
 )
 "$work/compare" "$@"

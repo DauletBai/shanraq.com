@@ -39,7 +39,11 @@ func lookupHandler() http.Handler {
 
 // Use the same control handler in the standard and extended comparisons.
 func writeItem(w http.ResponseWriter, id string) {
-	data, err := json.Marshal(item{id})
+	writeJSON(w, item{id})
+}
+
+func writeJSON[T any](w http.ResponseWriter, value T) {
+	data, err := json.Marshal(value)
 	if err != nil {
 		panic(err)
 	}
