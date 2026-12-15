@@ -138,3 +138,23 @@ func TestProblemEncodingFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestEndpointEncodingFailure(t *testing.T) {
+	for _, status := range []int{http.StatusCreated, http.StatusNoContent} {
+		h := endpoint(status, func(*http.Request) (record, error) {
+			return record{ID: 1, Name: "private\xff"}, nil
+		})
+		w := httptest.NewRecorder()
+		h(w, httptest.NewRequest("POST", "/", nil))
+		if status == http.StatusNoContent {
+			if w.Code != status || w.Body.Len() != 0 {
+				t.Fatal("unexpected body for a 204 response")
+			}
+			continue
+		}
+		if w.Code != 500 || w.Header().Get("Content-Type") != "application/problem+json" ||
+			!strings.Contains(w.Body.String(), `"code":"internal_error"`) || strings.Contains(w.Body.String(), "private") {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+}

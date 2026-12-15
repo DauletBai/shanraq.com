@@ -1,0 +1,163 @@
+package respond
+
+import (
+	"encoding/json/v2"
+	"errors"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+)
+
+type Input struct {
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
+	Amount int64  `json:"price_tiyn"`
+}
+
+type model struct {
+	ID uint64 `json:"id"`
+	Input
+}
+
+type special model
+
+func (*special) MarshalJSON() ([]byte, error) { return []byte(`"custom"`), nil }
+
+type masked string
+
+func (masked) MarshalText() ([]byte, error) { return []byte("redacted"), nil }
+
+type collection []model
+
+func (collection) MarshalJSON() ([]byte, error) { return []byte("null"), nil }
+
+func compare[T any](t *testing.T, fast bool, values ...T) {
+	t.Helper()
+	if got := recordPlan(reflect.TypeFor[T]()) != nil; got != fast {
+		t.Fatalf("unexpected encoder for %v", reflect.TypeFor[T]())
+	}
+	var current T
+	h := JSON(201, func(*http.Request) (T, error) { return current, nil }, func(w http.ResponseWriter, _ *http.Request, _ error) {
+		http.Error(w, "failed", 500)
+	})
+	for _, current = range values {
+		want, err := json.Marshal(current)
+		w := httptest.NewRecorder()
+		h(w, httptest.NewRequest("GET", "/", nil))
+		if err != nil {
+			if w.Code != 500 || w.Body.String() != "failed\n" {
+				t.Fatal("partial response on encoding failure")
+			}
+			continue
+		}
+		if w.Code != 201 || w.Header().Get("Content-Type") != "application/json" || w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Body.String() != string(want) {
+			t.Fatalf("%T: got %d %.120q, want %.120q", current, w.Code, w.Body.String(), want)
+		}
+	}
+}
+
+func TestRecordWireFormat(t *testing.T) {
+	m := model{math.MaxUint64, Input{"\x00\t\r\n\\\"<&>\u2028\u2029 Алматы 🫖", true, math.MinInt64}}
+	bad := model{Input: Input{Name: "bad\xff"}}
+	large := model{Input: Input{Name: strings.Repeat("x", maxBufferCap+1)}}
+	compare(t, true, m, large, bad, m, model{}, m)
+	compare(t, true, &m, nil, &bad, &large, &m)
+	compare(t, true, []model(nil), []model{}, []model{m, m}, []model{m, bad}, []model{m, large}, []model{m})
+	compare(t, true, make([]model, 2048))
+	compare(t, true, struct {
+		A int8   `json:"a"`
+		B int16  `json:"b"`
+		C int32  `json:"c"`
+		D int    `json:"d"`
+		E uint8  `json:"e"`
+		F uint16 `json:"f"`
+		G uint32 `json:"g"`
+		H uint   `json:"h"`
+	}{-1, -2, -3, -4, 5, 6, 7, 8})
+}
+
+func TestFallback(t *testing.T) {
+	compare(t, false, special{})
+	compare(t, false, collection{})
+	compare(t, false, struct {
+		Secret masked `json:"secret"`
+	}{"private"})
+	compare(t, false, struct {
+		Secret string `json:"-"`
+	}{"private"})
+	compare(t, false, struct {
+		A int `json:"a,string"`
+	}{42})
+	compare(t, false, struct {
+		A bool `json:"a,omitzero"`
+	}{})
+	compare(t, false, struct{ Name string }{"value"})
+	compare(t, false, struct {
+		X float64 `json:"x"`
+	}{math.Inf(1)})
+	compare(t, false, struct {
+		X int `json:"x-y"`
+	}{3})
+	compare(t, false, struct {
+		Input
+		Name string `json:"name"`
+	}{Input{"old", true, 1}, "new"})
+	compare(t, false, struct{ *Input }{})
+	compare(t, false, struct {
+		Data []byte `json:"data"`
+	}{[]byte("test")})
+}
+
+func TestRecordErrorsAndIsolation(t *testing.T) {
+	h := JSON(200, func(r *http.Request) (model, error) {
+		name := r.Header.Get("Name")
+		if name == "" {
+			return model{}, errors.New("missing name")
+		}
+		return model{Input: Input{Name: name}}, nil
+	}, func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(422) })
+	var wg sync.WaitGroup
+	for i := range 10 {
+		wg.Go(func() {
+			for j := range 20 {
+				name := strings.Repeat(string(rune('a'+i)), 1+j)
+				if j == 0 {
+					name = ""
+				}
+				if j == 7 {
+					name = strings.Repeat(name, 9000)
+				}
+				r := httptest.NewRequest("GET", "/", nil)
+				r.Header.Set("Name", name)
+				w := httptest.NewRecorder()
+				h(w, r)
+				if j == 0 {
+					if w.Code != 422 || w.Body.Len() != 0 {
+						t.Error("endpoint error lost")
+					}
+					continue
+				}
+				want, _ := json.Marshal(model{Input: Input{Name: name}})
+				if w.Code != 200 || w.Body.String() != string(want) {
+					t.Error("response mismatch")
+				}
+				w.Header()["Content-Type"][0] = "changed"
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func FuzzRecord(f *testing.F) {
+	f.Add("quote \" and \\", int64(-42), uint64(15), true)
+	f.Add("invalid\xff", int64(0), uint64(0), false)
+	f.Fuzz(func(t *testing.T, s string, n int64, id uint64, active bool) {
+		m := model{id, Input{s, active, n}}
+		compare(t, true, m)
+		compare(t, true, []model{{}, m})
+	})
+}

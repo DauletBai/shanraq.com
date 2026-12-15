@@ -8,6 +8,8 @@ on:
       - '.github/workflows/benchmarks.yml'
       - 'scripts/perf/independent.go.tmpl'
       - 'scripts/perf/frameworks.*'
+      - 'scripts/perf/pair.*'
+      - 'internal/respond/**'
       - 'cmd/perf/load.go'
       - 'cmd/perf/workload.go'
 
@@ -15,6 +17,29 @@ permissions:
   contents: read
 
 jobs:
+  pair:
+    name: Compare cold and warm Shanraq revisions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Measure the first parent and this revision
+        run: |
+          make perf-pair
+          sha256sum bin/perf/pair.json
+          base64 -w 640 bin/perf/pair.json | sed 's/^/PAIR /'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: paired-http-benchmarks
+          path: bin/perf/pair.json
+          if-no-files-found: error
   compare:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

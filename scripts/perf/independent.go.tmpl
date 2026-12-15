@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -43,18 +44,19 @@ type cold struct {
 }
 
 type report struct {
-	Cold     []cold  `json:"cold"`
-	Date     string  `json:"date"`
-	Revision string  `json:"revision"`
-	Run      string  `json:"run"`
-	Go       string  `json:"go"`
-	Platform string  `json:"platform"`
-	CPU      string  `json:"cpu"`
-	CPUs     int     `json:"cpus"`
-	Procs    int     `json:"procs"`
-	Requests int     `json:"requests"`
-	Warmup   int     `json:"warmup"`
-	Groups   []group `json:"groups"`
+	Cold      []cold  `json:"cold"`
+	Date      string  `json:"date"`
+	Revision  string  `json:"revision"`
+	Reference string  `json:"reference,omitempty"`
+	Run       string  `json:"run"`
+	Go        string  `json:"go"`
+	Platform  string  `json:"platform"`
+	CPU       string  `json:"cpu"`
+	CPUs      int     `json:"cpus"`
+	Procs     int     `json:"procs"`
+	Requests  int     `json:"requests"`
+	Warmup    int     `json:"warmup"`
+	Groups    []group `json:"groups"`
 }
 
 func items() []item {
@@ -97,7 +99,7 @@ func round(ctx context.Context, groups []group, offset int, test workload, first
 	}
 	defer r.Close()
 	defer w.Close()
-	cmd := exec.CommandContext(ctx, os.Args[0], "serve", groups[0].Server)
+	cmd := exec.CommandContext(ctx, serverPath(first.Server), "serve", first.Server)
 	cmd.ExtraFiles = []*os.File{w}
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()
@@ -171,7 +173,7 @@ func run(path string) error {
 	index := workload{"list", "/items", "", "application/json", string(data)}
 	tests := []workload{lookup, index}
 	report := report{
-		Date: time.Now().UTC().Format(time.RFC3339), Revision: os.Getenv("BENCH_REVISION"), Run: os.Getenv("GITHUB_RUN_ID"),
+		Date: time.Now().UTC().Format(time.RFC3339), Revision: os.Getenv("BENCH_REVISION"), Reference: os.Getenv("BENCH_REFERENCE"), Run: os.Getenv("GITHUB_RUN_ID"),
 		Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, CPU: os.Getenv("BENCH_CPU"),
 		CPUs: runtime.NumCPU(), Procs: runtime.GOMAXPROCS(0), Requests: requests, Warmup: warmup,
 	}
@@ -183,7 +185,7 @@ func run(path string) error {
 			}
 		}
 	}
-	for n := range serverNames {
+	for n := range rounds {
 		for i := range serverNames {
 			server := (i + n) % len(serverNames)
 			fmt.Fprintf(os.Stderr, "Round %d: %s\n", n+1, serverNames[server])
@@ -191,8 +193,15 @@ func run(path string) error {
 				k := (j + n) % len(tests)
 				slot := server*len(tests) + k
 				start := slot * len(workers)
-				if err := round(context.Background(), report.Groups[start:start+len(workers)], n, tests[k], &report.Cold[slot]); err != nil {
-					return err
+				// Only the final fresh process continues into the warm batches.
+				for attempt := range coldStarts {
+					var batches []group
+					if attempt == coldStarts-1 {
+						batches = report.Groups[start : start+len(workers)]
+					}
+					if err := round(context.Background(), batches, n, tests[k], &report.Cold[slot]); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -201,7 +210,37 @@ func run(path string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(b, '\n'), 0644)
+	if err := os.WriteFile(path, append(b, '\n'), 0644); err != nil {
+		return err
+	}
+	report.print()
+	return nil
+}
+
+func middle(data []float64) float64 {
+	values := slices.Clone(data)
+	slices.Sort(values)
+	return (values[(len(values)-1)/2] + values[len(values)/2]) / 2
+}
+
+func (r report) print() {
+	fmt.Printf("%-24s %-12s %12s %12s\n", "Cold medians", "Route", "First µs", "Launch µs")
+	for _, g := range r.Cold {
+		fmt.Printf("%-24s %-12s %12.1f %12.1f\n", g.Server, g.Route, middle(g.First), middle(g.Launch))
+	}
+	fmt.Printf("%-24s %-12s %7s %10s %9s %9s %9s %10s %10s\n", "Warm medians", "Route", "Workers", "RPS", "p50 µs", "p95 µs", "p99 µs", "B/req", "alloc/req")
+	for _, g := range r.Groups {
+		var rps, p50, p95, p99, b, a []float64
+		for _, v := range g.Runs {
+			rps = append(rps, v.RPS)
+			p50 = append(p50, v.P50)
+			p95 = append(p95, v.P95)
+			p99 = append(p99, v.P99)
+			b = append(b, v.Bytes)
+			a = append(a, v.Allocs)
+		}
+		fmt.Printf("%-24s %-12s %7d %10.0f %9.1f %9.1f %9.1f %10.1f %10.2f\n", g.Server, g.Route, g.Workers, middle(rps), middle(p50), middle(p95), middle(p99), middle(b), middle(a))
+	}
 }
 
 func main() {

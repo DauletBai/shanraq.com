@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"shanraq.com"
+	"shanraq.com/internal/respond"
 	"shanraq.com/observe"
 	"shanraq.com/resource"
 )
@@ -118,25 +119,7 @@ func byID[T any](status int, fn func(*http.Request, int64) (T, error)) http.Hand
 }
 
 func endpoint[T any](status int, fn func(*http.Request) (T, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		v, err := fn(r)
-		if err != nil {
-			WriteProblem(w, r, err)
-			return
-		}
-		if status == 204 {
-			w.WriteHeader(status)
-			return
-		}
-		data, err := json.Marshal(v)
-		if err != nil {
-			WriteProblem(w, r, err)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		_, _ = w.Write(data)
-	}
+	return respond.JSON(status, fn, WriteProblem)
 }
 
 func problem(status int, code string) error { return &shanraq.Problem{Status: status, Code: code} }

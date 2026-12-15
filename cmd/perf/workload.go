@@ -37,6 +37,18 @@ func lookupHandler() http.Handler {
 	})
 }
 
+// Use identical Shanraq routes in the release and working tree comparisons.
+func shanraqTarget(name string, list []item) target {
+	app := new(shanraq.Mux)
+	app.Handle("GET /items/{id}", lookupHandler())
+	if list != nil {
+		app.Handle("GET /items", shanraq.JSON(200, func(*http.Request) ([]item, error) {
+			return list, nil
+		}))
+	}
+	return jsonTarget(name, app)
+}
+
 // Use the same control handler in the standard and extended comparisons.
 func writeItem(w http.ResponseWriter, id string) {
 	writeJSON(w, item{id})
