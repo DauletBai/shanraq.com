@@ -57,10 +57,12 @@ func TestHomeNavigation(t *testing.T) {
 				}
 				w := httptest.NewRecorder()
 				h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-				if suffix,ok:=destinations[path];ok {
- if w.Code!=302 || w.Header().Get("Location")!="https://studio.shanraq.com/"+suffix{t.Errorf("wrong demo destination on %s",path)}
- } else if w.Code != 200 {
-     t.Errorf("site links to %s which returned %d", path, w.Code)
+				if suffix, ok := destinations[path]; ok {
+					if w.Code != 302 || w.Header().Get("Location") != "https://studio.shanraq.com/"+suffix {
+						t.Errorf("wrong demo destination on %s", path)
+					}
+				} else if w.Code != 200 {
+					t.Errorf("site links to %s which returned %d", path, w.Code)
 				}
 				pages[path] = w.Body.String()
 				return pages[path]
