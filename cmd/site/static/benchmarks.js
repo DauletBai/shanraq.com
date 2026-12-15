@@ -125,7 +125,9 @@
     if (Object.hasOwn(data, 'series') || data.framework !== data.revision || data.requests !== 10000 || data.warmup !== 500 || data.procs !== 2 ||
         !Number.isInteger(data.cpus) || !valid(data.cpus) || !Number.isFinite(Date.parse(data.date)) || !/^[0-9a-f]{40}$/.test(data.revision) || typeof data.run !== 'string' ||
         ![data.date, data.cpu, data.go, data.platform].every(v => typeof v === 'string' && v.length <= 150)) throw Error();
-    const servers = ['Shanraq', 'net-http', 'Chi-v5.5.0', 'Gin-v1.12.0', 'Echo-v5.5.0', 'Fiber-v3.7.0', 'Goravel-Gin-v1.18.1'];
+    const servers = data.cold.length === 6
+      ? ['Shanraq', 'Fiber-v3.7.0', 'Shanraq-Read']
+      : ['Shanraq', 'net-http', 'Chi-v5.5.0', 'Gin-v1.12.0', 'Echo-v5.5.0', 'Fiber-v3.7.0', 'Goravel-Gin-v1.18.1'];
     if (data.cold.length >= 16) servers.push('Laravel-Go-v0.3.0');
     if (data.cold.length === 18) servers.push('Shanraq-Read');
     for (const section of ['cold', 'groups']) {
@@ -191,7 +193,7 @@
     let previous;
     for (const [i, r] of (data.series || [data]).entries()) {
       if (r.revision !== previous) lines.push('git checkout ' + r.revision);
-      lines.push('make perf-independent');
+      lines.push(r.cold.length === 6 ? 'make perf-fiber' : 'make perf-independent');
       if (data.series) lines.push('cp bin/perf/independent.json bin/perf/run-' + (data.start + i) + '.json');
       previous = r.revision;
     }
@@ -205,7 +207,9 @@
     meta.replaceChildren();
     report = data;
     command.textContent = reproduce(data);
-    document.querySelector('#bench-read').hidden = data.cold.length !== 18;
+    document.querySelector('#bench-read').hidden = !data.cold.some(g => g.server === 'Shanraq-Read');
+    document.querySelector('#bench-others').hidden = data.cold.length === 6;
+    document.querySelector('#bench-history').hidden = local;
     document.querySelector('#bench-source').textContent = data.cold.length / 2 + ' server configurations · ' +
       data.cold[0].first_us.length + ' rounds per scenario';
     const range = data.series ? 'Runs ' + data.start + '–' + (data.start + data.series.length - 1) + ' · ' : '';
@@ -264,7 +268,7 @@
         show(prepare(JSON.parse(await file.text())));
         fileStatus.textContent = 'Viewing local report · ' + file.name;
       } catch {
-        fileStatus.textContent = 'Invalid report. Choose independent.json from this benchmark version (up to 1 MB). The chart is unchanged.';
+        fileStatus.textContent = 'Invalid report. Choose independent.json or fiber.json from this benchmark version (up to 1 MB). The chart is unchanged.';
       }
     };
   }).catch(() => {

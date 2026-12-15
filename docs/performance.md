@@ -342,6 +342,73 @@ These runs exclude the proxy, TLS, databases and other frameworks. The
 [nine-server comparison](#cold-and-warm-http-benchmarks) uses a separate
 workload and different timing boundaries.
 
+## Stage X request parsing
+
+The [parser samples](benchmarks/0a340de-parser-m2.txt) compare `348c3bd`
+(IX) and `0a340de` (X) on 15 December 2026. We alternated which build
+ran first in seven pairs on Apple M2, darwin/arm64, Go 1.27.5, GOMAXPROCS=4.
+Run `make perf-parser` to repeat the parser tests. Each sample uses a
+300 ms Go benchmark. Times below are medians.
+
+| Operation | IX (ns) | X (ns) | X bytes/op | Allocations IX → X |
+| --- | ---: | ---: | ---: | ---: |
+| Scan a buffered public request with a query | — | 60.81 | 0 | — → 0 |
+| Read a repeated public header block and check admission | 445.2 | 360.7 | 914 | 5 → 4 |
+| Changed Host with cookie | 1,035 | 1,040 | 928 | 8 → 8 |
+| Direct `http.ReadRequest` control | 1,307 | 1,314 | 960 | 9 → 9 |
+
+The zero-allocation measurement ends before constructing the handler's
+request. The full repeated-header case alternates `/a` and `/b` on the
+same connection layout. It took 19.0% less time at the median and saved
+16 bytes from the previous 930 bytes per operation. It was faster in all
+seven pairs. The changed-header and control paths retained their allocation
+counts. An independent scanner benchmark first became available in X.
+
+The same pairs included the [production HTTP workload](#production-http-engine)
+for Read on `GET /items/42`. The cold measurement includes initialization
+and teardown. The warm measurements include client allocations.
+
+| TCP measurement | IX median | X median | IX best | X best |
+| --- | ---: | ---: | ---: | ---: |
+| Cold (µs) | 251.59 | 258.28 | 224.02 | 252.83 |
+| Warm (requests/s) | 68,661 | 72,241 | 71,838 | 72,674 |
+| Warm with cookie (requests/s) | 55,041 | 57,523 | 70,290 | 70,434 |
+
+Warm public throughput rose 5.2% and allocations fell from 40 to 39 per
+operation. Cold time increased 2.7%. The first request and the cookie
+workload use the standard parser and show how timing varies even outside
+the optimized path. Compare builds within this series only.
+
+### Focused Fiber comparison
+
+Run `make perf-fiber` from a clean checkout on Linux or macOS. Use **Open
+local JSON** in the benchmark viewer to load `bin/perf/fiber.json`. The
+[raw report](benchmarks/0a340de-fiber-m2.json) records the same X revision
+and machine with GOMAXPROCS=2. The temporary comparison module pins Fiber
+v3.7.0. The framework itself still uses only the Go standard library.
+
+The [independent protocol](#cold-and-warm-http-benchmarks) runs only three
+servers here, with identical handlers to their nine-server counterparts.
+Each route gets seven fresh processes. First response includes TCP setup
+and validation. Warm batches use 500 warmup and 10,000 timed requests.
+Throughput columns show median / peak requests per second. Allocation
+counts cover the server alone with eight workers. This test excludes
+application middleware, TLS and the reverse proxy.
+
+| Route | Server | First response (µs, median) | 1 worker | 8 workers | Allocations/req |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `/items/42` | Shanraq | 369.0 | 15,944 / 17,684 | 69,834 / 79,605 | 20.01 |
+| `/items/42` | Shanraq-Read | 414.2 | 20,450 / 21,496 | 78,980 / 89,945 | 7.00 |
+| `/items/42` | Fiber-v3.7.0 | 520.5 | 20,295 / 21,346 | 86,629 / 89,493 | 3.00 |
+| `/items` | Shanraq | 383.4 | 15,855 / 17,385 | 69,886 / 76,982 | 19.01 |
+| `/items` | Shanraq-Read | 393.2 | 19,102 / 21,060 | 83,184 / 89,479 | 6.00 |
+| `/items` | Fiber-v3.7.0 | 417.6 | 18,827 / 19,524 | 78,623 / 88,845 | 3.00 |
+
+At eight workers Read led Fiber by 5.8% on the list and trailed by 8.8%
+on the single record at the median. The one-worker medians were within
+1.5%. Fiber allocated less memory on both routes. These results apply to
+the tested local workloads and do not establish a general ranking.
+
 ## Memory and allocation engineering
 
 The [handler results](benchmarks/a6b0323-allocations.txt) isolate the
@@ -363,8 +430,9 @@ The independent server comparison runs without this middleware.
 
 Run `make perf-allocations` to check handler allocation budgets, zero heap
 allocations in the buffered scanner and a maximum of four for the complete
-repeated-header read with a simple path and query. CI includes this target in `make perf-ci` without
-race or coverage instrumentation. The tests use 1,000 calls after warmup.
+repeated-header read with a simple path and query. CI includes this
+target in `make perf-ci` without race or coverage instrumentation. The
+tests use 1,000 calls after warmup.
 For a differential check of request parsing and stream boundaries, run
 `go test -run '^$' -fuzz=FuzzRequestParity -fuzztime=30s ./readhttp`.
 

@@ -264,6 +264,11 @@ a dedicated GET/HEAD backend behind a trusted local reverse proxy.
 Run `make perf-production` for [cold and warm TCP measurements](docs/performance.md#production-http-engine)
 with host checks, request IDs and metrics enabled.
 
+Run `make perf-parser` to [measure scanning and request creation](docs/performance.md#stage-x-request-parsing).
+For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
+run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`
+with **Open local JSON** on the local `/benchmarks` page.
+
 Run `make perf-pair` to [compare two Shanraq revisions](docs/performance.md#compare-two-revisions)
 offline. The report includes first-request time, process launch through first
 response, steady-state latency, throughput and server allocations.
