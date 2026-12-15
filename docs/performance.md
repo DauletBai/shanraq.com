@@ -18,6 +18,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
 | `make perf-scheduler` | Alternate server GOMAXPROCS at a fixed arrival rate | `scheduler.*/` |
+| `make perf-network` | Check TLS proxy transfers to both backends on loopback | `network-{standard,read}.json` |
 | `make perf-small` | Compare short JSON request cost and 256 B TCP latency | `small.txt` |
 | `make perf-transport` | Compare verified GET, monitored string and HEAD transfers over TCP | `transport.txt` |
 | `make perf-soak` | Track missed arrivals, tail latency, heap and GC on a fixed schedule | `soak.json` |
@@ -821,8 +822,8 @@ go run ./cmd/perf/soak -report bin/perf/mixed.json
 
 The last command summarizes an existing report offline. Use a different
 `-out` for each series. A successful run replaces the output atomically.
-The harness starts its own experimental Read child on a temporary IPv4
-loopback port. By default, Make sets GOMAXPROCS=2 for both processes. There is no
+By default the harness starts its own experimental Read child on a temporary IPv4
+loopback port. Make sets GOMAXPROCS=2 for both processes. In this mode there is no
 external target, proxy, TLS or database. Only the text workload runs
 the request monitor.
 
@@ -1276,6 +1277,136 @@ The large first-run p99.9 difference did not repeat either. Across
 1,800,000 scheduled starts per build, the client missed 3,346 starts
 before (0.186%) and 1,489 after (0.083%). Host scheduling affects
 both processes. Use separate hosts for a production latency claim.
+
+## Stage XVIII Linux network and production benchmarking
+
+Run `make perf-network` with Go, Bash and OpenSSL 3 for a local smoke
+test. This is also the Linux CI check. It starts fresh processes for
+each backend, generates a one-day test certificate, verifies the JSON
+responses, replays both reports and deletes the temporary keys. CI
+archives only the two loopback reports. Timing on a shared runner is
+diagnostic and does not gate releases.
+
+### Two private hosts
+
+Build `go build -o soak ./cmd/perf/soak` at the same revision on each
+machine. Use an isolated test network. The benchmark accepts literal
+private or loopback IPv4 addresses only. The proxy admits a single source
+IP. Restrict ingress to that generator at the network boundary as well.
+The sample endpoint returns runtime and build information. Use a fresh
+certificate dedicated to this test. Never reuse a production key.
+
+On the server, substitute your own addresses for the example pair.
+
+```sh
+umask 077
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
+  -subj /CN=shanraq-soak.test -addext subjectAltName=DNS:shanraq-soak.test \
+  -keyout key.pem -out cert.pem
+GOMAXPROCS=2 ./soak edge -listen 10.44.0.1:9443 -peer 10.44.0.2 \
+  -cert cert.pem -key key.pem -backend standard -ttl 10m
+```
+
+Copy only the public `cert.pem` to the generator over a trusted channel.
+The client uses this trust pool and verifies the fixed test name. No
+DNS lookup, system proxy or application credentials are required.
+
+```sh
+GOMAXPROCS=2 ./soak -connect 10.44.0.1:9443 -cert cert.pem \
+  -json -workers 64 -rate 8000 -windows 3 -out standard-1.json
+./soak -report standard-1.json
+```
+
+Stop the edge with SIGTERM or let its lifetime expire. Restart with
+`-backend read` and save a different report. Use `-unpooled` on the
+edge to run the proxy control. Alternate the order and keep the same
+client settings. Allow enough time for connection setup, five seconds
+of warmup and five seconds per measured window. For longer series,
+increase `-ttl` up to two hours. Remove the temporary key after testing.
+
+### What crosses the network
+
+The generator sends HTTP/1.1 over TLS 1.3 to a Go reverse proxy.
+It forwards requests to a fixed loopback listener running either
+`net/http.Server` or `readhttp.Server`. Both use `shanraq.Handler` in
+production mode with the same host allowlist, security headers and
+request monitoring. The Read server remains loopback-only. The default
+proxy retains up to 64 idle 32 KiB copy buffers. This optimization
+belongs to the test proxy and does not change application defaults.
+
+- **ConnectUS** includes the first TCP connection and TLS handshake.
+  **FirstUS** starts after that handshake and ends after body validation.
+  Each worker completes one preflight before the warmup.
+- **Verified per scheduled second** divides successful responses by
+  the scheduled measurement duration. Late starts skipped at 10 ms
+  count as misses. The generator never retries a failed verification.
+- **Total** includes client scheduling delay. **RTT** measures the
+  HTTP exchange through response verification. Both use the client's
+  monotonic clock. GC overlap and server clock offsets are unavailable
+  across machines. Ignore those zero fields in reports with `Edge`.
+- The proxy and backend share a process. Heap, GC and allocation
+  counters include both, plus a separate HTTPS sampling request per
+  boundary. Sampling can straddle window boundaries. Linux TCP counters
+  cover the entire server network namespace, including loopback. Missing
+  or reset counters are omitted. RetransSegs alone cannot identify a
+  network bottleneck.
+
+### Linux arm64 measurements
+
+On 15 December 2026, two Alpine Linux guests (6.12.115-0-virt) ran
+`b7f1ae2` built with Go 1.27.5, CGO disabled, `-trimpath -ldflags="-s -w"`.
+Each had two vCPUs, 512 MiB of RAM and GOMAXPROCS=2. The guests shared
+one Apple M2 host and used a private virtio link with MTU 1500. There
+was no public network traffic, database or live site in this test.
+
+Every row used a new edge process and generator, 64 persistent HTTPS
+connections and alternating item JSON responses. Each table starts
+with a fresh pair of VMs. The first connection includes any guest
+startup effects. Warmup and preflight are excluded from window counts.
+Percentiles are medians of the five-second window percentiles. B/op
+divides the total server allocation delta by verified responses.
+Standard and Read use the same pooled proxy. Control uses Read with
+proxy buffer reuse disabled.
+
+**8,000 scheduled starts/s**, three measured windows per run.
+
+| Run | Backend | Connect ms | First ms | Verified | Missed | p99 ms | p99.9 ms | RTT p99 ms | B/op | GC | RetransSegs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/b7f1ae2-linux-tls-arm64-1.json) | Standard | 1,698.927 | 1.549 | 120,000 | 0 | 1.180 | 2.084 | 0.923 | 12,107 | 467 | 0 |
+| [2](benchmarks/b7f1ae2-linux-tls-arm64-2.json) | Read | 7.968 | 1.373 | 119,183 | 817 | 1.557 | 22.873 | 1.289 | 10,789 | 371 | 0 |
+| [3](benchmarks/b7f1ae2-linux-tls-arm64-3.json) | Control | 7.815 | 1.281 | 119,738 | 262 | 1.962 | 20.835 | 1.543 | 43,604 | 1,626 | 0 |
+| [4](benchmarks/b7f1ae2-linux-tls-arm64-4.json) | Control | 4.343 | 0.583 | 119,539 | 461 | 2.237 | 24.053 | 1.801 | 43,607 | 1,582 | 0 |
+| [5](benchmarks/b7f1ae2-linux-tls-arm64-5.json) | Read | 6.828 | 0.958 | 119,643 | 357 | 1.239 | 21.184 | 1.028 | 10,785 | 379 | 0 |
+| [6](benchmarks/b7f1ae2-linux-tls-arm64-6.json) | Standard | 3.843 | 0.741 | 119,774 | 226 | 1.096 | 2.239 | 0.869 | 12,106 | 406 | 0 |
+
+**16,000 scheduled starts/s**, two measured windows per run.
+
+| Run | Backend | Connect ms | First ms | Verified | Missed | p99 ms | p99.9 ms | RTT p99 ms | B/op | GC | RetransSegs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/b7f1ae2-linux-tls-arm64-fast-1.json) | Read | 1,705.776 | 1.798 | 159,344 | 656 | 8.938 | 12.899 | 5.301 | 10,816 | 411 | 0 |
+| [2](benchmarks/b7f1ae2-linux-tls-arm64-fast-2.json) | Standard | 8.518 | 1.546 | 159,065 | 935 | 5.718 | 18.070 | 3.548 | 12,136 | 436 | 0 |
+| [3](benchmarks/b7f1ae2-linux-tls-arm64-fast-3.json) | Standard | 8.313 | 1.389 | 158,881 | 1,119 | 12.939 | 17.179 | 6.517 | 12,141 | 393 | 0 |
+| [4](benchmarks/b7f1ae2-linux-tls-arm64-fast-4.json) | Read | 6.577 | 1.213 | 158,830 | 1,170 | 6.032 | 22.613 | 3.425 | 10,810 | 435 | 0 |
+
+At 8,000 starts/s, buffer reuse reduced combined allocated bytes per
+verified response from 43,605 to 10,787 for Read. GC cycles fell from
+3,208 to 750 across the two runs in each configuration. Missed starts
+increased from 723 to 1,174. Standard with pooling missed 226 and had
+the lowest scheduled p99 in both comparisons.
+
+At 16,000 starts/s, Read verified 318,174 requests in 20 scheduled
+seconds (15,908.7/s). Standard verified 317,946 (15,897.3/s).
+Across the four measured windows per backend, median scheduled p99
+was 6.475 ms for Read and 10.044 ms for Standard. The p99 winner
+changed with the run order. Median p99.9 was close at 17.215 and
+17.179 ms respectively. The first connection after each guest boot
+took about 1.7 seconds with either backend. Subsequent connections
+to fresh processes took under 9 ms.
+
+The results support using a bounded proxy buffer pool for allocation
+savings. They do not establish a consistently faster backend or a
+maximum throughput. Repeat on independent hardware with longer windows
+of observation before choosing an engine for a deployment.
 
 ## Memory and allocation engineering
 

@@ -41,6 +41,7 @@ func (p copyBuffers) Get() []byte {
 		return make([]byte, 32<<10)
 	}
 }
+
 func (p copyBuffers) Put(b []byte) {
 	select {
 	case p <- b:
@@ -101,7 +102,8 @@ func edgeCommand(args []string) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if err := endpoint(*addr); err != nil {
+	// Only local smoke tests request a port from the OS.
+	if err := endpoint(*addr); err != nil && *addr != "127.0.0.1:0" {
 		return err
 	}
 	ip, err := netip.ParseAddr(*peer)
@@ -141,7 +143,10 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, backe
 		app = &http.Server{Handler: h, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 15 * time.Second}
 	}
 	defer app.Close()
-	transport := &http.Transport{DisableCompression: true, MaxIdleConnsPerHost: 256, MaxConnsPerHost: 256, IdleConnTimeout: 12 * time.Second, ResponseHeaderTimeout: 5 * time.Second}
+	transport := &http.Transport{
+		DisableCompression: true, MaxIdleConnsPerHost: 256, MaxConnsPerHost: 256,
+		IdleConnTimeout: 12 * time.Second, ResponseHeaderTimeout: 5 * time.Second,
+	}
 	defer transport.CloseIdleConnections()
 	target := &url.URL{Scheme: "http", Host: local.Addr().String()}
 	proxy := &httputil.ReverseProxy{Transport: transport, Rewrite: func(p *httputil.ProxyRequest) {
@@ -153,7 +158,10 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, backe
 		proxy.BufferPool = make(copyBuffers, 64)
 	}
 	kernel, _ := os.ReadFile("/proc/sys/kernel/osrelease")
-	info := edgeInfo{Pooled: pooled, Backend: backend, Platform: runtime.GOOS + "/" + runtime.GOARCH, Go: runtime.Version(), Revision: revision(), Kernel: strings.TrimSpace(string(kernel))}
+	info := edgeInfo{
+		Pooled: pooled, Backend: backend, Platform: runtime.GOOS + "/" + runtime.GOARCH,
+		Go: runtime.Version(), Revision: revision(), Kernel: strings.TrimSpace(string(kernel)),
+	}
 	sample := sampler()
 	var mu sync.Mutex
 	mux := http.NewServeMux()
@@ -168,8 +176,13 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, backe
 		json.NewEncoder(w).Encode(reading{info, v})
 	})
 	mux.Handle("GET /", proxy)
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16 << 10,
-		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"}}}
+	srv := &http.Server{
+		Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second,
+		IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16 << 10,
+		TLSConfig: &tls.Config{
+			MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"},
+		},
+	}
 	defer srv.Close()
 	done := make(chan error, 2)
 	go func() { done <- app.Serve(local) }()
@@ -203,8 +216,29 @@ func (cfg config) network(ctx context.Context, addr, cert string, r *report) err
 	if err != nil {
 		return err
 	}
-	d := tls.Dialer{Config: tc, NetDialer: &net.Dialer{Timeout: 5 * time.Second}}
-	dial := func(ctx context.Context) (net.Conn, error) { return d.DialContext(ctx, "tcp4", addr) }
+	// Preflights run sequentially. Preserve the first cold connection
+	// separately from every subsequent worker and the control channel.
+	dial := func(ctx context.Context) (net.Conn, error) {
+		deadline, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		start := time.Now()
+		var d net.Dialer
+		conn, err := d.DialContext(deadline, "tcp4", addr)
+		if err != nil {
+			return nil, err
+		}
+		connected := time.Now()
+		c := tls.Client(conn, tc)
+		if err := c.HandshakeContext(deadline); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		if r.ConnectUS == 0 {
+			r.TCPUS = micros(connected.Sub(start))
+			r.TLSUS = micros(time.Since(connected))
+		}
+		return c, nil
+	}
 	// Use a separate connection for observations. The first HTTP request
 	// on the edge is still the first preflight on the measured path.
 	tr := &http.Transport{TLSClientConfig: tc, DisableCompression: true, MaxResponseHeaderBytes: 16 << 10}

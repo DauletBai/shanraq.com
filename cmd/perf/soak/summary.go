@@ -80,6 +80,9 @@ func (r report) summary(out io.Writer) {
 	}
 	if r.ConnectUS > 0 {
 		fmt.Fprintf(out, "First connection %.1f µs, first response after connect %.1f µs\n", r.ConnectUS, r.FirstUS)
+		if r.TLSUS > 0 {
+			fmt.Fprintf(out, "TCP dial %.1f µs, TLS handshake %.1f µs\n", r.TCPUS, r.TLSUS)
+		}
 	}
 	fmt.Fprintf(out, "%s at %d scheduled req/s, %d connections, mixed=%t, text=%t, json=%t\n", time.Duration(len(r.Windows))*interval, r.Config.Rate, r.Config.Workers, r.Config.Mixed, r.Config.Text, r.Config.JSON)
 	fmt.Fprintf(out, "%d verified, %d missed (%.3f%%)\n", verified, missed, 100*float64(missed)/float64(verified+missed))

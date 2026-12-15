@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Exercise the split TLS protocol on one host before running on two machines.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export GOWORK=off GOPROXY=off GOMAXPROCS=2
+umask 077
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/shanraq-network.XXXXXXXX")
+pid=
+cleanup() {
+  if [[ -n "$pid" ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" || true
+  fi
+  rm -rf -- "$tmp"
+}
+trap cleanup EXIT
+mkdir -p bin/perf
+go build -o "$tmp/soak" ./cmd/perf/soak
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
+  -subj /CN=shanraq-soak.test -addext subjectAltName=DNS:shanraq-soak.test \
+  -keyout "$tmp/key.pem" -out "$tmp/cert.pem"
+
+for backend in standard read; do
+  "$tmp/soak" edge -listen 127.0.0.1:0 -peer 127.0.0.1 -backend "$backend" -ttl 1m \
+    -cert "$tmp/cert.pem" -key "$tmp/key.pem" > "$tmp/$backend.log" &
+  pid=$!
+  addr=
+  for _ in {1..100}; do
+    kill -0 "$pid" || exit 1
+    addr=$(awk '/^Benchmark edge ready at / {print $5}' "$tmp/$backend.log")
+    [[ -n "$addr" ]] && break
+    sleep 0.1
+  done
+  [[ "$addr" == 127.0.0.1:* ]] || { echo "Edge did not start" >&2; exit 1; }
+  path="bin/perf/network-$backend.json"
+  "$tmp/soak" -connect "$addr" -cert "$tmp/cert.pem" -json -rate 1000 -workers 8 -windows 1 -out "$path"
+  "$tmp/soak" -report "$path" > "$tmp/replay.txt"
+  grep -Fq "$backend backend" "$tmp/replay.txt"
+  grep -Fq "TLS handshake" "$tmp/replay.txt"
+  kill "$pid"
+  wait "$pid"
+  pid=
+done

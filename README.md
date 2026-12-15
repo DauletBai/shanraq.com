@@ -294,6 +294,11 @@ Run `PERF_BASE=a14e577 make perf-small` to compare [short responses](docs/perfor
 in memory and over TCP. Use `make perf-soak PERF_ARGS="-json -rate 30000 -windows 6"`
 to measure scheduled JSON requests, including missed starts and tail latency.
 
+Run `make perf-network` to check both backends through an HTTP/1.1 reverse
+proxy with TLS 1.3 on loopback. Follow the [two-host Linux guide](docs/performance.md#stage-xviii-linux-network-and-production-benchmarking)
+to move the load generator onto a separate private machine and compare
+first connections, warm throughput, missed starts and TCP retransmissions.
+
 For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
 run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`
 with **Open local JSON** on the local `/benchmarks` page.

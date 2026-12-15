@@ -10,6 +10,8 @@ import (
 )
 
 type report struct {
+	TCPUS                              float64   `json:",omitempty"`
+	TLSUS                              float64   `json:",omitempty"`
 	ConnectUS                          float64   `json:",omitempty"`
 	Edge                               *edgeInfo `json:",omitempty"`
 	ServerProcs                        int
