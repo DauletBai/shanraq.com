@@ -119,6 +119,37 @@ For the five-minute p95 across replicas, use this PromQL expression.
 histogram_quantile(0.95, sum by (le) (rate(shanraq_http_request_duration_seconds_bucket[5m])))
 ```
 
+## Scheduler delays
+
+Use `observe.SchedulerProbe` to sample scheduler pressure in a running
+application. Call it from an existing periodic diagnostic task.
+
+```go
+var probe observe.SchedulerProbe
+probe.Sample() // Establish the baseline.
+for range ticker.C {
+    s := probe.Sample()
+    if s.Samples > 0 {
+        slog.Info("scheduler waits", "samples", s.Samples,
+            "at_least_1ms", s.AtLeast1ms, "p99_floor_us", s.P99FloorUS)
+    }
+}
+```
+
+Each probe reads Go's cumulative `/sched/latencies:seconds` histogram
+and subtracts the previous counts. It has no background worker and
+does not change the HTTP middleware. Concurrent calls serialize and
+advance a shared baseline. Use a separate probe for each consumer.
+
+The runtime samples waits between becoming runnable and actually running
+across the entire process. These samples do not measure time blocked
+on a socket or identify a particular handler. `P99FloorUS` and
+`P999FloorUS` give the lower edges of the containing histogram buckets
+in microseconds. `AtLeast1ms` counts only buckets starting at 1 ms or
+higher. A bucket spanning that threshold is excluded. Compare the
+fraction of long waits with the application's own request latency,
+CPU use and missed deadlines. See the [paired test](performance.md#stage-xv-runtime-scheduling-and-latency-reduction).
+
 ## Aggregate site statistics
 
 The documentation site optionally exports a private JSON file when

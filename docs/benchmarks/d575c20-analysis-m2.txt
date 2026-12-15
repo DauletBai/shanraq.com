@@ -1,0 +1,23 @@
+# 5bbc1a2 with BenchmarkWindowAnalysis from d575c20
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf/soak
+cpu: Apple M2
+BenchmarkWindowAnalysis-2 4 86529948 ns/op 2400256 B/op 1 allocs/op
+BenchmarkWindowAnalysis-2 4 85997031 ns/op 2400256 B/op 1 allocs/op
+BenchmarkWindowAnalysis-2 4 86060302 ns/op 2400256 B/op 1 allocs/op
+BenchmarkWindowAnalysis-2 4 86053354 ns/op 2400256 B/op 1 allocs/op
+BenchmarkWindowAnalysis-2 4 85854052 ns/op 2400256 B/op 1 allocs/op
+PASS
+# d575c20 with BenchmarkWindowAnalysis from d575c20
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf/soak
+cpu: Apple M2
+BenchmarkWindowAnalysis-2 40 8140543 ns/op 60006 B/op 0 allocs/op
+BenchmarkWindowAnalysis-2 44 8095451 ns/op 54672 B/op 0 allocs/op
+BenchmarkWindowAnalysis-2 42 8068113 ns/op 57148 B/op 0 allocs/op
+BenchmarkWindowAnalysis-2 43 8053412 ns/op 55819 B/op 0 allocs/op
+BenchmarkWindowAnalysis-2 40 8250115 ns/op 60006 B/op 0 allocs/op
+PASS
+ok shanraq.com/cmd/perf/soak 2.134s

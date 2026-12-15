@@ -281,6 +281,11 @@ Check missed requests, client scheduling delay, response latency and
 server GC over five minutes. Replay the report offline with
 `go run ./cmd/perf/soak -report bin/perf/soak.json`.
 
+Run `make perf-scheduler` to [compare server execution budgets](docs/performance.md#comparing-execution-budgets)
+while keeping the load generator at two Go execution slots. Use
+[`observe.SchedulerProbe`](docs/observability.md#scheduler-delays) to
+sample runnable waits in an application.
+
 For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
 run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`
 with **Open local JSON** on the local `/benchmarks` page.

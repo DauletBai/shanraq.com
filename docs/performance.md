@@ -17,6 +17,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-scheduler` | Alternate server GOMAXPROCS at a fixed arrival rate | `scheduler.*/` |
 | `make perf-soak` | Track missed arrivals, tail latency, heap and GC on a fixed schedule | `soak.json` |
 | `make perf-tail` | Compare persistent TCP p99 and p99.9 for small and mixed responses | `tail.txt` |
 | `make perf-phases` | Trace connection, handler and response latency on one clock | Console |
@@ -817,7 +818,7 @@ go run ./cmd/perf/soak -report bin/perf/mixed.json
 The last command summarizes an existing report offline. Use a different
 `-out` for each series. A successful run replaces the output atomically.
 The harness starts its own experimental Read child on a temporary IPv4
-loopback port. Both processes use GOMAXPROCS=2 under Make. There is no
+loopback port. By default, Make sets GOMAXPROCS=2 for both processes. There is no
 external target, proxy, TLS, application middleware or database.
 
 ### Reading a soak report
@@ -921,6 +922,131 @@ All 60 measured samples showed 130 server goroutines. The live heap
 stayed below 2.20 MiB at those sample points. One or two minutes per
 configuration are too short to rule out slow leaks. For a longer check,
 run `make perf-soak PERF_ARGS="-windows 720"` on a dedicated host.
+
+## Stage XV runtime scheduling and latency reduction
+
+At fixed arrival rates, analyzing a completed window competes with the
+workers starting the next one. Use `make perf-soak` to record timing
+and [scheduler samples](observability.md#scheduler-delays) in both
+processes. Existing stage XIV reports still work with `-report`. They
+have no scheduler counters.
+
+- `ClientScheduler` and `ServerScheduler` measure sampled runnable waits
+  between snapshots. Compare `AtLeast1ms` to `Samples` on the same side.
+  `P99FloorUS` and `P999FloorUS` are lower bucket edges. The client and
+  server take separate snapshots near each window boundary.
+- `AnalysisUS` times the client's statistics calculation after this
+  window, including any time descheduled. The next window is already
+  queued. The final calculation runs after the last transfer.
+- `BoundaryMissed` counts missed starts among `BoundarySlots` scheduled
+  in the first 100 ms of each five-second window. That is 2% of all
+  slots at the rates tested. The first measured window follows warmup.
+  A miss still counts in `Missed` and never enters verified latencies.
+
+### Reducing measurement overhead
+
+The generator now reuses one scratch slice across the three rotating
+buffers. For at least 8,192 observations it counts durations by their
+leading bits and sorts only the groups containing the requested ranks.
+The returned values are original nanosecond measurements. No bucket
+midpoint replaces an HTTP latency. The collector yields periodically
+during long scans and visits server GC completions in schedule order
+while checking each actual dispatch time.
+
+The [tests](../cmd/perf/soak/quantiles_test.go) compare all ranks with a
+full sort on inputs up to 500,000 values, including ties, long tails and
+single-bucket inputs. They also check that the two body-size partitions
+still contain every sample for the combined distribution.
+
+```sh
+go test -run '^$' -bench '^BenchmarkWindowAnalysis$' -cpu 2 -benchtime=300ms -count=5 ./cmd/perf/soak
+```
+
+On Apple M2 with Go 1.27.5, darwin/arm64, on 15 December 2026, the
+median time for a synthetic window of 300,000 records and 75 GC events
+fell from 86.05 to 8.10 ms. [Both sets of five samples](benchmarks/d575c20-analysis-m2.txt)
+use the same benchmark file from `d575c20`. The optimized microbenchmark
+amortizes one scratch allocation over the loop. Live runs allocate that
+buffer before timing. This is a measurement of analysis cost alone.
+
+### Scheduled traffic
+
+The control (`5bbc1a2`) adds scheduler measurements to stage XIV.
+The candidate (`d575c20`) changes the collector. Both used the same
+Read server, the same 10 ms miss threshold and GOMAXPROCS=2 in each
+process. Run the following command in each checkout, saving a separate
+output for each run.
+
+```sh
+make perf-soak PERF_ARGS="-rate 60000 -workers 128 -windows 5 -out bin/perf/run1.json"
+```
+
+Each run launched a fresh server, verified the first request, warmed
+up for five seconds and measured five more five-second windows.
+The first control was the initial diagnostic, before implementation.
+The remaining seven runs followed in candidate, candidate, control,
+control, candidate, candidate, control order. We retained all eight.
+The tables exclude first requests and warmups. Percentiles are medians
+of per-window percentiles. Times in the tables are in milliseconds.
+
+| Run | Analysis | Total p99 | Total p99.9 | RTT p99 | RTT p99.9 | Missed in first 100 ms | All missed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control [1](benchmarks/5bbc1a2-schedule-control1-m2.json) · [2](benchmarks/5bbc1a2-schedule-control2-m2.json) · [3](benchmarks/5bbc1a2-schedule-control3-m2.json) · [4](benchmarks/5bbc1a2-schedule-control4-m2.json) | 88.73 | 0.973 | 5.767 | 0.798 | 2.422 | 2,388 | 24,892 |
+| Optimized [1](benchmarks/d575c20-schedule-opt1-m2.json) · [2](benchmarks/d575c20-schedule-opt2-m2.json) · [3](benchmarks/d575c20-schedule-opt3-m2.json) · [4](benchmarks/d575c20-schedule-opt4-m2.json) | 10.03 | 0.303 | 0.871 | 0.276 | 0.825 | 0 | 66,905 |
+
+| Run | Client samples ≥1 ms / all | Server samples ≥1 ms / all | Worst total p99 | Max RTT |
+| --- | ---: | ---: | ---: | ---: |
+| Control | 664 / 1,491,370 | 508 / 763,386 | 11.106 | 96.680 |
+| Optimized | 2,090 / 1,472,569 | 1,730 / 757,738 | 17.714 | 96.752 |
+
+Each build had 6,000,000 scheduled starts, including 120,000 in the
+boundary periods. The optimized collector cut median analysis time by
+88.7% and had no boundary misses in this sample. Its run-level median
+total p99 was lower in three of four pairs. Its overall miss rate,
+however, rose from 0.415% to 1.115%. Optimized run 4 alone missed
+43,417 starts, including 33,418 in its last window. That window had
+1,496 client and 1,159 server scheduler samples of at least 1 ms.
+The slowest RTT remained about 97 ms.
+
+The measurements support faster analysis. They do not establish a
+production HTTP speedup. Late starts are omitted from latency
+percentiles, the host was shared and both processes experienced stalls.
+Use the miss rate and worst windows alongside median latency.
+
+### Comparing execution budgets
+
+Run `make perf-scheduler` for two pairs with server GOMAXPROCS in
+the order 1, 2, 2, 1. The client stays at 2. Each process starts fresh
+and each run has a warmup followed by three measured windows at
+60,000 scheduled small responses per second over 128 connections.
+The command prints the new output directory. Review an individual
+file with `go run ./cmd/perf/soak -report path/to/single1.json`.
+
+For a custom experiment, use
+`make perf-soak PERF_ARGS="-server-procs 4 -rate 20000 -mixed"`.
+Zero or omission inherits the client environment. Only the child receives
+the override. No framework package sets the application's GOMAXPROCS.
+
+The following local runs used `36af7f1` with the same environment and
+units as above. This revision exposes the scheduler sampler in
+`observe` and serializes calls on a shared probe.
+
+| Run | Analysis | Total p99 | Total p99.9 | RTT p99 | RTT p99.9 | Missed in first 100 ms | All missed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| One slot [1](benchmarks/36af7f1-schedule-single1-m2.json) · [2](benchmarks/36af7f1-schedule-single2-m2.json) | 7.89 | 5.497 | 10.943 | 1.618 | 2.708 | 1,986 | 42,144 |
+| Two slots [1](benchmarks/36af7f1-schedule-dual1-m2.json) · [2](benchmarks/36af7f1-schedule-dual2-m2.json) | 8.78 | 3.475 | 15.777 | 0.935 | 8.193 | 0 | 15,898 |
+
+| Run | Client samples ≥1 ms / all | Server samples ≥1 ms / all | Worst total p99 | Max RTT |
+| --- | ---: | ---: | ---: | ---: |
+| One slot | 113 / 430,887 | 615 / 223,622 | 15.816 | 90.182 |
+| Two slots | 516 / 443,392 | 411 / 227,895 | 12.482 | 42.495 |
+
+With two server slots the median scheduled p99 and the miss count
+were lower, but p99.9 was higher. One slot missed 41,064 starts in
+its first run and 1,080 in its second. The variation within a setting
+is too large to recommend a universal limit. Keep the Go runtime
+default and repeat on the target hardware with its real CPU quota.
+Compare client and server scheduler samples with misses before tuning.
 
 ## Memory and allocation engineering
 
