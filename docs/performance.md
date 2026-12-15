@@ -17,6 +17,8 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-parser` | Measure request scanning and creation of handler-owned requests | Console |
+| `make perf-fiber` | Compare Shanraq, Read and Fiber in separate processes | `fiber.json`, `fiber-modules.txt` |
 | `make perf-production` | Measure cold and warm TCP requests with the host policy and monitor enabled | Console |
 | `make perf-routing` | Compare two revisions with the same generated routes and HTTP middleware | `routing.json` |
 | `make perf-scale` | Compare two revisions at 1, 8, 32 and 128 concurrent HTTP clients | `scale.json` |
@@ -250,10 +252,18 @@ up to four optional fields (User-Agent, Accept, Accept-Encoding and
 Accept-Language). Their combined names and values plus the host are
 limited to 1,024 bytes. A subsequent GET or HEAD can skip header parsing
 only when the entire block, including its terminator, matches byte for
-byte in the read buffer. The target goes through `url.ParseRequestURI` on
-every hit. The request, URL, header map and value slices are private to
-each call. Changed, incomplete, authenticated or cookie-bearing requests
-go through the standard parser. Measure these workloads separately.
+byte in the read buffer. The scanner borrows bytes only until the next
+reader operation. On a match it copies the target into an immutable string
+before advancing the reader. For paths consisting of slashes and unreserved
+ASCII characters, the URL shares one allocation with the request. The first
+question mark separates the raw query. A trailing empty query preserves
+`ForceQuery`. Other paths, including percent escapes and Unicode, still go
+through `url.ParseRequestURI`.
+
+Handlers own their request, URL, header map and value slices. The server
+never pools these objects across requests. Changed, incomplete, authenticated
+or cookie-bearing requests go through the standard parser. Measure these
+workloads separately.
 
 Use this experimental server only on a trusted host behind a local proxy
 that terminates TLS, validates HTTP framing, strips hop-by-hop headers and
@@ -351,8 +361,9 @@ handler and logging finish. The request ID and its mutable response header
 slot share an allocation. Changing that slot leaves the context ID intact.
 The independent server comparison runs without this middleware.
 
-Run `make perf-allocations` to check handler allocation budgets and the
-repeated header path. CI includes this target in `make perf-ci` without
+Run `make perf-allocations` to check handler allocation budgets, zero heap
+allocations in the buffered scanner and a maximum of four for the complete
+repeated-header read with a simple path and query. CI includes this target in `make perf-ci` without
 race or coverage instrumentation. The tests use 1,000 calls after warmup.
 For a differential check of request parsing and stream boundaries, run
 `go test -run '^$' -fuzz=FuzzRequestParity -fuzztime=30s ./readhttp`.

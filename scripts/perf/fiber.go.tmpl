@@ -1,0 +1,50 @@
+package main
+
+import (
+	"net"
+	"os"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+	"shanraq.com/readhttp"
+)
+
+type fiberServer struct{ app *fiber.App }
+
+func (s fiberServer) Serve(l net.Listener) error {
+	return s.app.Listener(l, fiber.ListenConfig{DisableStartupMessage: true})
+}
+func (s fiberServer) Close() error { return s.app.ShutdownWithTimeout(3 * time.Second) }
+
+const coldStarts = 1
+const rounds = 7
+
+func serverPath(string) string { return os.Args[0] }
+
+// Both the full comparison and the focused run use these handlers.
+func fiberAdapter(name string, list []item) target {
+	const param = "/items/:id"
+	const path = "/items"
+	switch name {
+	case "Shanraq":
+		return shanraqTarget(name, list)
+	case "Shanraq-Read":
+		return target{name, &readhttp.Server{Handler: shanraqRoutes(list)}, []workload{lookup}}
+	case "Fiber-v3.7.0":
+		f := fiber.New()
+		f.Get(param, func(c fiber.Ctx) error {
+			c.Set("X-Content-Type-Options", "nosniff")
+			return c.JSON(item{c.Params("id")})
+		})
+
+		if list != nil {
+			f.Get(path, func(c fiber.Ctx) error {
+				c.Set("X-Content-Type-Options", "nosniff")
+				return c.JSON(list)
+			})
+		}
+		return target{name, fiberServer{f}, []workload{lookup}}
+	default:
+		panic("unknown benchmark server")
+	}
+}

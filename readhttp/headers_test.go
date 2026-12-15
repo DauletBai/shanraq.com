@@ -63,7 +63,9 @@ func TestSkipPrivateOrAmbiguousHeaders(t *testing.T) {
 }
 
 func FuzzRequestParity(f *testing.F) {
-	for _, line := range []string{"GET /a%2Fb?q=two HTTP/1.1", "HEAD /abc HTTP/1.1", "GET /a b HTTP/1.1", "GET /%zz HTTP/1.1", "GET /a\nHost: other HTTP/1.1", "GET / HTTP/1.0", "POST / HTTP/1.1", "GET /қала HTTP/1.1"} {
+	for _, line := range []string{"GET /a%2Fb?q=two HTTP/1.1", "HEAD /abc HTTP/1.1", "GET /? HTTP/1.1",
+		"GET //a-b/~x.y_2?q=x? HTTP/1.1", "GET /x?%20 HTTP/1.1", "GET /x?x=\x7f HTTP/1.1",
+		"GET /x?y=\x00 HTTP/1.1", "GET /a#b HTTP/1.1", "GET /a b HTTP/1.1", "GET /%zz HTTP/1.1", "GET /a\nHost: other HTTP/1.1", "GET / HTTP/1.0", "POST / HTTP/1.1", "GET /қала HTTP/1.1"} {
 		f.Add(line, publicHeaders)
 	}
 	for _, extra := range []string{"Cookie: id=42", "Authorization: Bearer abc", "Content-Length: 3", "Transfer-Encoding: chunked", "Host: example.test", "X: " + strings.Repeat("x", 4096)} {
@@ -128,5 +130,62 @@ func BenchmarkRequestHeaders(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestScanBoundaries(t *testing.T) {
+	h := learned(t)
+	first := "HEAD /items/7? HTTP/1.1\r\n" + publicHeaders
+	for i := 0; i < len(first); i++ {
+		if _, n := h.scan([]byte(first[:i])); n != 0 {
+			t.Fatalf("accepted prefix of length %d", i)
+		}
+	}
+	for _, change := range []string{"Cookie: id=1", "Authorization: Bearer sample", "X-Test: changed", "Content-Length: 1", "Accept: text/html"} {
+		wire := first[:len(first)-2] + change + "\r\n\r\n"
+		if _, n := h.scan([]byte(wire)); n != 0 {
+			t.Fatalf("accepted additional header %q", change)
+		}
+	}
+	wire := []byte(first + "GET /next HTTP/1.1\r\n" + publicHeaders)
+	m, n := h.scan(wire)
+	if n != len(first) || m.method != "HEAD" || string(m.target) != "/items/7?" || m.pathEnd != len("/items/7") {
+		t.Fatal("wrong request boundary")
+	}
+	req := h.request(m)
+	clear(wire)
+	if req.RequestURI != "/items/7?" || req.URL.Path != "/items/7" || !req.URL.ForceQuery {
+		t.Fatal("request retained input buffer")
+	}
+}
+
+func TestRequestTargetParity(t *testing.T) {
+	h := learned(t)
+	for _, target := range []string{"/", "//other/path", "/~name/a_b-3.txt", "/x?", "/x??", "/x?q=?", "/x?a=b&c=+%20", "/x?a=%ZZ", "/x?y=#z", "/a%2Fb?x=1", "/қала", "/a;b", "/a#b", "/a+b", "/a:b"} {
+		input := "GET " + target + " HTTP/1.1\r\n" + publicHeaders
+		want, err := http.ReadRequest(bufio.NewReader(strings.NewReader(input)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, n := h.scan([]byte(input))
+		if n != len(input) {
+			t.Fatalf("missed %q", target)
+		}
+		got := h.request(m)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%q: got %#v, want %#v", target, got, want)
+		}
+	}
+}
+
+func BenchmarkScan(b *testing.B) {
+	h := learned(b)
+	wire := []byte("GET /items/42?page=2 HTTP/1.1\r\n" + publicHeaders)
+	b.ReportAllocs()
+	for b.Loop() {
+		m, n := h.scan(wire)
+		if n != len(wire) || m.pathEnd != len("/items/42") {
+			b.Fatal("scan failed")
+		}
 	}
 }

@@ -6,7 +6,9 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/shanraq-compare.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 export GOWORK=off
 cp "$root"/cmd/perf/{workload,load}.go "$work/"
-if [[ ${1:-} == --independent ]]; then
+suite=frameworks
+if [[ ${1:-} == --fiber ]]; then suite=fiber_only; fi
+if [[ ${1:-} == --independent || $suite == fiber_only ]]; then
   shift
   cp "$root/scripts/perf/independent.go.tmpl" "$work/main.go"
   cp "$root/scripts/perf/items.go.tmpl" "$work/items.go"
@@ -21,32 +23,37 @@ if [[ ${1:-} == --independent ]]; then
 else
   cp "$root"/cmd/perf/{main,report}.go "$work/"
 fi
-cp "$root/scripts/perf/frameworks.go.tmpl" "$work/frameworks.go"
+cp "$root/scripts/perf/fiber.go.tmpl" "$work/fiber.go"
+cp "$root/scripts/perf/$suite.go.tmpl" "$work/frameworks.go"
 (
   cd "$work"
   go mod init example.com/compare
   go mod edit -require=shanraq.com@v0.0.0 -replace="shanraq.com=$root"
-  pins=(github.com/gin-gonic/gin@v1.12.0 github.com/gofiber/fiber/v3@v3.7.0
-    go.laravel.com@v0.3.0
-    github.com/goravel/framework@v1.18.1 github.com/goravel/gin@v1.18.1
-    github.com/labstack/echo/v5@v5.5.0 github.com/go-chi/chi/v5@v5.5.0)
+  pins=(github.com/gofiber/fiber/v3@v3.7.0)
+  if [[ $suite == frameworks ]]; then
+    pins+=(github.com/gin-gonic/gin@v1.12.0 go.laravel.com@v0.3.0
+      github.com/goravel/framework@v1.18.1 github.com/goravel/gin@v1.18.1
+      github.com/labstack/echo/v5@v5.5.0 github.com/go-chi/chi/v5@v5.5.0)
+    # Goravel imports the pre-1.0 logging API. Use its compatible telemetry
+    # family only in the disposable module. No tracing or exporters are enabled.
+    for module in '' /metric /trace /sdk /sdk/metric /exporters/otlp/otlptrace /exporters/otlp/otlptrace/otlptracehttp; do
+      go mod edit -replace="go.opentelemetry.io/otel$module=go.opentelemetry.io/otel$module@v1.45.0"
+    done
+    go mod edit -replace=go.opentelemetry.io/otel/log=go.opentelemetry.io/otel/log@v0.20.0
+  fi
   for pin in "${pins[@]}"; do go mod edit -require="$pin"; done
-  # Goravel imports the pre-1.0 logging API. Use its compatible telemetry
-  # family only in the disposable module. No tracing or exporters are enabled.
-  for module in '' /metric /trace /sdk /sdk/metric /exporters/otlp/otlptrace /exporters/otlp/otlptrace/otlptracehttp; do
-    go mod edit -replace="go.opentelemetry.io/otel$module=go.opentelemetry.io/otel$module@v1.45.0"
-  done
-  go mod edit -replace=go.opentelemetry.io/otel/log=go.opentelemetry.io/otel/log@v0.20.0
   go build -mod=mod -p 2 -ldflags="-s -w" -o compare .
   if [[ ${BENCH_FRAMEWORK:-} != "" ]]; then
-    go version -m compare > "$root/bin/perf/modules.txt"
-    grep -Fq "$(printf '=>\t%s\t' "$root")" "$root/bin/perf/modules.txt" || {
+    modules="$root/bin/perf/modules.txt"
+    if [[ $suite == fiber_only ]]; then modules="$root/bin/perf/fiber-modules.txt"; fi
+    go version -m compare > "$modules"
+    grep -Fq "$(printf '=>\t%s\t' "$root")" "$modules" || {
       echo "Shanraq was not built from this checkout" >&2
       exit 1
     }
     # Reject silent upgrades of directly compared modules.
     for pin in "${pins[@]}"; do
-      grep -Fq "$(printf 'dep\t%s\t%s\t' "${pin%@*}" "${pin#*@}")" "$root/bin/perf/modules.txt" || {
+      grep -Fq "$(printf 'dep\t%s\t%s\t' "${pin%@*}" "${pin#*@}")" "$modules" || {
         echo "Unexpected dependency version for $pin" >&2
         exit 1
       }

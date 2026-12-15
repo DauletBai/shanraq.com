@@ -4,14 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-chi/chi/v5"
-	"github.com/gofiber/fiber/v3"
 	"github.com/goravel/framework/config"
 	gh "github.com/goravel/framework/contracts/http"
 	goravel "github.com/goravel/gin"
@@ -19,23 +16,10 @@ import (
 	laravelconfig "go.laravel.com/config"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
-	"shanraq.com/readhttp"
 )
-
-type fiberServer struct{ app *fiber.App }
-
-func (s fiberServer) Serve(l net.Listener) error {
-	return s.app.Listener(l, fiber.ListenConfig{DisableStartupMessage: true})
-}
-func (s fiberServer) Close() error { return s.app.ShutdownWithTimeout(3 * time.Second) }
 
 // Construct just the selected server in each benchmark child.
 var serverNames = []string{"Shanraq", "net-http", "Chi-v5.5.0", "Gin-v1.12.0", "Echo-v5.5.0", "Fiber-v3.7.0", "Goravel-Gin-v1.18.1", "Laravel-Go-v0.3.0", "Shanraq-Read"}
-
-const coldStarts = 1
-const rounds = 7
-
-func serverPath(string) string { return os.Args[0] }
 
 func targets() []target {
 	var all []target
@@ -51,10 +35,6 @@ func adapter(name string, list []item) target {
 	const path = "/items"
 	index := func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, list) }
 	switch name {
-	case "Shanraq":
-		return shanraqTarget(name, list)
-	case "Shanraq-Read":
-		return target{name, &readhttp.Server{Handler: shanraqRoutes(list)}, []workload{lookup}}
 	case "net-http":
 		standard := http.NewServeMux()
 		standard.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
@@ -99,20 +79,6 @@ func adapter(name string, list []item) target {
 			})
 		}
 		return jsonTarget(name, e)
-	case "Fiber-v3.7.0":
-		f := fiber.New()
-		f.Get(param, func(c fiber.Ctx) error {
-			c.Set("X-Content-Type-Options", "nosniff")
-			return c.JSON(item{c.Params("id")})
-		})
-
-		if list != nil {
-			f.Get(path, func(c fiber.Ctx) error {
-				c.Set("X-Content-Type-Options", "nosniff")
-				return c.JSON(list)
-			})
-		}
-		return target{name, fiberServer{f}, []workload{lookup}}
 	case "Laravel-Go-v0.3.0":
 		// Use Laravel Go's HTTP kernel and router without application services.
 		router := routing.New()
@@ -156,6 +122,6 @@ func adapter(name string, list []item) target {
 		}
 		return jsonTarget(name, gr)
 	default:
-		panic("unknown benchmark server")
+		return fiberAdapter(name, list)
 	}
 }

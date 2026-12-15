@@ -88,6 +88,14 @@ perf-snapshot:
 	SHANRAQ_PUBLISH_REPORT="$(abspath $(REPORT))" SHANRAQ_PUBLISH_SHA256="$(SHA256)" go test -count=1 -run '^TestBenchmarkSnapshot$$' ./cmd/site
 	go test -count=1 -run '^TestBenchmarkSnapshot$$' ./cmd/site
 
+.PHONY: perf-parser perf-fiber
+perf-parser:
+	go test -run '^$$' -bench '^Benchmark(RequestHeaders|Scan)$$' -benchmem -benchtime=300ms -count=7 -cpu=4 ./readhttp
+
+perf-fiber:
+	mkdir -p bin/perf
+	bash scripts/perf/frameworks.sh --fiber bin/perf/fiber.json
+
 perf-independent:
 	mkdir -p bin/perf
 	bash scripts/perf/frameworks.sh --independent bin/perf/independent.json

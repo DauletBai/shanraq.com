@@ -55,19 +55,69 @@ func (h *headerBlock) learn(r *http.Request) {
 	}
 }
 
-// Any change or incomplete read leaves the stream untouched for ReadRequest.
-// Use the standard URL parser even on a hit. Each handler owns its request,
-// URL, header map and mutable slices independently of the connection.
+// A requestMatch borrows target until the next reader operation. It must never
+// escape to a handler or be stored in the connection's header block.
+type requestMatch struct {
+	method  string
+	target  []byte
+	pathEnd int // -1 delegates path decoding to net/url
+}
+
+// scan checks one buffered GET or HEAD without consuming input or allocating.
+// A changed or partial header block always goes through http.ReadRequest.
+func (h *headerBlock) scan(buf []byte) (requestMatch, int) {
+	line, tail, ok := bytes.Cut(buf, []byte("\r\n"))
+	if !ok || h.wire == "" || len(tail) < len(h.wire) || string(tail[:len(h.wire)]) != h.wire {
+		return requestMatch{}, 0
+	}
+	method, target, ok := bytes.Cut(line, []byte(" "))
+	if !ok {
+		return requestMatch{}, 0
+	}
+	var m requestMatch
+	switch string(method) {
+	case http.MethodGet:
+		m.method = http.MethodGet
+	case http.MethodHead:
+		m.method = http.MethodHead
+	default:
+		return requestMatch{}, 0
+	}
+	target, ok = bytes.CutSuffix(target, []byte(" HTTP/1.1"))
+	if !ok || len(target) == 0 || target[0] != '/' {
+		return requestMatch{}, 0
+	}
+	m.target, m.pathEnd = target, len(target)
+	// Only slash and RFC 3986 unreserved path bytes are already in
+	// canonical form. Query bytes stay opaque, including further '?'.
+	for i, c := range target {
+		if c <= ' ' || c == 0x7f {
+			return requestMatch{}, 0
+		}
+		if m.pathEnd != len(target) {
+			continue
+		}
+		switch {
+		case c == '?':
+			m.pathEnd = i
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9',
+			c == '/', c == '-', c == '.', c == '_', c == '~':
+		default:
+			m.pathEnd = -1
+		}
+	}
+	return m, len(line) + 2 + len(h.wire)
+}
+
 func (h *headerBlock) read(br *bufio.Reader) (*http.Request, error) {
 	if h.wire != "" {
 		if _, err := br.Peek(1); err != nil {
 			return nil, err
 		}
 		buf, _ := br.Peek(br.Buffered())
-		line, tail, ok := bytes.Cut(buf, []byte("\r\n"))
-		if ok && len(tail) >= len(h.wire) && string(tail[:len(h.wire)]) == h.wire {
-			if r := h.request(line); r != nil {
-				_, err := br.Discard(len(line) + 2 + len(h.wire))
+		if m, size := h.scan(buf); size != 0 {
+			if r := h.request(m); r != nil {
+				_, err := br.Discard(size)
 				return r, err
 			}
 		}
@@ -75,29 +125,37 @@ func (h *headerBlock) read(br *bufio.Reader) (*http.Request, error) {
 	return http.ReadRequest(br)
 }
 
-func (h *headerBlock) request(line []byte) *http.Request {
-	method, target, ok := bytes.Cut(line, []byte(" "))
-	if !ok || (string(method) != "GET" && string(method) != "HEAD") {
-		return nil
+type ownedRequest struct {
+	http.Request
+	values [4]string
+}
+
+// Copy the target once. Simple paths share that immutable string with
+// RequestURI and keep their URL in the request's own allocation.
+func (h *headerBlock) request(m requestMatch) *http.Request {
+	uri := string(m.target)
+	var req *ownedRequest
+	if m.pathEnd < 0 {
+		u, err := url.ParseRequestURI(uri)
+		if err != nil {
+			return nil
+		}
+		req = new(ownedRequest)
+		req.URL = u
+	} else {
+		full := new(struct {
+			ownedRequest
+			u url.URL
+		})
+		req = &full.ownedRequest
+		req.URL = &full.u
+		full.u.Path = uri[:m.pathEnd]
+		if m.pathEnd < len(uri) {
+			full.u.RawQuery = uri[m.pathEnd+1:]
+			full.u.ForceQuery = full.u.RawQuery == ""
+		}
 	}
-	target, ok = bytes.CutSuffix(target, []byte(" HTTP/1.1"))
-	if !ok || len(target) == 0 || target[0] != '/' || bytes.IndexByte(target, ' ') >= 0 {
-		return nil
-	}
-	uri := string(target)
-	u, err := url.ParseRequestURI(uri)
-	if err != nil {
-		return nil
-	}
-	req := new(struct {
-		http.Request
-		values [4]string
-	})
-	req.Method = http.MethodGet
-	if string(method) == http.MethodHead {
-		req.Method = http.MethodHead
-	}
-	req.RequestURI, req.URL, req.Host = uri, u, h.host
+	req.Method, req.RequestURI, req.Host = m.method, uri, h.host
 	req.Proto, req.ProtoMajor, req.ProtoMinor = "HTTP/1.1", 1, 1
 	req.Body = http.NoBody
 	req.Header = make(http.Header, h.n)
