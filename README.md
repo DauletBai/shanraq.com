@@ -254,6 +254,10 @@ to reproduce the [seven-server test](docs/performance.md#cold-and-warm-http-benc
 in a temporary Go module. It downloads the pinned releases separately from
 the framework.
 
+Run `make perf-pair` to [compare two Shanraq revisions](docs/performance.md#compare-two-revisions)
+offline. The report includes first-request time, process launch through first
+response, steady-state latency, throughput and server allocations.
+
 Run `make perf` to measure local HTTP throughput and p50, p95 and p99
 latency for text, JSON and templates. Open `bin/perf/current.json` in
 the [report viewer](http://localhost:8080/docs#performance) with the docs

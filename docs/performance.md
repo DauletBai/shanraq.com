@@ -17,6 +17,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-pair` | Compare cold and warm runs of two Shanraq revisions offline | `pair.json` |
 | `make perf-independent` | Compare cold and warm runs against pinned releases | `independent.json`, `modules.txt` |
 | `make perf-frameworks` | Compare seven servers on one parameterized JSON route | `frameworks.json` |
 | `make perf-postgres` | Exercise generated HTTP handlers against a temporary PostgreSQL database | `postgres.json` |
@@ -164,6 +165,75 @@ The example compares uncommitted edits against HEAD. Git history for the
 chosen reference is required. The CI workflow checks out two commits.
 The comparison job uses the standard library and does not download drivers.
 
+## Compare two revisions
+
+Run `PERF_BASE=2489420 make perf-pair` on Linux or macOS with Git, Bash
+and Go 1.27.5. The command builds a single test harness against the reference
+commit and the working tree in separate, offline modules. The default
+reference is the first parent of HEAD. Use `PERF_BASE=HEAD` to measure local
+edits. Keep a clean checkout when publishing a result.
+
+The command prints medians and writes all samples to `bin/perf/pair.json`.
+This two-build format is separate from the seven-server snapshot used by
+the [charts](https://shanraq.com/benchmarks). The CI job uploads the paired
+report as a separate artifact.
+
+Each build serves both JSON routes. The order of the builds, routes and worker
+counts alternates between eight rounds. For each build and route, a round
+starts eight fresh processes in sequence. Each process serves a cold request
+and a second correctness probe. Only the last one continues into the warm
+measurements. This gives 64 cold starts and eight warm batches per worker
+count for each route and build. Both builds use the [same protocol](#protocol)
+for connection setup, validation, warmup and memory counters.
+
+### Performance Optimization II
+
+[Raw samples](benchmarks/4a73de7.json) from the
+[paired CI run](https://github.com/DauletBai/shanraq.com/actions/runs/49480686475/job/152323132600)
+compare `2489420` and `4a73de7` on one Linux amd64 runner with four logical
+CPUs, AMD EPYC 9V45, Go 1.27.5 and `GOMAXPROCS=2` per process.
+The separate seven-server benchmark still measures the pinned release.
+
+| Route | Cold first request, µs | Launch through first response, µs |
+| --- | ---: | ---: |
+| GET /items/42 | 419.5 → 344.5 | 2,688.7 → 2,478.0 |
+| GET /items | 397.3 → 355.4 | 2,512.3 → 2,534.6 |
+
+| Route | Workers | Warm requests/s | p95, µs | p99, µs | Server allocations/request |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GET /items/42 | 1 | 16,408 → 17,078 | 74.9 → 71.8 | 109.1 → 97.3 | 21.00 → 20.00 |
+| GET /items/42 | 8 | 63,318 → 64,170 | 251.7 → 244.5 | 499.0 → 474.2 | 21.01 → 20.01 |
+| GET /items | 1 | 16,249 → 16,770 | 75.5 → 73.1 | 109.2 → 106.7 | 20.01 → 19.00 |
+| GET /items | 8 | 63,096 → 65,276 | 246.2 → 239.2 | 495.1 → 475.9 | 20.01 → 19.01 |
+
+The first request improved on both routes. Total launch time for the list
+rose by about 0.9%. The warm throughput ranges overlap. A local Apple M2
+run also showed slower list throughput at eight workers. The most consistent
+effect across both hosts was one fewer server allocation per request.
+Measure your own application before relying on a throughput gain.
+
+### Local handler costs
+
+[Handler samples](benchmarks/4a73de7-handlers.txt) use Apple M2, macOS arm64,
+Go 1.27.5 and eight logical CPUs. Each revision ran six times with
+`-benchtime=350ms -benchmem`, alternating which build ran first.
+The GET and POST tests include routing. The remaining tests isolate
+encoding and header writes. All use a writer that discards the body.
+
+| Case | Median ns/op | Bytes/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| JSON GET | 587.75 → 472.45 | 64 → 48 | 3 → 2 |
+| JSON POST | 1,256 → 1,303.5 | 136 → 120 | 5 → 4 |
+| List of 20 products | 4,471.5 → 2,445.5 | 56 → 32 | 2 → 1 |
+| Product pointer | 447.85 → 268.95 | 32 → 32 | 1 → 1 |
+| String, 16 KiB | 22,159.5 → 24,922 | 48 → 48 | 2 → 2 |
+| String, 128 KiB | 196,493 → 194,783 | 139,584.5 → 139,504 | 3 → 3 |
+
+The POST and 16 KiB string medians increased in this sample. Timing varied
+substantially even for the string controls. For example, the 16 KiB case
+ranged from 16.6 to 32.8 µs before and 16.6 to 43.2 µs after. All observations,
+including outliers, contribute to the medians.
+
 ## Response optimization
 
 Shanraq renders JSON and HTML before committing headers. A render failure
@@ -172,16 +242,30 @@ buffer until the response writer returns. The pool keeps buffers with
 capacity up to 64 KiB. This cap applies to individual buffers and does
 not limit response size or total memory.
 
-The JSON adapter checks the result type once at registration. It passes
-addressable values to the encoder to avoid a reflective copy. Pointer and
-interface results go straight to the encoder. The two response headers
-share one allocation per request with separate, capacity-limited slices.
+The core and versioned APIs share [one response encoder](../internal/respond/).
+For plain records, the handler checks the type and prepares JSON keys and
+field positions once at registration. This includes a single embedded
+input level used by generated resources. The encoder reads those fields
+by index with Go reflection, quotes strings with `jsontext.AppendQuote`
+and appends integer and boolean values with `strconv`. It supports a single
+record, a pointer to one, or a slice of records. Nil pointers produce
+`null` and nil slices produce `[]`.
 
-The first oversized JSON result can cost extra memory as the buffer grows.
-After that, the endpoint uses ordinary marshaling until it observes two
-small responses (at most 32 KiB each). This keeps alternating sizes from
-repeatedly growing a buffer and discarding it. Concurrent requests can
-observe different size hints. The hint affects allocation strategy only.
+The optimization requires exported fields, explicit simple JSON names
+and built-in strings, integers or booleans. Tag options, custom methods,
+named scalar types, ambiguous field names and more complex shapes use
+`encoding/json/v2`. The general encoder receives addressable values to
+avoid a reflective copy. Pointer and interface results go directly to it.
+Both paths set the JSON content type and `X-Content-Type-Options: nosniff`
+on successful JSON responses. An HTTP 204 skips encoding. Versioned API
+errors keep their problem document format.
+
+If the record encoder detects invalid UTF-8 or exceeds its working budget,
+it discards its partial output and retries with the standard encoder.
+After an oversized buffer or a retry, the endpoint uses ordinary marshaling
+until it observes two small responses of at most 32 KiB each. The size
+hint affects allocation strategy only. Each response owns its headers.
+No application object or response body is cached for a later caller.
 
 ### Handler measurements
 
