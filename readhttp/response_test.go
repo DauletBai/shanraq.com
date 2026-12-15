@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"shanraq.com/internal/webpolicy"
@@ -87,6 +88,59 @@ func TestInterruptedTransfer(t *testing.T) {
 	for _, p := range w.parts[:cap(w.parts)] {
 		if p != nil {
 			t.Fatal("write descriptor retained response storage")
+		}
+	}
+}
+
+func TestStatusPrefixIsolation(t *testing.T) {
+	w := response{header: make(http.Header)}
+	const fixed = "Tue, 15 Dec 2026 00:00:00 GMT"
+	for _, tc := range []struct {
+		status int
+		date   string
+	}{
+		{200, "auto"}, {201, "auto"}, {200, fixed}, {404, fixed},
+		{200, ""}, {204, ""}, {404, "auto"}, {200, "auto"},
+	} {
+		w.reset()
+		if tc.date == "" {
+			w.header["Date"] = nil
+		} else if tc.date != "auto" {
+			w.header.Set("Date", tc.date)
+		}
+		// Simulate a stale cached prefix without waiting for a wall clock tick.
+		if tc.status == 404 && tc.date == "auto" {
+			w.second = -1
+			w.okPrefix = []byte("stale")
+		}
+		w.WriteHeader(tc.status)
+		w.header.Set("Date", "late")
+		c := new(bufferConn)
+		if !w.send(c, false) {
+			t.Fatal("send failed")
+		}
+		r, err := http.ReadResponse(bufio.NewReader(c), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		if r.StatusCode != tc.status || r.Status != strconv.Itoa(tc.status)+" "+http.StatusText(tc.status) {
+			t.Fatal(r.Status)
+		}
+		dates := r.Header.Values("Date")
+		switch tc.date {
+		case "auto":
+			if _, err := http.ParseTime(r.Header.Get("Date")); err != nil || len(dates) != 1 {
+				t.Fatalf("invalid date %q", dates)
+			}
+		case "":
+			if len(dates) != 0 {
+				t.Fatal(dates)
+			}
+		default:
+			if len(dates) != 1 || dates[0] != fixed {
+				t.Fatal(dates)
+			}
 		}
 	}
 }

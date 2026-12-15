@@ -139,29 +139,52 @@ func (h *headerBlock) read(br *bufio.Reader) (*http.Request, error) {
 	return r, nil
 }
 
-type ownedRequest struct {
+type simpleRequest struct {
 	http.Request
-	values [4]string
+	u url.URL
+}
+
+// Keep the common Host-only and one/two-field requests in smaller
+// allocation classes. Each header still owns its mutable value slice.
+func (h *headerBlock) simple() (*simpleRequest, []string) {
+	switch {
+	case h.n == 0:
+		return new(simpleRequest), nil
+	case h.n <= 2:
+		r := new(struct {
+			simpleRequest
+			values [2]string
+		})
+		return &r.simpleRequest, r.values[:]
+	default:
+		r := new(struct {
+			simpleRequest
+			values [4]string
+		})
+		return &r.simpleRequest, r.values[:]
+	}
 }
 
 // Copy the target once. Simple paths share that immutable string with
 // RequestURI and keep their URL in the request's own allocation.
 func (h *headerBlock) request(m requestMatch) *http.Request {
 	uri := string(m.target)
-	var req *ownedRequest
+	var req *http.Request
+	var values []string
 	if m.pathEnd < 0 {
 		u, err := url.ParseRequestURI(uri)
 		if err != nil {
 			return nil
 		}
-		req = new(ownedRequest)
+		r := new(struct {
+			http.Request
+			values [4]string
+		})
+		req, values = &r.Request, r.values[:]
 		req.URL = u
 	} else {
-		full := new(struct {
-			ownedRequest
-			u url.URL
-		})
-		req = &full.ownedRequest
+		full, slots := h.simple()
+		req, values = &full.Request, slots
 		req.URL = &full.u
 		full.u.Path = uri[:m.pathEnd]
 		if m.pathEnd < len(uri) {
@@ -175,8 +198,8 @@ func (h *headerBlock) request(m requestMatch) *http.Request {
 	req.Header = make(http.Header, h.n)
 	for i := range h.n {
 		f := h.fields[i]
-		req.values[i] = f.value
-		req.Header[f.key] = req.values[i : i+1 : i+1]
+		values[i] = f.value
+		req.Header[f.key] = values[i : i+1 : i+1]
 	}
-	return &req.Request
+	return req
 }

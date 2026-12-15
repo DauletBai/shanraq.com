@@ -23,7 +23,7 @@ const (
 type response struct {
 	header                     http.Header
 	second                     int64
-	date                       []byte
+	okPrefix                   []byte
 	wire                       bytes.Buffer
 	body                       []byte
 	parts                      net.Buffers
@@ -55,9 +55,11 @@ func (w *response) WriteBuffered(status int, media respond.MediaType, body []byt
 	}
 	w.WriteHeader(status)
 	w.sniff = false
-	w.wire.WriteString("Content-Type: ")
-	w.wire.WriteString(string(media))
-	w.wire.WriteString("\r\nX-Content-Type-Options: nosniff\r\n")
+	if media == "application/json" {
+		w.wire.WriteString("Content-Type: application/json\r\nX-Content-Type-Options: nosniff\r\n")
+	} else {
+		w.wire.WriteString("Content-Type: text/html; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\n")
+	}
 	_, _ = w.Write(body)
 	return true
 }
@@ -71,21 +73,37 @@ func (w *response) WriteHeader(status int) {
 		return
 	}
 	w.status = status
+	// Leave room for the usual headers and a small JSON body on the
+	// first response, before appending into AvailableBuffer.
+	if w.wire.Cap() == 0 {
+		w.wire.Grow(256)
+	}
+	const okLine = "HTTP/1.1 200 OK\r\n"
+	_, customDate := w.header["Date"]
 	b := w.wire.AvailableBuffer()
-	b = append(b, "HTTP/1.1 "...)
-	b = strconv.AppendInt(b, int64(status), 10)
-	b = append(b, ' ')
-	b = append(b, http.StatusText(status)...)
-	b = append(b, "\r\n"...)
-	if _, ok := w.header["Date"]; !ok {
-		now := time.Now()
-		if now.Unix() != w.second || len(w.date) == 0 {
-			w.second = now.Unix()
-			w.date = now.UTC().AppendFormat(w.date[:0], http.TimeFormat)
-		}
-		b = append(b, "Date: "...)
-		b = append(b, w.date...)
+	if status != http.StatusOK || customDate {
+		b = append(b, "HTTP/1.1 "...)
+		b = strconv.AppendInt(b, int64(status), 10)
+		b = append(b, ' ')
+		b = append(b, http.StatusText(status)...)
 		b = append(b, "\r\n"...)
+	}
+	if !customDate {
+		now := time.Now()
+		if now.Unix() != w.second || len(w.okPrefix) == 0 {
+			w.second = now.Unix()
+			if w.okPrefix == nil {
+				w.okPrefix = make([]byte, 0, 64)
+			}
+			prefix := append(w.okPrefix[:0], okLine+"Date: "...)
+			prefix = now.UTC().AppendFormat(prefix, http.TimeFormat)
+			w.okPrefix = append(prefix, "\r\n"...)
+		}
+		prefix := w.okPrefix
+		if status != http.StatusOK {
+			prefix = prefix[len(okLine):]
+		}
+		b = append(b, prefix...)
 	}
 	w.wire.Write(b)
 	if len(w.header) == 0 {

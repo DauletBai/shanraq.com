@@ -241,3 +241,38 @@ func TestOwnedHeaderSlots(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestHeaderStorage(t *testing.T) {
+	fields := []string{"Accept: application/json", "Accept-Encoding: gzip", "Accept-Language: en", "User-Agent: test"}
+	wire := "Host: test\r\n"
+	for n := 0; n <= len(fields); n++ {
+		if n > 0 {
+			wire += fields[n-1] + "\r\n"
+		}
+		for _, target := range []string{"/items/1?sort=id", "/items/a%2Fb"} {
+			raw := "GET " + target + " HTTP/1.1\r\n" + wire + "\r\n"
+			var h headerBlock
+			reader := bufio.NewReader(strings.NewReader(strings.Repeat(raw, 3)))
+			want, err := h.read(reader)
+			if err != nil || h.n != n || h.wire != wire+"\r\n" {
+				t.Fatalf("learn %d: %v", n, err)
+			}
+			first, err := h.read(reader)
+			if err != nil || !reflect.DeepEqual(first, want) {
+				t.Fatalf("first %d: %v", n, err)
+			}
+			for key, values := range first.Header {
+				if len(values) != 1 || cap(values) != 1 {
+					t.Fatalf("shared header capacity for %s", key)
+				}
+				values[0] = "changed"
+			}
+			first.Header.Set("Private", "yes")
+			first.URL.Path = "/changed"
+			next, err := h.read(reader)
+			if err != nil || !reflect.DeepEqual(next, want) || first.URL.Path != "/changed" {
+				t.Fatalf("request alias at %d: %v", n, err)
+			}
+		}
+	}
+}
