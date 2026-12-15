@@ -79,7 +79,10 @@ perf-routing:
 perf-generated:
 	bash scripts/perf/generated.sh
 
-.PHONY: perf-tail perf-phases perf-soak perf-scheduler
+.PHONY: perf-tail perf-phases perf-soak perf-scheduler perf-transport
+perf-transport:
+	bash scripts/perf/tail.sh --transport
+
 perf-scheduler:
 	bash scripts/perf/scheduler.sh
 

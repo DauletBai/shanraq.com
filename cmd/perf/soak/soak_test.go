@@ -17,7 +17,7 @@ func TestSchedule(t *testing.T) {
 	if err := cfg.validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []config{{1, 2, 1, false}, {1, 0, 1, false}, {300, 257, 1, false}, {100001, 1, 1, false}, {1, 1, 0, false}, {1, 1, 721, false}} {
+	for _, bad := range []config{{1, 1, 1, true, true}, {1, 2, 1, false, false}, {1, 0, 1, false, false}, {300, 257, 1, false, false}, {100001, 1, 1, false, false}, {1, 1, 0, false, false}, {1, 1, 721, false, false}} {
 		if bad.validate() == nil {
 			t.Fatalf("accepted %+v", bad)
 		}
@@ -111,7 +111,7 @@ func TestResponseChecks(t *testing.T) {
 			peer.Write([]byte("HTTP/1.1 " + tc.status + "\r\nContent-Length: 128\r\n\r\n" + tc.data))
 		}()
 		c := client{conn, bufio.NewReader(conn), make([]byte, largeSize)}
-		err := c.request(false)
+		err := c.request(false, false)
 		conn.Close()
 		if (err == nil) != tc.valid {
 			t.Fatalf("unexpected result %v", err)

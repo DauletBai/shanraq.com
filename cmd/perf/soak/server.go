@@ -22,6 +22,7 @@ import (
 )
 
 const largeSize = 256 << 10
+const textSize = 32 << 10
 
 // Only the child samples the runtime. The generator has its own heap and GC.
 type snapshot struct {
@@ -42,8 +43,12 @@ func serve() error {
 	}
 	defer ln.Close()
 	payload := bytes.Repeat([]byte("x"), largeSize)
+	text := string(payload[:textSize])
+	monitored := observe.New(observe.Options{}).Measure(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, text) }))
 	s := &readhttp.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/large" {
+		if r.URL.Path == "/text" {
+			monitored.ServeHTTP(w, r)
+		} else if r.URL.Path == "/large" {
 			w.Write(payload)
 		} else {
 			w.Write(payload[:128])

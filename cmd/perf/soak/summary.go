@@ -65,7 +65,7 @@ func (r report) summary(out io.Writer) {
 			}
 		}
 	}
-	fmt.Fprintf(out, "%s at %d scheduled req/s, %d connections, mixed=%t\n", time.Duration(len(r.Windows))*interval, r.Config.Rate, r.Config.Workers, r.Config.Mixed)
+	fmt.Fprintf(out, "%s at %d scheduled req/s, %d connections, mixed=%t, text=%t\n", time.Duration(len(r.Windows))*interval, r.Config.Rate, r.Config.Workers, r.Config.Mixed, r.Config.Text)
 	fmt.Fprintf(out, "%d verified, %d missed (%.3f%%)\n", verified, missed, 100*float64(missed)/float64(verified+missed))
 	if len(p99) > 0 {
 		fmt.Fprintf(out, "Across %d nonempty windows, median scheduled p99 %.1f µs, p99.9 %.1f µs, RTT p99 %.1f µs\n", len(p99), median(p99), median(p999), median(rtt))

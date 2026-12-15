@@ -20,6 +20,7 @@ const (
 )
 
 var (
+	textRequest  = []byte("GET /text HTTP/1.1\r\nHost: test\r\n\r\n")
 	smallRequest = []byte("GET /small HTTP/1.1\r\nHost: test\r\n\r\n")
 	largeRequest = []byte("GET /large HTTP/1.1\r\nHost: test\r\n\r\n")
 	expected     = bytes.Repeat([]byte("x"), largeSize)
@@ -31,9 +32,11 @@ type client struct {
 	buf    []byte
 }
 
-func (c client) request(large bool) error {
+func (c client) request(large, text bool) error {
 	req, want := smallRequest, expected[:128]
-	if large {
+	if text {
+		req, want = textRequest, expected[:textSize]
+	} else if large {
 		req, want = largeRequest, expected
 	}
 	if _, err := c.Write(req); err != nil {
@@ -87,7 +90,7 @@ func (cfg config) send(ctx context.Context, c client, w int, b *batch) error {
 			b.slots[i] = transfer{lag: lag}
 			continue
 		}
-		if err := c.request(cfg.large(i)); err != nil {
+		if err := c.request(cfg.large(i), cfg.Text); err != nil {
 			return err
 		}
 		b.slots[i] = transfer{lag, time.Since(start)}
@@ -126,7 +129,7 @@ func (cfg config) measure(parent context.Context, addr string, sample func() (sn
 			return err
 		}
 		start := time.Now()
-		if err := c.request(false); err != nil {
+		if err := c.request(false, cfg.Text); err != nil {
 			return err
 		}
 		if w == 0 {
