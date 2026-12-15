@@ -223,3 +223,28 @@ func TestReadiness(t *testing.T) {
 		}
 	})
 }
+
+func TestRequestMetadataLifetime(t *testing.T) {
+	type key struct{}
+	parent, cancel := context.WithCancelCause(context.WithValue(t.Context(), key{}, "parent"))
+	defer cancel(nil)
+	var child context.Context
+	r := httptest.NewRequestWithContext(parent, "GET", "/", nil)
+	w := httptest.NewRecorder()
+	monitor(io.Discard).HTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		child = r.Context()
+		id := observe.RequestID(child)
+		if id == "" || child.Value(key{}) != "parent" || id != w.Header().Get("X-Request-ID") {
+			t.Fatal("missing metadata")
+		}
+		w.Header()["X-Request-Id"][0] = "changed"
+		if observe.RequestID(child) != id {
+			t.Fatal("mutable request ID")
+		}
+	})).ServeHTTP(w, r)
+	cause := errors.New("shutdown")
+	cancel(cause)
+	if context.Cause(child) != cause || child.Err() != context.Canceled || observe.RequestID(parent) != "" {
+		t.Fatal("lost cancellation or modified parent")
+	}
+}

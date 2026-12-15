@@ -1,0 +1,29 @@
+package main
+
+import (
+	"net/http"
+
+	"shanraq.com"
+	"shanraq.com/config"
+	"shanraq.com/view"
+)
+
+const catalog = "<h1>Products</h1>"
+
+func productHandler() http.Handler {
+	mux := new(shanraq.Mux)
+	mountProducts(mux)
+	mux.HandleFunc("GET /catalog", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(catalog))
+	})
+	return shanraq.Handler(config.HTTP{}, view.WithNotFound(mux, http.NotFoundHandler()))
+}
+
+func benchmarkCases() ([]workload, workload, error) {
+	tests, probe, err := productCases()
+	if err != nil {
+		return nil, workload{}, err
+	}
+	return append(tests, workload{name: "browser", path: "/catalog", media: "text/html", want: catalog}), probe, nil
+}

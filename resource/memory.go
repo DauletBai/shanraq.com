@@ -11,6 +11,7 @@ type Memory[T, Input any] struct {
 	mu    sync.RWMutex
 	next  int64
 	rows  map[int64]T
+	ids   []int64 // Ascending creation order. Deleted IDs are skipped until compaction.
 	build func(int64, Input) T
 }
 
@@ -25,18 +26,28 @@ func (m *Memory[T, Input]) List(ctx context.Context, after int64, limit int) ([]
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ids := make([]int64, 0, len(m.rows))
-	for id := range m.rows {
-		if id > after {
-			ids = append(ids, id)
+	ids := m.ids
+	if after > 0 {
+		i, found := slices.BinarySearch(ids, after)
+		if found {
+			i++
+		}
+		ids = ids[i:]
+	}
+	size := min(len(ids), len(m.rows), max(limit, 0))
+	rows := make([]T, 0, size)
+	for _, id := range ids {
+		if len(rows) == size {
+			break
+		}
+		if row, ok := m.rows[id]; ok {
+			rows = append(rows, row)
 		}
 	}
-	slices.Sort(ids)
-	rows := make([]T, min(len(ids), max(limit, 0)))
-	for i, id := range ids[:len(rows)] {
-		rows[i] = m.rows[id]
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	return rows, nil
+	return rows[:len(rows):len(rows)], nil
 }
 
 func (m *Memory[T, Input]) Get(ctx context.Context, id int64) (T, error) {
@@ -63,6 +74,7 @@ func (m *Memory[T, Input]) Create(ctx context.Context, in Input) (T, error) {
 	m.next++
 	v := m.build(m.next, in)
 	m.rows[m.next] = v
+	m.ids = append(m.ids, m.next)
 	return v, nil
 }
 
@@ -91,6 +103,19 @@ func (m *Memory[T, Input]) Delete(ctx context.Context, id int64) error {
 		return ErrNotFound
 	}
 	delete(m.rows, id)
+	// Rebuild only after at least half the index has been deleted. This
+	// bounds gaps under churn without shifting the tail for every delete.
+	if len(m.rows) == 0 {
+		m.ids = nil
+	} else if len(m.rows) <= len(m.ids)/2 {
+		live := make([]int64, 0, len(m.rows))
+		for _, key := range m.ids {
+			if _, ok := m.rows[key]; ok {
+				live = append(live, key)
+			}
+		}
+		m.ids = live
+	}
 	return nil
 }
 

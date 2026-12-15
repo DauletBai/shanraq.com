@@ -39,6 +39,10 @@ func Register[T, Input any](mux shanraq.Registrar, base string, store Store[T, I
 		return in, err
 	}
 	mux.Handle("GET "+base, respond.Encoded(200, func(r *http.Request) ([]T, error) {
+		const defaultLimit = 50
+		if r.URL.RawQuery == "" {
+			return store.List(r.Context(), 0, defaultLimit)
+		}
 		q := r.URL.Query()
 		var after int64
 		var err error
@@ -48,7 +52,7 @@ func Register[T, Input any](mux shanraq.Registrar, base string, store Store[T, I
 		if err != nil || after < 0 {
 			return nil, &shanraq.Problem{Status: 400, Code: "invalid_after"}
 		}
-		limit := 50
+		limit := defaultLimit
 		if q.Has("limit") {
 			limit, err = strconv.Atoi(q.Get("limit"))
 		}

@@ -77,9 +77,10 @@ func Register[T, Input any](a *API, name string, store Store[T, Input], read fun
 	base := "/api/" + a.version + "/" + name
 	fields := append([]Field[T]{Column("id", id)}, columns...)
 	describe(a, base, name, fields)
+	query := routeQuery(base, fields, id)
 	a.mux.Handle("GET "+base, respond.Encoded(200, func(r *http.Request) (Page[T], error) {
 		var page Page[T]
-		q, err := parse(r.URL.RawQuery, base, fields, id)
+		q, err := query(r.URL.RawQuery)
 		if err != nil {
 			return page, err
 		}

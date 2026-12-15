@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 
 	"shanraq.com/resource"
@@ -71,5 +72,61 @@ func TestMemorySearchPagination(t *testing.T) {
 				t.Errorf("IDs across pages = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+func TestRouteQueryParity(t *testing.T) {
+	const path = "/api/v1/products"
+	read := routeQuery(path, columns, key)
+	for _, raw := range []string{"", "limit=1", "limit=100", "limit=001", "limit=0001", "limit=+1", "limit=%2B1", "limit=1&limit=2", "limit=10;", "limit=101", "limit=0", "limit=", "limit=%", "limit=2&sort=-name", "filter[active]=false", "cursor=", ""} {
+		got, err := read(raw)
+		want, parseErr := parse(raw, path, columns, key)
+		if !reflect.DeepEqual(err, parseErr) {
+			t.Fatalf("%q: got %v, want %v", raw, err, parseErr)
+		}
+		if err != nil {
+			continue
+		}
+		sql, args := got.PostgreSQL()
+		expected, params := want.PostgreSQL()
+		if sql != expected || !reflect.DeepEqual(args, params) || got.position != want.position {
+			t.Fatalf("%q: %s %v %+v, want %s %v %+v", raw, sql, args, got.position, expected, params, want.position)
+		}
+	}
+}
+
+func TestIDCursorAcrossDeletes(t *testing.T) {
+	ctx := t.Context()
+	store := Memory[record, record]{resource.NewMemory(func(id int64, in record) record { in.ID = id; return in })}
+	for range 8 {
+		if _, err := store.Create(ctx, record{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := routeQuery("/api/v1/products", columns, key)
+	q, err := read("limit=2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := store.Search(ctx, q)
+	if err != nil || len(rows) != 3 || rows[2].ID != 3 {
+		t.Fatal(rows, err)
+	}
+	next, err := q.next(rows[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{1, 2, 4, 6} {
+		if err := store.Delete(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q, err = read("cursor=" + next + "&limit=3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err = store.Search(ctx, q)
+	if err != nil || len(rows) != 4 || rows[0].ID != 3 || rows[1].ID != 5 || rows[2].ID != 7 || rows[3].ID != 8 {
+		t.Fatal(rows, err)
 	}
 }

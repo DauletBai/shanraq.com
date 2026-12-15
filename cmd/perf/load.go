@@ -53,6 +53,9 @@ func (c activeCase) request(ctx context.Context, client *http.Client) error {
 	if c.test.body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
+	if c.test.media == "text/html" {
+		r.Header.Set("Accept", "text/html")
+	}
 	resp, err := client.Do(r)
 	if err != nil {
 		return err

@@ -24,7 +24,12 @@ func BenchmarkGenerated(b *testing.B) {
 	h := productHandler()
 	for _, tc := range tests {
 		b.Run(tc.name, func(b *testing.B) {
-			r := httptest.NewRequest("GET", tc.path, nil)
+			base := httptest.NewRequest("GET", tc.path, nil)
+			if tc.media == "text/html" {
+				base.Header.Set("Accept", "text/html")
+			}
+			r := new(http.Request)
+			*r = *base
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, r)
 			if rec.Code != 200 || rec.Body.String() != tc.want {
@@ -33,6 +38,7 @@ func BenchmarkGenerated(b *testing.B) {
 			w := sink{make(http.Header)}
 			b.ReportAllocs()
 			for b.Loop() {
+				*r = *base
 				clear(w.header)
 				h.ServeHTTP(w, r)
 			}

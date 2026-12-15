@@ -36,9 +36,20 @@ func New(opts Options) *Monitor {
 }
 
 type requestKey struct{}
+
+// Keep the immutable metadata and its context in one allocation. Parent
+// deadlines, cancellation and unrelated keys must remain visible.
 type requestInfo struct {
+	context.Context
 	id     string
 	logger *slog.Logger
+}
+
+func (info *requestInfo) Value(key any) any {
+	if _, ok := key.(requestKey); ok {
+		return info
+	}
+	return info.Context.Value(key)
 }
 
 // RequestID returns the server-generated identifier or an empty string.
@@ -75,7 +86,7 @@ func (m *Monitor) wrap(next http.Handler, full bool) http.Handler {
 		if full {
 			id = rand.Text()
 			w.Header()["X-Request-Id"] = []string{id}
-			r = r.WithContext(context.WithValue(r.Context(), requestKey{}, &requestInfo{id, m.logger}))
+			r = r.WithContext(&requestInfo{Context: r.Context(), id: id, logger: m.logger})
 		}
 		rec := &response{ResponseWriter: w}
 		m.counters.active.Add(1)

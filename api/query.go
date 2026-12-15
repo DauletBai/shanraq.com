@@ -102,6 +102,28 @@ type Query[T any] struct {
 	key      any
 }
 
+// Build the unfiltered cursor scope once per route. A page size does not
+// participate in that scope. Delegate all other syntax to the full parser.
+func routeQuery[T any](path string, fields []Field[T], id func(T) int64) func(string) (Query[T], error) {
+	defaults, err := parse("", path, fields, id)
+	if err != nil {
+		panic(err)
+	}
+	return func(raw string) (Query[T], error) {
+		if raw == "" {
+			return defaults, nil
+		}
+		if size, ok := strings.CutPrefix(raw, "limit="); ok && len(size) <= 3 {
+			if n, err := strconv.ParseUint(size, 10, 8); err == nil && n >= 1 && n <= resource.MaxPageSize {
+				q := defaults
+				q.limit = int(n)
+				return q, nil
+			}
+		}
+		return parse(raw, path, fields, id)
+	}
+}
+
 func parse[T any](raw, path string, fields []Field[T], id func(T) int64) (Query[T], error) {
 	q := Query[T]{id: id, limit: 50}
 	params, err := url.ParseQuery(raw)
@@ -176,6 +198,11 @@ func (q Query[T]) next(row T) (string, error) {
 type Memory[T, Input any] struct{ *resource.Memory[T, Input] }
 
 func (m Memory[T, Input]) Search(ctx context.Context, q Query[T]) ([]T, error) {
+	// Store.List already returns server-assigned IDs in ascending order.
+	// Include one extra row for the continuation token.
+	if q.order.name == "id" && !q.desc && len(q.filters) == 0 {
+		return m.List(ctx, q.position.ID, q.limit+1)
+	}
 	rows, err := m.Snapshot(ctx)
 	if err != nil {
 		return nil, err

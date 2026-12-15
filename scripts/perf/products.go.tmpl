@@ -1,0 +1,50 @@
+package main
+
+import (
+	"context"
+	"encoding/json/v2"
+	"strconv"
+
+	"example.com/compare/internal/products"
+	"shanraq.com"
+	"shanraq.com/api"
+)
+
+func product(i int) products.Input {
+	return products.Input{Name: "Tea \"Алматы\" " + strconv.Itoa(i), PriceTiyn: int64(i) * 65000, Active: i%2 == 1}
+}
+
+func mountProducts(mux shanraq.Registrar) {
+	store := products.NewMemory()
+	for i := 1; i <= 20; i++ {
+		if _, err := store.Create(context.Background(), product(i)); err != nil {
+			panic(err)
+		}
+	}
+	products.Mount(mux, api.New(mux, "Benchmark", "v1"), store)
+}
+
+func benchmarkServer(name string) target { return jsonTarget(name, productHandler()) }
+
+// Only the client marshals the expected bytes. Keep server startup cold.
+func productCases() ([]workload, workload, error) {
+	rows := make([]products.Model, 20)
+	for i := range rows {
+		rows[i] = products.Model{ID: int64(i + 1), Input: product(i + 1)}
+	}
+	tests := []workload{
+		{name: "record", path: "/api/products/1"},
+		{name: "list", path: "/api/products"},
+		{name: "page", path: "/api/v1/products?limit=20"},
+		{name: "probe", path: "/api/products/2"},
+	}
+	for i, v := range []any{rows[0], rows, api.Page[products.Model]{Items: rows}, rows[1]} {
+		data, err := json.Marshal(v)
+		if err != nil {
+			return nil, workload{}, err
+		}
+		tests[i].want = string(data)
+		tests[i].media = "application/json"
+	}
+	return tests[:3], tests[3], nil
+}
