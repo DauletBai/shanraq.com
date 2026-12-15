@@ -69,6 +69,7 @@ func run() error {
 		return edgeCommand(os.Args[2:])
 	}
 	var cfg config
+	resume := flag.Bool("resume", false, "allow TLS 1.3 session resumption across generator preflights")
 	target := flag.String("connect", "", "private IPv4:port of a soak edge")
 	cert := flag.String("cert", "", "trusted benchmark certificate for -connect")
 	flag.IntVar(&cfg.Rate, "rate", 20000, "scheduled requests per second")
@@ -98,6 +99,9 @@ func run() error {
 		Procs: runtime.GOMAXPROCS(0), StartedUTC: time.Now().UTC().Format(time.RFC3339),
 	}
 	r.Revision = revision()
+	if *resume && *target == "" {
+		return errors.New("-resume needs -connect and -cert")
+	}
 	if (*target == "") != (*cert == "") || (*target != "" && *serverProcs != 0) {
 		return errors.New("use -connect and -cert together, without -server-procs")
 	}
@@ -107,7 +111,7 @@ func run() error {
 	defer cancel()
 	var err error
 	if *target != "" {
-		err = cfg.network(ctx, *target, *cert, &r)
+		err = cfg.network(ctx, *target, *cert, *resume, &r)
 	} else {
 		err = child(ctx, *serverProcs, func(addr string, sample func() (snapshot, error)) error {
 			return cfg.measure(ctx, addr, sample, &r)

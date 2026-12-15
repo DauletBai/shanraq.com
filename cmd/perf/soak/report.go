@@ -9,11 +9,19 @@ import (
 	"shanraq.com/observe"
 )
 
+// Exclude the first cold connection from both distributions.
+type handshakes struct {
+	Cache             bool
+	Full, Resumed     int
+	FullUS, ResumedUS latency
+}
+
 type report struct {
-	TCPUS                              float64   `json:",omitempty"`
-	TLSUS                              float64   `json:",omitempty"`
-	ConnectUS                          float64   `json:",omitempty"`
-	Edge                               *edgeInfo `json:",omitempty"`
+	Handshakes                         *handshakes `json:",omitempty"`
+	TCPUS                              float64     `json:",omitempty"`
+	TLSUS                              float64     `json:",omitempty"`
+	ConnectUS                          float64     `json:",omitempty"`
+	Edge                               *edgeInfo   `json:",omitempty"`
 	ServerProcs                        int
 	Config                             config
 	Revision, Go, Platform, StartedUTC string
@@ -24,6 +32,7 @@ type report struct {
 }
 
 type window struct {
+	UpstreamDials                        uint64    `json:",omitempty"`
 	TCP                                  *tcpStats `json:",omitempty"`
 	ClientScheduler, ServerScheduler     observe.SchedulerStats
 	AnalysisUS                           float64
@@ -108,7 +117,8 @@ func selectBuckets(data []time.Duration, ranks *[4]int) []time.Duration {
 
 func (cfg config) summarize(b *batch, before, after snapshot) window {
 	result := window{
-		HeapBytes: after.Heap, LiveBytes: after.Live, AllocatedBytes: after.Allocated - before.Allocated,
+		UpstreamDials: after.UpstreamDials - before.UpstreamDials,
+		HeapBytes:     after.Heap, LiveBytes: after.Live, AllocatedBytes: after.Allocated - before.Allocated,
 		Goroutines: after.Goroutines, GC: after.Cycles - before.Cycles, PauseUS: micros(after.Pause - before.Pause),
 		TCP: delta(before.TCP, after.TCP),
 	}

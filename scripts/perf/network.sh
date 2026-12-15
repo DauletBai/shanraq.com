@@ -33,10 +33,12 @@ for backend in standard read; do
   done
   [[ "$addr" == 127.0.0.1:* ]] || { echo "Edge did not start" >&2; exit 1; }
   path="bin/perf/network-$backend.json"
-  "$tmp/soak" -connect "$addr" -cert "$tmp/cert.pem" -json -rate 1000 -workers 8 -windows 1 -out "$path"
+  "$tmp/soak" -connect "$addr" -cert "$tmp/cert.pem" -resume -json -rate 1000 -workers 8 -windows 1 -out "$path"
   "$tmp/soak" -report "$path" > "$tmp/replay.txt"
   grep -Fq "$backend backend" "$tmp/replay.txt"
   grep -Fq "TLS handshake" "$tmp/replay.txt"
+  grep -Fq "7 resumed" "$tmp/replay.txt"
+  grep -Fq "Upstream keep-alive" "$tmp/replay.txt"
   kill "$pid"
   wait "$pid"
   pid=

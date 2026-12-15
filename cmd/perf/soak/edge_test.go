@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -90,62 +89,53 @@ func testPair(t *testing.T) (tls.Certificate, *tls.Config) {
 
 func TestEdge(t *testing.T) {
 	for _, backend := range []string{"read", "standard"} {
-		t.Run(backend, func(t *testing.T) {
-			ln, err := net.Listen("tcp4", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer ln.Close()
-			pair, tc := testPair(t)
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			done := make(chan error, 1)
-			go func() {
-				done <- serveEdge(ctx, peerListener{ln, netip.MustParseAddr("127.0.0.1")}, pair, backend, true)
-			}()
-			c, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp4", ln.Addr().String(), tc)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer c.Close()
-			c.SetDeadline(time.Now().Add(5 * time.Second))
-			cl := client{c, bufio.NewReader(c), make([]byte, largeSize)}
-			for _, cfg := range []config{{Workers: 1, JSON: true}, {Workers: 1, Text: true}, {Workers: 1, Mixed: true}} {
-				for i := 0; i < 2; i++ {
-					if err := cfg.request(cl, i); err != nil {
-						t.Fatal(err)
+		for _, noReuse := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/noReuse=%t", backend, noReuse), func(t *testing.T) {
+				ln, err := net.Listen("tcp4", "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer ln.Close()
+				pair, tc := testPair(t)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := make(chan error, 1)
+				go func() {
+					done <- serveEdge(ctx, peerListener{ln, netip.MustParseAddr("127.0.0.1")}, pair, edgeOptions{backend: backend, pooled: true, noReuse: noReuse})
+				}()
+				c, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp4", ln.Addr().String(), tc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer c.Close()
+				c.SetDeadline(time.Now().Add(5 * time.Second))
+				cl := client{c, bufio.NewReader(c), make([]byte, largeSize)}
+				for _, cfg := range []config{{Workers: 1, JSON: true}, {Workers: 1, Text: true}, {Workers: 1, Mixed: true}} {
+					for i := 0; i < 2; i++ {
+						if err := cfg.request(cl, i); err != nil {
+							t.Fatal(err)
+						}
 					}
 				}
-			}
-			fmt.Fprint(c, "GET /_soak/sample HTTP/1.1\r\nHost: test\r\n\r\n")
-			res, err := http.ReadResponse(cl.reader, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var v reading
-			err = json.NewDecoder(res.Body).Decode(&v)
-			res.Body.Close()
-			if err != nil || v.Edge.Backend != backend || !v.Edge.Pooled || v.Stats.Procs < 1 || len(v.Stats.Ends) > 0 {
-				t.Fatal(v, err)
-			}
-			cancel()
-			if err := <-done; err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
-}
-
-func TestCopyBufferLimit(t *testing.T) {
-	p := make(copyBuffers, 1)
-	b := p.Get()
-	if len(b) != 32<<10 {
-		t.Fatal(len(b))
-	}
-	b[0] = 1
-	p.Put(b)
-	p.Put(make([]byte, len(b)))
-	if len(p) != 1 || !bytes.Equal(p.Get(), b) {
-		t.Fatal("buffer not retained")
+				fmt.Fprint(c, "GET /_soak/sample HTTP/1.1\r\nHost: test\r\n\r\n")
+				res, err := http.ReadResponse(cl.reader, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var v reading
+				err = json.NewDecoder(res.Body).Decode(&v)
+				res.Body.Close()
+				if err != nil || v.Edge.Backend != backend || !v.Edge.Pooled || v.Stats.Procs < 1 || len(v.Stats.Ends) > 0 {
+					t.Fatal(v, err)
+				}
+				if n := v.Stats.UpstreamDials; n == 0 || (noReuse && n != 6) || (!noReuse && n >= 6) {
+					t.Fatalf("unexpected upstream dial count %d", n)
+				}
+				cancel()
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
 	}
 }

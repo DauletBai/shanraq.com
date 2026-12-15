@@ -3,11 +3,13 @@ package dev
 import (
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPreview(t *testing.T) {
@@ -113,4 +115,46 @@ func TestSplitDiagnostic(t *testing.T) {
 	if hint != "views/pages/home.html:17" || log.String() != input {
 		t.Fatal(hint)
 	}
+}
+
+func TestPreviewConnectionLifetime(t *testing.T) {
+	closed := make(chan struct{}, 2)
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, r.RemoteAddr)
+	}))
+	s.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateClosed {
+			select {
+			case closed <- struct{}{}:
+			default:
+			}
+		}
+	}
+	s.Start()
+	defer s.Close()
+	p := new(preview)
+	app := &process{addr: s.Listener.Addr().String()}
+	p.replace(1, app, "", "")
+	request := func() string {
+		rec := httptest.NewRecorder()
+		p.ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/api/items", nil))
+		if rec.Code != 200 || rec.Body.Len() == 0 {
+			t.Fatalf("response %d %q", rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	first := request()
+	if request() != first {
+		t.Fatal("idle connection was not reused")
+	}
+	p.replace(2, app, "", "")
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("previous revision kept an idle connection")
+	}
+	if request() == first {
+		t.Fatal("new revision reused a retired connection")
+	}
+	p.replace(3, nil, "stopped", "")
 }

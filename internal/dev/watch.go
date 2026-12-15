@@ -90,6 +90,7 @@ func watch(ctx context.Context, pkg, dir, addr string) error {
 	fmt.Printf("Shanraq dev · http://%s · Ctrl+C to stop\n", tcp)
 	var active *process
 	defer func() {
+		front.replace(0, nil, "", "")
 		if active != nil {
 			active.stop()
 		}

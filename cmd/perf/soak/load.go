@@ -205,6 +205,9 @@ func (cfg config) runLoad(parent context.Context, dial func(context.Context) (ne
 		if err != nil {
 			return err
 		}
+		if after.UpstreamDials < before.UpstreamDials || after.Allocated < before.Allocated || after.Cycles < before.Cycles {
+			return fmt.Errorf("server counters reset during measurement")
+		}
 		clientStats := probe.Sample()
 		if n+2 <= cfg.Windows {
 			queue(n + 2)

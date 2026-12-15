@@ -19,37 +19,25 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"shanraq.com"
 	settings "shanraq.com/config"
+	"shanraq.com/internal/proxy"
 	"shanraq.com/readhttp"
 )
 
 const testName = "shanraq-soak.test"
 
-// Retain at most 2 MiB between proxy transfers. The unpooled control
-// uses the standard reverse proxy's per-response copy buffer.
-type copyBuffers chan []byte
-
-func (p copyBuffers) Get() []byte {
-	select {
-	case b := <-p:
-		return b
-	default:
-		return make([]byte, 32<<10)
-	}
-}
-
-func (p copyBuffers) Put(b []byte) {
-	select {
-	case p <- b:
-	default:
-	}
+type edgeOptions struct {
+	backend         string
+	pooled, noReuse bool
 }
 
 type edgeInfo struct {
+	Upstream                                string `json:",omitempty"`
 	Pooled                                  bool
 	Backend, Platform, Go, Revision, Kernel string
 }
@@ -97,6 +85,7 @@ func edgeCommand(args []string) error {
 	cert := f.String("cert", "", "benchmark TLS certificate")
 	key := f.String("key", "", "benchmark TLS private key")
 	backend := f.String("backend", "read", "loopback backend (read or standard)")
+	noReuse := f.Bool("no-reuse", false, "open a new upstream connection per request for a control run")
 	unpooled := f.Bool("unpooled", false, "disable reuse of proxy copy buffers for a control run")
 	ttl := f.Duration("ttl", 10*time.Minute, "maximum lifetime (up to 2 hours)")
 	if err := f.Parse(args); err != nil {
@@ -123,12 +112,12 @@ func edgeCommand(args []string) error {
 		return err
 	}
 	defer ln.Close()
-	return serveEdge(ctx, peerListener{ln, ip}, pair, *backend, !*unpooled)
+	return serveEdge(ctx, peerListener{ln, ip}, pair, edgeOptions{backend: *backend, pooled: !*unpooled, noReuse: *noReuse})
 }
 
 // Both backends receive the same production middleware and proxy traffic.
 // The experimental server never binds to the benchmark network.
-func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, backend string, pooled bool) error {
+func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, opts edgeOptions) error {
 	local, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -139,28 +128,41 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, backe
 		Serve(net.Listener) error
 		Close() error
 	} = &readhttp.Server{Handler: h}
-	if backend == "standard" {
+	if opts.backend == "standard" {
 		app = &http.Server{Handler: h, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 15 * time.Second}
 	}
 	defer app.Close()
+	var dials atomic.Uint64
+	var dialer net.Dialer
 	transport := &http.Transport{
+		DisableKeepAlives: opts.noReuse,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			conn, err := dialer.DialContext(ctx, network, addr)
+			if err == nil {
+				dials.Add(1)
+			}
+			return conn, err
+		},
 		DisableCompression: true, MaxIdleConnsPerHost: 256, MaxConnsPerHost: 256,
 		IdleConnTimeout: 12 * time.Second, ResponseHeaderTimeout: 5 * time.Second,
 	}
 	defer transport.CloseIdleConnections()
 	target := &url.URL{Scheme: "http", Host: local.Addr().String()}
-	proxy := &httputil.ReverseProxy{Transport: transport, Rewrite: func(p *httputil.ProxyRequest) {
+	rp := &httputil.ReverseProxy{Transport: transport, Rewrite: func(p *httputil.ProxyRequest) {
 		p.SetURL(target)
 		p.Out.Host = p.In.Host
 		p.SetXForwarded()
 	}}
-	if pooled {
-		proxy.BufferPool = make(copyBuffers, 64)
+	if opts.pooled {
+		rp.BufferPool = make(proxy.Buffers, 64)
 	}
 	kernel, _ := os.ReadFile("/proc/sys/kernel/osrelease")
 	info := edgeInfo{
-		Pooled: pooled, Backend: backend, Platform: runtime.GOOS + "/" + runtime.GOARCH,
+		Upstream: "keep-alive", Pooled: opts.pooled, Backend: opts.backend, Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		Go: runtime.Version(), Revision: revision(), Kernel: strings.TrimSpace(string(kernel)),
+	}
+	if opts.noReuse {
+		info.Upstream = "close"
 	}
 	sample := sampler()
 	var mu sync.Mutex
@@ -172,10 +174,11 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, backe
 		// Independent clocks cannot establish per-request GC overlap.
 		v.Ends = nil
 		v.TCP = readTCP()
+		v.UpstreamDials = dials.Load()
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(reading{info, v})
 	})
-	mux.Handle("GET /", proxy)
+	mux.Handle("GET /", rp)
 	srv := &http.Server{
 		Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second,
 		IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16 << 10,
@@ -187,7 +190,7 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, backe
 	done := make(chan error, 2)
 	go func() { done <- app.Serve(local) }()
 	go func() { done <- srv.Serve(tls.NewListener(ln, srv.TLSConfig)) }()
-	fmt.Printf("Benchmark edge ready at %s (%s)\n", ln.Addr(), backend)
+	fmt.Printf("Benchmark edge ready at %s (%s)\n", ln.Addr(), opts.backend)
 	select {
 	case err := <-done:
 		return err
@@ -204,7 +207,7 @@ func clientTLS(pem []byte) (*tls.Config, error) {
 	return &tls.Config{RootCAs: roots, ServerName: testName, MinVersion: tls.VersionTLS13, NextProtos: []string{"http/1.1"}}, nil
 }
 
-func (cfg config) network(ctx context.Context, addr, cert string, r *report) error {
+func (cfg config) network(ctx context.Context, addr, cert string, resume bool, r *report) error {
 	if err := endpoint(addr); err != nil {
 		return err
 	}
@@ -216,6 +219,12 @@ func (cfg config) network(ctx context.Context, addr, cert string, r *report) err
 	if err != nil {
 		return err
 	}
+	// Never share tickets between runs or with the sampling connection.
+	control := tc.Clone()
+	if resume {
+		tc.ClientSessionCache = tls.NewLRUClientSessionCache(1)
+	}
+	var full, resumed []time.Duration
 	// Preflights run sequentially. Preserve the first cold connection
 	// separately from every subsequent worker and the control channel.
 	dial := func(ctx context.Context) (net.Conn, error) {
@@ -233,15 +242,20 @@ func (cfg config) network(ctx context.Context, addr, cert string, r *report) err
 			conn.Close()
 			return nil, err
 		}
+		elapsed := time.Since(connected)
 		if r.ConnectUS == 0 {
 			r.TCPUS = micros(connected.Sub(start))
-			r.TLSUS = micros(time.Since(connected))
+			r.TLSUS = micros(elapsed)
+		} else if c.ConnectionState().DidResume {
+			resumed = append(resumed, elapsed)
+		} else {
+			full = append(full, elapsed)
 		}
 		return c, nil
 	}
 	// Use a separate connection for observations. The first HTTP request
 	// on the edge is still the first preflight on the measured path.
-	tr := &http.Transport{TLSClientConfig: tc, DisableCompression: true, MaxResponseHeaderBytes: 16 << 10}
+	tr := &http.Transport{TLSClientConfig: control, DisableCompression: true, MaxResponseHeaderBytes: 16 << 10}
 	defer tr.CloseIdleConnections()
 	sample := func() (snapshot, error) {
 		deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -267,5 +281,9 @@ func (cfg config) network(ctx context.Context, addr, cert string, r *report) err
 		v.Stats.Remote = true
 		return v.Stats, nil
 	}
-	return cfg.runLoad(ctx, dial, sample, r)
+	if err := cfg.runLoad(ctx, dial, sample, r); err != nil {
+		return err
+	}
+	r.Handshakes = &handshakes{Cache: resume, Full: len(full), Resumed: len(resumed), FullUS: quantiles(full), ResumedUS: quantiles(resumed)}
+	return nil
 }

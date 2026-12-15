@@ -26,6 +26,11 @@ func replay(path string, out io.Writer) error {
 	if len(raw) > limit || json.Unmarshal(raw, &r) != nil || r.Config.validate() != nil || len(r.Windows) != r.Config.Windows {
 		return errors.New("expected a complete soak report up to 4 MiB")
 	}
+	if h := r.Handshakes; h != nil {
+		if r.Edge == nil || h.Full < 0 || h.Full >= r.Config.Workers || h.Resumed != r.Config.Workers-1-h.Full || (!h.Cache && h.Resumed != 0) {
+			return errors.New("TLS preflight count mismatch")
+		}
+	}
 	for _, w := range r.Windows {
 		if w.Missed < 0 || w.Verified < 0 || w.Verified != r.Config.Rate*int(interval/time.Second)-w.Missed {
 			return errors.New("scheduled request count mismatch")
@@ -47,8 +52,10 @@ func (r report) summary(out io.Writer) {
 	var p99, p999, rtt []float64
 	var truncated bool
 	var tcp tcpStats
+	var dials uint64
 	samples := 0
 	for i, w := range r.Windows {
+		dials += w.UpstreamDials
 		if w.TCP != nil {
 			samples++
 			tcp.OutSegs += w.TCP.OutSegs
@@ -74,9 +81,15 @@ func (r report) summary(out io.Writer) {
 	}
 	if r.Edge != nil {
 		fmt.Fprintf(out, "HTTP/1.1 via TLS 1.3 proxy (pooled=%t), %s backend on %s %s, %s %s\n", r.Edge.Pooled, r.Edge.Backend, r.Edge.Platform, r.Edge.Kernel, r.Edge.Go, r.Edge.Revision)
+		if r.Edge.Upstream != "" {
+			fmt.Fprintf(out, "Upstream %s, %d new connections during measured windows\n", r.Edge.Upstream, dials)
+		}
 		if samples == len(r.Windows) {
 			fmt.Fprintf(out, "Server namespace TCP OutSegs %d, RetransSegs %d\n", tcp.OutSegs, tcp.RetransSegs)
 		}
+	}
+	if h := r.Handshakes; h != nil {
+		fmt.Fprintf(out, "After first connection, %d full (median %.1f µs), %d resumed (median %.1f µs)\n", h.Full, h.FullUS.P50, h.Resumed, h.ResumedUS.P50)
 	}
 	if r.ConnectUS > 0 {
 		fmt.Fprintf(out, "First connection %.1f µs, first response after connect %.1f µs\n", r.ConnectUS, r.FirstUS)

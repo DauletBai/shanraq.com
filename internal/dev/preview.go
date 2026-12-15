@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"shanraq.com/assets"
+	"shanraq.com/internal/proxy"
 	"shanraq.com/internal/webpolicy"
 )
 
@@ -44,7 +45,9 @@ func (p *preview) replace(id int, app *process, failure, source string) {
 	v := &revision{id: id, failure: failure, source: source}
 	if app != nil {
 		v.proxy = &httputil.ReverseProxy{
-			Transport: &http.Transport{DisableKeepAlives: true},
+			// Keep connections and scratch buffers local to this revision.
+			Transport:  &http.Transport{MaxIdleConnsPerHost: 16, IdleConnTimeout: 10 * time.Second},
+			BufferPool: make(proxy.Buffers, 16),
 			Rewrite: func(r *httputil.ProxyRequest) {
 				r.Out.URL.Scheme = "http"
 				r.Out.URL.Host = app.addr
@@ -54,7 +57,9 @@ func (p *preview) replace(id int, app *process, failure, source string) {
 			ModifyResponse: v.modify,
 		}
 	}
-	p.current.Store(v)
+	if old := p.current.Swap(v); old != nil && old.proxy != nil {
+		old.proxy.Transport.(*http.Transport).CloseIdleConnections()
+	}
 }
 
 func browser(r *http.Request) bool {
