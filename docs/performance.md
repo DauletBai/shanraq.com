@@ -434,6 +434,88 @@ handler, cancellation and response framing. It excludes application
 middleware, network calls and HTTP client allocations. Each sample uses
 a single connection. Use `make perf-production` for the separate TCP test.
 
+### Lifecycle measurements
+
+[All seven pairs](benchmarks/dea79dc-lifecycle-m2.txt) · 15 December 2026 ·
+Apple M2 · darwin/arm64 · Go 1.27.5 · GOMAXPROCS=4. The baseline was
+`b169976` with the same `readhttp/lifecycle_bench_test.go` as `dea79dc`.
+We alternated the starting build between pairs. The isolated loop uses
+300 ms Go benchmarks. Times and byte counts below are medians.
+
+| Handler | X (ns) | XI (ns) | Time change | X → XI bytes/request |
+| --- | ---: | ---: | ---: | ---: |
+| JSON lookup | 1,036 | 865.5 | −16.5% | 1,040 → 976 |
+| Check `Err()` | 1,045 | 874.7 | −16.3% | 1,040 → 976 |
+| Poll `Done()` | 1,107 | 1,124 | +1.5% | 1,152 → 1,156 |
+| Create and cancel a child | 1,363 | 1,393 | +2.2% | 1,504 → 1,508 |
+
+The direction was consistent across all seven pairs for each handler.
+Handlers polling `Done` or creating children still allocate the standard
+cancellable context and pay a small extra cost for sampling. The Go
+benchmark prints whole allocations per operation. See the separate
+process comparison below for fractional server averages.
+
+The same pairs included the [Read production workload](#production-http-engine).
+Cold measures setup, a first verified request and teardown within an
+existing process. Warm results include four clients and request monitoring.
+
+| TCP workload | X median | XI median | X best | XI best |
+| --- | ---: | ---: | ---: | ---: |
+| Cold (µs) | 260.770 | 231.400 | 242.895 | 227.285 |
+| Warm (requests/s) | 72,495 | 73,490 | 73,381 | 74,367 |
+| Warm with cookie (requests/s) | 70,509 | 71,391 | 71,224 | 71,790 |
+
+Read led in six of seven public warm batches and four of seven with a
+cookie. Client and server together allocated 64 fewer bytes per warm
+request in both cases. The network differences were much smaller than
+the isolated speedup. Keep machine load and scheduling noise in mind.
+
+### Stage XI comparison with Fiber
+
+We ran `make perf-fiber` three times at `dea79dc` on the same Apple M2
+with Go 1.27.5 and GOMAXPROCS=2. Each run used separate client and
+server processes, seven rounds, 500 warmup requests and 10,000 timed
+requests per batch. See the [comparison protocol](#focused-fiber-comparison).
+Open any of the three raw JSON files in the local benchmark viewer.
+
+[Run 1](benchmarks/dea79dc-fiber-m2-1.json) · [Run 2](benchmarks/dea79dc-fiber-m2-2.json) · [Run 3](benchmarks/dea79dc-fiber-m2-3.json)
+
+Each throughput cell shows the median / peak in requests per second
+across all 21 batches for that route and worker count. First response
+includes connection setup and validation. Server memory measurements
+use eight workers and include a small amount of control traffic.
+
+| Route | Server | First response (µs, median) | 1 worker | 8 workers | B/req | Allocations/req |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `/items/42` | Shanraq | 445.3 | 15,577 / 17,977 | 55,439 / 78,757 | 2,274.2 | 20.01 |
+| `/items/42` | Shanraq-Read | 446.2 | 17,984 / 22,032 | 59,833 / 90,800 | 976.7 | 5.13 |
+| `/items/42` | Fiber-v3.7.0 | 535.4 | 18,579 / 21,426 | 81,189 / 91,698 | 48.8 | 3.00 |
+| `/items` | Shanraq | 435.6 | 14,800 / 17,854 | 61,498 / 77,260 | 2,258.0 | 19.01 |
+| `/items` | Shanraq-Read | 432.3 | 17,629 / 21,385 | 72,604 / 90,918 | 952.7 | 4.13 |
+| `/items` | Fiber-v3.7.0 | 543.8 | 16,657 / 19,809 | 65,454 / 88,816 | 289.1 | 3.00 |
+
+The eight-worker medians varied across runs. Each cell below covers
+seven batches. The pooled medians above use all 21 raw samples.
+
+| Route | Server | Run 1 (req/s) | Run 2 (req/s) | Run 3 (req/s) |
+| --- | --- | ---: | ---: | ---: |
+| `/items/42` | Shanraq | 71,885 | 45,948 | 55,439 |
+| `/items/42` | Shanraq-Read | 89,085 | 48,032 | 56,280 |
+| `/items/42` | Fiber-v3.7.0 | 87,098 | 77,640 | 78,716 |
+| `/items` | Shanraq | 71,580 | 45,290 | 46,458 |
+| `/items` | Shanraq-Read | 88,333 | 57,007 | 65,919 |
+| `/items` | Fiber-v3.7.0 | 83,025 | 48,083 | 50,838 |
+
+At eight workers the pooled median for Read was 10.9% higher than
+Fiber's on the list and 26.3% lower on the single record. Read led the
+single-record test in the first run only. The first-run result did not
+hold across repeats. Allocation counts were more stable. Compared with
+the [stage X report](#focused-fiber-comparison), Read went from 7.00 to
+5.13 allocations per lookup and from 6.00 to 4.13 per list. Fiber stayed
+near 3.00 and used fewer bytes on both routes. Use the paired lifecycle
+measurements above to assess the code change. These multi-server runs
+compare the engines under varying machine load.
+
 ## Memory and allocation engineering
 
 The [handler results](benchmarks/a6b0323-allocations.txt) isolate the
