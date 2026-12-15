@@ -1,0 +1,82 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"time"
+)
+
+// Replay only the measured windows. Never mix in preflight or warmup.
+func replay(path string, out io.Writer) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	const limit = 4 << 20
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return err
+	}
+	var r report
+	if len(raw) > limit || json.Unmarshal(raw, &r) != nil || r.Config.validate() != nil || len(r.Windows) != r.Config.Windows {
+		return errors.New("expected a complete soak report up to 4 MiB")
+	}
+	for _, w := range r.Windows {
+		if w.Missed < 0 || w.Verified < 0 || w.Verified != r.Config.Rate*int(interval/time.Second)-w.Missed {
+			return errors.New("scheduled request count mismatch")
+		}
+	}
+	r.summary(out)
+	return nil
+}
+
+func median(v []float64) float64 {
+	slices.Sort(v)
+	return (v[(len(v)-1)/2] + v[len(v)/2]) / 2
+}
+
+func (r report) summary(out io.Writer) {
+	var verified, missed, slow, hits int64
+	var worst, peak int
+	var maxRTT, pause float64
+	var p99, p999, rtt []float64
+	var truncated bool
+	for i, w := range r.Windows {
+		verified += int64(w.Verified)
+		missed += int64(w.Missed)
+		slow += int64(w.Slow)
+		hits += int64(w.SlowWithGCEnd)
+		pause += w.PauseUS
+		truncated = truncated || w.HistoryTruncated
+		if w.Verified > 0 {
+			p99 = append(p99, w.Total.P99)
+			p999 = append(p999, w.Total.P999)
+			rtt = append(rtt, w.RTT.P99)
+			if peak == 0 || w.Total.P99 > r.Windows[peak-1].Total.P99 {
+				peak = i + 1
+			}
+			if worst == 0 || w.RTT.Max > maxRTT {
+				maxRTT, worst = w.RTT.Max, i+1
+			}
+		}
+	}
+	fmt.Fprintf(out, "%s at %d scheduled req/s, %d connections, mixed=%t\n", time.Duration(len(r.Windows))*interval, r.Config.Rate, r.Config.Workers, r.Config.Mixed)
+	fmt.Fprintf(out, "%d verified, %d missed (%.3f%%)\n", verified, missed, 100*float64(missed)/float64(verified+missed))
+	if len(p99) > 0 {
+		fmt.Fprintf(out, "Across %d nonempty windows, median scheduled p99 %.1f µs, p99.9 %.1f µs, RTT p99 %.1f µs\n", len(p99), median(p99), median(p999), median(rtt))
+		w := r.Windows[peak-1]
+		fmt.Fprintf(out, "Worst scheduled p99 %.1f µs in window %d (lag p99 %.1f µs, RTT p99 %.1f µs, %d missed)\n", w.Total.P99, peak, w.Lag.P99, w.RTT.P99, w.Missed)
+		fmt.Fprintf(out, "Slowest RTT %.1f µs in window %d\n", maxRTT, worst)
+	}
+	fmt.Fprintf(out, "Server live heap %.2f → %.2f MiB from first to last sample, GC pauses %.2f ms\n", float64(r.Windows[0].LiveBytes)/(1<<20), float64(r.Windows[len(r.Windows)-1].LiveBytes)/(1<<20), pause/1000)
+	if truncated {
+		fmt.Fprintln(out, "GC history truncated, skipping overlap counts")
+	} else {
+		fmt.Fprintf(out, "%d of %d RTTs ≥ 2 ms included a server GC completion\n", hits, slow)
+	}
+}

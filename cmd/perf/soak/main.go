@@ -53,14 +53,21 @@ func run() error {
 	flag.IntVar(&cfg.Windows, "windows", 60, "measured five-second windows after one warmup window")
 	flag.BoolVar(&cfg.Mixed, "mixed", false, "schedule a 256 KiB response in every group of 16")
 	out := flag.String("out", "soak.json", "JSON report path")
+	path := flag.String("report", "", "summarize an existing JSON report without starting a server")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		return errors.New("unexpected arguments")
 	}
+	if *path != "" {
+		return replay(*path, os.Stdout)
+	}
 	if err := cfg.validate(); err != nil {
 		return err
 	}
-	r := report{Config: cfg, Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, Procs: runtime.GOMAXPROCS(0), StartedUTC: time.Now().UTC().Format(time.RFC3339)}
+	r := report{
+		Config: cfg, Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH,
+		Procs: runtime.GOMAXPROCS(0), StartedUTC: time.Now().UTC().Format(time.RFC3339),
+	}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range info.Settings {
 			if s.Key == "vcs.revision" {
@@ -84,7 +91,11 @@ func run() error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return save(*out, r)
+	if err := save(*out, r); err != nil {
+		return err
+	}
+	r.summary(os.Stdout)
+	return nil
 }
 
 func main() {

@@ -276,6 +276,11 @@ on persistent TCP connections. Run `make perf-phases` to trace individual
 stages of an HTTP request. For expensive handlers, consider an
 [optional concurrency limit](docs/production.md#limit-expensive-handlers).
 
+Use `make perf-soak` to [profile sustained HTTP load](docs/performance.md#stage-xiv-sustained-load-and-latency-profiling).
+Check missed requests, client scheduling delay, response latency and
+server GC over five minutes. Replay the report offline with
+`go run ./cmd/perf/soak -report bin/perf/soak.json`.
+
 For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
 run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`
 with **Open local JSON** on the local `/benchmarks` page.

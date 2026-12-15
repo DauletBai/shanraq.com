@@ -136,3 +136,35 @@ func TestCancellationAndReport(t *testing.T) {
 		t.Fatalf("invalid report %s: %v", data, err)
 	}
 }
+
+func TestReplay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "soak.json")
+	r := report{
+		Config: config{Workers: 1, Rate: 1, Windows: 3},
+		Warmup: window{Verified: 5, Total: latency{P99: 900}},
+		Windows: []window{
+			{Verified: 5, Total: latency{P99: 100}, RTT: latency{Max: 80}},
+			{Missed: 5},
+			{Verified: 4, Missed: 1, Total: latency{P99: 200}, RTT: latency{Max: 150}},
+		},
+	}
+	var out bytes.Buffer
+	if err := save(path, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := replay(path, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"9 verified, 6 missed", "scheduled p99 150.0", "window 3"} {
+		if !bytes.Contains(out.Bytes(), []byte(want)) {
+			t.Fatal(out.String())
+		}
+	}
+	r.Windows[0].Missed++
+	if err := save(path, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := replay(path, &out); err == nil {
+		t.Fatal("accepted inconsistent counts")
+	}
+}

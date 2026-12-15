@@ -17,6 +17,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-soak` | Track missed arrivals, tail latency, heap and GC on a fixed schedule | `soak.json` |
 | `make perf-tail` | Compare persistent TCP p99 and p99.9 for small and mixed responses | `tail.txt` |
 | `make perf-phases` | Trace connection, handler and response latency on one clock | Console |
 | `make perf-stability` | Compare Read revisions at 1, 8, 32 and 128 clients | `read-stability.json` |
@@ -799,6 +800,127 @@ warm p99 fell from 6.74 to 6.01 ms on the lookup and rose from
 6.45 to 6.75 ms on the list. Both routes slowed at 32 clients.
 Small JSON results varied with the route and concurrency. These
 loopback measurements do not predict production latency.
+
+## Stage XIV sustained load and latency profiling
+
+Use the [soak command](../cmd/perf/soak/) to find slow windows and missed
+arrivals. The [stage XIII benchmark](#stage-xiii-high-concurrency-and-tail-latency)
+starts each next request as soon as the previous one completes. This test
+keeps the arrival schedule fixed, even when a response takes longer.
+
+```sh
+make perf-soak
+make perf-soak PERF_ARGS="-mixed -rate 20000 -workers 128 -windows 24 -out bin/perf/mixed.json"
+go run ./cmd/perf/soak -report bin/perf/mixed.json
+```
+
+The last command summarizes an existing report offline. Use a different
+`-out` for each series. A successful run replaces the output atomically.
+The harness starts its own experimental Read child on a temporary IPv4
+loopback port. Both processes use GOMAXPROCS=2 under Make. There is no
+external target, proxy, TLS, application middleware or database.
+
+### Reading a soak report
+
+- **FirstUS** measures the first verified 128 B request after TCP connect
+  in a fresh server process. Each connection gets one such preflight.
+  Window 0 is a five-second warmup. Both are separate from `Windows`.
+- **Rate** defaults to 20,000 scheduled starts per second over 128
+  persistent connections. Each client has at most one request in flight.
+  Choose 1–256 workers, a rate from the worker count to 100,000 and
+  1–720 five-second windows. The default 60 windows measure five minutes.
+  Three rotating sample buffers let workers continue during analysis.
+- **Verified** counts HTTP 200 responses of the expected length with
+  matching body bytes. Small transfers are 128 B. With `-mixed`, one
+  scheduled slot in each full group of 16 requests a 256 KiB body.
+  Any I/O or validation error aborts the run. There are no retries.
+- **Missed** counts starts at least 10 ms late. The client skips those
+  slots and preserves future deadlines. Every window must satisfy
+  `Verified + Missed = 5 × Rate`. Misses can reflect client scheduling,
+  a busy connection or host contention. They are neither server
+  rejections nor successful zero-latency responses.
+- **Lag** measures time from scheduled start until dispatch. **RTT**
+  runs from dispatch through body verification. **Total** includes
+  both. Each distribution reports nearest-rank p50, p95, p99, p99.9
+  (`P999`) and maximum in µs for verified transfers. Percentiles do
+  not add. Check the counts before reading zeroes for empty groups.
+  `WorstLagUS` includes missed slots. `MaxRTTStartUS` locates the
+  slowest dispatch relative to the start of its window.
+- **HeapBytes** measures server heap objects, **LiveBytes** the live
+  heap at the last GC, and **AllocatedBytes** cumulative allocation
+  since the previous sample. These include the server's control channel.
+  `Goroutines` counts server goroutines. `SampleOffsetUS` measures
+  sampling skew relative to the scheduled window end. A transfer
+  belongs to its scheduled window even if it finishes in the next one.
+- **GC** and **PauseUS** are changes in completed collections and total
+  pause time. **WithGCEnd** counts verified RTTs containing at least one
+  server GC completion. **Slow** counts RTTs of at least 2 ms and
+  **SlowWithGCEnd** counts those with a completion. These associations
+  use wall time across processes. Durations use monotonic time.
+  Ignore associations if the clock changes or `HistoryTruncated` is true.
+  A GC end timestamp cannot establish a causal link to a stall.
+
+Keep the host idle and repeat on deployment hardware. The client also
+does work, including reading each response, checking its bytes and
+sorting samples. Compare windows with the same settings. Check missed
+arrivals and the worst windows before drawing conclusions from medians.
+
+### Sustained loopback measurements
+
+We ran one series per configuration on 15 December 2026 using the same
+binary from `0dfdce9` with Go 1.27.5 on Apple M2, darwin/arm64. The
+series ran sequentially with 128 connections. Use `-windows 24` for the
+first two runs, adding `-mixed` for the second. Use `-windows 12 -rate 60000`
+for the last run. Each series used a new server process. The links
+include the first request, warmup and every measured window.
+
+| Workload | Scheduled/s | Seconds | First µs | Verified | Missed | Miss rate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Small](benchmarks/0dfdce9-soak-small-m2.json) | 20,000 | 120 | 439.6 | 2,395,739 | 4,261 | 0.178% |
+| [Mixed](benchmarks/0dfdce9-soak-mixed-m2.json) | 20,000 | 120 | 159.5 | 2,396,044 | 3,956 | 0.165% |
+| [Small, high rate](benchmarks/0dfdce9-soak-pressure-m2.json) | 60,000 | 60 | 165.6 | 3,586,751 | 13,249 | 0.368% |
+
+Latency values are in µs. The first four columns of measurements are
+medians of five-second percentiles. The last two show the worst window
+p99 from scheduled start and the longest individual round trip.
+
+| Workload | Lag p99 | RTT p99 | Total p99 | Total p99.9 | Worst total p99 | Max RTT |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Small | 48.0 | 130.4 | 163.7 | 7,894.1 | 7,363.8 | 42,853.3 |
+| Mixed | 73.3 | 128.2 | 161.5 | 6,612.5 | 5,758.8 | 51,552.2 |
+| Small, high rate | 73.9 | 561.1 | 613.3 | 3,894.5 | 11,799.2 | 48,514.2 |
+
+Heap ranges use the end-of-window samples. Counts and pause time cover
+all measured windows. The final column counts slow requests that
+included at least one server GC completion.
+
+| Workload | Live MiB | Heap MiB | GC cycles | Pause ms | RTT ≥2 ms | With GC end |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Small | 1.429–1.434 | 1.552–3.658 | 606 | 30.12 | 5,472 | 185 |
+| Mixed | 1.939–2.199 | 2.439–4.383 | 616 | 27.22 | 4,300 | 219 |
+| Small, high rate | 1.436–1.447 | 1.478–3.225 | 909 | 44.98 | 16,383 | 1,024 |
+
+At 20,000 scheduled starts per second, millisecond spikes were easy to
+miss in the median. In small-only window 16, total p99 reached 7.36 ms.
+In mixed window 9 it reached 5.76 ms, with 1,146 missed starts. Across
+the mixed run, 149,767 large responses passed validation. Median RTT p99
+was 109 µs for small transfers and 229 µs for large transfers.
+
+In the first two runs, 404 of 9,772 round trips taking at least 2 ms
+contained a server GC completion. Neither run's longest RTT contained
+one. Most of these delays remain unexplained. Longer transfers also
+have more opportunity to overlap a GC. Investigate host scheduling,
+client timer lag and socket delays before changing the server GC policy.
+
+At 60,000 scheduled starts per second, window 7 had 5,972 missed starts
+and the worst total p99 of 11.80 ms. Lag p99 reached 8.90 ms and RTT p99
+reached 3.24 ms. The generator was late even before dispatch. These
+numbers cannot establish the server's maximum throughput.
+
+All 60 measured samples showed 130 server goroutines. The live heap
+stayed below 2.20 MiB at those sample points. One or two minutes per
+configuration are too short to rule out slow leaks. For a longer check,
+run `make perf-soak PERF_ARGS="-windows 720"` on a dedicated host.
 
 ## Memory and allocation engineering
 
