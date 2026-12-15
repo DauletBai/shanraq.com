@@ -58,9 +58,10 @@ func (c client) request(large bool) error {
 type transfer struct{ lag, rtt time.Duration }
 
 type batch struct {
-	start time.Time
-	slots []transfer
-	done  sync.WaitGroup
+	start   time.Time
+	slots   []transfer
+	scratch []time.Duration // Used only by the collector.
+	done    sync.WaitGroup
 }
 
 func (cfg config) due(i int) time.Duration {
@@ -143,8 +144,11 @@ func (cfg config) measure(parent context.Context, addr string, sample func() (sn
 	// Queue the next window before the current one finishes. Sampling
 	// and sorting the previous window must not pause the clients.
 	var ring [3]batch
+	size := cfg.Rate * int(interval/time.Second)
+	scratch := make([]time.Duration, size)
 	for i := range ring {
-		ring[i].slots = make([]transfer, cfg.Rate*int(interval/time.Second))
+		ring[i].scratch = scratch
+		ring[i].slots = make([]transfer, size)
 	}
 	before, err := sample()
 	if err != nil {

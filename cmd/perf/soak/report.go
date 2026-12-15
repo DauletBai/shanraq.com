@@ -1,8 +1,9 @@
 package main
 
 import (
+	"math/bits"
+	"runtime"
 	"slices"
-	"sort"
 	"time"
 )
 
@@ -40,13 +41,62 @@ type latency struct {
 
 func micros(d time.Duration) float64 { return float64(d) / float64(time.Microsecond) }
 
+// Durations are nonnegative. Keep eight significant bits for indexing.
+// Adjacent ranges have adjacent indices, with no rounding of the samples.
+func bucket(d time.Duration) int {
+	shift := max(0, bits.Len64(uint64(d))-8)
+	return shift*128 + int(d>>shift)
+}
+
 func quantiles(data []time.Duration) latency {
-	if len(data) == 0 {
+	n := len(data)
+	if n == 0 {
 		return latency{}
 	}
+	ranks := [...]int{(500*n - 1) / 1000, (950*n - 1) / 1000, (990*n - 1) / 1000, (999*n - 1) / 1000}
+	peak := slices.Max(data)
+	if n >= 8192 {
+		data = selectBuckets(data, &ranks)
+	}
 	slices.Sort(data)
-	at := func(p int) float64 { return micros(data[(p*len(data)-1)/1000]) }
-	return latency{at(500), at(950), at(990), at(999), at(1000)}
+	return latency{micros(data[ranks[0]]), micros(data[ranks[1]]), micros(data[ranks[2]]), micros(data[ranks[3]]), micros(peak)}
+}
+
+// Sort only the buckets containing a requested rank. Swap samples into
+// the prefix so the combined RTT calculation can still use every value.
+func selectBuckets(data []time.Duration, ranks *[4]int) []time.Duration {
+	// A positive duration has up to 63 bits, leaving at most 55 shifts.
+	var counts [55*128 + 256]int
+	for i, d := range data {
+		if i&8191 == 0 {
+			runtime.Gosched()
+		}
+		counts[bucket(d)]++
+	}
+	removed, end, next := 0, 0, 0
+	for i, count := range counts {
+		end += count
+		if next == len(ranks) || ranks[next] >= end {
+			removed += count
+			continue
+		}
+		for next < len(ranks) && ranks[next] < end {
+			ranks[next] -= removed
+			next++
+		}
+		counts[i] = -1
+	}
+	k := 0
+	for i, d := range data {
+		if i&8191 == 0 {
+			runtime.Gosched()
+		}
+		if counts[bucket(d)] < 0 {
+			data[k], data[i] = d, data[k]
+			k++
+		}
+	}
+	return data[:k]
 }
 
 func (cfg config) summarize(b *batch, before, after snapshot) window {
@@ -59,10 +109,21 @@ func (cfg config) summarize(b *batch, before, after snapshot) window {
 	// scheduling decisions use the monotonic clock.
 	ends := after.Ends
 	result.HistoryTruncated = after.Cycles > int64(len(ends)) && (len(ends) == 0 || ends[len(ends)-1] > b.start.UnixNano())
-	data := make([]time.Duration, 0, len(b.slots))
+	if cap(b.scratch) < len(b.slots) {
+		b.scratch = make([]time.Duration, len(b.slots))
+	}
+	data := b.scratch[:0]
+	// Slots are ordered by scheduled start, even when dispatches and
+	// completions race. GC ends are newest first.
+	oldest := len(ends) - 1
+	base := b.start.UnixNano()
 	var worst time.Duration
 	for i, x := range b.slots {
-		if cfg.due(i) < 100*time.Millisecond {
+		if i&8191 == 0 {
+			runtime.Gosched()
+		}
+		due := cfg.due(i)
+		if due < 100*time.Millisecond {
 			result.BoundarySlots++
 			if x.lag >= maxLag {
 				result.BoundaryMissed++
@@ -78,12 +139,19 @@ func (cfg config) summarize(b *batch, before, after snapshot) window {
 			result.Large++
 		}
 		data = append(data, x.lag+x.rtt)
-		start := b.start.Add(cfg.due(i) + x.lag).UnixNano()
-		k := sort.Search(len(ends), func(k int) bool { return ends[k] <= start+int64(x.rtt) })
-		hit := k < len(ends) && ends[k] >= start
+		scheduled := base + int64(due)
+		for oldest >= 0 && ends[oldest] < scheduled {
+			oldest--
+		}
+		start := scheduled + int64(x.lag)
+		k := oldest
+		for k >= 0 && ends[k] < start {
+			k--
+		}
+		hit := k >= 0 && ends[k] <= start+int64(x.rtt)
 		if x.rtt > worst {
 			worst = x.rtt
-			result.MaxRTTStartUS = micros(cfg.due(i) + x.lag)
+			result.MaxRTTStartUS = micros(due + x.lag)
 			result.MaxRTTWithGCEnd = hit
 		}
 		if hit {
