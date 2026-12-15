@@ -294,8 +294,10 @@ Run `PERF_BASE=a14e577 make perf-small` to compare [short responses](docs/perfor
 in memory and over TCP. Use `make perf-soak PERF_ARGS="-json -rate 30000 -windows 6"`
 to measure scheduled JSON requests, including missed starts and tail latency.
 
-Run `make perf-network` to check both backends through an HTTP/1.1 reverse
-proxy with TLS 1.3 on loopback. Follow the [two-host Linux guide](docs/performance.md#stage-xviii-linux-network-and-production-benchmarking)
+Run `make perf-network` to check HTTP/1.1 and HTTP/2 through a TLS 1.3
+proxy on loopback with both backends. See [HTTP/2 multiplexing](docs/performance.md#stage-xx-http2-and-multiplexing)
+for the cost of sharing sockets and [ServeTLS](docs/production.md#https-and-http2)
+for direct HTTPS. Follow the [two-host Linux guide](docs/performance.md#stage-xviii-linux-network-and-production-benchmarking)
 to move the load generator onto a separate private machine and compare
 first connections, warm throughput, missed starts and TCP retransmissions.
 Use the [connection reuse tests](docs/performance.md#stage-xix-tls-and-connection-reuse)

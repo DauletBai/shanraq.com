@@ -227,3 +227,32 @@ func TestHandshakeReplay(t *testing.T) {
 	r.Edge = nil
 	check(false)
 }
+
+func TestMultiplexedReplay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "h2.json")
+	r := report{
+		Config:     config{Protocol: "h2", Connections: 2, Workers: 8, Rate: 1000, Windows: 1},
+		Edge:       &edgeInfo{},
+		Handshakes: &handshakes{Cache: true, Resumed: 1},
+		Windows:    []window{{Verified: 5000, PeakPerConn: 3}},
+	}
+	if err := save(path, r); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := replay(path, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"HTTP/2 via TLS", "connections=2, workers=8", "Peak concurrent handlers on one connection: 3"} {
+		if !bytes.Contains(out.Bytes(), []byte(want)) {
+			t.Fatalf("missing %q in %s", want, out.String())
+		}
+	}
+	r.Handshakes.Resumed = 7
+	if err := save(path, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := replay(path, &out); err == nil {
+		t.Fatal("accepted a handshake for each worker sharing a socket")
+	}
+}

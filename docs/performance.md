@@ -18,7 +18,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
 | `make perf-scheduler` | Alternate server GOMAXPROCS at a fixed arrival rate | `scheduler.*/` |
-| `make perf-network` | Check TLS proxy transfers to both backends on loopback | `network-{standard,read}.json` |
+| `make perf-network` | Check HTTP/1.1 and HTTP/2 through a TLS proxy to both backends on loopback | `network-*.json` |
 | `make perf-small` | Compare short JSON request cost and 256 B TCP latency | `small.txt` |
 | `make perf-transport` | Compare verified GET, monitored string and HEAD transfers over TCP | `transport.txt` |
 | `make perf-soak` | Track missed arrivals, tail latency, heap and GC on a fixed schedule | `soak.json` |
@@ -1283,8 +1283,8 @@ both processes. Use separate hosts for a production latency claim.
 Run `make perf-network` with Go, Bash and OpenSSL 3 for a local smoke
 test. This is also the Linux CI check. It starts fresh processes for
 each backend, generates a one-day test certificate, verifies the JSON
-responses, replays both reports and deletes the temporary keys. CI
-archives only the two loopback reports. Timing on a shared runner is
+responses, replays the reports and deletes the temporary keys. CI
+archives four loopback reports. Timing on a shared runner is
 diagnostic and does not gate releases.
 
 ### Two private hosts
@@ -1326,7 +1326,7 @@ increase `-ttl` up to two hours. Remove the temporary key after testing.
 
 ### What crosses the network
 
-The generator sends HTTP/1.1 over TLS 1.3 to a Go reverse proxy.
+By default the generator sends HTTP/1.1 over TLS 1.3 to a Go reverse proxy.
 It forwards requests to a fixed loopback listener running either
 `net/http.Server` or `readhttp.Server`. Both use `shanraq.Handler` in
 production mode with the same host allowlist, security headers and
@@ -1337,7 +1337,7 @@ belongs to the test proxy and does not change application defaults.
 - **ConnectUS** includes the first TCP connection and TLS handshake.
   New TLS reports split those phases into **TCPUS** and **TLSUS**.
   **FirstUS** starts after that handshake and ends after body validation.
-  Each worker completes one preflight before the warmup.
+  Each data socket completes one preflight before the warmup.
 - **Verified per scheduled second** divides successful responses by
   the scheduled measurement duration. Late starts skipped at 10 ms
   count as misses. The generator never retries a failed verification.
@@ -1550,6 +1550,85 @@ is an in-memory recorder. The application uses a real TCP socket.
 
 These results cover the local development proxy with both optimizations
 enabled. The Linux TLS measurements above use a separate test proxy.
+
+## Stage XX HTTP/2 and multiplexing
+
+Use [the two-host setup](#two-private-hosts) with `-backend read`.
+The proxy accepts TLS 1.3 with HTTP/1.1 or HTTP/2 and keeps HTTP/1.1
+upstream connections open. For direct application TLS, see
+[ServeTLS](production.md#https-and-http2).
+
+On the generator, run one variant per fresh edge process.
+
+```sh
+export GOMAXPROCS=2
+measure() {
+  result=$1
+  shift
+  ./soak -connect 10.44.0.1:9443 -cert cert.pem -json \
+    -workers 32 -rate 6000 -windows 2 -out "$result" "$@"
+}
+measure h1.json -protocol h1
+measure h2-one.json -protocol h2
+measure h2-four.json -protocol h2 -connections 4
+measure h2-many.json -protocol h2 -connections 32
+```
+
+Both explicit protocols use Go's `http.Transport.NewClientConn` with
+one preflight per data socket. Each worker has at most one request in
+flight. HTTP/1.1 uses one socket per worker. HTTP/2 distributes workers
+round-robin over a fixed pool, defaulting to one socket. The sampling
+connection is separate. The generator checks ALPN, response protocol,
+status and payload. Omitting `-protocol` retains the earlier raw
+HTTP/1.1 generator, which has different client overhead.
+
+### Linux results
+
+On 15 December 2026, we ran revision `c100fc9` with Go 1.27.5 on two
+Alpine Linux arm64 guests (6.12.115-0-virt, two vCPUs, 512 MiB and
+GOMAXPROCS=2 each). Both used virtio RNG and a private virtio network
+with MTU 1500 on the same Apple M2 host. The build used CGO disabled,
+`-trimpath` and `-ldflags="-s -w"`. The order reversed for the second
+pass. Each run started a fresh generator and pooled Read edge with
+session resumption disabled. The guests stayed up between runs.
+
+Dial + TLS measures the first TCP connection and handshake. First
+measures the subsequent request through body verification. After
+five seconds of warmup each run scheduled 60,000 JSON requests over
+two five-second windows. Peak counts overlapping proxy handlers on
+a single connection. Missed starts were at least 10 ms late and never
+sent. Total includes scheduling delay. RTT starts at request dispatch.
+Percentiles are medians of window percentiles. B/op divides proxy and
+backend allocation bytes by verified requests, including sampling costs.
+
+| Run | HTTP | Sockets | Peak | Dial + TLS (ms) | First (ms) | Verified | Missed | Total p99 (ms) | RTT p99 (ms) | Total p99.9 (ms) | B/op |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/c100fc9-h2-linux-1.json) | 1.1 | 32 | 1 | 8.536 | 2.470 | 59,844 | 156 | 0.859 | 0.637 | 14.167 | 10,870 |
+| [2](benchmarks/c100fc9-h2-linux-2.json) | 2 | 1 | 27 | 7.532 | 1.631 | 59,873 | 127 | 1.262 | 0.966 | 16.180 | 12,253 |
+| [3](benchmarks/c100fc9-h2-linux-3.json) | 2 | 4 | 3 | 8.383 | 1.815 | 60,000 | 0 | 1.045 | 0.797 | 1.676 | 12,247 |
+| [4](benchmarks/c100fc9-h2-linux-4.json) | 2 | 32 | 1 | 7.396 | 1.491 | 59,459 | 541 | 7.205 | 4.639 | 17.335 | 12,265 |
+| [5](benchmarks/c100fc9-h2-linux-5.json) | 2 | 32 | 1 | 8.108 | 2.005 | 60,000 | 0 | 1.249 | 0.950 | 1.981 | 12,246 |
+| [6](benchmarks/c100fc9-h2-linux-6.json) | 2 | 4 | 3 | 8.766 | 1.563 | 60,000 | 0 | 0.987 | 0.756 | 1.484 | 12,245 |
+| [7](benchmarks/c100fc9-h2-linux-7.json) | 2 | 1 | 8 | 7.145 | 1.449 | 60,000 | 0 | 1.060 | 0.803 | 1.655 | 12,241 |
+| [8](benchmarks/c100fc9-h2-linux-8.json) | 1.1 | 32 | 1 | 7.232 | 1.316 | 60,000 | 0 | 0.717 | 0.535 | 1.150 | 10,873 |
+
+Across both passes, the following summaries cover four windows per
+configuration. The throughput denominator is 20 scheduled seconds.
+
+| Protocol | Data sockets | Verified/s | Missed out of 120,000 | Total p99 (ms) | Total p99.9 (ms) | B/op |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| HTTP/1.1 | 32 | 5,992.20 | 156 | 0.740 | 1.240 | 10,872 |
+| HTTP/2 | 1 | 5,993.65 | 127 | 1.083 | 1.675 | 12,247 |
+| HTTP/2 | 4 | 6,000.00 | 0 | 1.024 | 1.513 | 12,246 |
+| HTTP/2 | 32 | 5,972.95 | 541 | 1.315 | 2.098 | 12,256 |
+
+Four HTTP/2 connections met the schedule in both passes with one
+eighth as many data sockets as HTTP/1.1. HTTP/1.1 had the lowest
+median p99 and allocated fewer bytes per request. The first pass
+with 32 HTTP/2 sockets accounted for all 541 misses in that pair.
+These short fixed-rate runs measure a single workload on a shared
+host. They cannot establish maximum throughput or a universal pool
+size. Repeat with your own latency, payloads and traffic mix.
 
 ## Memory and allocation engineering
 

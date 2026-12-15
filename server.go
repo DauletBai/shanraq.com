@@ -36,6 +36,25 @@ func Serve(ctx context.Context, ln net.Listener, server *http.Server, grace time
 	return serve(ctx, ln, server, 0, grace)
 }
 
+// ServeTLS serves HTTPS with the same listener ownership and graceful shutdown
+// as Serve. The standard server negotiates HTTP/2 and HTTP/1.1. Configure
+// server.Protocols and server.HTTP2 before starting to override its defaults.
+// Pass empty paths when server.TLSConfig already supplies the certificate.
+func ServeTLS(ctx context.Context, ln net.Listener, server *http.Server, certFile, keyFile string, grace time.Duration) error {
+	return serve(ctx, ln, tlsEngine{server, certFile, keyFile}, 0, grace)
+}
+
+type tlsEngine struct {
+	*http.Server
+	certFile, keyFile string
+}
+
+func (s tlsEngine) Serve(ln net.Listener) error {
+	// Certificate setup can fail before net/http takes over the listener.
+	defer ln.Close()
+	return s.ServeTLS(ln, s.certFile, s.keyFile)
+}
+
 type httpEngine interface {
 	Serve(net.Listener) error
 	Shutdown(context.Context) error

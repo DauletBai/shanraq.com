@@ -44,6 +44,31 @@ curl -fsS -H 'Host: app.example.com' http://127.0.0.1:8090/healthz
 curl -fsS -H 'Host: app.example.com' http://127.0.0.1:8090/readyz
 ```
 
+## HTTPS and HTTP/2
+
+If the application terminates TLS, pass a TCP listener and your normal
+handler (including middleware) to the standard Shanraq server.
+
+```go
+func serveHTTPS(ctx context.Context, ln net.Listener, h http.Handler) error {
+    server := shanraq.NewServer(h)
+    server.HTTP2 = &http.HTTP2Config{MaxConcurrentStreams: 64}
+    return shanraq.ServeTLS(ctx, ln, server, "cert.pem", "key.pem", 10*time.Second)
+}
+```
+
+Go negotiates HTTP/2 or HTTP/1.1 with the client. The example allows
+64 concurrent streams per HTTP/2 connection. Size the limit for your
+workload and bound shared resources such as database pools separately.
+Use the request context to stop work when a client cancels a stream.
+If `server.TLSConfig` supplies certificates, pass two empty paths.
+`ServeTLS` owns the listener, closes it on setup failure and drains
+requests on cancellation up to the grace period.
+
+When a reverse proxy terminates TLS, it can multiplex client requests
+and forward them over HTTP/1.1 to the loopback Read backend. See the
+[Linux measurements](performance.md#stage-xx-http2-and-multiplexing).
+
 ## Read-only HTTP backend
 
 Keep `shanraq.Run` as the default for general HTTP traffic. For a separate

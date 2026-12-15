@@ -21,7 +21,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
   -keyout "$tmp/key.pem" -out "$tmp/cert.pem"
 
 for backend in standard read; do
-  "$tmp/soak" edge -listen 127.0.0.1:0 -peer 127.0.0.1 -backend "$backend" -ttl 1m \
+  "$tmp/soak" edge -listen 127.0.0.1:0 -peer 127.0.0.1 -backend "$backend" -ttl 2m \
     -cert "$tmp/cert.pem" -key "$tmp/key.pem" > "$tmp/$backend.log" &
   pid=$!
   addr=
@@ -32,13 +32,26 @@ for backend in standard read; do
     sleep 0.1
   done
   [[ "$addr" == 127.0.0.1:* ]] || { echo "Edge did not start" >&2; exit 1; }
-  path="bin/perf/network-$backend.json"
-  "$tmp/soak" -connect "$addr" -cert "$tmp/cert.pem" -resume -json -rate 1000 -workers 8 -windows 1 -out "$path"
-  "$tmp/soak" -report "$path" > "$tmp/replay.txt"
-  grep -Fq "$backend backend" "$tmp/replay.txt"
-  grep -Fq "TLS handshake" "$tmp/replay.txt"
-  grep -Fq "7 resumed" "$tmp/replay.txt"
-  grep -Fq "Upstream keep-alive" "$tmp/replay.txt"
+  for protocol in h1 h2; do
+    args=(-protocol "$protocol")
+    path="bin/perf/network-$backend.json"
+    expected="HTTP/1.1"
+    resumed=7
+    if [[ "$protocol" == h2 ]]; then
+      args+=(-connections 2)
+      path="bin/perf/network-$backend-h2.json"
+      expected="HTTP/2"
+      resumed=1
+    fi
+    "$tmp/soak" -connect "$addr" -cert "$tmp/cert.pem" "${args[@]}" -resume \
+      -json -rate 1000 -workers 8 -windows 1 -out "$path"
+    "$tmp/soak" -report "$path" > "$tmp/replay.txt"
+    grep -Fq "$expected via TLS" "$tmp/replay.txt"
+    grep -Fq "$backend backend" "$tmp/replay.txt"
+    grep -Fq "TLS handshake" "$tmp/replay.txt"
+    grep -Fq "$resumed resumed" "$tmp/replay.txt"
+    grep -Fq "Upstream keep-alive" "$tmp/replay.txt"
+  done
   kill "$pid"
   wait "$pid"
   pid=

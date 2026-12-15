@@ -110,3 +110,18 @@ func TestActiveRequestShutdown(t *testing.T) {
 		})
 	}
 }
+
+func TestServeTLSSetupFailure(t *testing.T) {
+	ln := &idleListener{started: make(chan struct{}), closed: make(chan struct{})}
+	s := shanraq.NewServer(http.NotFoundHandler())
+	ctx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	if err := shanraq.ServeTLS(ctx, ln, s, "", "", time.Second); err == nil {
+		t.Fatal("accepted missing certificate")
+	}
+	select {
+	case <-ln.closed:
+	default:
+		t.Fatal("listener still open after certificate failure")
+	}
+}

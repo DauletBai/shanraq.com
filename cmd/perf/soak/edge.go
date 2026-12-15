@@ -233,7 +233,7 @@ func (cfg config) network(ctx context.Context, addr, cert string, resume bool, r
 	}
 	var full, resumed []time.Duration
 	// Preflights run sequentially. Preserve the first cold connection
-	// separately from every subsequent worker and the control channel.
+	// separately from subsequent data sockets and the control channel.
 	dial := func(ctx context.Context) (net.Conn, error) {
 		deadline, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()

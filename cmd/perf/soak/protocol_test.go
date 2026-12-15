@@ -6,9 +6,10 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
+
+	"shanraq.com"
 )
 
 func TestSocketCounts(t *testing.T) {
@@ -26,28 +27,42 @@ func TestSocketCounts(t *testing.T) {
 	}
 }
 
-// Hold one stream until cancellation. A second request must complete
-// before releasing the first, and a third must reuse the same socket.
+// Cancel a stream while a second is in flight. The second must complete
+// and a third request must reuse the same socket.
 func TestMultiplexAndCancel(t *testing.T) {
 	var probe concurrencyProbe
 	entered := make(chan struct{})
-	srv := httptest.NewUnstartedServer(probe.wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	overlap := make(chan struct{}, 1)
+	canceled := make(chan struct{})
+	srv := shanraq.NewServer(probe.wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/items/42" {
 			close(entered)
 			<-r.Context().Done()
+			close(canceled)
+			return
+		}
+		overlap <- struct{}{}
+		select {
+		case <-canceled:
+		case <-r.Context().Done():
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(items[1].body)
 	})))
-	srv.Config.ConnContext = probe.connection
-	srv.EnableHTTP2 = true
-	srv.StartTLS()
-	defer srv.Close()
+	srv.ConnContext = probe.connection
+	pair, tc := testPair(t)
+	srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{pair}}
+	srv.HTTP2 = &http.HTTP2Config{MaxConcurrentStreams: 8}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 	defer stop()
-	addr := srv.Listener.Addr().String()
-	tc := srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	served := make(chan error, 1)
+	go func() { served <- shanraq.ServeTLS(ctx, ln, srv, "", "", 2*time.Second) }()
+	addr := ln.Addr().String()
 	tc.NextProtos = []string{"h2"}
 	cfg := config{Protocol: "h2", Workers: 2, JSON: true}
 	c, err := cfg.opener(addr, func(ctx context.Context) (net.Conn, error) {
@@ -70,8 +85,12 @@ func TestMultiplexAndCancel(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if err := cfg.request(ctx, other, 1); err != nil {
-		t.Fatal(err)
+	second := make(chan error, 1)
+	go func() { second <- cfg.request(ctx, other, 1) }()
+	select {
+	case <-overlap:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
 	}
 	if got := probe.peak.Load(); got != 2 {
 		t.Fatalf("expected two active streams, got %d", got)
@@ -80,7 +99,14 @@ func TestMultiplexAndCancel(t *testing.T) {
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatalf("stream cancellation: %v", err)
 	}
+	if err := <-second; err != nil {
+		t.Fatalf("concurrent stream: %v", err)
+	}
 	if err := cfg.request(ctx, other, 1); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	if err := <-served; err != nil {
 		t.Fatal(err)
 	}
 }
