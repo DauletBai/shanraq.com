@@ -1,0 +1,69 @@
+Go 1.27.5, GOMAXPROCS=2
+go test -bench ^BenchmarkHTTP$ -benchmem -count=4 -benchtime=350ms -run ^$ ./observe
+Before (82bdbd9)
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/observe
+cpu: Apple M2
+BenchmarkHTTP/Bare-2         	 2317316	       168.6 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Bare-2         	 2545086	       163.3 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Bare-2         	 2593384	       161.4 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Bare-2         	 2594984	       160.6 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Measure-2      	 1425907	       294.0 ns/op	      96 B/op	       3 allocs/op
+BenchmarkHTTP/Measure-2      	 1436190	       292.3 ns/op	      96 B/op	       3 allocs/op
+BenchmarkHTTP/Measure-2      	 1428327	       293.8 ns/op	      96 B/op	       3 allocs/op
+BenchmarkHTTP/Measure-2      	 1436082	       293.1 ns/op	      96 B/op	       3 allocs/op
+BenchmarkHTTP/HTTP-2         	  641658	       627.5 ns/op	     512 B/op	       7 allocs/op
+BenchmarkHTTP/HTTP-2         	  665332	       626.9 ns/op	     512 B/op	       7 allocs/op
+BenchmarkHTTP/HTTP-2         	  659504	       628.2 ns/op	     512 B/op	       7 allocs/op
+BenchmarkHTTP/HTTP-2         	  654307	       629.6 ns/op	     512 B/op	       7 allocs/op
+BenchmarkHTTP/JSONLog-2      	  273609	      1631 ns/op	     672 B/op	       8 allocs/op
+BenchmarkHTTP/JSONLog-2      	  273634	      1640 ns/op	     672 B/op	       8 allocs/op
+BenchmarkHTTP/JSONLog-2      	  273201	      1541 ns/op	     672 B/op	       8 allocs/op
+BenchmarkHTTP/JSONLog-2      	  272695	      1542 ns/op	     672 B/op	       8 allocs/op
+BenchmarkHTTP/Protected-2    	 1399834	       299.8 ns/op	     144 B/op	       3 allocs/op
+BenchmarkHTTP/Protected-2    	 1405988	       299.3 ns/op	     144 B/op	       3 allocs/op
+BenchmarkHTTP/Protected-2    	 1399291	       300.0 ns/op	     144 B/op	       3 allocs/op
+BenchmarkHTTP/Protected-2    	 1400008	       299.8 ns/op	     144 B/op	       3 allocs/op
+PASS
+ok  	shanraq.com/observe	8.898s
+After (a6b0323)
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/observe
+cpu: Apple M2
+BenchmarkHTTP/Bare-2         	 2289202	       170.3 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Bare-2         	 2633020	       159.4 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Bare-2         	 2533854	       163.5 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Bare-2         	 2628790	       164.7 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Measure-2      	 1396672	       298.7 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Measure-2      	 1442866	       290.6 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Measure-2      	 1397024	       297.8 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/Measure-2      	 1445216	       290.2 ns/op	      48 B/op	       2 allocs/op
+BenchmarkHTTP/HTTP-2         	  664052	       622.8 ns/op	     464 B/op	       5 allocs/op
+BenchmarkHTTP/HTTP-2         	  666286	       622.7 ns/op	     464 B/op	       5 allocs/op
+BenchmarkHTTP/HTTP-2         	  679899	       627.6 ns/op	     464 B/op	       5 allocs/op
+BenchmarkHTTP/HTTP-2         	  681508	       624.8 ns/op	     464 B/op	       5 allocs/op
+BenchmarkHTTP/JSONLog-2      	  274158	      1576 ns/op	     624 B/op	       6 allocs/op
+BenchmarkHTTP/JSONLog-2      	  262752	      1705 ns/op	     624 B/op	       6 allocs/op
+BenchmarkHTTP/JSONLog-2      	  271087	      1643 ns/op	     624 B/op	       6 allocs/op
+BenchmarkHTTP/JSONLog-2      	  249840	      1563 ns/op	     624 B/op	       6 allocs/op
+BenchmarkHTTP/Protected-2    	 1414442	       297.1 ns/op	     144 B/op	       3 allocs/op
+BenchmarkHTTP/Protected-2    	 1416916	       296.7 ns/op	     144 B/op	       3 allocs/op
+BenchmarkHTTP/Protected-2    	 1419757	       295.9 ns/op	     144 B/op	       3 allocs/op
+BenchmarkHTTP/Protected-2    	 1417716	       296.2 ns/op	     144 B/op	       3 allocs/op
+PASS
+ok  	shanraq.com/observe	8.807s
+go test -bench BenchmarkRequestHeaders -benchmem -benchtime=250ms -count=2 ./readhttp
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestHeaders/Standard-2         	  380383	       758.9 ns/op	     960 B/op	       9 allocs/op
+BenchmarkRequestHeaders/Standard-2         	  428280	       723.2 ns/op	     960 B/op	       9 allocs/op
+BenchmarkRequestHeaders/Repeated-2         	 1000000	       272.7 ns/op	     930 B/op	       5 allocs/op
+BenchmarkRequestHeaders/Repeated-2         	 1000000	       277.3 ns/op	     930 B/op	       5 allocs/op
+BenchmarkRequestHeaders/Changed-2          	  483100	       614.5 ns/op	     928 B/op	       8 allocs/op
+BenchmarkRequestHeaders/Changed-2          	  487450	       611.3 ns/op	     928 B/op	       8 allocs/op
+PASS
+ok  	shanraq.com/readhttp	2.331s

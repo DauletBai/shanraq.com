@@ -23,12 +23,13 @@
     }
   };
   const params = new URLSearchParams(location.search);
-  const sample = params.get('sample') === 'm2';
-  const reportURL = sample ? '/static/benchmarks-m2.json' : '/static/benchmarks.json';
+  const samples = ['m2-first', 'm2'];
+  const sample = samples.find(id => id === params.get('sample'));
+  const reportURL = sample ? '/static/benchmarks-' + sample + '.json' : '/static/benchmarks.json';
   const download = document.querySelector('#bench-download');
   download.href = reportURL;
-  document.querySelector(sample ? '#bench-m2' : '#bench-ci').setAttribute('aria-current', 'page');
-  const description = sample ? 'Measured locally on 15 Dec 2026 with Go 1.27.5.' : '';
+  document.querySelector('#bench-' + (sample || 'ci')).setAttribute('aria-current', 'page');
+  const description = sample ? 'Two independent runs on 15 Dec 2026 with Go 1.27.5. Expand each row to check the spread across rounds.' : '';
   let mode = params.get('mode') === 'cold' ? 'cold' : 'warm';
   const restore = document.querySelector('#restore-report');
   const fileStatus = document.querySelector('#bench-file-status');
@@ -99,8 +100,10 @@
     const settings = new URLSearchParams(params);
     settings.delete('sample');
     document.querySelector('#bench-ci').href = '/benchmarks?' + settings;
-    settings.set('sample', 'm2');
-    document.querySelector('#bench-m2').href = '/benchmarks?' + settings;
+    for (const id of samples) {
+      settings.set('sample', id);
+      document.querySelector('#bench-' + id).href = '/benchmarks?' + settings;
+    }
     if (updateURL && report === published) history.replaceState(null, '', '?' + params + location.hash);
   }
 

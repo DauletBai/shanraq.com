@@ -36,9 +36,21 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			t.Fatal(path)
 		}
 	}
-	t.Run("Apple M2", func(t *testing.T) {
-		checkHTTPReport(t, []byte(get("/static/benchmarks-m2.json")), page, "", true)
-	})
+	for id, digest := range map[string]string{
+		"m2-first": "e3570307f77ee94ec68cc7215f4b756941d6f15b2343bdbd6dabcf74a660c64a",
+		"m2":       "a1e1998597b5983586951638847616a27840bc998610378759c93e7cdcaa5fc7",
+	} {
+		t.Run(id, func(t *testing.T) {
+			if !strings.Contains(page, `href="/benchmarks?sample=`+id+`"`) {
+				t.Fatal("missing report selector")
+			}
+			raw := []byte(get("/static/benchmarks-" + id + ".json"))
+			if fmt.Sprintf("%x", sha256.Sum256(raw)) != digest {
+				t.Fatal("verify the Apple M2 results in docs/performance.md before replacing this sample")
+			}
+			checkHTTPReport(t, raw, page, "", true)
+		})
+	}
 	raw := []byte(get("/static/benchmarks.json"))
 	source := os.Getenv("SHANRAQ_PUBLISH_REPORT")
 	if source != "" {
@@ -85,11 +97,7 @@ func checkHTTPReport(t *testing.T, raw []byte, page, source string, sample bool)
 		t.Fatal(err)
 	}
 	if sample {
-		const digest = "b6227b52851159f7901abf2202d33722493d34527dc4d69e74b1c2e80757f746"
-		if fmt.Sprintf("%x", sha256.Sum256(raw)) != digest {
-			t.Fatal("verify the Apple M2 results in docs/performance.md before replacing this sample")
-		}
-		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != "88dea14f3f5349ac9d26f2eb2c5ef44cdfe3672d" || r.Date.UTC().Format("2006-01-02") != "2026-12-15" {
+		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != "a6b0323cb264ce41e5a161ce3a125ec885e7b049" || r.Date.UTC().Format("2006-01-02") != "2026-12-15" {
 			t.Fatal("unexpected local sample provenance")
 		}
 	} else if (source == "" && !strings.Contains(page, "git checkout "+r.Revision)) || !regexp.MustCompile("^[0-9]+$").MatchString(r.Run) {

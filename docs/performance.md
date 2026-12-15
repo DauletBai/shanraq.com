@@ -66,10 +66,10 @@ the harness. Anyone can reproduce the measurements independently. The
 GitHub Actions run, its SHA-256 digest and both route tables. Compare servers
 within one run. Hardware and scheduler load can change between runs.
 
-The [Apple M2 sample](../cmd/site/static/benchmarks-m2.json) from 15 December
-2026 measures nine server configurations on macOS at revision `88dea14`. Choose
-**Apple M2 · Shanraq Read** on the charts page. Its results are separate
-from the Linux CI snapshot. Both workloads use the same binary per run.
+The two Apple M2 runs from 15 December 2026 measure nine server
+configurations on macOS at revision `a6b0323`. Choose **Apple M2 · Run 1**
+or **Apple M2 · Run 2** on the charts page. Both are separate from the
+Linux CI snapshot. Each run uses one binary for all configurations.
 The temporary module pins OpenTelemetry core and tracing to 1.45.0 and
 the log API to 0.20.0 for compatibility with Goravel's logging SDK.
 Tracing and log exporters are inactive.
@@ -146,24 +146,33 @@ with TLS, authentication and database access.
 
 The target for this run was a median warm request rate within 5% of
 Fiber v3.7.0 on **each** route with eight clients. The table uses all
-seven rounds from the [local report](../cmd/site/static/benchmarks-m2.json)
-at `88dea14` on Go 1.27.5. Cold measures the first verified request in
+seven rounds from [Run 2](../cmd/site/static/benchmarks-m2.json)
+at `a6b0323` on Go 1.27.5. Cold measures the first verified request in
 microseconds. Latency and allocation columns use eight warm clients.
 
 | Route | Server | Cold µs | 1 client req/s | 8 clients req/s | vs Fiber (8) | p95 µs | p99 µs | B/req | allocs/req |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| /items/42 | Shanraq | 308.46 | 25,007 | 102,126 | −14.36% | 174.83 | 302.29 | 2,274 | 20 |
-| /items/42 | Shanraq-Read | 334.29 | 28,818 | 116,545 | −2.26% | 156.42 | 293.42 | 1,073 | 11 |
-| /items/42 | Fiber | 337.42 | 29,694 | 119,245 | baseline | 149.12 | 278.83 | 49 | 3 |
-| /items | Shanraq | 311.58 | 24,761 | 100,880 | −11.94% | 174.08 | 307.79 | 2,259 | 19 |
-| /items | Shanraq-Read | 320.88 | 27,779 | 114,165 | −0.34% | 159.75 | 285.96 | 1,057 | 10 |
-| /items | Fiber | 358.29 | 27,614 | 114,560 | baseline | 152.33 | 278.67 | 289 | 3 |
+| /items/42 | Shanraq | 323.71 | 25,181 | 103,740 | -11.08% | 172.75 | 295.58 | 2,274 | 20 |
+| /items/42 | Shanraq-Read | 318.08 | 29,817 | 116,928 | +0.22% | 154.88 | 283.17 | 1,057 | 8 |
+| /items/42 | Fiber | 364.54 | 29,957 | 116,670 | baseline | 149.75 | 281.88 | 49 | 3 |
+| /items | Shanraq | 309.46 | 25,084 | 100,904 | -11.32% | 173.25 | 296.92 | 2,258 | 19 |
+| /items | Shanraq-Read | 327.50 | 28,996 | 115,845 | +1.81% | 154.04 | 278.04 | 1,033 | 7 |
+| /items | Fiber | 347.67 | 27,812 | 113,779 | baseline | 155.88 | 284.46 | 289 | 3 |
 
-Only the experimental server met the throughput target. Percentages use
-unrounded medians. Individual rounds varied, including a 7.5% deficit
-on the single record. Fiber used fewer allocations and had lower warm
-p95 and p99 latency on both routes. Repeat on the target hardware before
-making a deployment decision.
+[Run 1](../cmd/site/static/benchmarks-m2-first.json) put Shanraq-Read
+0.03% behind Fiber on the lookup and 14.25% ahead on the list. Fiber list
+throughput ranged from 59,524 to 117,742 requests/s. That spread prompted
+a full repeat on the same revision. Run 2 shows a gap below 2% on each
+route. The ranges overlap and the order changes between rounds. Treat
+these as similar throughput for this workload. Percentages use unrounded
+medians. Standard Shanraq remained over 11% behind on both routes in Run 2.
+
+Compared with the [previous M2 sample](benchmarks/88dea14-macos.json),
+Shanraq-Read went from 11 to 8 allocations per lookup and 10 to 7 per
+list in both new runs. Allocated bytes fell from 1,073 to 1,057 and from
+1,057 to 1,033 respectively. Fiber still uses substantially less memory
+per request. These numbers include HTTP handling without monitoring.
+The standard server still uses about 20 and 19 allocations respectively.
 
 The shared record encoder now precomputes field separators and copies short
 printable ASCII strings directly when they require no escaping. Other strings
@@ -174,10 +183,21 @@ use `jsontext.AppendQuote`. To isolate the handler from network costs, run
 
 The **Shanraq** row uses Go's standard HTTP server. **Shanraq-Read** uses
 [readhttp.Server](../readhttp/server.go) with the same Shanraq Mux, typed
-handlers and encoder. Each request is parsed by `http.ReadRequest` and the
-handler serializes the result on every call. Neither row caches responses.
+handlers and encoder. Both serialize the result on every call. Neither
+configuration caches responses or route matches.
 The second configuration trades HTTP features for less work per request.
 Its benchmark excludes the proxy and measures only the local backend.
+
+On each connection, the first request passes through `http.ReadRequest`.
+The server may remember a single canonical header block with a host and
+up to four optional fields (User-Agent, Accept, Accept-Encoding and
+Accept-Language). Their combined names and values plus the host are
+limited to 1,024 bytes. A subsequent GET or HEAD can skip header parsing
+only when the entire block, including its terminator, matches byte for
+byte in the read buffer. The target goes through `url.ParseRequestURI` on
+every hit. The request, URL, header map and value slices are private to
+each call. Changed, incomplete, authenticated or cookie-bearing requests
+go through the standard parser. Measure these workloads separately.
 
 Use this experimental server only on a trusted host behind a local proxy
 that terminates TLS, validates HTTP framing, strips hop-by-hop headers and
@@ -211,6 +231,31 @@ body. Use the same handler for GET and HEAD. Oversized bodies cause a 500
 and connection close. Requests outside the supported protocol receive a
 400 or a closed connection. Use `net/http.Server` for uploads, streams,
 upgrades, trailers, HTTP/2, public listeners and graceful draining.
+
+## Memory and allocation engineering
+
+The [handler results](benchmarks/a6b0323-allocations.txt) isolate the
+monitor and use a parameterized JSON route with a reusable output sink.
+On Apple M2 with Go 1.27.5, all four samples gave these per-call costs.
+The socket, HTTP parser and server response framing are outside this test.
+
+| Handler | Allocations before → after | Bytes before → after |
+| --- | ---: | ---: |
+| Bare lookup | 2 → 2 | 48 → 48 |
+| Metrics only | 3 → 2 | 96 → 48 |
+| Monitor with request ID | 7 → 5 | 512 → 464 |
+| Monitor with JSON logging | 8 → 6 | 672 → 624 |
+
+The monitor resets and pools its temporary response recorder after the
+handler and logging finish. The request ID and its mutable response header
+slot share an allocation. Changing that slot leaves the context ID intact.
+The independent server comparison runs without this middleware.
+
+Run `make perf-allocations` to check handler allocation budgets and the
+repeated header path. CI includes this target in `make perf-ci` without
+race or coverage instrumentation. The tests use 1,000 calls after warmup.
+For a differential check of request parsing and stream boundaries, run
+`go test -run '^$' -fuzz=FuzzRequestParity -fuzztime=30s ./readhttp`.
 
 ## Regression checks
 
