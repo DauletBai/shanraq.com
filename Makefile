@@ -57,7 +57,7 @@ bench:
 compare-http:
 	bash scripts/compare-http.sh
 
-.PHONY: perf perf-baseline perf-check perf-profile perf-frameworks perf-postgres perf-ci perf-independent perf-pair perf-generated perf-routing perf-scale
+.PHONY: perf perf-baseline perf-check perf-profile perf-frameworks perf-postgres perf-ci perf-independent perf-pair perf-generated perf-routing perf-scale perf-postgres-scale
 PERF_ARGS ?=
 perf:
 	mkdir -p bin/perf
@@ -89,6 +89,9 @@ perf-independent:
 perf-frameworks:
 	mkdir -p bin/perf
 	bash scripts/perf/frameworks.sh -out bin/perf/frameworks.json $(PERF_ARGS)
+
+perf-postgres-scale: build
+	bash scripts/perf/postgres.sh --scale
 
 perf-postgres: build
 	mkdir -p bin/perf

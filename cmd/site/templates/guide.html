@@ -120,7 +120,8 @@ return monitor.HTTP(policy.Wrap(mux))`}}</pre>
 shnrq migrate &gt; migrate.sql
 shnrq seed &gt; seed.sql</code></pre>
     <p>Review the scripts before running them in PostgreSQL. The application starts with in-memory data. To persist records, supply a PostgreSQL driver and connection pool, then use <code>registerPostgres(mux, db, service)</code> with authorization in place of the entire development-only block.</p>
-    <p>Use <code>postgres.PoolConfig</code> to set a connection budget and <code>observe.PoolMetrics(db)</code> to monitor waits on a protected listener. Generated repositories provide <code>Page</code> for cursor pagination and <code>InsertBatch</code> for up to 256 rows per statement. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md">PostgreSQL guide</a>.</p>
+    <p>Use <code>postgres.PoolConfig</code> to set a connection budget and <code>observe.PoolMetrics(db)</code> to monitor waits on a protected listener. Generated repositories provide <code>Page</code> for cursor pagination and <code>InsertBatch</code> for up to 256 rows per statement.</p>
+    <p>On the main branch, <code>GetMany</code> reads up to 256 IDs in one query. It preserves their order and skips missing rows. Use <code>postgres.NewGate</code> to limit active work and queue time on busy routes. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md">PostgreSQL guide</a>.</p>
   </section>
   <section id="auth">
     <h2>Authentication and permissions</h2>

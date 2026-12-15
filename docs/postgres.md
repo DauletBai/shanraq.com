@@ -45,6 +45,69 @@ before raising the connection limit. Always propagate request contexts.
 Inside a transaction, use its repository for all operations to avoid
 waiting for another connection while holding one.
 
+## Bound outstanding work
+
+A connection limit caps the number of open connections. Callers can still
+accumulate inside `database/sql`. Use one shared `postgres.Gate` per workload
+to put a limit on the number waiting before they acquire a connection.
+
+```go
+gate, err := postgres.NewGate(12, 24, 50*time.Millisecond)
+if err != nil {
+    return err
+}
+mux.Handle("GET /reports", gate.HTTP(reports))
+```
+
+This example allows 12 active requests and 24 more waiting up to 50 ms.
+For a pool of 16 this leaves room for four other connections if each
+request uses at most one. Other clients sharing the pool can still cause
+database waits. Set both queue size and wait duration to zero for immediate
+refusal. HTTP overload returns 503 with `Retry-After: 1`. A context that
+ends before admission returns 408. The middleware holds its slot through
+the response, so avoid it on streams or slow downloads.
+
+For more precise control, wrap only the database work. Use a separate
+request deadline to bound query execution. The callback runs synchronously.
+The gate releases its slot on return or panic.
+
+```go
+err := gate.Do(ctx, func() error {
+    return postgres.Transaction(ctx, db, func(tx *sql.Tx) error {
+        return storeReport(ctx, tx, report)
+    })
+})
+if errors.Is(err, postgres.ErrBusy) {
+    return serviceUnavailable()
+}
+return err
+```
+
+Take the slot once, before opening a transaction. Nesting calls on the same
+gate can exhaust its capacity. Avoid automatic retries of writes. Sample
+`gate.Stats()` for active and waiting work, immediate rejections and expired
+waits. Compare these with pool waits and end-to-end latency. A gate can move
+waiting out of the pool even when total latency stays high.
+
+## Load a set of records
+
+```go
+repo := products.Postgres{DB: db}
+rows, err := repo.GetMany(ctx, []int64{42, 5, 42})
+```
+
+A single parameterized query uses PostgreSQL ordinality to return matching
+records in input order. The example returns 42, 5, 42 if both exist. If 5
+is missing the result contains 42 twice. Match by ID when missing records
+matter. The result uses one statement snapshot. Separate calls to `Get`
+can observe different committed changes.
+
+The method accepts up to `postgres.MaxBatchRows` IDs (256). An empty input
+returns an empty slice without querying. The query binds a single text
+value built from signed integers, so the driver needs no array extension.
+Enforce access to the requested records in your application. No new HTTP
+route is registered.
+
 ## Read by cursor
 
 The products example uses the [CLI resource](cli.md#generate-a-resource).

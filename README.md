@@ -175,7 +175,7 @@ Validation errors have HTTP status 422 and include field codes.
 Use [typed validation rules](docs/runtime.md#validation) to check input and
 optionally add localized messages alongside the field codes.
 
-For PostgreSQL, see [pool configuration, cursor pages and batch inserts](docs/postgres.md).
+For PostgreSQL, see [pool limits, admission control, cursor pages and batch reads and writes](docs/postgres.md).
 The generated repository accepts a shared connection pool or transaction.
 
 ## Development commands
@@ -265,6 +265,9 @@ with request monitoring, the default security policy and browser 404 handling.
 Run `make perf-scale` to [measure concurrency and scalability](docs/performance.md#concurrency-and-scalability)
 at 1, 8, 32 and 128 clients. Compare cold starts, warm throughput, tail
 latency and allocations across two revisions.
+
+Run `make perf-postgres-scale` to [measure database load](docs/performance.md#database-and-high-load-engineering)
+with 1, 8 and 32 clients on a temporary PostgreSQL cluster.
 
 Run `make perf-generated` to [measure generated JSON](docs/performance.md#generated-json-benchmarks)
 offline. It builds the same application twice and compares handlers, cold

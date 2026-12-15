@@ -1,0 +1,24 @@
+Original BatchValues
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/postgres
+cpu: Apple M2
+BenchmarkBatchValues-8   	  103570	      4222 ns/op	    4096 B/op	       2 allocs/op
+BenchmarkBatchValues-8   	  114621	      4177 ns/op	    4096 B/op	       2 allocs/op
+BenchmarkBatchValues-8   	  114444	      4093 ns/op	    4096 B/op	       2 allocs/op
+BenchmarkBatchValues-8   	  117837	      4058 ns/op	    4096 B/op	       2 allocs/op
+BenchmarkBatchValues-8   	  117966	      4379 ns/op	    4096 B/op	       2 allocs/op
+PASS
+ok  	shanraq.com/postgres	2.839s
+Buffered BatchValues
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/postgres
+cpu: Apple M2
+BenchmarkBatchValues-8   	  124248	      3865 ns/op	    1792 B/op	       1 allocs/op
+BenchmarkBatchValues-8   	  123990	      3863 ns/op	    1792 B/op	       1 allocs/op
+BenchmarkBatchValues-8   	  123129	      3870 ns/op	    1792 B/op	       1 allocs/op
+BenchmarkBatchValues-8   	  124087	      3862 ns/op	    1792 B/op	       1 allocs/op
+BenchmarkBatchValues-8   	  123508	      3865 ns/op	    1792 B/op	       1 allocs/op
+PASS
+ok  	shanraq.com/postgres	2.907s

@@ -19,6 +19,11 @@ trap cleanup EXIT
   "$root/bin/shnrq" migrate > "$work/migrate.sql"
   go mod edit -require=github.com/jackc/pgx/v5@v5.13.0
   case "${1:-}" in
+    --scale)
+      mkdir -p cmd/scale "$root/bin/perf"
+      cp "$root/scripts/perf/highload.go.tmpl" cmd/scale/main.go
+      go build -mod=mod -o "$work/scale" ./cmd/scale
+      ;;
     --distributed)
       mkdir -p internal/cluster "$root/bin/audit"
       cp "$root/scripts/distributed_test.go.tmpl" internal/cluster/distributed_test.go
@@ -59,6 +64,11 @@ ANALYZE products;
 SELECT version();
 SQL
 case "${1:-}" in
+  --scale)
+    PG_VERSION=$(psql -X -At -v ON_ERROR_STOP=1 -c "SHOW server_version")
+    export PG_VERSION
+    "$work/scale" "$root/bin/perf/postgres-scale.json"
+    ;;
   --test) "$work/repository.test" -test.v -test.coverprofile="$root/bin/audit/queue-postgres.out" ;;
   --bench) "$work/repository.test" -test.v -test.bench=. -test.benchmem -test.benchtime=300ms -test.count=5 ;;
   *) "$work/load" "$@" ;;

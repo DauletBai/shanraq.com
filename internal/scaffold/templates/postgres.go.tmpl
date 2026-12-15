@@ -4,6 +4,7 @@ import (
  "context"
  "database/sql"
  "errors"
+ "strconv"
 
  "shanraq.com/api"
  "shanraq.com/postgres"
@@ -65,6 +66,26 @@ func (s Postgres) Page(ctx context.Context,after int64,limit int)(items []Model,
 func (s Postgres) Get(ctx context.Context,id int64)(Model,error){
  return scan(s.DB.QueryRowContext(ctx,"SELECT "+columns+` FROM "{{.Name}}" WHERE "id" = $1`,id))
 }
+// GetMany reads up to postgres.MaxBatchRows IDs in one statement.
+// Results follow input order, repeat duplicate IDs and omit missing rows.
+func (s Postgres) GetMany(ctx context.Context,ids []int64)([]Model,error){
+ if err:=ctx.Err();err!=nil{return nil,err}
+ if len(ids)==0{return []Model{},nil}
+ if len(ids)>postgres.MaxBatchRows{return nil,errors.New("too many lookup IDs")}
+ // Bind one text parameter so database/sql drivers need no array extension.
+ buf:=make([]byte,0,len(ids)*21+1)
+ buf=append(buf,'{')
+ for i,id:=range ids {
+ if i>0 {buf=append(buf,',')}
+ buf=strconv.AppendInt(buf,id,10)
+ }
+ buf=append(buf,'}')
+ const query=`SELECT p."id"{{range .Fields}}, p."{{.Name}}"{{end}}
+ FROM unnest($1::text::bigint[]) WITH ORDINALITY AS k(key_id, position)
+ JOIN "{{.Name}}" AS p ON p."id" = k.key_id ORDER BY k.position`
+ return s.selectRows(ctx,query,len(ids),string(buf))
+}
+
 func (s Postgres) Create(ctx context.Context,in Input)(Model,error){
  return scan(s.DB.QueryRowContext(ctx,`INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES ({{.Params}}) RETURNING `+columns{{range .Fields}},in.{{.Go}}{{end}}))
 }

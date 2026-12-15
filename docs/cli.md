@@ -169,7 +169,7 @@ explicit zero and false values. The original routes use the defaults below.
 | `int64` | `BIGINT` | Defaults to zero when omitted |
 | `bool` | `BOOLEAN` | Defaults to false when omitted |
 
-The generated PostgreSQL store also offers `Page` and `InsertBatch`.
+The generated PostgreSQL store also offers `Page`, `GetMany` and `InsertBatch`.
 See [PostgreSQL performance](postgres.md) for examples and limits.
 Edit the generated package to add business rules. The generator refuses
 to overwrite an existing resource. Add a new migration for schema changes.

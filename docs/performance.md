@@ -23,6 +23,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-pair` | Compare cold and warm runs of two Shanraq revisions offline | `pair.json` |
 | `make perf-independent` | Compare cold and warm runs against pinned releases | `independent.json`, `modules.txt` |
 | `make perf-frameworks` | Compare seven servers on one parameterized JSON route | `frameworks.json` |
+| `make perf-postgres-scale` | Measure fresh pool connections, concurrent reads and committed writes | `postgres-scale.json` |
 | `make perf-postgres` | Exercise generated HTTP handlers against a temporary PostgreSQL database | `postgres.json` |
 | `make perf-profile` | Profile the four server handlers in isolation | CPU and memory profiles, binary and text summaries |
 
@@ -795,6 +796,76 @@ latency. Keep read benchmarks separate from repeated rolled-back writes,
 which leave dead tuples until PostgreSQL reclaims them. The HTTP control
 also varied substantially between runs. These data do not establish a
 production throughput gain.
+
+### Database and high-load engineering
+
+Run `make perf-postgres-scale` to measure a generated products repository
+directly against a disposable PostgreSQL cluster. GitHub CI publishes the
+same report as the `postgres-scale` artifact. The test uses the same driver
+and database setup as `make perf-postgres`. The framework remains independent
+of the driver. No production database is involved.
+
+The [raw samples](benchmarks/postgres-scale-macos.json) below come from
+Apple M2, Go 1.27.5, PostgreSQL 16.10, eight Go execution slots and four
+database connections. Each case starts with a fresh pool. Cold time includes
+the first connection, statement execution and result validation. PostgreSQL
+stays up and OS caches stay warm. Each warm series uses 64 warmups and
+1,024 timed operations at the stated client count. Values are medians of
+four rounds. The test alternates the two implementations in each pair.
+
+- **Read** fetches the same 16 distinct records by primary key. Compare
+  16 sequential `Get` calls with one `GetMany`. The test checks returned IDs
+  and prices. The records are stable throughout.
+- **Write** inserts 16 records in one committed transaction using separate
+  statements or the existing `InsertBatch`. Neither variant returns rows.
+  The test verifies committed counts. The table grows during the run.
+- **Mixed** uses three `GetMany` reads for each increment of a shared row
+  outside the read set. The first operation is an increment. The test
+  verifies the final change. The gated case admits four operations with
+  up to 32 waiting for at most two seconds. No rejection is allowed in
+  this comparison. The test measures the complete wait plus execution
+  time. Pool waits count only time spent waiting inside `database/sql`.
+
+| Operation | Clients | First (ms) | Warm ops/s | p50 (ms) | p95 (ms) | p99 (ms) | Pool waits per series |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 reads | 1 | 7.10 | 1,488 | 0.65 | 0.88 | 1.09 | 0.0 |
+| GetMany | 1 | 5.21 | 9,287 | 0.10 | 0.17 | 0.24 | 0.0 |
+| 16 inserts | 1 | 4.36 | 1,169 | 0.71 | 1.33 | 2.97 | 0.0 |
+| InsertBatch | 1 | 3.92 | 5,577 | 0.15 | 0.26 | 0.39 | 0.0 |
+| Mixed | 1 | 3.41 | 14,224 | 0.07 | 0.09 | 0.13 | 0.0 |
+| Mixed with gate | 1 | 3.79 | 14,159 | 0.07 | 0.09 | 0.12 | 0.0 |
+| 16 reads | 8 | 5.64 | 3,189 | 1.97 | 3.99 | 8.23 | 16,287.0 |
+| GetMany | 8 | 6.06 | 26,541 | 0.25 | 0.63 | 1.01 | 1,005.0 |
+| 16 inserts | 8 | 7.24 | 3,097 | 2.16 | 4.87 | 6.83 | 1,000.0 |
+| InsertBatch | 8 | 7.91 | 8,757 | 0.67 | 1.81 | 2.44 | 1,008.0 |
+| Mixed | 8 | 4.96 | 25,713 | 0.26 | 0.65 | 0.97 | 1,005.0 |
+| Mixed with gate | 8 | 5.43 | 24,184 | 0.31 | 0.47 | 0.59 | 0.0 |
+| 16 reads | 32 | 7.42 | 2,924 | 9.89 | 17.40 | 25.02 | 16,339.5 |
+| GetMany | 32 | 7.95 | 25,361 | 0.80 | 3.34 | 5.61 | 1,012.5 |
+| 16 inserts | 32 | 8.73 | 2,368 | 8.28 | 38.07 | 58.87 | 1,014.0 |
+| InsertBatch | 32 | 7.23 | 8,049 | 2.64 | 9.85 | 14.12 | 1,017.0 |
+| Mixed | 32 | 6.39 | 19,600 | 1.04 | 4.47 | 7.00 | 1,011.0 |
+| Mixed with gate | 32 | 8.98 | 21,113 | 1.42 | 2.21 | 3.00 | 0.0 |
+
+At 32 clients the batch read served 8.7 times as many 16-record lookups
+per second. Batch inserts served 3.4 times as many 16-row transactions.
+These comparisons measure different query patterns on the same build.
+They do not estimate a framework-wide speedup over an earlier release.
+
+At 32 clients the gate reduced mixed p99 from 7.00 to 3.00 ms while p50
+rose from 1.04 to 1.42 ms. At eight clients throughput fell by 5.9% with
+the gate. A zero pool wait count means the queue moved ahead of the pool.
+Use the [admission guide](postgres.md#bound-outstanding-work) to decide
+whether bounding the queue is appropriate for your workload. Four rounds
+on one laptop are a small sample, especially for cold connections.
+
+For SQL construction alone, run
+`go test -run '^$' -bench '^BenchmarkBatchValues$' -benchtime=400ms -count=5 ./postgres`.
+For the parent implementation at `3134f6f`, copy the benchmark into its
+test file. For 100 rows of three columns, median time fell from 4.18 to
+3.87 µs. The buffered implementation allocated 1,792 bytes in one allocation
+per call, down from 4,096 bytes in two. See the
+[placeholder benchmark samples](benchmarks/postgres-values-macos.txt).
 
 ## CPU and memory profiles
 
