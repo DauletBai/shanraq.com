@@ -1,0 +1,60 @@
+{{define "checkout"}}
+<div class="wrap checkout">
+  <a href="/store" class="checkout-back">← Back to store</a>
+  <div class="checkout-head">
+    <h1>{{if eq .Stage "review"}}Review order{{else if .Sandbox}}Payment {{.Stage}}{{else}}Order received{{end}}<em>.</em></h1>
+    {{if .Sandbox}}<strong>Test mode · No real payments</strong>{{end}}
+  </div>
+  <div class="checkout-grid">
+    <section aria-labelledby="summary">
+      <h2 id="summary">Order summary</h2>
+      <h3>{{.Product}}</h3>
+      {{if .Through}}<p>Includes builds released through {{.Through}}.</p>{{end}}
+      <dl>
+        <dt>Contact</dt><dd>{{.Email}}</dd>
+        <dt>Order code</dt><dd><code>{{.Code}}</code></dd>
+        <dt>Payment</dt><dd>{{.Method}}</dd>
+      </dl>
+      <div class="checkout-total">Total <strong>{{.Total}}</strong></div>
+    </section>
+    <section aria-labelledby="payment">
+    {{if .Sandbox}}
+      {{if eq .Stage "review"}}
+        <h2 id="payment">Simulate a payment</h2>
+        <p>Choose a result to preview the customer experience. This sample stays out of orders, revenue and license issuance.</p>
+        <form action="/store/sandbox" method="post">
+          <input type="hidden" name="ticket" value="{{.Ticket}}">
+          <button class="btn primary" name="outcome" value="approved">Approve test payment {{template "arrow"}}</button>
+          <button class="btn" name="outcome" value="declined">Decline</button>
+          <button class="btn" name="outcome" value="cancelled">Cancel</button>
+        </form>
+        <a class="more" href="/store/sandbox?currency={{if eq .Currency "KZT"}}USD{{else}}KZT{{end}}">Switch to {{if eq .Currency "KZT"}}USD{{else}}KZT{{end}}</a>
+      {{else}}
+        <h2 id="payment">{{if eq .Stage "approved"}}Test payment confirmed{{else if eq .Stage "declined"}}Test payment declined{{else}}Checkout cancelled{{end}}</h2>
+        <p>No money moved. No order, license or download was created.</p>
+        <a class="btn primary" href="/store/sandbox?currency={{.Currency}}">Try another outcome {{template "arrow"}}</a>
+      {{end}}
+    {{else if eq .Stage "review"}}
+      <h2 id="payment">Confirm your order</h2>
+      <p>Check your email address, product and total. Confirmation creates an unpaid order. This review expires in 15 minutes.</p>
+      {{if .Kaspi}}<p>After confirmation, open Kaspi Pay and enter the exact amount and order code. We verify each payment before delivery.</p>{{end}}
+      <form action="/store/confirm" method="post">
+        <input type="hidden" name="ticket" value="{{.Ticket}}">
+        <button class="btn primary" type="submit">Confirm order {{template "arrow"}}</button>
+      </form>
+      <a class="more" href="/store">Change selection</a>
+    {{else}}
+      <h2 id="payment">Awaiting payment</h2>
+      {{if .Link}}
+        <p>Enter <strong>{{.Total}}</strong> in Kaspi.kz and include <code>{{.Code}}</code> in the payment message. Check the recipient before paying.</p>
+        <a href="{{.Link}}" class="btn primary" target="_blank" rel="noopener noreferrer">Open Kaspi Pay ↗</a>
+        <p>Already paid? Do not pay twice. We’ll match your payment to this order and contact you by email.</p>
+      {{else}}
+        <p>We’ll contact you by email to arrange payment. Keep your order code for reference.</p>
+      {{end}}
+      <p>Delivery follows payment verification. No payment was taken on this site.</p>
+    {{end}}
+    </section>
+  </div>
+</div>
+{{end}}

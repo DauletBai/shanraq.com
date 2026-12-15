@@ -130,7 +130,7 @@ dialog form {
 }
 
 .bar nav {
-  gap: clamp(16px, 2vw, 28px);
+  gap: clamp(14px, 1.6vw, 24px);
   height: 100%;
   font-size: .92rem;
   font-weight: 500;

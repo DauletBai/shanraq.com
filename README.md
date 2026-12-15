@@ -81,6 +81,7 @@ and distributed separately. [Join the waitlist](https://shanraq.com/studio/waitl
 
 Follow the marketplace walkthrough on the local documentation site.
 
+- [Shanraq Store](http://127.0.0.1:8080/store) previews software and books. See the [catalog and order request guide](docs/store.md).
 - [Studio Desktop guide](http://127.0.0.1:8080/studio/desktop) covers project setup, code review, optional AI and client handover.
 - [Shanraq Admin guide](http://127.0.0.1:8080/studio/admin) covers employee access, seller approvals, reporting and recovery.
 

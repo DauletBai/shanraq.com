@@ -131,14 +131,14 @@ func receiptHash(token string) string {
 	return hex.EncodeToString(hash[:])
 }
 
-func (l *waitlist) client(r *http.Request) string {
+func siteClient(r *http.Request, production bool) string {
 	addr, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		return "unknown"
 	}
 	ip := addr.Addr()
 	// Production listens on loopback behind Caddy. Only trust its last hop.
-	if l.production && ip.IsLoopback() {
+	if production && ip.IsLoopback() {
 		forwarded := r.Header.Get("X-Forwarded-For")
 		if peer, err := netip.ParseAddr(strings.TrimSpace(forwarded[strings.LastIndexByte(forwarded, ',')+1:])); err == nil {
 			ip = peer
@@ -192,7 +192,7 @@ func (l *waitlist) handler(pages *template.Template) http.HandlerFunc {
 			http.Error(w, "Invalid origin", 403)
 			return
 		}
-		decision, err := l.limiter.Allow(r.Context(), ratelimit.Policy{Name: "studio", Every: time.Minute, Burst: 6}, l.client(r))
+		decision, err := l.limiter.Allow(r.Context(), ratelimit.Policy{Name: "studio", Every: time.Minute, Burst: 6}, siteClient(r, l.production))
 		if err != nil || !decision.Allowed {
 			w.Header().Set("Retry-After", "60")
 			render(429, "error", "Too many requests. Try again in a minute.")

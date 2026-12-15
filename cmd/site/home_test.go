@@ -147,3 +147,27 @@ func TestHomeNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestStorePreview(t *testing.T) {
+	h := routes(t.Context(), new(shanraq.Mux))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/store", nil))
+	if w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	for _, part := range []string{
+		`href="/store" aria-current="page"`, "Go от первой строки до интернет-магазина", "DMK Press",
+		`href="/static/go-book-cover.jpg"`, `src="/static/go-book-cover.jpg"`, "978-5-93700-544-1",
+		"/studio/waitlist", "/studio/admin", "/go/studio", "/docs#start", "admin-dashboard-dark.jpg",
+	} {
+		if !strings.Contains(w.Body.String(), part) {
+			t.Error(part)
+		}
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/static/go-book-cover.jpg", nil))
+	cfg, err := jpeg.DecodeConfig(w.Body)
+	if w.Code != 200 || err != nil || cfg.Width != 3000 || cfg.Height != 2068 {
+		t.Fatalf("unexpected publisher spread: HTTP %d, %dx%d, %v", w.Code, cfg.Width, cfg.Height, err)
+	}
+}

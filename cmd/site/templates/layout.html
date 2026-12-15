@@ -8,6 +8,8 @@
   {{$studio := or $guide (eq .Section "studio" "waitlist")}}
   {{if eq .Section "benchmarks"}}
   <meta name="description" content="Compare cold starts, throughput, latency and allocations for Go HTTP servers. Inspect all seven rounds and reproduce the measurements.">
+  {{else if eq .Section "store"}}
+  <meta name="description" content="Explore Shanraq Studio Desktop, Shanraq Admin, the free Go framework and forthcoming books.">
   {{else if eq .Section "waitlist"}}
   <meta name="description" content="Join the Shanraq Studio Desktop waitlist for launch pricing and supported platforms.">
   {{else if eq .Section "desktop"}}
@@ -27,7 +29,8 @@
   <link rel="stylesheet" href="/static/benchmarks.css">
   <script defer src="/static/benchmarks.js?v={{benchRevision}}"></script>
   {{end}}
-  {{if $studio}}<link rel="stylesheet" href="/static/studio.css">{{end}}
+  {{if eq .Section "store"}}<link rel="stylesheet" href="/static/store.css">{{end}}
+  {{if or $studio (eq .Section "store")}}<link rel="stylesheet" href="/static/studio.css">{{end}}
   <script defer src="/static/site.js"></script>
   {{if audienceEnabled}}<script defer src="/static/audience.js"></script>{{end}}
 </head>
@@ -43,6 +46,7 @@
       <a href="/cli" {{if eq .Section "cli"}}aria-current="page"{{end}}>CLI</a>
       <a href="/benchmarks" {{if eq .Section "benchmarks"}}aria-current="page"{{end}}>Benchmarks</a>
       <a href="/studio" {{if $guide}}aria-current="location"{{else if $studio}}aria-current="page"{{end}}>Studio</a>
+      <a href="/store" {{if eq .Section "store"}}aria-current="page"{{end}}>Store</a>
     </nav>
     <div class="utilities">
       <button class="search" type="button" aria-label="Search documentation" aria-haspopup="dialog">{{template "search"}}<span>Search docs</span><kbd>⌘ K</kbd></button>
@@ -60,6 +64,7 @@
   {{else if eq .Section "docs"}}{{template "docs" .}}
   {{else if eq .Section "examples"}}{{template "examples" .}}
   {{else if eq .Section "benchmarks"}}{{template "benchmarks" .}}
+  {{else if eq .Section "store"}}{{template "store" .}}
   {{else if eq .Section "studio"}}{{template "studio" .}}
   {{else if eq .Section "waitlist"}}{{template "waitlist" .}}
   {{else if $guide}}{{template "studio-guide" .}}
@@ -152,6 +157,7 @@
     <a href="/cli#version">CLI version <span>release · revision · build · platform · checksum</span></a>
     <a href="/examples">Examples <span>Code · routing · templates</span></a>
     <a href="/examples/catalog">Tea menu <span>Catalog · KZT · HTML</span></a>
+    <a href="/store">Shanraq Store <span>Software · Books · Go · DMK Press</span></a>
     <a href="/studio">Shanraq Studio <span>Commercial package · preview</span></a>
     <a href="/studio/desktop">Studio Desktop guide <span>Setup · builder · blueprints · code generation</span></a>
     <a href="/studio#fulfillment">Order fulfillment <span>Studio · marketplace · inventory · logistics · PostgreSQL transactions</span></a>

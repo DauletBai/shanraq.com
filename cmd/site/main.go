@@ -22,6 +22,7 @@ import (
 	"shanraq.com/config"
 	"shanraq.com/examples/catalog/menu"
 	"shanraq.com/observe"
+	"shanraq.com/ratelimit"
 	"shanraq.com/security"
 	"shanraq.com/view"
 )
@@ -78,6 +79,13 @@ func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, produc
 }
 
 func siteWithInterest(ctx context.Context, mux *shanraq.Mux, service *api.API, production bool, list *waitlist) http.Handler {
+	payment, err := checkoutSettings(production)
+	if err != nil {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "Configuration error", 503) })
+	}
+	return configuredSite(ctx, mux, service, production, list, payment)
+}
+func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, production bool, list *waitlist, payment checkoutConfig) http.Handler {
 	if !production {
 		demoAPI(service)
 		liveDemo(ctx, mux)
@@ -102,7 +110,15 @@ func siteWithInterest(ctx context.Context, mux *shanraq.Mux, service *api.API, p
 	mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second))
 	mux.Handle("GET "+waitPath, list.handler(pages))
 	mux.Handle("POST "+waitPath, list.handler(pages))
-	indexable := []string{waitPath}
+	shop := &storefront{checkout: payment, dir: os.Getenv("SITE_STORE_DIR"), production: production, limiter: ratelimit.NewMemory(4096)}
+	mux.Handle("GET /store", shop.handler(pages))
+	mux.Handle("POST /store", shop.handler(pages))
+	mux.Handle("POST /store/confirm", shop.handler(pages))
+	if payment.sandbox {
+		mux.Handle("GET /store/sandbox", shop.handler(pages))
+		mux.Handle("POST /store/sandbox", shop.handler(pages))
+	}
+	indexable := []string{waitPath, "/store"}
 	for _, p := range []struct{ url, section, title string }{
 		{"/{$}", "home", "Shanraq.com — Web Framework"},
 		{"/docs", "docs", "Documentation · Shanraq"},
@@ -180,7 +196,14 @@ func run(check, list, spec bool) error {
 	if err != nil {
 		return err
 	}
-	handler := siteWithInterest(ctx, mux, service, cfg.Production, interest)
+	payment, err := checkoutSettings(cfg.Production)
+	if err != nil {
+		return err
+	}
+	if _, err := (&storefront{dir: os.Getenv("SITE_STORE_DIR")}).catalog(); err != nil {
+		return err
+	}
+	handler := configuredSite(ctx, mux, service, cfg.Production, interest, payment)
 	if spec {
 		return service.Export(os.Stdout)
 	}

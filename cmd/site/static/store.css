@@ -1,0 +1,81 @@
+.store { max-width: 1080px; padding: clamp(38px, 6vw, 80px) 0 }
+.store-head, .store-free, .store-links, .store-guides, .store-free span, .store nav {
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap
+}
+.store-head, .store-free { justify-content: space-between }
+.store h1 { font-size: clamp(2.4rem,5vw,4.5rem); letter-spacing: -.065em }
+.store h2 { font-size: 1.65rem; margin: 48px 0 20px; letter-spacing: -.04em }
+.store h3 { font-size: clamp(1.45rem,2.4vw,2rem); letter-spacing: -.04em; margin-top: 14px; line-height: 1.15 }
+.store p { line-height: 1.65; color: var(--ink-soft); margin: 14px 0 22px }
+.store-head p { margin-bottom: 0 }
+.store-guides, .store-info, .store-free, .store nav { font-size: .9rem; color: var(--ink-soft) }
+.store-guides { margin-top: 22px; gap: 12px }
+.store-guides a:hover { color: var(--accent) }
+.store h2 { scroll-margin-top: 110px }
+.store-feature, .store-book {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 36px; align-items: center;
+  border: 1px solid var(--line); border-radius: 18px; padding: clamp(18px,3vw,36px)
+}
+.store-feature { background: var(--surface-2) }
+.store-book { grid-template-columns: minmax(160px, 24%) minmax(0, 1fr) }
+.store-cover { color: var(--ink-soft); font-size: .86rem; text-align: center; max-width: 225px; justify-self: center }
+.store-cover:hover { color: var(--accent) }
+/* Display the front panel of the publisher's 3000 × 2068 spread. */
+.store-cover img {
+  display: block; width: 100%; height: auto; aspect-ratio: 1419 / 2068; object-fit: cover; object-position: right;
+  margin-bottom: 14px; border-radius: 4px 10px 10px 4px; box-shadow: var(--shadow); outline: 1px solid var(--line)
+}
+.store-feature .studio-preview { margin: 0; min-width: 0 }
+.store-free { padding: 22px 8px 0 }
+.store-free span { gap: 8px }
+.store-free svg { width: 20px; height: 20px; color: var(--accent) }
+.availability { color: var(--accent); font-size: .84rem; font-weight: 600 }
+@media(max-width:820px){
+  .store-feature { grid-template-columns: minmax(0,1fr) }
+  .store h2 { margin-top: 34px }
+}
+@media(max-width:620px){
+  .store-book { grid-template-columns: minmax(0,1fr); gap: 24px }
+  .store-cover { max-width: min(80%,190px) }
+}
+.store :is(.store-book,.store-feature) { margin-top: 20px; overflow-wrap: anywhere }
+.store .simple { grid-template-columns: minmax(0,1fr) }
+.store-notice { border-left: 3px solid var(--accent); padding: 12px 18px; background: var(--surface-2) }
+.store-notice.success { border-color: #189672 }
+.store-order { max-width: 440px; margin: 18px 0; font-size: .95rem }
+.store-order summary { color: var(--accent); font-weight: 600; cursor: pointer }
+.store-order form { display: grid; gap: 16px; margin-top: 18px; line-height: 1.55 }
+.store-order input[type=email] { display: block; width: 100%; margin-top: 6px; padding: 12px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; border-radius: 9px }
+.store-order fieldset { border: none; padding: 0; margin: 0 }
+.store-order fieldset label { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px }
+.store-order input { accent-color: var(--accent) }
+.store-order form span { color: var(--ink-soft); font-size: .86rem }
+
+.checkout { max-width: 980px; padding-block: clamp(36px,6vw,80px); overflow-wrap: anywhere }
+.checkout-back { color: var(--ink-soft); font-size: .94rem }
+.checkout-back:hover { color: var(--accent) }
+.checkout-head,.checkout-total { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; justify-content: space-between }
+.checkout-head { margin: 24px 0 38px }
+.checkout-head h1 { font-size: clamp(2.2rem,4.4vw,3.7rem); letter-spacing: -.06em; line-height: 1.1 }
+.checkout-head strong { color: var(--accent); font-size: .88rem }
+.checkout-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px }
+.checkout-grid section { border: 1px solid var(--line); border-radius: 18px; padding: clamp(20px,3vw,34px) }
+.checkout-grid section:first-child { background: var(--surface-2) }
+.checkout h2 { font-size: 1.4rem; letter-spacing: -.04em }
+.checkout h3 { margin-top: 26px; font-size: 1.14rem }
+.checkout p { margin: 16px 0; line-height: 1.6; color: var(--ink-soft) }
+.checkout dl { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 18px; margin: 24px 0; font-size: .94rem }
+.checkout dt { color: var(--ink-soft) }
+.checkout dd { text-align: right; margin: 0 }
+.checkout code { user-select: all; color: var(--ink); font-size: .9rem }
+.checkout-total { padding-top: 22px; border-top: 1px solid var(--line); font-weight: 550 }
+.checkout-total strong { font-size: 1.4rem; letter-spacing: -.04em }
+.checkout form { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 }
+.checkout form .btn { flex: 1; justify-content: center; cursor: pointer }
+.checkout form .primary { flex-basis: 100% }
+@media(max-width:780px){.checkout-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:460px){.checkout dl{grid-template-columns:minmax(0,1fr);gap:6px}.checkout dd{text-align:left;margin-bottom:10px}}
+
+/* Keep the full footer behind the checkout until scrolling begins. */
+.checkout { min-height: calc(100vh - 74px); min-height: calc(100dvh - 74px) }
+@media (max-width: 800px) { .checkout { min-height: calc(100dvh - 65px) } }
