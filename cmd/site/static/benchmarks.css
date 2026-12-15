@@ -134,7 +134,7 @@
 .bench-grid {
   display: grid;
   align-items: center;
-  grid-template-columns: 200px 1fr 128px 166px;
+  grid-template-columns: 225px 1fr 128px 166px;
   gap: 20px;
   font-size: .95rem;
   font-variant-numeric: tabular-nums;
@@ -286,7 +286,7 @@
     grid-template-columns: 1fr 2fr;
   }
   .bench-grid {
-    grid-template-columns: 174px 1fr 106px 140px;
+    grid-template-columns: 215px 1fr 106px 140px;
     gap: 12px;
   }
   .bench-guide {

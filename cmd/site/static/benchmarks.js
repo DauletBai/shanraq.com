@@ -70,9 +70,9 @@
     chart.replaceChildren(heading);
     for (const {server, median, low, high, values} of rows) {
       const [base, version] = server.split('-v');
-      const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin', 'Laravel-Go': 'Laravel Go'}[base] || base;
+      const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin', 'Laravel-Go': 'Laravel Go', 'Shanraq-Read': 'Shanraq · Read'}[base] || base;
       const label = el('span', name, 'bench-name');
-      label.append(el('small', version ? 'v' + version : base === 'Shanraq' ? report.framework.slice(0, 8) : report.go));
+      label.append(el('small', version ? 'v' + version : base.startsWith('Shanraq') ? report.framework.slice(0, 8) : report.go));
       const details = el('details');
       const summary = el('summary', undefined, 'bench-grid');
       const bar = el('progress');
@@ -111,7 +111,8 @@
         !Number.isInteger(data.cpus) || !valid(data.cpus) || !Number.isFinite(Date.parse(data.date)) || !/^[0-9a-f]{40}$/.test(data.revision) || typeof data.run !== 'string' ||
         ![data.date, data.cpu, data.go, data.platform].every(v => typeof v === 'string' && v.length <= 150)) throw Error();
     const servers = ['Shanraq', 'net-http', 'Chi-v5.5.0', 'Gin-v1.12.0', 'Echo-v5.5.0', 'Fiber-v3.7.0', 'Goravel-Gin-v1.18.1'];
-    if (data.cold.length === 16) servers.push('Laravel-Go-v0.3.0');
+    if (data.cold.length >= 16) servers.push('Laravel-Go-v0.3.0');
+    if (data.cold.length === 18) servers.push('Shanraq-Read');
     for (const section of ['cold', 'groups']) {
       const cold = section === 'cold';
       const groups = data[section];
@@ -133,6 +134,8 @@
     }
   }
 
+  const command = document.querySelector('#bench-command');
+  const originalCommand = command.textContent;
   function show(data) {
     validate(data);
     const local = data !== published;
@@ -140,6 +143,10 @@
     download.hidden = local;
     meta.replaceChildren();
     report = data;
+    command.textContent = sample || local
+      ? 'git checkout ' + data.revision + '\nmake perf-independent'
+      : originalCommand;
+    document.querySelector('#bench-read').hidden = data.cold.length !== 18;
     document.querySelector('#bench-source').textContent = 'Shanraq ' + data.framework.slice(0, 8) + ' · ' + data.cold.length / 2 + ' Go servers';
     const repo = 'https://github.com/DauletBai/shanraq.com';
     const source = el('a', 'Shanraq ' + data.framework.slice(0, 8) + ' ↗');

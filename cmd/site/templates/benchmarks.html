@@ -15,7 +15,7 @@
     </div>
   </div>
 
-  <p class="bench-reports">Report · <a href="/benchmarks" id="bench-ci">Linux CI</a> · <a href="/benchmarks?sample=m2" id="bench-m2">Apple M2 with Laravel Go</a></p>
+  <p class="bench-reports">Report · <a href="/benchmarks" id="bench-ci">Linux CI</a> · <a href="/benchmarks?sample=m2" id="bench-m2">Apple M2 · Shanraq Read</a></p>
   <p id="bench-file-status" role="status"></p>
   <div class="bench-panel">
     <div id="bench-controls" hidden>
@@ -44,12 +44,13 @@
       <h2>How to read the results</h2>
       <p><strong>Cold.</strong> Each route gets a fresh process. First request includes the TCP connection and response validation. Launch to response also includes starting the shared benchmark binary and setting up the selected server. The OS cache stays intact.</p>
       <p><strong>Warm.</strong> After 500 warmup requests, one or eight workers complete 10,000 requests in total over persistent connections. Each worker waits for a response before sending the next request.</p>
-      <p><strong>Laravel Go and Goravel.</strong> The eight-server test measures Laravel Go with its own HTTP kernel and router, Goravel with its Gin driver, and Gin directly. Older seven-server reports omit Laravel Go.</p>
+      <p id="bench-read" hidden><strong>Shanraq · Read.</strong> This experimental HTTP/1.1 server accepts bounded GET and HEAD requests on loopback. The Shanraq row uses the default Go server. Both run the same handlers. The benchmark excludes the reverse proxy.</p>
+      <p><strong>Laravel Go and Goravel.</strong> The current test measures Laravel Go with its own HTTP kernel and router, Goravel with its Gin driver, and Gin directly. Older seven-server reports omit Laravel Go.</p>
       <p><strong>Variation.</strong> Each bar shows the median of seven rounds. Expand a server to see individual values. Overlapping ranges and small differences call for another run on your hardware.</p>
     </div>
     <div>
-      <h2>Reproduce the published run</h2>
-      <p>Shanraq maintains this test and runs it on GitHub Actions. The client and server use separate processes on one shared Linux runner. Results cover loopback HTTP without TLS, database access or application middleware.</p>
+      <h2>Reproduce this run</h2>
+      <p>Run the command in a clean checkout with the selected revision available. The client and server use separate processes on one machine. Results cover loopback HTTP without TLS, database access or application middleware.</p>
       <p>These charts measure the Shanraq commit shown above. Separate tests cover <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#performance-optimization-ii"><u>record encoding</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#generated-json-benchmarks"><u>generated JSON</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#http-routing-and-memory"><u>HTTP routing and memory</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#concurrency-and-scalability"><u>scaling to 128 clients</u></a> and <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#database-and-high-load-engineering"><u>PostgreSQL under load</u></a>.</p>
       <p>Use Go 1.27.5 on Linux or macOS. The command downloads the pinned servers into a temporary module and writes the report to <code>bin/perf/independent.json</code>. Choose <strong>Open local JSON</strong> to inspect it in your browser. The file stays on your computer.</p>
       <div class="terminal">

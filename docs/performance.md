@@ -22,7 +22,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-generated` | Compare the same generated application with and without its typed JSON encoder | `generated.json` |
 | `make perf-pair` | Compare cold and warm runs of two Shanraq revisions offline | `pair.json` |
 | `make perf-independent` | Compare cold and warm runs against pinned releases | `independent.json`, `modules.txt` |
-| `make perf-frameworks` | Compare eight servers on one parameterized JSON route | `frameworks.json` |
+| `make perf-frameworks` | Compare nine servers on one parameterized JSON route | `frameworks.json` |
 | `make perf-postgres-scale` | Measure fresh pool connections, concurrent reads and committed writes | `postgres-scale.json` |
 | `make perf-postgres` | Exercise generated HTTP handlers against a temporary PostgreSQL database | `postgres.json` |
 | `make perf-profile` | Profile the four server handlers in isolation | CPU and memory profiles, binary and text summaries |
@@ -67,8 +67,8 @@ GitHub Actions run, its SHA-256 digest and both route tables. Compare servers
 within one run. Hardware and scheduler load can change between runs.
 
 The [Apple M2 sample](../cmd/site/static/benchmarks-m2.json) from 15 December
-2026 measures all eight servers on macOS at revision `fdcf579`. Choose
-**Apple M2 with Laravel Go** on the charts page. Its results are separate
+2026 measures nine server configurations on macOS at revision `88dea14`. Choose
+**Apple M2 · Shanraq Read** on the charts page. Its results are separate
 from the Linux CI snapshot. Both workloads use the same binary per run.
 The temporary module pins OpenTelemetry core and tracing to 1.45.0 and
 the log API to 0.20.0 for compatibility with Goravel's logging SDK.
@@ -81,7 +81,7 @@ includes the exact checkout command.
 
 Choose **Open local JSON** on the charts page to inspect your own
 `bin/perf/independent.json`. Your browser reads the file locally. Use
-**Show published run** to return to the GitHub Actions measurements.
+**Return to selected run** to return to the GitHub Actions measurements.
 
 The [build script](../scripts/perf/frameworks.sh) builds Shanraq from the clean checkout
 and pins the other servers in a disposable module. It verifies the local
@@ -119,7 +119,7 @@ client and child each use `GOMAXPROCS=2`. Both share a Linux runner in CI. The r
 - **Warm** follows the cold request and a correctness probe with a different
   ID. One and eight workers take turns going first. Each group gets a new
   transport, 500 untimed requests and 10,000 timed requests on persistent
-  connections. Seven rounds yield 112 cold samples and 2,240,000 timed warm
+  connections. Seven rounds yield 126 cold samples and 2,520,000 timed warm
   requests across both routes. Failed responses invalidate the report.
 - **Allocations** use the server process's `runtime.MemStats` counters just
   after warmup and after the timed batch. Deltas in `TotalAlloc` and
@@ -135,12 +135,82 @@ their respective JSON helpers. Goravel uses its Gin driver without global
 middleware. [Laravel Go](https://github.com/laravel/go-framework) v0.3.0
 uses its production web kernel, router and JSON response helper with a discard
 logger. Earlier seven-server reports omit Laravel Go. Run the current harness
-to measure all eight together. Fiber uses its native HTTP stack. This compares those complete
+to measure both Shanraq configurations alongside the other seven servers. Fiber uses its native HTTP stack. This compares those complete
 paths, including serialization. It cannot isolate router speed.
 
 Use the [current medians](benchmarks/current.md) and inspect each range
 before drawing conclusions. For a capacity estimate test your own workload
 with TLS, authentication and database access.
+
+### Apple M2 comparison with Fiber
+
+The target for this run was a median warm request rate within 5% of
+Fiber v3.7.0 on **each** route with eight clients. The table uses all
+seven rounds from the [local report](../cmd/site/static/benchmarks-m2.json)
+at `88dea14` on Go 1.27.5. Cold measures the first verified request in
+microseconds. Latency and allocation columns use eight warm clients.
+
+| Route | Server | Cold µs | 1 client req/s | 8 clients req/s | vs Fiber (8) | p95 µs | p99 µs | B/req | allocs/req |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| /items/42 | Shanraq | 308.46 | 25,007 | 102,126 | −14.36% | 174.83 | 302.29 | 2,274 | 20 |
+| /items/42 | Shanraq-Read | 334.29 | 28,818 | 116,545 | −2.26% | 156.42 | 293.42 | 1,073 | 11 |
+| /items/42 | Fiber | 337.42 | 29,694 | 119,245 | baseline | 149.12 | 278.83 | 49 | 3 |
+| /items | Shanraq | 311.58 | 24,761 | 100,880 | −11.94% | 174.08 | 307.79 | 2,259 | 19 |
+| /items | Shanraq-Read | 320.88 | 27,779 | 114,165 | −0.34% | 159.75 | 285.96 | 1,057 | 10 |
+| /items | Fiber | 358.29 | 27,614 | 114,560 | baseline | 152.33 | 278.67 | 289 | 3 |
+
+Only the experimental server met the throughput target. Percentages use
+unrounded medians. Individual rounds varied, including a 7.5% deficit
+on the single record. Fiber used fewer allocations and had lower warm
+p95 and p99 latency on both routes. Repeat on the target hardware before
+making a deployment decision.
+
+The shared record encoder now precomputes field separators and copies short
+printable ASCII strings directly when they require no escaping. Other strings
+use `jsontext.AppendQuote`. To isolate the handler from network costs, run
+`go test -run '^$' -bench BenchmarkReadRoutes -benchmem ./cmd/perf`.
+
+### Experimental readhttp server
+
+The **Shanraq** row uses Go's standard HTTP server. **Shanraq-Read** uses
+[readhttp.Server](../readhttp/server.go) with the same Shanraq Mux, typed
+handlers and encoder. Each request is parsed by `http.ReadRequest` and the
+handler serializes the result on every call. Neither row caches responses.
+The second configuration trades HTTP features for less work per request.
+Its benchmark excludes the proxy and measures only the local backend.
+
+Use this experimental server only on a trusted host behind a local proxy
+that terminates TLS, validates HTTP framing, strips hop-by-hop headers and
+forwards origin-form HTTP/1.1 requests. Any local process can connect to
+the listener. Keep authorization in the application. Register only bounded,
+read-only handlers. The standard server remains the default for all apps.
+
+```go
+func serveReads(handler http.Handler) error {
+    ln, err := net.Listen("tcp", "127.0.0.1:8081")
+    if err != nil {
+        return err
+    }
+    defer ln.Close()
+    srv := &readhttp.Server{Handler: handler}
+    return srv.Serve(ln)
+}
+```
+
+Import `net`, `net/http` and `shanraq.com/readhttp`. A server accepts one
+loopback TCP listener and up to 512 active connections. It supports GET
+and HEAD without bodies, a 16 KiB request envelope and at most 100 distinct
+header keys. Socket deadlines refresh to 15 seconds at most once per second
+between requests. Bound downstream work separately. Contexts are canceled
+on handler return or server close. Client disconnects do not cancel work
+immediately. Close stops connections without waiting for handlers.
+
+Responses are buffered with a 1 MiB body limit. The server computes the
+length from the bytes written, including for HEAD, then suppresses the HEAD
+body. Use the same handler for GET and HEAD. Oversized bodies cause a 500
+and connection close. Requests outside the supported protocol receive a
+400 or a closed connection. Use `net/http.Server` for uploads, streams,
+upgrades, trailers, HTTP/2, public listeners and graceful draining.
 
 ## Regression checks
 

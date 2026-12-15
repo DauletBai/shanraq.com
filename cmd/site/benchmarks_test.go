@@ -85,7 +85,11 @@ func checkHTTPReport(t *testing.T, raw []byte, page, source string, sample bool)
 		t.Fatal(err)
 	}
 	if sample {
-		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != "fdcf579c7f67b0e2d1e1d03b0af7234c436e3d02" || r.Date.UTC().Format("2006-01-02") != "2026-12-15" {
+		const digest = "b6227b52851159f7901abf2202d33722493d34527dc4d69e74b1c2e80757f746"
+		if fmt.Sprintf("%x", sha256.Sum256(raw)) != digest {
+			t.Fatal("verify the Apple M2 results in docs/performance.md before replacing this sample")
+		}
+		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != "88dea14f3f5349ac9d26f2eb2c5ef44cdfe3672d" || r.Date.UTC().Format("2006-01-02") != "2026-12-15" {
 			t.Fatal("unexpected local sample provenance")
 		}
 	} else if (source == "" && !strings.Contains(page, "git checkout "+r.Revision)) || !regexp.MustCompile("^[0-9]+$").MatchString(r.Run) {
@@ -101,10 +105,14 @@ func checkHTTPReport(t *testing.T, raw []byte, page, source string, sample bool)
 	want := map[key]bool{}
 	servers := []string{"Shanraq", "net-http", "Chi-v5.5.0", "Gin-v1.12.0", "Echo-v5.5.0", "Fiber-v3.7.0", "Goravel-Gin-v1.18.1"}
 	title := "Seven"
-	// Published history predates the Laravel Go adapter. Require it for new snapshots.
+	// Retain seven- and eight-server history. New reports require both Shanraq transports.
 	if sample || source != "" || len(r.Cold) != 2*len(servers) {
 		servers = append(servers, "Laravel-Go-v0.3.0")
 		title = "Eight"
+	}
+	if sample || source != "" || len(r.Cold) == 18 {
+		servers = append(servers, "Shanraq-Read")
+		title = "Nine"
 	}
 	for _, name := range servers {
 		for _, route := range []string{"/items/42", "/items"} {
