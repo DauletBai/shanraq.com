@@ -1,0 +1,132 @@
+package readhttp
+
+import (
+	"bufio"
+	"io"
+	"net/http"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+const publicHeaders = "Host: example.test\r\nAccept: application/json\r\nUser-Agent: test\r\n\r\n"
+
+func learned(t testing.TB) headerBlock {
+	t.Helper()
+	r, err := http.ReadRequest(bufio.NewReader(strings.NewReader("GET /old HTTP/1.1\r\n" + publicHeaders)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var h headerBlock
+	h.learn(r)
+	r.Header["Accept"][0] = "changed"
+	if h.wire != publicHeaders {
+		t.Fatal("missing canonical header block")
+	}
+	return h
+}
+
+func TestPublicHeaderIsolation(t *testing.T) {
+	h := learned(t)
+	br := bufio.NewReader(strings.NewReader("GET /a%2Fb?x=1 HTTP/1.1\r\n" + publicHeaders + "HEAD /next HTTP/1.1\r\n" + publicHeaders))
+	first, err := h.read(br)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.URL.Path != "/a/b" || first.URL.RawPath != "/a%2Fb" || first.URL.Query().Get("x") != "1" || first.Header.Get("Accept") != "application/json" {
+		t.Fatal(first)
+	}
+	first.Header["Accept"][0] = "changed"
+	first.Header.Set("X-Test", "private")
+	first.SetPathValue("id", "previous")
+	second, err := h.read(br)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.URL.Path != "/next" || second.Method != "HEAD" || second.Header.Get("Accept") != "application/json" || second.Header.Get("X-Test") != "" || second.PathValue("id") != "" || first.URL.Path != "/a/b" {
+		t.Fatal(second)
+	}
+}
+
+func TestSkipPrivateOrAmbiguousHeaders(t *testing.T) {
+	for _, extra := range []string{"Cookie: id=123", "Authorization: Bearer test", "X-Tenant: test", "Accept: one\r\nAccept: two", "Connection: close", "Accept: " + strings.Repeat("x", 1025)} {
+		var h headerBlock
+		r, err := http.ReadRequest(bufio.NewReader(strings.NewReader("GET / HTTP/1.1\r\nHost: x\r\n" + extra + "\r\n\r\n")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.learn(r)
+		if h.wire != "" || h.n != 0 {
+			t.Fatal("unexpected header retention")
+		}
+	}
+}
+
+func FuzzRequestParity(f *testing.F) {
+	for _, line := range []string{"GET /a%2Fb?q=two HTTP/1.1", "HEAD /abc HTTP/1.1", "GET /a b HTTP/1.1", "GET /%zz HTTP/1.1", "GET /a\nHost: other HTTP/1.1", "GET / HTTP/1.0", "POST / HTTP/1.1", "GET /қала HTTP/1.1"} {
+		f.Add(line, publicHeaders)
+	}
+	for _, extra := range []string{"Cookie: id=42", "Authorization: Bearer abc", "Content-Length: 3", "Transfer-Encoding: chunked", "Host: example.test", "X: " + strings.Repeat("x", 4096)} {
+		f.Add("GET / HTTP/1.1", strings.TrimSuffix(publicHeaders, "\r\n")+extra+"\r\n\r\n")
+	}
+	h := learned(f)
+	f.Fuzz(func(t *testing.T, line, headers string) {
+		if len(line)+len(headers) > headerLimit {
+			return
+		}
+		input := line + "\r\n" + headers + "GET /tail HTTP/1.1\r\n" + publicHeaders
+		a, b := bufio.NewReader(strings.NewReader(input)), bufio.NewReader(strings.NewReader(input))
+		got, err := h.read(a)
+		want, refErr := http.ReadRequest(b)
+		if (err == nil) != (refErr == nil) {
+			t.Fatalf("read %v, standard %v", err, refErr)
+		}
+		if err != nil {
+			return
+		}
+		if allowed(got) != allowed(want) {
+			t.Fatal("admission changed")
+		}
+		if allowed(got) && !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %#v, want %#v", got, want)
+		}
+		left, _ := io.ReadAll(a)
+		right, _ := io.ReadAll(b)
+		if string(left) != string(right) {
+			t.Fatal("reader consumed different bytes")
+		}
+	})
+}
+
+func BenchmarkRequestHeaders(b *testing.B) {
+	h := learned(b)
+	for _, tc := range []struct {
+		name, header string
+		cached       bool
+	}{
+		{"Standard", publicHeaders, false}, {"Repeated", publicHeaders, true}, {"Changed", "Host: other\r\nCookie: id=1\r\n\r\n", true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			var src strings.Reader
+			br := bufio.NewReader(&src)
+			inputs := [2]string{"GET /a HTTP/1.1\r\n" + tc.header, "GET /b HTTP/1.1\r\n" + tc.header}
+			i := 0
+			b.ReportAllocs()
+			for b.Loop() {
+				i ^= 1
+				src.Reset(inputs[i])
+				br.Reset(&src)
+				var r *http.Request
+				var err error
+				if tc.cached {
+					r, err = h.read(br)
+				} else {
+					r, err = http.ReadRequest(br)
+				}
+				if err != nil || !allowed(r) {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

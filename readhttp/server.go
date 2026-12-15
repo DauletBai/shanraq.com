@@ -105,6 +105,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, cancel context.Cance
 	limited := io.LimitedReader{R: c}
 	reader := bufio.NewReader(&limited)
 	w := response{header: make(http.Header)}
+	var headers headerBlock
 	var refreshed int64
 	for ctx.Err() == nil {
 		// Count bytes already read ahead for the next request against its limit.
@@ -117,7 +118,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, cancel context.Cance
 			}
 			refreshed = now.Unix()
 		}
-		r, err := http.ReadRequest(reader)
+		r, err := headers.read(reader)
 		if err != nil {
 			return
 		}
@@ -125,11 +126,12 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, cancel context.Cance
 			io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
 			return
 		}
+		headers.learn(r)
 		r.RemoteAddr = remote
 		head, closeAfter := r.Method == "HEAD", r.Close
 		w.reset()
 		requestCtx, done := context.WithCancel(ctx)
-		// ReadRequest returns a fresh, unshared request.
+		// Both reader paths return a fresh, unshared request.
 		*r = *r.WithContext(requestCtx)
 		s.Handler.ServeHTTP(&w, r)
 		done()

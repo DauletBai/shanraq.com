@@ -110,8 +110,12 @@ perf-profile:
 	go tool pprof -top -nodecount=20 bin/perf/handlers.test bin/perf/cpu.pprof > bin/perf/cpu.txt
 	go tool pprof -top -alloc_space -nodecount=20 bin/perf/handlers.test bin/perf/memory.pprof > bin/perf/allocations.txt
 
-perf-ci:
+perf-ci: perf-allocations
 	bash scripts/perf/regression.sh
+
+.PHONY: perf-allocations
+perf-allocations:
+	go test -tags alloccheck -count=1 -run 'AllocationBudget$$' ./cmd/perf ./readhttp
 
 .PHONY: test-production
 test-production: build

@@ -88,10 +88,18 @@ func (m *Monitor) wrap(next http.Handler, full bool) http.Handler {
 		var id string
 		if full {
 			id = rand.Text()
-			w.Header()["X-Request-Id"] = []string{id}
-			r = r.WithContext(&requestInfo{Context: r.Context(), id: id, logger: m.logger})
+			// Allocate the single header slot alongside the metadata. A handler
+			// can change the header without changing the ID used by logs.
+			meta := &struct {
+				info   requestInfo
+				header [1]string
+			}{requestInfo{Context: r.Context(), id: id, logger: m.logger}, [1]string{id}}
+			w.Header()["X-Request-Id"] = meta.header[:]
+			r = r.WithContext(&meta.info)
 		}
-		rec := &response{ResponseWriter: w}
+		rec := responsePool.Get().(*response)
+		rec.ResponseWriter = w
+		defer rec.release()
 		// Keep both updates of the in-flight gauge on the same shard.
 		c := &m.counters
 		if len(m.extra) > 0 {

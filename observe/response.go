@@ -5,7 +5,17 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 )
+
+// Writers are valid only until ServeHTTP returns. Neither requests nor
+// response headers belong to this pool.
+var responsePool = sync.Pool{New: func() any { return new(response) }}
+
+func (w *response) release() {
+	*w = response{}
+	responsePool.Put(w)
+}
 
 type response struct {
 	http.ResponseWriter
