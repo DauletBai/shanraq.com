@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,7 +19,14 @@ func TestSchedule(t *testing.T) {
 	if err := cfg.validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []config{{1, 1, 1, true, true}, {1, 2, 1, false, false}, {1, 0, 1, false, false}, {300, 257, 1, false, false}, {100001, 1, 1, false, false}, {1, 1, 0, false, false}, {1, 1, 721, false, false}} {
+	for _, bad := range []config{
+		{Rate: 1, Workers: 1, Windows: 1, Mixed: true, Text: true},
+		{Rate: 1, Workers: 1, Windows: 1, Mixed: true, JSON: true},
+		{Rate: 1, Workers: 1, Windows: 1, Text: true, JSON: true},
+		{Rate: 1, Workers: 2, Windows: 1}, {Rate: 1, Windows: 1},
+		{Rate: 300, Workers: 257, Windows: 1}, {Rate: 100001, Workers: 1, Windows: 1},
+		{Rate: 1, Workers: 1}, {Rate: 1, Workers: 1, Windows: 721},
+	} {
 		if bad.validate() == nil {
 			t.Fatalf("accepted %+v", bad)
 		}
@@ -34,6 +43,21 @@ func TestSchedule(t *testing.T) {
 		}
 		if n != 1 {
 			t.Fatalf("group %d had %d large responses", i/16, n)
+		}
+	}
+}
+
+func TestJSONTransfers(t *testing.T) {
+	h := itemHandler()
+	for _, it := range items {
+		req, err := http.ReadRequest(bufio.NewReader(bytes.NewReader(it.request)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != 200 || w.Header().Get("Content-Type") != "application/json" || !bytes.Equal(w.Body.Bytes(), it.body) {
+			t.Fatalf("unexpected response for %s: %d %q", req.URL, w.Code, w.Body)
 		}
 	}
 }
@@ -111,7 +135,7 @@ func TestResponseChecks(t *testing.T) {
 			peer.Write([]byte("HTTP/1.1 " + tc.status + "\r\nContent-Length: 128\r\n\r\n" + tc.data))
 		}()
 		c := client{conn, bufio.NewReader(conn), make([]byte, largeSize)}
-		err := c.request(false, false)
+		err := (config{Workers: 1}).request(c, 0)
 		conn.Close()
 		if (err == nil) != tc.valid {
 			t.Fatalf("unexpected result %v", err)

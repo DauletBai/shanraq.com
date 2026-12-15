@@ -18,12 +18,12 @@ import (
 
 type config struct {
 	Rate, Workers, Windows int
-	Mixed, Text            bool
+	Mixed, Text, JSON      bool
 }
 
 func (cfg config) validate() error {
-	if cfg.Text && cfg.Mixed {
-		return errors.New("choose either -text or -mixed")
+	if cfg.Text && cfg.Mixed || cfg.JSON && (cfg.Text || cfg.Mixed) {
+		return errors.New("choose at most one of -text, -mixed and -json")
 	}
 	if cfg.Workers < 1 || cfg.Workers > 256 || cfg.Rate < cfg.Workers || cfg.Rate > 100000 || cfg.Windows < 1 || cfg.Windows > 720 {
 		return errors.New("use 1–256 workers, workers ≤ rate ≤ 100000 and 1–720 measured windows")
@@ -54,6 +54,7 @@ func run() error {
 	flag.IntVar(&cfg.Rate, "rate", 20000, "scheduled requests per second")
 	flag.IntVar(&cfg.Workers, "workers", 128, "persistent TCP connections")
 	flag.IntVar(&cfg.Windows, "windows", 60, "measured five-second windows after one warmup window")
+	flag.BoolVar(&cfg.JSON, "json", false, "alternate small typed JSON responses on a parameterized route")
 	flag.BoolVar(&cfg.Text, "text", false, "send 32 KiB strings through observe.Measure")
 	flag.BoolVar(&cfg.Mixed, "mixed", false, "schedule a 256 KiB response in every group of 16")
 	out := flag.String("out", "soak.json", "JSON report path")

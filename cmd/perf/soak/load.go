@@ -20,6 +20,10 @@ const (
 )
 
 var (
+	items = [...]struct{ request, body []byte }{
+		{[]byte("GET /items/42 HTTP/1.1\r\nHost: test\r\nAccept: application/json\r\n\r\n"), []byte(`{"id":"42","available":true}`)},
+		{[]byte("GET /items/73 HTTP/1.1\r\nHost: test\r\nAccept: application/json\r\n\r\n"), []byte(`{"id":"73","available":false}`)},
+	}
 	textRequest  = []byte("GET /text HTTP/1.1\r\nHost: test\r\n\r\n")
 	smallRequest = []byte("GET /small HTTP/1.1\r\nHost: test\r\n\r\n")
 	largeRequest = []byte("GET /large HTTP/1.1\r\nHost: test\r\n\r\n")
@@ -32,11 +36,15 @@ type client struct {
 	buf    []byte
 }
 
-func (c client) request(large, text bool) error {
+func (cfg config) request(c client, slot int) error {
 	req, want := smallRequest, expected[:128]
-	if text {
+	if cfg.JSON {
+		// Alternate IDs on each socket, even with an even worker count.
+		it := items[(slot/cfg.Workers+slot%cfg.Workers)%len(items)]
+		req, want = it.request, it.body
+	} else if cfg.Text {
 		req, want = textRequest, expected[:textSize]
-	} else if large {
+	} else if cfg.large(slot) {
 		req, want = largeRequest, expected
 	}
 	if _, err := c.Write(req); err != nil {
@@ -49,6 +57,9 @@ func (c client) request(large, text bool) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 || resp.ContentLength != int64(len(want)) {
 		return fmt.Errorf("unexpected HTTP %d, length %d", resp.StatusCode, resp.ContentLength)
+	}
+	if cfg.JSON && resp.Header.Get("Content-Type") != "application/json" {
+		return fmt.Errorf("unexpected JSON content type")
 	}
 	body := c.buf[:len(want)]
 	if _, err := io.ReadFull(resp.Body, body); err != nil {
@@ -90,7 +101,7 @@ func (cfg config) send(ctx context.Context, c client, w int, b *batch) error {
 			b.slots[i] = transfer{lag: lag}
 			continue
 		}
-		if err := c.request(cfg.large(i), cfg.Text); err != nil {
+		if err := cfg.request(c, i); err != nil {
 			return err
 		}
 		b.slots[i] = transfer{lag, time.Since(start)}
@@ -117,6 +128,8 @@ func (cfg config) measure(parent context.Context, addr string, sample func() (sn
 		}
 		workers.Wait()
 	}()
+	preflight := cfg
+	preflight.Mixed = false // Always start mixed connections with a small response.
 	for w := range cfg.Workers {
 		dialer := net.Dialer{Timeout: 5 * time.Second}
 		conn, err := dialer.DialContext(ctx, "tcp4", addr)
@@ -129,7 +142,7 @@ func (cfg config) measure(parent context.Context, addr string, sample func() (sn
 			return err
 		}
 		start := time.Now()
-		if err := c.request(false, cfg.Text); err != nil {
+		if err := preflight.request(c, w); err != nil {
 			return err
 		}
 		if w == 0 {

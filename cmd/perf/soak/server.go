@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"time"
 
+	"shanraq.com"
 	"shanraq.com/observe"
 	"shanraq.com/readhttp"
 )
@@ -36,6 +37,19 @@ type snapshot struct {
 	Ends                  []int64
 }
 
+func itemHandler() http.Handler {
+	type item struct {
+		ID        string `json:"id"`
+		Available bool   `json:"available"`
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /items/{id}", shanraq.JSON(http.StatusOK, func(r *http.Request) (item, error) {
+		id := r.PathValue("id")
+		return item{id, id == "42"}, nil
+	}))
+	return mux
+}
+
 func serve() error {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -45,13 +59,16 @@ func serve() error {
 	payload := bytes.Repeat([]byte("x"), largeSize)
 	text := string(payload[:textSize])
 	monitored := observe.New(observe.Options{}).Measure(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, text) }))
+	items := itemHandler()
 	s := &readhttp.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/text" {
 			monitored.ServeHTTP(w, r)
 		} else if r.URL.Path == "/large" {
 			w.Write(payload)
-		} else {
+		} else if r.URL.Path == "/small" {
 			w.Write(payload[:128])
+		} else {
+			items.ServeHTTP(w, r)
 		}
 	})}
 	go s.Serve(ln)
