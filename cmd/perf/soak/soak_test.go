@@ -192,3 +192,38 @@ func TestReplay(t *testing.T) {
 		t.Fatal("accepted inconsistent counts")
 	}
 }
+
+func TestHandshakeReplay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tls.json")
+	r := report{
+		Config:     config{Workers: 3, Rate: 3, Windows: 1},
+		Edge:       &edgeInfo{Upstream: "keep-alive"},
+		Handshakes: &handshakes{Cache: true, Resumed: 2, ResumedUS: latency{P50: 430}},
+		Warmup:     window{UpstreamDials: 13},
+		Windows:    []window{{Verified: 15, UpstreamDials: 4}},
+	}
+	var out bytes.Buffer
+	check := func(valid bool) {
+		t.Helper()
+		out.Reset()
+		if err := save(path, r); err != nil {
+			t.Fatal(err)
+		}
+		if err := replay(path, &out); (err == nil) != valid {
+			t.Fatalf("expected valid=%v, got %v", valid, err)
+		}
+	}
+	check(true)
+	if bytes.Contains(out.Bytes(), []byte("Full TLS median")) || !bytes.Contains(out.Bytes(), []byte("Resumed TLS median 430.0")) || !bytes.Contains(out.Bytes(), []byte("4 new connections")) {
+		t.Fatal(out.String())
+	}
+	r.Handshakes.Cache = false
+	check(false)
+	r.Handshakes.Cache = true
+	r.Handshakes.Full = 1
+	check(false)
+	r.Handshakes.Resumed = 1
+	check(true)
+	r.Edge = nil
+	check(false)
+}

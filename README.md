@@ -298,6 +298,9 @@ Run `make perf-network` to check both backends through an HTTP/1.1 reverse
 proxy with TLS 1.3 on loopback. Follow the [two-host Linux guide](docs/performance.md#stage-xviii-linux-network-and-production-benchmarking)
 to move the load generator onto a separate private machine and compare
 first connections, warm throughput, missed starts and TCP retransmissions.
+Use the [connection reuse tests](docs/performance.md#stage-xix-tls-and-connection-reuse)
+to distinguish full TLS handshakes from resumed sessions and count new
+connections from the reverse proxy to the application.
 
 For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
 run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`

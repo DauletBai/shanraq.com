@@ -1426,6 +1426,131 @@ request. The measurements cannot identify its root cause or predict
 how often it occurs on a long-running host. Keep cold handshake time
 separate from steady-state request latency.
 
+## Stage XIX TLS and connection reuse
+
+### Reproducing the cold handshake
+
+The first TLS delay from stage XVIII came from waiting for the Linux
+random number generator in these minimal guests. We repeated the cold
+test on the unchanged `7844fa8` binary with fresh VMs each time.
+Both guests had a virtual entropy device. The earlier initramfs loaded
+the network modules and left the device driver unloaded. We varied
+only which guest loaded `rng-core` and `virtio-rng` before networking.
+
+The server started about three seconds after boot and the generator
+about five seconds after boot. Each run used the pooled Read edge,
+eight HTTPS connections, 1,000 scheduled JSON requests/s and one
+measured five-second window. The two ready columns refer to the
+kernel's `random: crng init done` event in seconds since each guest
+boot. See the [guest measurements](benchmarks/7844fa8-rng-linux.txt).
+
+| Run | RNG driver | Client ready (s) | Server ready (s) | TCP (ms) | TLS (ms) | First response (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/7844fa8-rng-linux-1.json) | Neither | 5.990 | 6.846 | 1.432 | 1738.432 | 1.903 |
+| [2](benchmarks/7844fa8-rng-linux-2.json) | Both | 0.100 | 0.100 | 1.917 | 6.894 | 2.611 |
+| [3](benchmarks/7844fa8-rng-linux-3.json) | Server only | 5.951 | 0.102 | 1.760 | 843.240 | 1.743 |
+| [4](benchmarks/7844fa8-rng-linux-4.json) | Client only | 0.100 | 5.970 | 1.887 | 845.772 | 1.679 |
+| [5](benchmarks/7844fa8-rng-linux-5.json) | Both | 0.101 | 0.101 | 1.329 | 6.637 | 2.688 |
+| [6](benchmarks/7844fa8-rng-linux-6.json) | Neither | 5.958 | 6.846 | 2.274 | 1732.397 | 1.849 |
+
+The delay returned on the last boot with neither driver loaded.
+Loading the driver on both guests reduced the first handshake from
+1.73–1.74 s to 6.6–6.9 ms. These numbers describe this VM boot path.
+They do not predict a similar change for an already running host.
+No TLS settings, certificate checks or random sources in Go changed
+between these six runs.
+
+### Measuring connection reuse
+
+Follow the [private host setup](#two-private-hosts) with a fresh
+certificate, the same binary on both machines and entropy available
+before launch. The server uses HTTP keep-alive to the application by
+default. Pass `-no-reuse` to `soak edge` for a control that closes
+the upstream connection after every request. The external HTTPS
+connections stay open in both cases.
+
+```sh
+GOMAXPROCS=2 ./soak edge -listen 10.44.0.1:9443 -peer 10.44.0.2 \
+  -cert cert.pem -key key.pem -backend read -ttl 2m
+```
+
+On the generator, compare the following with a second invocation
+without `-resume`. Use different output names and restart the edge
+between runs.
+
+```sh
+GOMAXPROCS=2 ./soak -connect 10.44.0.1:9443 -cert cert.pem -resume \
+  -json -workers 64 -rate 1500 -windows 2 -out resumed.json
+./soak -report resumed.json
+```
+
+The first connection always starts with an empty cache. With
+`-resume`, subsequent workers can use a session ticket from a previous
+preflight. The cache is private to that generator run. The sampling
+connection has its own TLS configuration. The report separates full
+and resumed handshakes using the negotiated result. Each group
+excludes the first connection and is meaningful only with a positive
+count. TLS handshakes finish before the steady traffic windows.
+
+### Private network results
+
+Revision `ea3a0de` ran on the same Linux VM configuration with
+`virtio-rng` loaded on both guests. Each row used a fresh generator
+and pooled Read edge. All 63 subsequent connections negotiated the
+indicated handshake type. Dials count new proxy-to-application TCP
+connections between server samples during the measured windows.
+Sampling at a boundary can include adjacent requests. RTT p99 is the
+median of the two window percentiles. Server B/op includes the proxy,
+application and runtime sampling.
+
+| Run | TLS after first | TLS p50 (µs) | Upstream | Dials | Verified | Missed | RTT p99 (µs) | Server B/op |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/ea3a0de-reuse-linux-1.json) | Full | 1,126.3 | keep-alive | 0 | 14,963 | 37 | 798.0 | 10,772 |
+| [2](benchmarks/ea3a0de-reuse-linux-2.json) | Resumed | 1,040.7 | keep-alive | 1 | 15,000 | 0 | 751.9 | 10,771 |
+| [3](benchmarks/ea3a0de-reuse-linux-3.json) | Resumed | 1,001.7 | close | 14,944 | 14,944 | 56 | 6,669.4 | 29,348 |
+| [4](benchmarks/ea3a0de-reuse-linux-4.json) | Resumed | 966.0 | close | 14,995 | 14,996 | 4 | 1,297.5 | 29,320 |
+| [5](benchmarks/ea3a0de-reuse-linux-5.json) | Resumed | 981.8 | keep-alive | 0 | 14,957 | 43 | 2,056.4 | 10,784 |
+| [6](benchmarks/ea3a0de-reuse-linux-6.json) | Full | 1,115.7 | keep-alive | 11 | 15,000 | 0 | 630.5 | 10,788 |
+
+Comparing runs 1 and 6 with runs 2 and 5, the median of the two
+TLS p50 values went from 1,121 to 1,011 µs with resumption. All 252
+eligible connections across the four ticket-enabled runs resumed.
+Keep-alive during those handshakes refers to the separate upstream
+transport. With resumption enabled, keeping upstream connections
+open reduced the measured dial count from 29,939 to one and combined
+server allocations from 29,334 to 10,777 B per verified response.
+RTT p99 varied substantially. These short runs do not establish a
+consistent tail latency gain.
+
+### Development preview
+
+`shnrq dev` now reuses upstream connections within one app revision.
+It keeps up to 16 idle connections for up to ten seconds, and retains
+up to 16 idle 32 KiB copy buffers. Swapping revisions closes the old
+transport's idle connections. Existing responses can finish using
+their own transport. This change does not configure a deployed proxy.
+
+```sh
+go test ./internal/dev -run '^$' -bench '^BenchmarkPreviewJSON$' -benchtime=1024x -benchmem -cpu=4
+```
+
+The [four paired samples](benchmarks/ea3a0de-preview-m2.txt)
+compare `7844fa8` with `ea3a0de` on Apple M2, darwin/arm64, Go 1.27.5.
+Copy the same `internal/dev/preview_bench_test.go` into both checkouts,
+then alternate which build goes first. Each batch sends one warmup
+request and 1,024 measured requests on loopback. The browser side
+is an in-memory recorder. The application uses a real TCP socket.
+
+| Median per batch | Before | After |
+| --- | ---: | ---: |
+| Time per request | 141.30 µs | 57.12 µs |
+| Allocated per request | 52,473 B | 7,213.5 B |
+| Allocations per request | 140 | 79 |
+| New upstream connections after warmup | 1,024 | 0 |
+
+These results cover the local development proxy with both optimizations
+enabled. The Linux TLS measurements above use a separate test proxy.
+
 ## Memory and allocation engineering
 
 The [handler results](benchmarks/a6b0323-allocations.txt) isolate the

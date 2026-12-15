@@ -89,7 +89,13 @@ func (r report) summary(out io.Writer) {
 		}
 	}
 	if h := r.Handshakes; h != nil {
-		fmt.Fprintf(out, "After first connection, %d full (median %.1f µs), %d resumed (median %.1f µs)\n", h.Full, h.FullUS.P50, h.Resumed, h.ResumedUS.P50)
+		fmt.Fprintf(out, "After first connection, %d full, %d resumed\n", h.Full, h.Resumed)
+		if h.Full > 0 {
+			fmt.Fprintf(out, "Full TLS median %.1f µs\n", h.FullUS.P50)
+		}
+		if h.Resumed > 0 {
+			fmt.Fprintf(out, "Resumed TLS median %.1f µs\n", h.ResumedUS.P50)
+		}
 	}
 	if r.ConnectUS > 0 {
 		fmt.Fprintf(out, "First connection %.1f µs, first response after connect %.1f µs\n", r.ConnectUS, r.FirstUS)
