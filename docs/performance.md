@@ -17,6 +17,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-production` | Measure cold and warm TCP requests with the host policy and monitor enabled | Console |
 | `make perf-routing` | Compare two revisions with the same generated routes and HTTP middleware | `routing.json` |
 | `make perf-scale` | Compare two revisions at 1, 8, 32 and 128 concurrent HTTP clients | `scale.json` |
 | `make perf-generated` | Compare the same generated application with and without its typed JSON encoder | `generated.json` |
@@ -260,32 +261,76 @@ forwards origin-form HTTP/1.1 requests. Any local process can connect to
 the listener. Keep authorization in the application. Register only bounded,
 read-only handlers. The standard server remains the default for all apps.
 
-```go
-func serveReads(handler http.Handler) error {
-    ln, err := net.Listen("tcp", "127.0.0.1:8081")
-    if err != nil {
-        return err
-    }
-    defer ln.Close()
-    srv := &readhttp.Server{Handler: handler}
-    return srv.Serve(ln)
-}
-```
-
-Import `net`, `net/http` and `shanraq.com/readhttp`. A server accepts one
-loopback TCP listener and up to 512 active connections. It supports GET
+Use [`shanraq.RunReadOnly`](production.md#read-only-http-backend) to run
+a separate service with the same production host checks, monitor and
+shutdown settings as `shanraq.Run`. For direct use, set
+`readhttp.Server.Handler` to `shanraq.Handler(cfg, routes)` and pass a
+loopback TCP listener to `Serve`. The default limit is 512 open connections.
+Set `MaxConnections` before serving to change it. Idle sockets count toward
+the limit. Excess connections close before parsing. The server supports GET
 and HEAD without bodies, a 16 KiB request envelope and at most 100 distinct
 header keys. Socket deadlines refresh to 15 seconds at most once per second
 between requests. Bound downstream work separately. Contexts are canceled
 on handler return or server close. Client disconnects do not cancel work
-immediately. Close stops connections without waiting for handlers.
+immediately. `Shutdown(ctx)` closes idle and partially read connections,
+lets active responses finish and discards pipelined requests. If the
+deadline expires, call `Close` to cancel the remaining work. The framework
+runner does this automatically.
 
 Responses are buffered with a 1 MiB body limit. The server computes the
 length from the bytes written, including for HEAD, then suppresses the HEAD
 body. Use the same handler for GET and HEAD. Oversized bodies cause a 500
 and connection close. Requests outside the supported protocol receive a
 400 or a closed connection. Use `net/http.Server` for uploads, streams,
-upgrades, trailers, HTTP/2, public listeners and graceful draining.
+upgrades, trailers, HTTP/2 and public listeners.
+
+## Production HTTP engine
+
+Run `make perf-production` from the checkout. Both servers handle
+`GET /items/42` through the Shanraq mux, typed JSON, a production Host
+allowlist, security headers, fresh request IDs and metrics. Access logging
+is off. The client checks the status, JSON, content type, nosniff, CSP and
+request ID. It shares the process and CPU budget with the server.
+
+- **Cold** starts a fresh handler, listener, server and connection for each
+  operation. It measures the first validated response and teardown. Each
+  sample averages 150 operations in an already running test process.
+- **Warm** uses four workers, each with its own persistent TCP connection.
+  One request is outstanding per worker. The one-second Go benchmark
+  includes initial connection setup amortized over the batch.
+  **WarmCookie** adds a cookie to force full parsing on every request.
+- **PolicyHeaders** isolates response header serialization with reusable
+  storage. Read checks every default field, the two supported content types
+  and the request ID before reusing fixed HTTP/1.1 bytes. It writes the
+  current ID on every response. Extra, repeated or changed headers fall
+  back to Go's standard header writer.
+
+### Stage IX measurements
+
+[All seven pairs of samples](benchmarks/production-http-m2.txt) ·
+15 December 2026 · Go 1.27.5 · Apple M2 · darwin/arm64 · GOMAXPROCS=4.
+Both builds used the same benchmark files. The baseline was `e25c96d`.
+Each pair alternated which build ran first. The table shows medians and
+the best individual sample for each build. Lower times are better.
+
+| Measurement | Baseline median | IX median | Baseline best | IX best |
+| --- | ---: | ---: | ---: | ---: |
+| Standard cold (µs) | 281.66 | 255.97 | 256.97 | 233.25 |
+| Read cold (µs) | 200.89 | 194.00 | 174.76 | 170.50 |
+| Standard warm (requests/s) | 48,473 | 48,553 | 63,836 | 53,208 |
+| Read warm (requests/s) | 47,365 | 54,969 | 60,455 | 58,299 |
+| Standard warm with cookie (requests/s) | 46,839 | 44,118 | 51,736 | 46,353 |
+| Read warm with cookie (requests/s) | 49,131 | 50,251 | 53,884 | 53,513 |
+| Read policy headers (ns) | 1,462 | 274.7 | 1,398 | 267.6 |
+
+Header serialization took less time in all seven pairs, with zero measured
+allocations in both builds. Read's warm median rose 16.1% on public requests
+and 2.3% with a cookie. The new build led in five and four pairs respectively.
+Both warm peaks were lower. The unchanged standard server also varied,
+especially with cookies. Treat the network differences as local observations.
+These runs exclude the proxy, TLS, databases and other frameworks. The
+[nine-server comparison](#cold-and-warm-http-benchmarks) uses a separate
+workload and different timing boundaries.
 
 ## Memory and allocation engineering
 

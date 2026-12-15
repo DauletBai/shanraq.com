@@ -255,12 +255,14 @@ bin/server -check
 bin/server</code></pre>
     <p>Open <a href="http://127.0.0.1:8090/readyz">the readiness probe</a>. For deployment, set the allowed hosts to match your proxy and health checks. The production starter skips in-memory resource routes. Connect a persistent store and add authorization before enabling private endpoints.</p>
     <p>Load required credentials with <code>config.LoadSecret</code> before the check branch. Provide either a direct value or a private file using the <code>_FILE</code> suffix. Keep credentials outside the public asset tree.</p>
+    <p>For a dedicated, bounded GET and HEAD service behind a trusted local HTTP/1.1 proxy, see <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md#read-only-http-backend"><code>shanraq.RunReadOnly</code></a>. It keeps host checks, request IDs, metrics and graceful shutdown. Use the standard server for public listeners, uploads and streams.</p>
     <p>On SIGTERM, readiness changes to 503. Set <code>HTTP_DRAIN_DELAY</code> for the load balancer to react. Active requests then have <code>HTTP_SHUTDOWN_TIMEOUT</code> to finish. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md">deployment guide</a> for Linux service settings and rollback.</p>
   </section>
   <section id="performance">
     <h2>Performance</h2>
     <p><a href="/benchmarks">Compare cold and warm HTTP benchmarks</a> for nine server configurations. On 15 December 2026 we measured two JSON routes on Apple M2 with one and eight workers. The chart shows the fastest batch and median over 42 rounds. Expand any row to inspect every round, or view the <a href="/benchmarks?sample=ci">Linux CI report</a> separately.</p>
     <p>Use <code>make perf-independent</code> in a clean checkout to repeat one seven-round run. The Shanraq row uses the standard HTTP server. Shanraq · Read uses the experimental loopback server. The benchmark identifies the source commit for each run. The downloadable release candidate may differ.</p>
+    <p>Run <code>make perf-production</code> to measure a fresh server and persistent connections with security headers and monitoring enabled. The cookie workload exercises Go’s full request parser. These results are separate from the nine-server charts.</p>
     <p>The historical reports below show median results from local HTTP runs on an Apple M2. Each worker waits for its response before sending the next request. Client and server share one machine. The net/http and PostgreSQL reports use the optimized handlers. The other bundled reports predate that change. Compare results within each report.</p>
     <div class="perf-report">
       <div class="perf-controls">

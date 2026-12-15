@@ -1,4 +1,4 @@
-package readhttp
+package readhttp_test
 
 import (
 	"bufio"
@@ -14,15 +14,20 @@ import (
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/readhttp"
 )
 
-func start(t *testing.T, h http.Handler) (*Server, func() net.Conn) {
+func start(t *testing.T, h http.Handler) (*readhttp.Server, func() net.Conn) {
+	t.Helper()
+	return startServer(t, &readhttp.Server{Handler: h})
+}
+
+func startServer(t *testing.T, s *readhttp.Server) (*readhttp.Server, func() net.Conn) {
 	t.Helper()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Handler: h}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(ln) }()
 	t.Cleanup(func() {
@@ -112,7 +117,7 @@ func TestUnsupportedRequests(t *testing.T) {
 		}
 	}
 	c := dial()
-	io.WriteString(c, "GET / HTTP/1.1\r\nHost: a\r\nX: "+strings.Repeat("x", headerLimit)+"\r\n\r\n")
+	io.WriteString(c, "GET / HTTP/1.1\r\nHost: a\r\nX: "+strings.Repeat("x", 16<<10)+"\r\n\r\n")
 	if n, err := c.Read(make([]byte, 1)); n != 0 || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Errorf("header limit: %d %v", n, err)
 	}
@@ -125,7 +130,7 @@ func TestResponseFraming(t *testing.T) {
 	_, dial := start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/large":
-			w.Write(make([]byte, bodyLimit+1))
+			w.Write(make([]byte, 1<<20+1))
 		case "/stream":
 			w.Header().Set("Transfer-Encoding", "chunked")
 		case "/empty":
@@ -197,8 +202,133 @@ type publicListener struct{ net.Listener }
 
 func (publicListener) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4zero} }
 func TestRejectPublicListener(t *testing.T) {
-	s := Server{Handler: http.NotFoundHandler()}
+	s := readhttp.Server{Handler: http.NotFoundHandler()}
 	if s.Serve(publicListener{}) == nil {
 		t.Error("accepted wildcard listener")
+	}
+}
+
+const get = "GET / HTTP/1.1\r\nHost: local\r\n\r\n"
+
+func expectClosed(t *testing.T, c net.Conn) {
+	t.Helper()
+	if n, err := c.Read(make([]byte, 1)); n != 0 || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("expected closed connection, got %d bytes, %v", n, err)
+	}
+}
+
+func TestShutdownDrainsOneResponse(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	s, dial := start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path == "/wait" {
+			close(entered)
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				t.Error("active request canceled during drain")
+				return
+			}
+		}
+		io.WriteString(w, "complete")
+	}))
+	idle, partial, active := dial(), dial(), dial()
+	for _, c := range []net.Conn{idle, partial} {
+		io.WriteString(c, get)
+		receive(t, bufio.NewReader(c), "GET")
+	}
+	io.WriteString(partial, "GET / HTTP/1.1\r\nHo")
+	io.WriteString(active, "GET /wait HTTP/1.1\r\nHost: local\r\n\r\n"+get)
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	done := make(chan error, 2)
+	for range 2 {
+		go func() { done <- s.Shutdown(ctx) }()
+	}
+	expectClosed(t, idle)
+	expectClosed(t, partial)
+	select {
+	case err := <-done:
+		t.Fatalf("early Shutdown: %v", err)
+	default:
+	}
+	close(release)
+	resp, body := receive(t, bufio.NewReader(active), "GET")
+	if !resp.Close || body != "complete" {
+		t.Fatalf("incomplete drain: %v %q", resp, body)
+	}
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls.Load() != 3 {
+		t.Fatal("dispatched a pipelined request during shutdown")
+	}
+}
+
+func TestShutdownTimeoutAndForce(t *testing.T) {
+	started := make(chan context.Context, 1)
+	s, dial := start(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		started <- r.Context()
+		<-r.Context().Done()
+	}))
+	c := dial()
+	io.WriteString(c, get)
+	select {
+	case request := <-started:
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+		defer cancel()
+		if err := s.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) || request.Err() != nil {
+			t.Fatalf("shutdown=%v request=%v", err, request.Err())
+		}
+		s.Close()
+		expectClosed(t, c)
+		wait, stop := context.WithTimeout(t.Context(), time.Second)
+		defer stop()
+		if err := s.Shutdown(wait); err != nil || !errors.Is(request.Err(), context.Canceled) {
+			t.Fatalf("shutdown=%v request=%v", err, request.Err())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler did not start")
+	}
+}
+
+func TestConnectionLimit(t *testing.T) {
+	_, dial := startServer(t, &readhttp.Server{Handler: http.NotFoundHandler(), MaxConnections: 1})
+	first := dial()
+	br := bufio.NewReader(first)
+	io.WriteString(first, get)
+	receive(t, br, "GET")
+	expectClosed(t, dial())
+	io.WriteString(first, get)
+	receive(t, br, "GET")
+}
+
+func TestShutdownBeforeServe(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	s := &readhttp.Server{Handler: http.NotFoundHandler(), MaxConnections: -1}
+	if err := s.Serve(ln); err == nil {
+		t.Fatal("accepted negative connection limit")
+	}
+	s.MaxConnections = 1
+	if err := s.Shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Serve(ln); err != http.ErrServerClosed {
+		t.Fatal(err)
+	}
+	if _, err := ln.Accept(); !errors.Is(err, net.ErrClosed) {
+		t.Fatal("listener left open")
 	}
 }

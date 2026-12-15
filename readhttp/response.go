@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"shanraq.com/internal/respond"
+	"shanraq.com/internal/webpolicy"
 )
 
 const bodyLimit = 1 << 20
@@ -58,18 +59,6 @@ func (w *response) WriteHeader(status int) {
 		return
 	}
 	w.status = status
-	for key := range w.header {
-		switch http.CanonicalHeaderKey(key) {
-		case "Content-Length":
-			delete(w.header, key)
-		case "Connection":
-			w.close = true
-			delete(w.header, key)
-		case "Transfer-Encoding", "Trailer", "Upgrade":
-			w.failed = true
-			return
-		}
-	}
 	b := w.wire.AvailableBuffer()
 	b = append(b, "HTTP/1.1 "...)
 	b = strconv.AppendInt(b, int64(status), 10)
@@ -91,11 +80,54 @@ func (w *response) WriteHeader(status int) {
 		w.sniff = true
 		return
 	}
+	if w.writePolicyHeaders() {
+		return
+	}
+	for key := range w.header {
+		switch http.CanonicalHeaderKey(key) {
+		case "Content-Length":
+			delete(w.header, key)
+		case "Connection":
+			w.close = true
+			delete(w.header, key)
+		case "Transfer-Encoding", "Trailer", "Upgrade":
+			w.failed = true
+			return
+		}
+	}
 	_, typed := w.header["Content-Type"]
 	w.sniff = !typed && w.header.Get("Content-Encoding") == ""
 	if w.header.Write(&w.wire) != nil || w.wire.Len() > headerLimit {
 		w.failed = true
 	}
+}
+
+// Only the exact production policy, typed response and fresh request ID
+// qualify. Custom fields and values use Header.Write and its sanitization.
+func (w *response) writePolicyHeaders() bool {
+	h := w.header
+	media, id := h["Content-Type"], h["X-Request-Id"]
+	if len(media) != 1 || (media[0] != "application/json" && media[0] != "text/html; charset=utf-8") ||
+		len(id) != 1 || len(id[0]) == 0 || len(id[0]) > 64 {
+		return false
+	}
+	for i := 0; i < len(id[0]); i++ {
+		c := id[0][i]
+		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	block := webpolicy.DefaultBlock(h, 2)
+	if block == "" {
+		return false
+	}
+	w.wire.WriteString(block)
+	w.wire.WriteString("Content-Type: ")
+	w.wire.WriteString(media[0])
+	w.wire.WriteString("\r\nX-Request-Id: ")
+	w.wire.WriteString(id[0])
+	w.wire.WriteString("\r\n")
+	return true
 }
 
 func (w *response) Write(p []byte) (int, error) {

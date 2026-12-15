@@ -44,6 +44,47 @@ curl -fsS -H 'Host: app.example.com' http://127.0.0.1:8090/healthz
 curl -fsS -H 'Host: app.example.com' http://127.0.0.1:8090/readyz
 ```
 
+## Read-only HTTP backend
+
+Keep `shanraq.Run` as the default for general HTTP traffic. For a separate
+read service, bind a numeric loopback address such as `127.0.0.1:8081` or
+`[::1]:8081`. Register only handlers with bounded work and no side effects.
+The experimental engine rejects methods other than GET and HEAD. It cannot
+enforce what the handler does internally.
+
+```go
+func serveCatalog(ctx context.Context, catalog http.Handler) error {
+    cfg, err := config.LoadHTTP()
+    if err != nil {
+        return err
+    }
+    return shanraq.RunReadOnly(ctx, cfg, catalog)
+}
+```
+
+Import `context`, `net/http`, `shanraq.com` and `shanraq.com/config`.
+Use a signal-aware context and register readiness with `observe.ReadyUntil`.
+Set `APP_ENV=production` and list the exact forwarded Host values in
+`HTTP_ALLOWED_HOSTS`, including ports where applicable.
+
+1. Keep TLS termination, request framing checks and hop-by-hop header
+   removal at the trusted local proxy. Forward origin-form HTTP/1.1 requests.
+   Any local client can reach the socket. Authenticate private routes.
+2. Start with a small fraction of read traffic. Check GET, HEAD and a
+   disallowed Host. Expect identical lengths for GET and HEAD, no HEAD
+   body and HTTP 421 for a disallowed Host. Keep requests within 16 KiB
+   and response bodies within 1 MiB. Budget for 512 open sockets by default.
+3. On cancellation, allow `HTTP_DRAIN_DELAY` for traffic to move away.
+   The listener then closes, idle connections stop and active handlers
+   have `HTTP_SHUTDOWN_TIMEOUT` to finish. A timeout forces socket closure
+   and request cancellation. Handlers must respect their contexts.
+4. To roll back, route reads to the existing standard server before stopping
+   the read service. Leave uploads, streaming, upgrades and writes on the
+   standard server throughout.
+
+See [protocol limits](performance.md#experimental-readhttp-server) and
+[production benchmarks](performance.md#production-http-engine).
+
 ## HTTP settings
 
 `config.LoadHTTP()` reads the process environment once. Unset variables

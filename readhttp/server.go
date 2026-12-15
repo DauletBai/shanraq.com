@@ -13,12 +13,13 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const (
-	headerLimit    = 16 << 10
-	maxConnections = 512
+	headerLimit           = 16 << 10
+	defaultMaxConnections = 512
 )
 
 // Server accepts one loopback TCP listener. A connection runs a single
@@ -27,10 +28,21 @@ const (
 type Server struct {
 	Handler http.Handler
 
-	mu     sync.Mutex
-	ln     net.Listener
-	active map[net.Conn]context.CancelFunc
-	closed bool
+	// MaxConnections limits open sockets, including idle keep-alives.
+	// Zero uses 512. Excess connections are closed before parsing.
+	MaxConnections int
+
+	mu       sync.Mutex
+	ln       net.Listener
+	active   map[*connection]struct{}
+	stopping atomic.Bool
+	drained  chan struct{}
+}
+
+type connection struct {
+	net.Conn
+	cancel context.CancelFunc
+	busy   atomic.Bool
 }
 
 func (s *Server) Serve(ln net.Listener) error {
@@ -38,64 +50,111 @@ func (s *Server) Serve(ln net.Listener) error {
 	if !ok || !addr.IP.IsLoopback() || s.Handler == nil {
 		return errors.New("readhttp: expected a loopback TCP listener and a handler")
 	}
+	limit := s.MaxConnections
+	if limit < 0 {
+		return errors.New("readhttp: negative connection limit")
+	}
+	if limit == 0 {
+		limit = defaultMaxConnections
+	}
 	s.mu.Lock()
-	if s.closed || s.ln != nil {
+	if s.stopping.Load() {
+		s.mu.Unlock()
+		ln.Close()
+		return http.ErrServerClosed
+	}
+	if s.ln != nil {
 		s.mu.Unlock()
 		return http.ErrServerClosed
 	}
 	s.ln = ln
-	s.active = make(map[net.Conn]context.CancelFunc)
+	s.active = make(map[*connection]struct{})
 	s.mu.Unlock()
-	defer s.Close()
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
+			if s.stopping.Load() {
+				return http.ErrServerClosed
+			}
+			s.Close()
 			if errors.Is(err, net.ErrClosed) {
 				return http.ErrServerClosed
 			}
 			return err
 		}
 		s.mu.Lock()
-		if s.closed || len(s.active) >= maxConnections {
+		if s.stopping.Load() || len(s.active) >= limit {
 			s.mu.Unlock()
 			conn.Close()
 			continue
 		}
 		ctx, cancel := context.WithCancel(context.Background())
-		s.active[conn] = cancel
+		c := &connection{Conn: conn, cancel: cancel}
+		s.active[c] = struct{}{}
 		s.mu.Unlock()
-		go s.serveConn(ctx, conn, cancel)
+		go s.serveConn(ctx, c)
+	}
+}
+
+// Shutdown stops admission and closes idle or partially read connections.
+// A running handler can finish writing its response. If ctx expires, call
+// Close to cancel remaining work or Shutdown again to keep waiting.
+func (s *Server) Shutdown(ctx context.Context) error {
+	done := s.stop(false)
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
 // Close stops admission, cancels request contexts and closes active sockets.
 // It does not wait for application code to return.
 func (s *Server) Close() error {
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return nil
-	}
-	s.closed = true
-	ln, active := s.ln, s.active
-	s.active = nil
-	s.mu.Unlock()
-	if ln != nil {
-		ln.Close()
-	}
-	for c, cancel := range active {
-		cancel()
-		c.Close()
-	}
+	s.stop(true)
 	return nil
 }
 
-func (s *Server) serveConn(ctx context.Context, c net.Conn, cancel context.CancelFunc) {
+func (s *Server) stop(force bool) <-chan struct{} {
+	s.mu.Lock()
+	var ln net.Listener
+	if s.drained == nil {
+		s.stopping.Store(true)
+		ln = s.ln
+		s.drained = make(chan struct{})
+		if len(s.active) == 0 {
+			close(s.drained)
+		}
+	}
+	done := s.drained
+	var closing []*connection
+	for c := range s.active {
+		if force || !c.busy.Load() {
+			closing = append(closing, c)
+		}
+	}
+	s.mu.Unlock()
+
+	if ln != nil {
+		ln.Close()
+	}
+	for _, c := range closing {
+		c.cancel()
+		c.Close()
+	}
+	return done
+}
+
+func (s *Server) serveConn(ctx context.Context, c *connection) {
 	defer func() {
-		cancel()
+		c.cancel()
 		c.Close()
 		s.mu.Lock()
 		delete(s.active, c)
+		if s.drained != nil && len(s.active) == 0 {
+			close(s.drained)
+		}
 		s.mu.Unlock()
 		if v := recover(); v != nil && v != http.ErrAbortHandler {
 			slog.Error("readhttp: handler panic")
@@ -107,7 +166,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, cancel context.Cance
 	w := response{header: make(http.Header)}
 	var headers headerBlock
 	var refreshed int64
-	for ctx.Err() == nil {
+	for !s.stopping.Load() {
 		// Count bytes already read ahead for the next request against its limit.
 		limited.N = headerLimit - int64(reader.Buffered())
 		// Amortize deadline updates across busy keep-alive requests.
@@ -120,6 +179,12 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, cancel context.Cance
 		}
 		r, err := headers.read(reader)
 		if err != nil {
+			return
+		}
+		// Publish busy before checking the stop flag. Shutdown either
+		// sees an active writer or prevents dispatch, even on read-ahead.
+		c.busy.Store(true)
+		if s.stopping.Load() {
 			return
 		}
 		if !allowed(r) {
@@ -135,9 +200,10 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, cancel context.Cance
 		*r = *r.WithContext(requestCtx)
 		s.Handler.ServeHTTP(&w, r)
 		done()
-		if !w.send(c, head, closeAfter) {
+		if !w.send(c.Conn, head, closeAfter || s.stopping.Load()) {
 			return
 		}
+		c.busy.Store(false)
 	}
 }
 

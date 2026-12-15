@@ -259,6 +259,11 @@ for the [nine-server test](docs/performance.md#cold-and-warm-http-benchmarks)
 in a temporary Go module. It builds Shanraq from your clean checkout and
 pins the comparison servers. See the [separate Linux CI results and source revision](docs/benchmarks/current.md).
 
+Use [`shanraq.RunReadOnly`](docs/production.md#read-only-http-backend) for
+a dedicated GET/HEAD backend behind a trusted local reverse proxy.
+Run `make perf-production` for [cold and warm TCP measurements](docs/performance.md#production-http-engine)
+with host checks, request IDs and metrics enabled.
+
 Run `make perf-pair` to [compare two Shanraq revisions](docs/performance.md#compare-two-revisions)
 offline. The report includes first-request time, process launch through first
 response, steady-state latency, throughput and server allocations.

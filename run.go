@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 
 	"shanraq.com/config"
 	"shanraq.com/observe"
+	"shanraq.com/readhttp"
 	"shanraq.com/security"
 )
 
@@ -40,17 +42,39 @@ func Run(ctx context.Context, cfg config.HTTP, routes http.Handler) error {
 // RunWithMonitor serves routes using a caller-owned HTTP monitor. Its logging
 // options take precedence over cfg.AccessLog. A nil monitor uses Run's defaults.
 func RunWithMonitor(ctx context.Context, cfg config.HTTP, routes http.Handler, monitor *observe.Monitor) error {
+	return run(ctx, cfg, routes, monitor, false)
+}
+
+// RunReadOnly serves bounded GET and HEAD routes behind a trusted local
+// HTTP/1.1 proxy. It requires a numeric loopback address and uses the same
+// host policy, monitor and shutdown settings as Run. Use Run for public
+// listeners, request bodies, streaming or upgrades.
+func RunReadOnly(ctx context.Context, cfg config.HTTP, routes http.Handler) error {
+	addr, err := netip.ParseAddrPort(cfg.Addr)
+	if err != nil || !addr.Addr().IsLoopback() || addr.Addr().Zone() != "" {
+		return errors.New("shanraq: readhttp requires a loopback IP and port")
+	}
+	return run(ctx, cfg, routes, nil, true)
+}
+
+func run(ctx context.Context, cfg config.HTTP, routes http.Handler, monitor *observe.Monitor, readOnly bool) error {
 	if cfg.Addr == "" || cfg.ShutdownTimeout <= 0 || cfg.DrainDelay < 0 || cfg.Production && len(cfg.AllowedHosts) == 0 {
 		return errors.New("shanraq: invalid HTTP configuration")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	server := NewServer(monitoredHandler(cfg, routes, monitor))
+	h := monitoredHandler(cfg, routes, monitor)
+	var server httpEngine
+	if readOnly {
+		server = &readhttp.Server{Handler: h}
+	} else {
+		server = NewServer(h)
+	}
 	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.Addr)
 	if err != nil {
 		return err
 	}
-	slog.Info("listening", "addr", ln.Addr().String(), "production", cfg.Production)
+	slog.Info("listening", "addr", ln.Addr().String(), "production", cfg.Production, "read_only", readOnly)
 	return serve(ctx, ln, server, cfg.DrainDelay, cfg.ShutdownTimeout)
 }

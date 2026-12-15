@@ -2,7 +2,10 @@
 // guards, response caching and panic recovery.
 package webpolicy
 
-import "net/http"
+import (
+	"net/http"
+	"strings"
+)
 
 const CSP = "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
 
@@ -51,4 +54,29 @@ func Allowed(r *http.Request) bool {
 		}
 	}
 	return origin.Check(r) == nil
+}
+
+// Build fixed response bytes once from the same fields Apply installs.
+var defaultBlock = func() string {
+	var b strings.Builder
+	h := make(http.Header)
+	Apply(h)
+	if err := h.Write(&b); err != nil {
+		panic(err)
+	}
+	return b.String()
+}()
+
+// DefaultBlock returns the HTTP/1.1 fields only if all defaults are intact
+// and the caller has accounted for every additional header.
+func DefaultBlock(h http.Header, extra int) string {
+	if len(h) != len(defaults)+extra {
+		return ""
+	}
+	for _, field := range defaults {
+		if v := h[field.key]; len(v) != 1 || v[0] != field.value {
+			return ""
+		}
+	}
+	return defaultBlock
 }

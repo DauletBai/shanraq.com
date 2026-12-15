@@ -1,0 +1,116 @@
+Go 1.27.5, darwin/arm64, Apple M2, GOMAXPROCS=4, 2026-12-15
+old = e25c96d, new = Production HTTP Engine IX (working tree)
+Cold = 150x, Warm = 1s, PolicyHeaders = 500ms
+
+# round 1 old
+BenchmarkProductionHTTP/Standard/Cold-4 150 295582 ns/op 18089 B/op 164 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 174755 ns/op 20731 B/op 158 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 72013 15665 ns/op 63836 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 55890 19329 ns/op 51736 req/s 5079 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 73952 16541 ns/op 60455 req/s 3763 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 56374 20846 ns/op 47970 req/s 3812 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 376461 1463 ns/op 0 B/op 0 allocs/op
+# round 1 new
+BenchmarkProductionHTTP/Standard/Cold-4 150 312314 ns/op 18038 B/op 163 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 194004 ns/op 21017 B/op 159 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 74820 20689 ns/op 48334 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 48578 29656 ns/op 33720 req/s 5079 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 67411 20062 ns/op 49845 req/s 3762 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 64579 18687 ns/op 53513 req/s 3811 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 2070260 276.4 ns/op 0 B/op 0 allocs/op
+# round 2 new
+BenchmarkProductionHTTP/Standard/Cold-4 150 235288 ns/op 18071 B/op 163 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 171499 ns/op 21030 B/op 159 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 72492 25834 ns/op 38709 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 56948 22666 ns/op 44118 req/s 5079 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 68289 17863 ns/op 55982 req/s 3762 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 59654 21073 ns/op 47454 req/s 3811 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 2097138 274.7 ns/op 0 B/op 0 allocs/op
+# round 2 old
+BenchmarkProductionHTTP/Standard/Cold-4 150 281657 ns/op 18038 B/op 164 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 183146 ns/op 20690 B/op 157 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 75522 19854 ns/op 50369 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 59667 21350 ns/op 46839 req/s 5079 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 61788 26813 ns/op 37295 req/s 3764 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 51824 25306 ns/op 39517 req/s 3812 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 371192 1462 ns/op 0 B/op 0 allocs/op
+# round 3 old
+BenchmarkProductionHTTP/Standard/Cold-4 150 256973 ns/op 18076 B/op 163 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 188310 ns/op 20692 B/op 157 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 71839 24050 ns/op 41580 req/s 5047 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 54642 26292 ns/op 38035 req/s 5080 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 62368 22276 ns/op 44891 req/s 3764 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 61915 18558 ns/op 53884 req/s 3811 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 380768 1409 ns/op 0 B/op 0 allocs/op
+# round 3 new
+BenchmarkProductionHTTP/Standard/Cold-4 150 301376 ns/op 18082 B/op 164 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 195339 ns/op 20987 B/op 159 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 73162 18794 ns/op 53208 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 59222 21942 ns/op 45575 req/s 5080 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 65841 18192 ns/op 54969 req/s 3762 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 58588 19900 ns/op 50251 req/s 3811 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 2140502 271.9 ns/op 0 B/op 0 allocs/op
+# round 4 new
+BenchmarkProductionHTTP/Standard/Cold-4 150 255968 ns/op 18087 B/op 164 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 204551 ns/op 21019 B/op 159 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 74792 21009 ns/op 47598 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 54465 21574 ns/op 46353 req/s 5080 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 67905 17410 ns/op 57437 req/s 3762 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 66325 21144 ns/op 47294 req/s 3811 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 1406065 399.1 ns/op 0 B/op 0 allocs/op
+# round 4 old
+BenchmarkProductionHTTP/Standard/Cold-4 150 259657 ns/op 18001 B/op 163 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 208204 ns/op 20704 B/op 158 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 67285 27255 ns/op 36690 req/s 5047 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 59391 23261 ns/op 42990 req/s 5079 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 57694 22525 ns/op 44395 req/s 3764 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 60655 19746 ns/op 50644 req/s 3812 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 378722 1559 ns/op 0 B/op 0 allocs/op
+# round 5 old
+BenchmarkProductionHTTP/Standard/Cold-4 150 279362 ns/op 18079 B/op 163 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 222109 ns/op 20700 B/op 157 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 74434 21030 ns/op 47551 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 59616 19859 ns/op 50355 req/s 5079 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 65478 21113 ns/op 47365 req/s 3763 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 60006 20354 ns/op 49131 req/s 3812 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 422820 1407 ns/op 0 B/op 0 allocs/op
+# round 5 new
+BenchmarkProductionHTTP/Standard/Cold-4 150 371837 ns/op 18068 B/op 163 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 230119 ns/op 21076 B/op 159 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 79682 19420 ns/op 51493 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 53836 24183 ns/op 41352 req/s 5080 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 60379 19503 ns/op 51274 req/s 3763 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 61153 19306 ns/op 51797 req/s 3811 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 2175382 267.6 ns/op 0 B/op 0 allocs/op
+# round 6 new
+BenchmarkProductionHTTP/Standard/Cold-4 150 233253 ns/op 18121 B/op 164 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 170500 ns/op 20998 B/op 159 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 78352 20596 ns/op 48553 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 55302 22704 ns/op 44045 req/s 5079 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 53073 20748 ns/op 48198 req/s 3763 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 46110 26226 ns/op 38130 req/s 3811 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 1823038 298.8 ns/op 0 B/op 0 allocs/op
+# round 6 old
+BenchmarkProductionHTTP/Standard/Cold-4 150 337302 ns/op 18102 B/op 164 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 200886 ns/op 20716 B/op 157 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 75931 20630 ns/op 48473 req/s 5047 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 52872 23018 ns/op 43444 req/s 5079 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 59482 19835 ns/op 50416 req/s 3764 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 57974 21006 ns/op 47605 req/s 3812 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 382560 1398 ns/op 0 B/op 0 allocs/op
+# round 7 old
+BenchmarkProductionHTTP/Standard/Cold-4 150 313579 ns/op 18090 B/op 164 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 230087 ns/op 20689 B/op 157 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 79190 19197 ns/op 52093 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 59335 19867 ns/op 50335 req/s 5079 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 67525 17818 ns/op 56122 req/s 3763 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 64111 19311 ns/op 51783 req/s 3812 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 401025 1466 ns/op 0 B/op 0 allocs/op
+# round 7 new
+BenchmarkProductionHTTP/Standard/Cold-4 150 250933 ns/op 18069 B/op 163 allocs/op
+BenchmarkProductionHTTP/Read/Cold-4 150 171524 ns/op 20998 B/op 159 allocs/op
+BenchmarkProductionHTTP/Standard/Warm-4 76803 19676 ns/op 50823 req/s 5048 B/op 51 allocs/op
+BenchmarkProductionHTTP/Standard/WarmCookie-4 60205 21575 ns/op 46349 req/s 5080 B/op 52 allocs/op
+BenchmarkProductionHTTP/Read/Warm-4 70335 17153 ns/op 58299 req/s 3762 B/op 40 allocs/op
+BenchmarkProductionHTTP/Read/WarmCookie-4 66087 18996 ns/op 52644 req/s 3811 B/op 44 allocs/op
+BenchmarkPolicyHeaders-4 2178129 268.2 ns/op 0 B/op 0 allocs/op

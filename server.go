@@ -36,7 +36,13 @@ func Serve(ctx context.Context, ln net.Listener, server *http.Server, grace time
 	return serve(ctx, ln, server, 0, grace)
 }
 
-func serve(ctx context.Context, ln net.Listener, server *http.Server, delay, grace time.Duration) error {
+type httpEngine interface {
+	Serve(net.Listener) error
+	Shutdown(context.Context) error
+	Close() error
+}
+
+func serve(ctx context.Context, ln net.Listener, server httpEngine, delay, grace time.Duration) error {
 	done := make(chan error, 1)
 	go func() {
 		err := server.Serve(ln)
