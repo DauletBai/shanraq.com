@@ -1,0 +1,7 @@
+package main
+
+import "shanraq.com/readhttp"
+
+func adapter(name string, list []item) target {
+	return target{name, &readhttp.Server{Handler: shanraqRoutes(list)}, []workload{lookup}}
+}

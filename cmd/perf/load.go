@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"slices"
@@ -81,6 +82,24 @@ type sample struct {
 	P50 float64 `json:"p50_us"`
 	P95 float64 `json:"p95_us"`
 	P99 float64 `json:"p99_us"`
+}
+
+func middle(data []float64) float64 {
+	values := slices.Clone(data)
+	slices.Sort(values)
+	return (values[(len(values)-1)/2] + values[len(values)/2]) / 2
+}
+
+// relativeMAD reports median absolute deviation as a percentage of
+// median throughput. The input is a nonempty series of positive rates.
+// Preserve round order so the raw report still supports paired analysis.
+func relativeMAD(rates []float64) float64 {
+	center := middle(rates)
+	deviations := make([]float64, len(rates))
+	for i, rate := range rates {
+		deviations[i] = math.Abs(rate - center)
+	}
+	return 100 * middle(deviations) / center
 }
 
 func summarize(latency []time.Duration, elapsed time.Duration) sample {

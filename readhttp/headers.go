@@ -3,6 +3,7 @@ package readhttp
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -109,6 +110,11 @@ func (h *headerBlock) scan(buf []byte) (requestMatch, int) {
 	return m, len(line) + 2 + len(h.wire)
 }
 
+var errUnsupported = errors.New("readhttp: unsupported request")
+
+// Only admitted requests can populate the block. An exact match has
+// the same validated host and public fields, no body or framing, and
+// scan checks the method, target and protocol on every request.
 func (h *headerBlock) read(br *bufio.Reader) (*http.Request, error) {
 	if h.wire != "" {
 		if _, err := br.Peek(1); err != nil {
@@ -122,7 +128,15 @@ func (h *headerBlock) read(br *bufio.Reader) (*http.Request, error) {
 			}
 		}
 	}
-	return http.ReadRequest(br)
+	r, err := http.ReadRequest(br)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed(r) {
+		return nil, errUnsupported
+	}
+	h.learn(r)
+	return r, nil
 }
 
 type ownedRequest struct {

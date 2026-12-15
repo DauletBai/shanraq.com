@@ -80,16 +80,19 @@ func FuzzRequestParity(f *testing.F) {
 		a, b := bufio.NewReader(strings.NewReader(input)), bufio.NewReader(strings.NewReader(input))
 		got, err := h.read(a)
 		want, refErr := http.ReadRequest(b)
-		if (err == nil) != (refErr == nil) {
-			t.Fatalf("read %v, standard %v", err, refErr)
-		}
-		if err != nil {
+		if refErr != nil {
+			if err == nil || err == errUnsupported {
+				t.Fatalf("read %v, standard %v", err, refErr)
+			}
 			return
 		}
-		if allowed(got) != allowed(want) {
-			t.Fatal("admission changed")
+		if !allowed(want) {
+			if err != errUnsupported {
+				t.Fatalf("expected unsupported request, got %v", err)
+			}
+			return
 		}
-		if allowed(got) && !reflect.DeepEqual(got, want) {
+		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("got %#v, want %#v", got, want)
 		}
 		left, _ := io.ReadAll(a)
@@ -124,8 +127,11 @@ func BenchmarkRequestHeaders(b *testing.B) {
 					r, err = h.read(br)
 				} else {
 					r, err = http.ReadRequest(br)
+					if err == nil && !allowed(r) {
+						err = errUnsupported
+					}
 				}
-				if err != nil || !allowed(r) {
+				if err != nil || r == nil {
 					b.Fatal(err)
 				}
 			}
@@ -186,6 +192,24 @@ func BenchmarkScan(b *testing.B) {
 		m, n := h.scan(wire)
 		if n != len(wire) || m.pathEnd != len("/items/42") {
 			b.Fatal("scan failed")
+		}
+	}
+}
+
+func TestAdmissionAfterPublicHeaders(t *testing.T) {
+	for _, input := range []string{
+		"GET / HTTP/1.1\r\nHost: invalid host\r\n\r\n",
+		"GET / HTTP/1.0\r\n" + publicHeaders,
+		"POST / HTTP/1.1\r\n" + publicHeaders,
+		"GET / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 1\r\n\r\nx",
+	} {
+		h := learned(t)
+		if _, err := h.read(bufio.NewReader(strings.NewReader(input))); err != errUnsupported {
+			t.Fatalf("expected unsupported request, got %v", err)
+		}
+		var empty headerBlock
+		if _, err := empty.read(bufio.NewReader(strings.NewReader(input))); err != errUnsupported || empty.wire != "" {
+			t.Fatalf("learned an unsupported request: %q, %v", empty.wire, err)
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime/pprof"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -188,6 +189,22 @@ func TestJSONPair(t *testing.T) {
 		if w.Code != 200 || w.Header().Get("Content-Type") != "application/json" ||
 			w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Body.String() != `{"id":"other\"id"}` {
 			t.Errorf("%s returned %d %v %s", app.name, w.Code, w.Header(), w.Body.String())
+		}
+	}
+}
+
+func TestThroughputSpread(t *testing.T) {
+	for _, tc := range []struct {
+		rates []float64
+		want  float64
+	}{
+		{[]float64{42}, 0},
+		{[]float64{110, 90, 100, 10000, 95}, 10},
+		{[]float64{130, 90, 70, 110}, 20},
+	} {
+		before := slices.Clone(tc.rates)
+		if got := relativeMAD(tc.rates); got != tc.want || !slices.Equal(tc.rates, before) {
+			t.Fatalf("rates %v became %v, MAD %v, want %v", before, tc.rates, got, tc.want)
 		}
 	}
 }

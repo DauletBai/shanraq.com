@@ -11,7 +11,10 @@ import (
 	"shanraq.com/internal/webpolicy"
 )
 
-const bodyLimit = 1 << 20
+const (
+	bodyLimit     = 1 << 20
+	retainedLimit = 64 << 10
+)
 
 // Freeze the headers when the handler commits. Frame the buffered body
 // ourselves so a handler cannot leave a stale length on the connection.
@@ -21,6 +24,7 @@ type response struct {
 	date                 []byte
 	wire                 bytes.Buffer
 	body                 []byte
+	parts                net.Buffers
 	status               int
 	failed, sniff, close bool
 }
@@ -174,15 +178,29 @@ func (w *response) send(c net.Conn, head, closeAfter bool) bool {
 	}
 	b = append(b, "\r\n"...)
 	w.wire.Write(b)
-	if !head {
-		w.wire.Write(w.body)
+	var ok bool
+	if !head && w.wire.Len()+len(w.body) > retainedLimit {
+		// TCP can write both slices together. Keep the descriptors across
+		// requests, but drop both references even after a partial write.
+		w.parts = append(w.parts[:0], w.wire.Bytes(), w.body)
+		parts := w.parts
+		want := w.wire.Len() + len(w.body)
+		n, err := w.parts.WriteTo(c)
+		clear(parts)
+		w.parts = parts[:0]
+		ok = err == nil && n == int64(want)
+	} else {
+		if !head {
+			w.wire.Write(w.body)
+		}
+		n, err := c.Write(w.wire.Bytes())
+		ok = err == nil && n == w.wire.Len()
 	}
-	_, err := c.Write(w.wire.Bytes())
-	if w.wire.Cap() > 64<<10 {
+	if w.wire.Cap() > retainedLimit {
 		w.wire = bytes.Buffer{}
 	}
-	if cap(w.body) > 64<<10 {
+	if cap(w.body) > retainedLimit {
 		w.body = nil
 	}
-	return err == nil && !w.close && !closeAfter
+	return ok && !w.close && !closeAfter
 }

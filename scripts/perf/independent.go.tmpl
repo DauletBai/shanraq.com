@@ -211,12 +211,6 @@ func run(path string, scale bool) error {
 	return nil
 }
 
-func middle(data []float64) float64 {
-	values := slices.Clone(data)
-	slices.Sort(values)
-	return (values[(len(values)-1)/2] + values[len(values)/2]) / 2
-}
-
 func (r report) print() {
 	fmt.Printf("%-24s %-12s %12s %12s\n", "Cold medians", "Route", "First µs", "Launch µs")
 	for _, g := range r.Cold {
@@ -234,6 +228,15 @@ func (r report) print() {
 			a = append(a, v.Allocs)
 		}
 		fmt.Printf("%-24s %-12s %7d %10.0f %9.1f %9.1f %9.1f %10.1f %10.2f\n", g.Server, g.Route, g.Workers, middle(rps), middle(p50), middle(p95), middle(p99), middle(b), middle(a))
+	}
+	fmt.Printf("%-24s %-12s %7s %10s %10s %10s %14s\n", "Warm stability", "Route", "Workers", "Min RPS", "Max RPS", "MAD %", "Worst p99 µs")
+	for _, g := range r.Groups {
+		var rates, tails []float64
+		for _, run := range g.Runs {
+			rates = append(rates, run.RPS)
+			tails = append(tails, run.P99)
+		}
+		fmt.Printf("%-24s %-12s %7d %10.0f %10.0f %10.2f %14.1f\n", g.Server, g.Route, g.Workers, slices.Min(rates), slices.Max(rates), relativeMAD(rates), slices.Max(tails))
 	}
 }
 

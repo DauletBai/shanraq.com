@@ -3,6 +3,8 @@ package readhttp
 import (
 	"bufio"
 	"bytes"
+	"io"
+	"net"
 	"net/http"
 	"reflect"
 	"testing"
@@ -54,5 +56,37 @@ func TestPolicyHeaders(t *testing.T) {
 				t.Fatalf("got %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+type interruptedConn struct {
+	net.Conn
+	writes int
+}
+
+func (c *interruptedConn) Write(p []byte) (int, error) {
+	c.writes++
+	if c.writes == 1 {
+		return len(p), nil
+	}
+	return len(p) / 2, io.ErrUnexpectedEOF
+}
+
+func TestInterruptedTransfer(t *testing.T) {
+	w := response{header: make(http.Header)}
+	if _, err := w.Write(make([]byte, bodyLimit)); err != nil {
+		t.Fatal(err)
+	}
+	c := new(interruptedConn)
+	if w.send(c, false, false) || c.writes != 2 {
+		t.Fatal("expected connection close after partial body write")
+	}
+	if w.body != nil || w.wire.Cap() > retainedLimit {
+		t.Fatal("large buffer retained after partial write")
+	}
+	for _, p := range w.parts[:cap(w.parts)] {
+		if p != nil {
+			t.Fatal("write descriptor retained response storage")
+		}
 	}
 }

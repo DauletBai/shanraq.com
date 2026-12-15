@@ -180,6 +180,9 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 		}
 		r, err := headers.read(reader)
 		if err != nil {
+			if err == errUnsupported && !s.stopping.Load() {
+				io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+			}
 			return
 		}
 		// Publish busy before checking the stop flag. Shutdown either
@@ -188,11 +191,6 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 		if s.stopping.Load() {
 			return
 		}
-		if !allowed(r) {
-			io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
-			return
-		}
-		headers.learn(r)
 		r.RemoteAddr = remote
 		head, closeAfter := r.Method == "HEAD", r.Close
 		batch.serve(ctx, s.Handler, &w, r)

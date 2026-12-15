@@ -79,6 +79,13 @@ perf-routing:
 perf-generated:
 	bash scripts/perf/generated.sh
 
+.PHONY: perf-stability perf-transfer
+perf-stability:
+	bash scripts/perf/pair.sh --read
+
+perf-transfer:
+	go test -run '^$$' -bench '^BenchmarkResponseTransfer$$' -benchmem -benchtime=500ms -count=7 -cpu=4 ./readhttp
+
 perf-pair:
 	bash scripts/perf/pair.sh
 

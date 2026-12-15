@@ -12,6 +12,12 @@ cp cmd/perf/{workload,load}.go "$work/harness/"
 cp scripts/perf/independent.go.tmpl "$work/harness/main.go"
 cp scripts/perf/items.go.tmpl "$work/harness/items.go"
 cp scripts/perf/pair.go.tmpl "$work/harness/pair.go"
+case ${1:-} in
+  "") adapter=standard; set -- bin/perf/pair.json ;;
+  --read) adapter=read; set -- -scale bin/perf/read-stability.json ;;
+  *) echo "Expected --read or no arguments" >&2; exit 2 ;;
+esac
+cp "scripts/perf/pair_$adapter.go.tmpl" "$work/harness/adapter.go"
 root=$PWD
 (
   cd "$work/harness"
@@ -28,4 +34,4 @@ if ! git diff --quiet HEAD -- || [[ -n $(git ls-files --others --exclude-standar
 fi
 export BENCH_CPU BENCH_REVISION BENCH_REFERENCE="$ref"
 echo "Reference $ref vs candidate $BENCH_REVISION"
-"$work/candidate" bin/perf/pair.json
+"$work/candidate" "$@"
