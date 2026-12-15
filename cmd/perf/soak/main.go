@@ -1,0 +1,95 @@
+// Command soak measures sustained, scheduled HTTP transfers on loopback.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"syscall"
+	"time"
+)
+
+type config struct {
+	Rate, Workers, Windows int
+	Mixed                  bool
+}
+
+func (cfg config) validate() error {
+	if cfg.Workers < 1 || cfg.Workers > 256 || cfg.Rate < cfg.Workers || cfg.Rate > 100000 || cfg.Windows < 1 || cfg.Windows > 720 {
+		return errors.New("use 1–256 workers, workers ≤ rate ≤ 100000 and 1–720 measured windows")
+	}
+	return nil
+}
+
+func save(path string, r report) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".soak-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	err = json.NewEncoder(f).Encode(r)
+	if closeErr := f.Close(); err != nil {
+		return err
+	} else if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), path)
+}
+
+func run() error {
+	if len(os.Args) == 2 && os.Args[1] == "serve" {
+		return serve()
+	}
+	var cfg config
+	flag.IntVar(&cfg.Rate, "rate", 20000, "scheduled requests per second")
+	flag.IntVar(&cfg.Workers, "workers", 128, "persistent TCP connections")
+	flag.IntVar(&cfg.Windows, "windows", 60, "measured five-second windows after one warmup window")
+	flag.BoolVar(&cfg.Mixed, "mixed", false, "schedule a 256 KiB response in every group of 16")
+	out := flag.String("out", "soak.json", "JSON report path")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		return errors.New("unexpected arguments")
+	}
+	if err := cfg.validate(); err != nil {
+		return err
+	}
+	r := report{Config: cfg, Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, Procs: runtime.GOMAXPROCS(0), StartedUTC: time.Now().UTC().Format(time.RFC3339)}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range info.Settings {
+			if s.Key == "vcs.revision" {
+				r.Revision = s.Value
+			}
+			if s.Key == "vcs.modified" && s.Value == "true" {
+				r.Revision += "-dirty"
+			}
+		}
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.Windows+1)*interval+30*time.Second)
+	defer cancel()
+	err := child(ctx, func(addr string, sample func() (snapshot, error)) error {
+		return cfg.measure(ctx, addr, sample, &r)
+	})
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return save(*out, r)
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

@@ -1,0 +1,138 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestSchedule(t *testing.T) {
+	cfg := config{Rate: 20000, Workers: 128, Windows: 60, Mixed: true}
+	if err := cfg.validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []config{{1, 2, 1, false}, {1, 0, 1, false}, {300, 257, 1, false}, {100001, 1, 1, false}, {1, 1, 0, false}, {1, 1, 721, false}} {
+		if bad.validate() == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+	if cfg.due(100000) != interval || cfg.due(1) != 50*time.Microsecond {
+		t.Fatal("schedule drift")
+	}
+	for i := 0; i < 100000; i += 16 {
+		n := 0
+		for j := range 16 {
+			if cfg.large(i + j) {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Fatalf("group %d had %d large responses", i/16, n)
+		}
+	}
+}
+
+func TestWindowAttribution(t *testing.T) {
+	cfg := config{Rate: 1000, Workers: 16, Mixed: true}
+	b := &batch{start: time.Unix(12345, 0), slots: []transfer{
+		{time.Millisecond, 3 * time.Millisecond},
+		{maxLag, 0},
+		{0, 100 * time.Microsecond},
+		{0, 150 * time.Microsecond},
+	}}
+	after := snapshot{Cycles: 4, Allocated: 90, Pause: time.Millisecond, At: b.start.Add(interval).UnixNano(),
+		Ends: []int64{b.start.Add(5 * time.Millisecond).UnixNano(), b.start.Add(2 * time.Millisecond).UnixNano(), b.start.Add(-time.Second).UnixNano()}}
+	w := cfg.summarize(b, snapshot{Cycles: 2, Allocated: 20}, after)
+	if w.Verified != 3 || w.Missed != 1 || w.Large != 1 || w.Total.Max != 4000 || w.Lag.Max != 1000 || w.WorstLagUS != 10000 ||
+		w.RTT.P50 != 150 || w.SmallRTT.Max != 150 || w.LargeRTT.Max != 3000 || w.Slow != 1 || w.SlowWithGCEnd != 1 || w.WithGCEnd != 2 ||
+		!w.MaxRTTWithGCEnd || w.MaxRTTStartUS != 1000 || w.GC != 2 || w.PauseUS != 1000 || w.AllocatedBytes != 70 || w.HistoryTruncated {
+		t.Fatalf("%+v", w)
+	}
+	b.slots = b.slots[1:2]
+	after.Ends = after.Ends[:1]
+	w = cfg.summarize(b, snapshot{}, after)
+	if !w.HistoryTruncated || w.Verified != 0 || w.Missed != 1 || w.RTT != (latency{}) {
+		t.Fatalf("%+v", w)
+	}
+}
+
+func TestNearestRank(t *testing.T) {
+	values := make([]time.Duration, 1000)
+	for i := range values {
+		values[i] = time.Duration(1000-i) * time.Microsecond
+	}
+	if got := quantiles(values); got != (latency{500, 950, 990, 999, 1000}) {
+		t.Fatal(got)
+	}
+}
+
+func TestMissedSlotsAreNotSent(t *testing.T) {
+	conn, peer := net.Pipe()
+	defer conn.Close()
+	defer peer.Close()
+	cfg := config{Rate: 1000, Workers: 1}
+	b := &batch{start: time.Now().Add(-time.Second), slots: make([]transfer, 3)}
+	if err := cfg.send(t.Context(), client{Conn: conn}, 0, b); err != nil {
+		t.Fatal(err)
+	}
+	if w := cfg.summarize(b, snapshot{}, snapshot{}); w.Missed != 3 {
+		t.Fatal(w)
+	}
+}
+
+func TestResponseChecks(t *testing.T) {
+	for _, tc := range []struct {
+		status, data string
+		valid        bool
+	}{
+		{"200 OK", string(expected[:128]), true}, {"503 Busy", string(expected[:128]), false},
+		{"200 OK", string(bytes.Repeat([]byte("z"), 128)), false}, {"200 OK", "short", false},
+	} {
+		conn, peer := net.Pipe()
+		conn.SetDeadline(time.Now().Add(2 * time.Second))
+		go func() {
+			defer peer.Close()
+			rd := bufio.NewReader(peer)
+			for {
+				line, err := rd.ReadString('\n')
+				if err != nil {
+					return
+				}
+				if line == "\r\n" {
+					break
+				}
+			}
+			peer.Write([]byte("HTTP/1.1 " + tc.status + "\r\nContent-Length: 128\r\n\r\n" + tc.data))
+		}()
+		c := client{conn, bufio.NewReader(conn), make([]byte, largeSize)}
+		err := c.request(false)
+		conn.Close()
+		if (err == nil) != tc.valid {
+			t.Fatalf("unexpected result %v", err)
+		}
+	}
+}
+
+func TestCancellationAndReport(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	cfg := config{Rate: 1, Workers: 1, Windows: 1}
+	if err := cfg.measure(ctx, "127.0.0.1:0", nil, &report{}); err == nil {
+		t.Fatal("ignored cancellation")
+	}
+	path := filepath.Join(t.TempDir(), "report.json")
+	if err := save(path, report{Config: cfg}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	var got report
+	if err != nil || json.Unmarshal(data, &got) != nil || got.Config != cfg {
+		t.Fatalf("invalid report %s: %v", data, err)
+	}
+}

@@ -79,7 +79,12 @@ perf-routing:
 perf-generated:
 	bash scripts/perf/generated.sh
 
-.PHONY: perf-tail perf-phases
+.PHONY: perf-tail perf-phases perf-soak
+perf-soak:
+	mkdir -p bin/perf
+	go build -o bin/perf/soak ./cmd/perf/soak
+	GOMAXPROCS=2 bin/perf/soak -out bin/perf/soak.json $(PERF_ARGS)
+
 perf-tail:
 	bash scripts/perf/tail.sh
 
