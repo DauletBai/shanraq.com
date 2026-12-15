@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Exercise a real versioned go install before the public tag exists.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d "${TMPDIR:-/tmp}/shanraq-install.XXXXXXXX")
+trap 'chmod -R u+w "$work"; rm -rf -- "$work"' EXIT
+export GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$work/cache" GOBIN="$work/bin"
+export GOPROXY="file://$work/proxy" GOSUMDB=off
+v=v0.1.0-rc.1
+proxy="$work/proxy/shanraq.com/@v"
+mkdir -p "$proxy"
+echo "$v" > "$proxy/list"
+printf '{"Version":"%s","Time":"2026-12-15T00:00:00Z"}\n' "$v" > "$proxy/$v.info"
+cp go.mod "$proxy/$v.mod"
+git archive --format=zip --prefix="shanraq.com@$v/" HEAD > "$proxy/$v.zip"
+cd "$work"
+go install "shanraq.com/cmd/shnrq@$v"
+export GOPROXY=off
+"$GOBIN/shnrq" version -json | grep -F "\"version\":\"$v\""
+"$GOBIN/shnrq" new shop example.com/shop
+cd shop
+grep -Fx "require shanraq.com $v" go.mod
+if grep -q replace go.mod; then exit 1; fi
+test -s go.sum
+"$GOBIN/shnrq" resource products name:string
+"$GOBIN/shnrq" check

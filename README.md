@@ -15,12 +15,29 @@ Build JSON APIs, real-time applications and server-rendered websites in Go. Shan
 generates Go packages, tests and PostgreSQL scripts you can read and edit.
 The framework and CLI use only the Go standard library.
 
-**Development preview · Go 1.27.5** · [MIT License](LICENSE)
+**Release candidate · Go 1.27.5** · [MIT License](LICENSE)
 
-Preparing [v0.1.0-rc.1](docs/releases/v0.1.0-rc.1.md) for evaluation.
+[v0.1.0-rc.1](docs/releases/v0.1.0-rc.1.md) is for evaluation with disposable data.
 Maintainers can [rehearse the candidate locally](docs/releases.md#rehearse-a-release-candidate).
 
 [Quick start](#quick-start) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md)
+
+## Install the release candidate
+
+Use Go 1.27.5 or later. Add the Go binary directory (`go env GOBIN`, or
+`$(go env GOPATH)/bin` when unset) to PATH. Run in an empty working directory.
+
+```sh
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.1
+shnrq new shop example.com/shop
+cd shop
+shnrq check
+shnrq dev
+```
+
+The generated module pins the same version of Shanraq. Keep the Go module
+cache available for offline checks. See the [release guide](docs/releases.md)
+for offline ZIPs, verification and the checkout workflow.
 
 ## Quick start
 
@@ -52,7 +69,7 @@ session permissions, reconnects, replay and load limits.
 
 ## Shanraq Studio
 
-The [Studio overview](http://127.0.0.1:8080/studio) previews a separate commercial
+The [Studio overview](https://shanraq.com/studio) previews a separate commercial
 desktop package. Developers can generate editable projects locally, review changes,
 and include Shanraq Admin in new applications. AI assistance is optional and uses
 the developer's own provider account. The developer or agency maintains the
@@ -60,7 +77,7 @@ delivered application, which runs independently of Studio.
 
 The framework and `shnrq` CLI remain free under the MIT license. This repository
 includes the public guides and screenshots. Studio itself is in internal preview
-and distributed separately.
+and distributed separately. [Join the waitlist](https://shanraq.com/studio/waitlist) for launch information.
 
 Follow the marketplace walkthrough on the local documentation site.
 

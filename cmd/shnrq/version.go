@@ -12,6 +12,15 @@ import (
 var version = "dev"
 var revision string
 
+// Only a CLI installed from a checksummed Go module should pin new apps.
+// Kits and source builds keep their existing offline checkout workflow.
+func installedVersion() string {
+	if b, ok := debug.ReadBuildInfo(); ok && b.Main.Path == "shanraq.com" && b.Main.Sum != "" && b.Main.Replace == nil {
+		return b.Main.Version
+	}
+	return ""
+}
+
 type buildInfo struct {
 	Version  string `json:"version"`
 	Revision string `json:"revision"`
@@ -23,6 +32,9 @@ type buildInfo struct {
 
 func printVersion(w io.Writer, asJSON bool) error {
 	info := buildInfo{Version: version, Revision: revision, Go: runtime.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH}
+	if v := installedVersion(); v != "" {
+		info.Version = v
+	}
 	if info.Revision == "" {
 		if build, ok := debug.ReadBuildInfo(); ok {
 			for _, setting := range build.Settings {

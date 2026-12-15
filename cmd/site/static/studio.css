@@ -346,3 +346,79 @@
     font-size: 1rem
   }
 }
+
+.interest {
+  min-height: calc(100svh - 64px);
+  align-content: center;
+  max-width: 1060px;
+  gap: clamp(32px, 6vw, 96px)
+}
+
+.interest p:not(.lede) {
+  color: var(--ink-soft);
+  margin-top: 16px
+}
+
+.interest-card {
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: clamp(22px, 3vw, 40px);
+  box-shadow: var(--shadow)
+}
+
+.interest-card form,
+.interest-card .choices {
+  display: grid;
+  gap: 20px
+}
+
+.interest-card .choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px
+}
+
+.interest-card label {
+  display: grid;
+  gap: 8px;
+  font-size: .9rem;
+  font-weight: 550
+}
+
+.interest-card :is(select, input[type=email]) {
+  width: 100%;
+  min-width: 0;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  padding: 0 12px;
+  height: 46px
+}
+
+.interest-card .consent {
+  grid-template-columns: 18px 1fr;
+  gap: 10px;
+  font-weight: 400
+}
+
+.interest-card input[type=checkbox] {
+  margin: 2px 0 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent)
+}
+
+.interest-card small { color: var(--muted) }
+.interest-card a.btn, .interest-card .more { margin-top: 22px }
+.interest-card .more { justify-self: start; text-align: left }
+.interest-card [role=alert] { border-left: 3px solid var(--accent); padding-left: 12px }
+@media (max-width: 540px) {
+  .interest-card .choices { grid-template-columns: 1fr }
+}
+
+.interest-card input::placeholder { color: var(--muted) }

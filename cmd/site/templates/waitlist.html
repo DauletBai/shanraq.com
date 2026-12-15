@@ -1,0 +1,46 @@
+{{define "waitlist"}}
+<section class="wrap studio-intro interest">
+  <div>
+    <div class="version"><i></i> Shanraq Studio <span></span> Early access</div>
+    <h1>Join the <em>waitlist.</em></h1>
+    <p class="lede">Get one email when Studio Desktop is available, with launch pricing and supported platforms.</p>
+    <p>Build locally, review the generated Go code and deliver a client app with Shanraq Admin. Joining is free and requires no payment details.</p>
+    <div class="studio-guides">
+      <a class="more" href="https://studio.shanraq.com/">Try live demo {{template "arrow"}}</a>
+      <a class="more" href="/studio#licensing">Licensing &amp; support {{template "arrow"}}</a>
+    </div>
+  </div>
+  <div class="interest-card">
+    {{if eq .State "joined"}}
+      <h2>Request received<em>.</em></h2>
+      <p>We keep one entry per email. If this address was already registered, the original preferences and withdrawal option stay in effect.</p>
+      <p>Return to this page in the browser you first used to withdraw. Clearing cookies removes access to this control.</p>
+      <a class="btn primary" href="/studio/desktop">Explore the Desktop guide {{template "arrow"}}</a>
+      <form method="post" action="/studio/waitlist">
+        <button class="more" name="action" value="withdraw">Withdraw this browser’s request</button>
+      </form>
+    {{else if eq .State "disabled"}}
+      <h2>Registration is off here.</h2>
+      <p>This copy of the site does not collect email addresses.</p>
+      <a class="btn" href="https://shanraq.com/studio/waitlist">Visit the official site {{template "arrow"}}</a>
+    {{else if eq .State "error"}}
+      <h2>Request paused.</h2>
+      <p role="alert">{{.Message}}</p>
+      <a class="btn" href="/studio/waitlist">Back to the waitlist</a>
+    {{else}}
+      <form method="post" action="/studio/waitlist">
+        <input type="hidden" name="action" value="join">
+        {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+        <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required></label>
+        <div class="choices">
+          <label>Platform<select name="platform"><option value="">Optional</option><option>macOS</option><option>Windows</option><option>Linux</option></select></label>
+          <label>Project type<select name="use"><option value="">Optional</option><option value="personal">My own product</option><option value="client">Client projects</option><option value="team">Internal tools</option></select></label>
+        </div>
+        <label class="consent"><input type="checkbox" name="consent" value="yes" required>I agree to receive one launch email from Shanraq.</label>
+        <button class="btn primary">Join the waitlist {{template "arrow"}}</button>
+        <small>Shanraq stores your email and preferences on its server for 90 days to plan the launch. A browser cookie lets you withdraw here. No newsletter.</small>
+      </form>
+    {{end}}
+  </div>
+</section>
+{{end}}

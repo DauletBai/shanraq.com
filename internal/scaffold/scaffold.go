@@ -79,7 +79,20 @@ func New(dir, module, local string) error {
 	if path != "shanraq.com" || !found {
 		return errors.New("expected a local shanraq.com checkout")
 	}
-	if err = os.Mkdir(dir, 0755); err != nil {
+	return create(dir, module, false, "-go="+version, "-require=shanraq.com@v0.0.0", "-replace=shanraq.com="+root)
+}
+
+// NewModule uses the version already fetched by go install.
+func NewModule(dir, module, version string) error {
+	if module == "shanraq.com" || !strings.HasPrefix(version, "v") {
+		return errors.New("expected an application module and a versioned CLI")
+	}
+	return create(dir, module, true, "-require=shanraq.com@"+version)
+}
+
+func create(dir, module string, download bool, edits ...string) error {
+	err := os.Mkdir(dir, 0755)
+	if err != nil {
 		return err
 	}
 	// Only remove files created by this command on failure.
@@ -94,11 +107,17 @@ func New(dir, module, local string) error {
 	}
 	defer func() {
 		if !ok {
+			_ = os.Remove(filepath.Join(dir, "go.sum"))
 			_ = os.Remove(filepath.Join(dir, "go.mod"))
 		}
 	}()
-	if _, err = goOutput(dir, "mod", "edit", "-go="+version, "-require=shanraq.com@v0.0.0", "-replace=shanraq.com="+root); err != nil {
+	if _, err = goOutput(dir, append([]string{"mod", "edit"}, edits...)...); err != nil {
 		return err
+	}
+	if download {
+		if _, err = goOutput(dir, "mod", "download", "shanraq.com"); err != nil {
+			return fmt.Errorf("restore the module cache with go install or use new -local: %w", err)
+		}
 	}
 	output := map[string][]byte{
 		filepath.Join(dir, ".gitignore"): []byte("/bin/\n.env\n.env.*\n*.local\n/secrets/\n*.key\n*.pem\n"),

@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{.Title}}</title>
   {{$guide := eq .Section "desktop" "admin"}}
-  {{$studio := or $guide (eq .Section "studio")}}
-  {{if eq .Section "desktop"}}
+  {{$studio := or $guide (eq .Section "studio" "waitlist")}}
+  {{if eq .Section "waitlist"}}
+  <meta name="description" content="Join the Shanraq Studio Desktop waitlist for launch pricing and supported platforms.">
+  {{else if eq .Section "desktop"}}
   <meta name="description" content="Follow a marketplace project through Studio Desktop. Choose a starter, review a change, run checks and prepare a client handover.">
   {{else if eq .Section "admin"}}
   <meta name="description" content="Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery.">
@@ -50,6 +52,7 @@
   {{else if eq .Section "docs"}}{{template "docs" .}}
   {{else if eq .Section "examples"}}{{template "examples" .}}
   {{else if eq .Section "studio"}}{{template "studio" .}}
+  {{else if eq .Section "waitlist"}}{{template "waitlist" .}}
   {{else if $guide}}{{template "studio-guide" .}}
   {{else if eq .Section "realtime"}}{{template "realtime" .}}
   {{else if eq .Section "missing"}}
@@ -141,6 +144,7 @@
     <a href="/studio/admin#media">Admin files &amp; media <span>Attachments · sharing</span></a>
     <a href="/studio/admin#backup">Admin backup &amp; recovery <span>PostgreSQL · restore</span></a>
     <a href="/studio/admin#health">Admin system health <span>Monitoring · diagnostics</span></a>
+    <a href="/studio/waitlist">Studio waitlist <span>Early access · registration</span></a>
     <a href="/studio#licensing">Studio Developer <span>Licensing · support</span></a>
     <p hidden>No matches. Try “routing” or “templates”.</p>
   </div>

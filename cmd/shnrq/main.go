@@ -70,6 +70,9 @@ func run(args []string) error {
 			return err
 		}
 		if fs.NArg() == 2 {
+			if v := installedVersion(); v != "" && *local == "" {
+				return scaffold.NewModule(fs.Arg(0), fs.Arg(1), v)
+			}
 			return scaffold.New(fs.Arg(0), fs.Arg(1), *local)
 		}
 	case "page":

@@ -2,7 +2,7 @@
 <div class="showcase">
   <section class="hero">
     <div class="intro">
-      <div class="version"><i></i> Development preview <span></span> Go 1.27.5</div>
+      <div class="version"><i></i> v0.1.0-rc.1 <span></span> Go 1.27.5</div>
       <div class="brand-pulse" aria-hidden="true"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt=""></div>
       <h1>A web framework<br>built in <em>pure Go.</em></h1>
       <p>Build APIs, real-time services and server-rendered apps.<br class="wide"> Shanraq uses only the Go standard library.</p>
@@ -95,16 +95,15 @@
   <div class="wrap split">
     <div>
       <h2 id="quickstart">Start with <em>shnrq</em>.</h2>
-      <p>With Go 1.27.5 or later, run these commands from the root of the <a href="https://github.com/DauletBai/shanraq.com">Shanraq repository</a> to create a shop, generate a products API and run its tests.</p>
+      <p>Use Go 1.27.5 or later with your Go binary directory on PATH. Try the release candidate in an empty directory with sample data.</p>
       <p>Open <code>http://127.0.0.1:8090/api/docs</code> to try the API. The development server reloads when you save.</p>
       <a class="more" href="/cli">CLI reference {{template "arrow"}}</a>
     </div>
     <div class="terminal">
       <div class="editor-head"><span>{{template "icon-cli"}}Terminal</span>{{template "copy"}}</div>
-      <pre tabindex="0"><code>go build -o bin/shnrq ./cmd/shnrq
-export PATH="$PWD/bin:$PATH"
-shnrq new ../shop example.com/shop
-cd ../shop
+      <pre tabindex="0"><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.1
+shnrq new shop example.com/shop
+cd shop
 shnrq resource products name:string
 shnrq check
 shnrq dev -addr 127.0.0.1:8090</code></pre>

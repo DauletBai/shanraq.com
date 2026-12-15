@@ -1,6 +1,12 @@
 # shnrq CLI reference
 
-Build the CLI in the Shanraq checkout. These commands add it to the current
+Install the candidate from any directory with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.1`.
+Put the Go binary directory on PATH. New applications pin the installed version
+in go.mod and record its checksums in go.sum. Keep the local module cache
+available. After moving an app to a new machine, run `go mod download` once
+before using offline development commands.
+
+Alternatively, build the CLI in the Shanraq checkout. These commands add it to the current
 shell's PATH.
 
 ```sh
@@ -24,7 +30,7 @@ cd ../shop
 ```
 
 The first argument is a new directory. The second is the application module
-path. The generator copies the Go version from the framework and writes a
+path. When built locally or used from a ZIP, the generator copies the Go version from the framework and writes a
 local `replace` directive for `shanraq.com`. When working outside the
 checkout, pass `-local /path/to/shanraq.com` before the directory name.
 

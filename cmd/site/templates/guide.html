@@ -27,16 +27,15 @@
   <p>For the commercial package, see the <a href="/studio/desktop">Studio Desktop guide</a> and the <a href="/studio/admin">Shanraq Admin guide</a>.</p>
   <section id="start">
     <h2>Getting started</h2>
-    <p>Install Go 1.27.5 or later. From the root of your local Shanraq checkout, build the CLI and create an application in a new directory.</p>
-    <pre><code>go build -o bin/shnrq ./cmd/shnrq
-export PATH="$PWD/bin:$PATH"
+    <p>Install Go 1.27.5 or later. Add your Go binary directory to PATH. Try the candidate in an empty directory with sample data.</p>
+    <pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.1
 shnrq new shop example.com/shop
 cd shop
 shnrq page about
 shnrq check
 shnrq dev</code></pre>
     <p>Open <code>http://127.0.0.1:8080/about</code>. If this site is using port 8080, start the application with <code>shnrq dev -addr 127.0.0.1:8090</code> and use port 8090 instead.</p>
-    <p>Save a change in <code>views/pages/public/about.html</code> to see the browser refresh. See the <a href="/cli#dev">development commands</a> for reload, diagnostics and route inspection. The generated <code>go.mod</code> links to your local checkout. Update its replace directive if you move the framework.</p>
+    <p>Save a change in <code>views/pages/public/about.html</code> to see the browser refresh. See the <a href="/cli#dev">development commands</a> for reload, diagnostics and route inspection. The installed CLI pins the module version. For an offline kit or a checkout, keep the local framework directory in place.</p>
   </section>
   <section id="http">
     <h2>HTTP handlers</h2>
@@ -289,12 +288,12 @@ bin/server</code></pre>
 </aside>
 <article>
 <h1>CLI reference</h1>
-<p>Build <code>shnrq</code> from the framework checkout using the <a href="/docs#start">installation guide</a>. After creating a project, run commands from the new application's root.</p>
+<p>Install <code>shnrq</code> using the <a href="/docs#start">installation guide</a>. After creating a project, run commands from the new application's root.</p>
 <section id="version"><h2>version</h2>
 <p>Check the version, source revision, Go toolchain and target platform from any directory. Use JSON in build scripts. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/releases.md">release guide</a> for offline kits and checksum verification.</p>
 <pre><code>shnrq version
 shnrq version -json</code></pre></section>
-<section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a local framework link. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
+<section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a matching framework dependency. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
 cd shop</code></pre></section>
 <section id="dev"><h2>dev</h2>
 <p>Start the local development server. Save a Go file, view or public asset to rebuild the app and refresh open pages. Each successful restart clears in-memory data.</p>

@@ -60,6 +60,10 @@ func routes(ctx context.Context, mux *shanraq.Mux) http.Handler {
 }
 
 func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, production bool) http.Handler {
+	return siteWithInterest(ctx, mux, service, production, &waitlist{})
+}
+
+func siteWithInterest(ctx context.Context, mux *shanraq.Mux, service *api.API, production bool, list *waitlist) http.Handler {
 	if !production {
 		demoAPI(service)
 		liveDemo(ctx, mux)
@@ -69,6 +73,9 @@ func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, produc
 	pages := template.Must(toggle.ParseFS(site, "templates/*.html"))
 	mux.HandleFunc("GET /healthz", observe.Health)
 	mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second))
+	mux.Handle("GET "+waitPath, list.handler(pages))
+	mux.Handle("POST "+waitPath, list.handler(pages))
+	indexable := []string{waitPath}
 	for _, p := range []struct{ url, section, title string }{
 		{"/{$}", "home", "Shanraq.com — Web Framework"},
 		{"/docs", "docs", "Documentation · Shanraq"},
@@ -82,6 +89,13 @@ func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, produc
 		if production && p.section == "realtime" {
 			continue
 		}
+		if p.section != "realtime" {
+			path := p.url
+			if path == "/{$}" {
+				path = "/"
+			}
+			indexable = append(indexable, path)
+		}
 		mux.Handle("GET "+p.url, shanraq.HTML(pages, "layout", func(*http.Request) (pageData, error) {
 			return pageData{p.section, p.title, samples, !production}, nil
 		}))
@@ -92,12 +106,19 @@ func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, produc
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintf(w, "Hello, %s!", r.PathValue("name"))
 	})
-	menu.Register(mux, "/examples/catalog")
+	const catalogPath = "/examples/catalog"
+	menu.Register(mux, catalogPath)
+	registerDiscovery(mux, append(indexable, catalogPath))
 	handler := view.WithNotFound(mux, shanraq.HTML(pages, "layout", func(*http.Request) (pageData, error) {
 		return pageData{"missing", "Page not found · Shanraq", samples, !production}, nil
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Language", "en")
+		if (r.Method == "GET" || r.Method == "HEAD") && r.URL.Query().Get("go-get") == "1" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, `<!doctype html><html><head><meta name="go-import" content="shanraq.com git https://github.com/DauletBai/shanraq.com"></head></html>`)
+			return
+		}
 		handler.ServeHTTP(w, r)
 	})
 }
@@ -127,7 +148,11 @@ func run(check, list, spec bool) error {
 	}
 	mux := new(shanraq.Mux)
 	service := api.New(mux, "Tea API", "v1")
-	handler := siteHandler(ctx, mux, service, cfg.Production)
+	interest, err := openWaitlist(ctx, os.Getenv("STUDIO_WAITLIST_DIR"), cfg.Production)
+	if err != nil {
+		return err
+	}
+	handler := siteWithInterest(ctx, mux, service, cfg.Production, interest)
 	if spec {
 		return service.Export(os.Stdout)
 	}

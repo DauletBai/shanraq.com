@@ -11,7 +11,19 @@ prebuilt `bin/shnrq` from the same commit. Each ZIP extracts under
 Download the archive for your platform, `manifest.json` and `SHA256SUMS`
 from the same trusted release. Compare the manifest commit with the reviewed
 tag. A checksum detects changed bytes. Its value depends on the integrity of
-the checksum file. The kits currently have no publisher signature.
+the checksum file. The tag workflow signs the provenance of the six ZIPs, manifest and checksum
+list with GitHub artifact attestations. Verify the downloaded files using
+an authenticated GitHub CLI before extracting. For example, run the following
+commands in a directory containing only the selected files.
+
+```sh
+for file in SHA256SUMS manifest.json *.zip; do
+  gh attestation verify "$file" --repo DauletBai/shanraq.com --source-ref refs/tags/v0.1.0-rc.1 || exit 1
+done
+```
+
+Local rehearsals do not create attestations. These attestations cover the
+release files and do not sign a native installer.
 
 For example, in a directory containing just those three files on macOS or
 Linux, the following commands verify the selected ZIP and the manifest.
@@ -103,7 +115,7 @@ before publication.
    the checks pass, a separate job builds the kits, verifies the ZIPs and
    checksums, and prepares a GitHub draft using `docs/releases/<version>.md`
    when available. Other tags use generated notes. The draft
-   job alone requests write access. Branch pushes skip it.
+   job alone requests write access and verifies each uploaded file against the local build. Branch pushes skip it.
 4. Inspect all eight attachments, confirm the commit and version, test the
    kits on target systems and edit the release notes before manual publication.
    Discard incomplete drafts before retrying. Keep published tags immutable.
