@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"log/slog"
+	prng "math/rand/v2"
 	"net/http"
 	"path/filepath"
 	"runtime"
@@ -26,13 +27,15 @@ type Monitor struct {
 	logger   *slog.Logger
 	access   bool
 	counters counters
+	extra    []counters
 }
 
 func New(opts Options) *Monitor {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
-	return &Monitor{logger: opts.Logger, access: opts.AccessLog}
+	n := min(runtime.GOMAXPROCS(0), 32)
+	return &Monitor{logger: opts.Logger, access: opts.AccessLog, extra: make([]counters, n-1)}
 }
 
 type requestKey struct{}
@@ -89,7 +92,12 @@ func (m *Monitor) wrap(next http.Handler, full bool) http.Handler {
 			r = r.WithContext(&requestInfo{Context: r.Context(), id: id, logger: m.logger})
 		}
 		rec := &response{ResponseWriter: w}
-		m.counters.active.Add(1)
+		// Keep both updates of the in-flight gauge on the same shard.
+		c := &m.counters
+		if len(m.extra) > 0 {
+			c = m.shard(prng.IntN(len(m.extra) + 1))
+		}
+		c.active.Add(1)
 		defer func() {
 			failure := recover()
 			abort := failure == http.ErrAbortHandler
@@ -114,7 +122,7 @@ func (m *Monitor) wrap(next http.Handler, full bool) http.Handler {
 				status = 200
 			}
 			elapsed := time.Since(started)
-			m.counters.record(status, rec.bytes, elapsed, crashed, abort)
+			c.record(status, rec.bytes, elapsed, crashed, abort)
 			if crashed || status >= 500 || full && m.access {
 				level := slog.LevelInfo
 				if crashed || status >= 500 {

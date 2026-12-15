@@ -14,10 +14,12 @@ var bounds = [...]time.Duration{time.Millisecond, 5 * time.Millisecond, 10 * tim
 var classes = [...]string{"unknown", "1xx", "2xx", "3xx", "4xx", "5xx"}
 
 type counters struct {
-	active                       atomic.Int64
-	statuses                     [len(classes)]atomic.Uint64
-	bins                         [len(bounds) + 1]atomic.Uint64
-	nanos, bytes, panics, aborts atomic.Uint64
+	active         atomic.Int64
+	nanos, bytes   atomic.Uint64
+	statuses       [len(classes)]atomic.Uint64
+	bins           [len(bounds) + 1]atomic.Uint64
+	panics, aborts atomic.Uint64
+	_              [64]byte // Keep frequently updated fields of adjacent shards apart.
 }
 
 func (c *counters) record(status int, n int64, d time.Duration, crashed, aborted bool) {
@@ -51,13 +53,30 @@ type Snapshot struct {
 	DurationSeconds                  float64
 }
 
-func (m *Monitor) Snapshot() Snapshot {
-	c := &m.counters
-	s := Snapshot{InFlight: c.active.Load(), Bytes: c.bytes.Load(), Panics: c.panics.Load(), Aborted: c.aborts.Load(), DurationSeconds: float64(c.nanos.Load()) / 1e9}
-	for i := range s.Status {
-		s.Status[i] = c.statuses[i].Load()
-		s.Requests += s.Status[i]
+func (m *Monitor) shard(i int) *counters {
+	if i == 0 {
+		return &m.counters
 	}
+	return &m.extra[i-1]
+}
+
+func (m *Monitor) Snapshot() Snapshot {
+	var s Snapshot
+	var ns uint64
+	for i := 0; i <= len(m.extra); i++ {
+		c := m.shard(i)
+		s.InFlight += c.active.Load()
+		s.Bytes += c.bytes.Load()
+		s.Panics += c.panics.Load()
+		s.Aborted += c.aborts.Load()
+		ns += c.nanos.Load()
+		for j := range s.Status {
+			n := c.statuses[j].Load()
+			s.Status[j] += n
+			s.Requests += n
+		}
+	}
+	s.DurationSeconds = float64(ns) / 1e9
 	return s
 }
 
@@ -80,7 +99,9 @@ func (m *Monitor) Metrics(w http.ResponseWriter, _ *http.Request) {
 	fmt.Fprintln(out, "# TYPE", name, "histogram")
 	var count uint64
 	for i := range m.counters.bins {
-		count += m.counters.bins[i].Load()
+		for j := 0; j <= len(m.extra); j++ {
+			count += m.shard(j).bins[i].Load()
+		}
 		le := "+Inf"
 		if i < len(bounds) {
 			le = strconv.FormatFloat(bounds[i].Seconds(), 'f', -1, 64)

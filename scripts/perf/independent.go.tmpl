@@ -20,8 +20,6 @@ type settings struct{ Workers, Warmup, Requests int }
 
 const requests, warmup = 10000, 500
 
-var workers = []int{1, 8}
-
 type result struct {
 	sample
 	Bytes  float64 `json:"bytes"`
@@ -153,7 +151,11 @@ func round(ctx context.Context, groups []group, offset int, test, probe workload
 	return nil
 }
 
-func run(path string) error {
+func run(path string, scale bool) error {
+	workers := []int{1, 8}
+	if scale {
+		workers = append(workers, 32, 128)
+	}
 	tests, probe, err := benchmarkCases()
 	if err != nil {
 		return err
@@ -172,22 +174,26 @@ func run(path string) error {
 		}
 	}
 	for n := range rounds {
-		for i := range serverNames {
+		for pair := range len(serverNames) * len(tests) {
+			i, j := pair/len(tests), pair%len(tests)
+			if scale {
+				// Keep comparisons adjacent and reverse the server order on
+				// the second pass through each rotation of the client counts.
+				i, j = pair%len(serverNames)+n/len(workers), pair/len(serverNames)
+			}
 			server := (i + n) % len(serverNames)
-			fmt.Fprintf(os.Stderr, "Round %d: %s\n", n+1, serverNames[server])
-			for j := range tests {
-				k := (j + n) % len(tests)
-				slot := server*len(tests) + k
-				start := slot * len(workers)
-				// Only the final fresh process continues into the warm batches.
-				for attempt := range coldStarts {
-					var batches []group
-					if attempt == coldStarts-1 {
-						batches = report.Groups[start : start+len(workers)]
-					}
-					if err := round(context.Background(), batches, n, tests[k], probe, &report.Cold[slot]); err != nil {
-						return err
-					}
+			k := (j + n) % len(tests)
+			fmt.Fprintf(os.Stderr, "Round %d: %s %s\n", n+1, serverNames[server], tests[k].path)
+			slot := server*len(tests) + k
+			start := slot * len(workers)
+			// Only the final fresh process continues into the warm batches.
+			for attempt := range coldStarts {
+				var batches []group
+				if attempt == coldStarts-1 {
+					batches = report.Groups[start : start+len(workers)]
+				}
+				if err := round(context.Background(), batches, n, tests[k], probe, &report.Cold[slot]); err != nil {
+					return err
 				}
 			}
 		}
@@ -236,10 +242,11 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) != 2 {
+	scale := len(os.Args) == 3 && os.Args[1] == "-scale"
+	if len(os.Args) != 2 && !scale {
 		log.Fatal("expected report path")
 	}
-	if err := run(os.Args[1]); err != nil {
+	if err := run(os.Args[len(os.Args)-1], scale); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -8,21 +8,25 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p bin/perf
 root=$PWD
 mode=${1:-generated}
+fixture=$mode
+set -- "bin/perf/$mode.json"
 case "$mode" in
   generated) ref="same checkout without json_gen.go" ;;
-  routing)
+  routing|scale)
+    fixture=routing
+    if [[ $mode == scale ]]; then set -- -scale "$@"; fi
     ref=$(git rev-parse --verify --end-of-options "${PERF_BASE:-HEAD^}^{commit}")
     mkdir "$work/base"
     git archive "$ref" | tar -xf - -C "$work/base"
     ;;
-  *) echo "Expected generated or routing" >&2; exit 2 ;;
+  *) echo "Expected generated, routing or scale" >&2; exit 2 ;;
 esac
 go build -trimpath -o "$work/shnrq" ./cmd/shnrq
 "$work/shnrq" new -local "$PWD" "$work/shop" example.com/compare
 bench="$work/shop/bench"
 mkdir "$bench"
 cp cmd/perf/{workload,load}.go "$bench/"
-for file in independent pair products "$mode" generated_test; do
+for file in independent pair products "$fixture" generated_test; do
   cp "scripts/perf/$file.go.tmpl" "$bench/$file.go"
 done
 (
@@ -56,4 +60,4 @@ for variant in reference candidate candidate reference; do
   echo "Handler benchmarks: $variant"
   "$work/$variant.test" -test.bench=. -test.benchtime=300ms -test.count=2
 done
-"$work/candidate" "bin/perf/$mode.json"
+"$work/candidate" "$@"
