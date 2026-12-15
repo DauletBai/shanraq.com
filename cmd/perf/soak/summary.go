@@ -46,7 +46,14 @@ func (r report) summary(out io.Writer) {
 	var maxRTT, pause float64
 	var p99, p999, rtt []float64
 	var truncated bool
+	var tcp tcpStats
+	samples := 0
 	for i, w := range r.Windows {
+		if w.TCP != nil {
+			samples++
+			tcp.OutSegs += w.TCP.OutSegs
+			tcp.RetransSegs += w.TCP.RetransSegs
+		}
 		verified += int64(w.Verified)
 		missed += int64(w.Missed)
 		slow += int64(w.Slow)
@@ -64,6 +71,15 @@ func (r report) summary(out io.Writer) {
 				maxRTT, worst = w.RTT.Max, i+1
 			}
 		}
+	}
+	if r.Edge != nil {
+		fmt.Fprintf(out, "HTTP/1.1 via TLS 1.3 proxy (pooled=%t), %s backend on %s %s, %s %s\n", r.Edge.Pooled, r.Edge.Backend, r.Edge.Platform, r.Edge.Kernel, r.Edge.Go, r.Edge.Revision)
+		if samples == len(r.Windows) {
+			fmt.Fprintf(out, "Server namespace TCP OutSegs %d, RetransSegs %d\n", tcp.OutSegs, tcp.RetransSegs)
+		}
+	}
+	if r.ConnectUS > 0 {
+		fmt.Fprintf(out, "First connection %.1f µs, first response after connect %.1f µs\n", r.ConnectUS, r.FirstUS)
 	}
 	fmt.Fprintf(out, "%s at %d scheduled req/s, %d connections, mixed=%t, text=%t, json=%t\n", time.Duration(len(r.Windows))*interval, r.Config.Rate, r.Config.Workers, r.Config.Mixed, r.Config.Text, r.Config.JSON)
 	fmt.Fprintf(out, "%d verified, %d missed (%.3f%%)\n", verified, missed, 100*float64(missed)/float64(verified+missed))
@@ -87,7 +103,10 @@ func (r report) summary(out io.Writer) {
 		fmt.Fprintf(out, "GOMAXPROCS %d client / %d server, scheduler samples ≥1 ms %d client / %d server\n", r.Procs, r.ServerProcs, client, server)
 		fmt.Fprintf(out, "First 100 ms of each window missed %d of %d starts, median analysis %.2f ms\n", boundary, slots, median(analysis)/1000)
 	}
-	if truncated {
+	fmt.Fprintf(out, "Verified per scheduled second %.1f\n", float64(verified)/(float64(len(r.Windows))*interval.Seconds()))
+	if r.Edge != nil {
+		fmt.Fprintln(out, "Independent clocks, GC overlap unavailable")
+	} else if truncated {
 		fmt.Fprintln(out, "GC history truncated, skipping overlap counts")
 	} else {
 		fmt.Fprintf(out, "%d of %d RTTs ≥ 2 ms included a server GC completion\n", hits, slow)

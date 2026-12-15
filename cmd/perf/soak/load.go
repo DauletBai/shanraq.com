@@ -116,6 +116,11 @@ func (cfg config) large(i int) bool {
 }
 
 func (cfg config) measure(parent context.Context, addr string, sample func() (snapshot, error), report *report) error {
+	dialer := net.Dialer{Timeout: 5 * time.Second}
+	return cfg.runLoad(parent, func(ctx context.Context) (net.Conn, error) { return dialer.DialContext(ctx, "tcp4", addr) }, sample, report)
+}
+
+func (cfg config) runLoad(parent context.Context, dial func(context.Context) (net.Conn, error), sample func() (snapshot, error), report *report) error {
 	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
 	var workers sync.WaitGroup
@@ -131,12 +136,16 @@ func (cfg config) measure(parent context.Context, addr string, sample func() (sn
 	preflight := cfg
 	preflight.Mixed = false // Always start mixed connections with a small response.
 	for w := range cfg.Workers {
-		dialer := net.Dialer{Timeout: 5 * time.Second}
-		conn, err := dialer.DialContext(ctx, "tcp4", addr)
+		startDial := time.Now()
+		conn, err := dial(ctx)
 		if err != nil {
 			return err
 		}
+		if w == 0 {
+			report.ConnectUS = micros(time.Since(startDial))
+		}
 		defer conn.Close()
+		defer context.AfterFunc(ctx, func() { conn.Close() })()
 		c := client{conn, bufio.NewReader(conn), make([]byte, largeSize)}
 		if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 			return err

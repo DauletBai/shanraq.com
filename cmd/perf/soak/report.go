@@ -10,6 +10,8 @@ import (
 )
 
 type report struct {
+	ConnectUS                          float64   `json:",omitempty"`
+	Edge                               *edgeInfo `json:",omitempty"`
 	ServerProcs                        int
 	Config                             config
 	Revision, Go, Platform, StartedUTC string
@@ -20,6 +22,7 @@ type report struct {
 }
 
 type window struct {
+	TCP                                  *tcpStats `json:",omitempty"`
 	ClientScheduler, ServerScheduler     observe.SchedulerStats
 	AnalysisUS                           float64
 	BoundarySlots, BoundaryMissed        int
@@ -105,12 +108,16 @@ func (cfg config) summarize(b *batch, before, after snapshot) window {
 	result := window{
 		HeapBytes: after.Heap, LiveBytes: after.Live, AllocatedBytes: after.Allocated - before.Allocated,
 		Goroutines: after.Goroutines, GC: after.Cycles - before.Cycles, PauseUS: micros(after.Pause - before.Pause),
-		SampleOffsetUS: micros(time.Duration(after.At - b.start.Add(interval).UnixNano())),
+		TCP: delta(before.TCP, after.TCP),
 	}
 	// Cross-process GC association uses wall time only. All durations and
 	// scheduling decisions use the monotonic clock.
-	ends := after.Ends
-	result.HistoryTruncated = after.Cycles > int64(len(ends)) && (len(ends) == 0 || ends[len(ends)-1] > b.start.UnixNano())
+	var ends []int64
+	if !after.Remote {
+		ends = after.Ends
+		result.SampleOffsetUS = micros(time.Duration(after.At - b.start.Add(interval).UnixNano()))
+		result.HistoryTruncated = after.Cycles > int64(len(ends)) && (len(ends) == 0 || ends[len(ends)-1] > b.start.UnixNano())
+	}
 	if cap(b.scratch) < len(b.slots) {
 		b.scratch = make([]time.Duration, len(b.slots))
 	}

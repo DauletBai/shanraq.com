@@ -1,0 +1,237 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/netip"
+	"net/url"
+	"os"
+	"os/signal"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"shanraq.com"
+	settings "shanraq.com/config"
+	"shanraq.com/readhttp"
+)
+
+const testName = "shanraq-soak.test"
+
+// Retain at most 2 MiB between proxy transfers. The unpooled control
+// uses the standard reverse proxy's per-response copy buffer.
+type copyBuffers chan []byte
+
+func (p copyBuffers) Get() []byte {
+	select {
+	case b := <-p:
+		return b
+	default:
+		return make([]byte, 32<<10)
+	}
+}
+func (p copyBuffers) Put(b []byte) {
+	select {
+	case p <- b:
+	default:
+	}
+}
+
+type edgeInfo struct {
+	Pooled                                  bool
+	Backend, Platform, Go, Revision, Kernel string
+}
+
+type reading struct {
+	Edge  edgeInfo
+	Stats snapshot
+}
+
+func private(ip netip.Addr) bool {
+	return ip.Is4() && (ip.IsPrivate() || ip.IsLoopback())
+}
+
+func endpoint(addr string) error {
+	a, err := netip.ParseAddrPort(addr)
+	if err != nil || !private(a.Addr()) || a.Port() == 0 {
+		return errors.New("expected a private or loopback IPv4 address with a nonzero port")
+	}
+	return nil
+}
+
+// Discard unrelated peers before any TLS or HTTP processing.
+type peerListener struct {
+	net.Listener
+	peer netip.Addr
+}
+
+func (l peerListener) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		if c.RemoteAddr().(*net.TCPAddr).AddrPort().Addr().Unmap() == l.peer {
+			return c, nil
+		}
+		c.Close()
+	}
+}
+
+func edgeCommand(args []string) error {
+	f := flag.NewFlagSet("edge", flag.ContinueOnError)
+	addr := f.String("listen", "", "private IPv4:port for the TLS proxy")
+	peer := f.String("peer", "", "only accept this generator IPv4 address")
+	cert := f.String("cert", "", "benchmark TLS certificate")
+	key := f.String("key", "", "benchmark TLS private key")
+	backend := f.String("backend", "read", "loopback backend (read or standard)")
+	unpooled := f.Bool("unpooled", false, "disable reuse of proxy copy buffers for a control run")
+	ttl := f.Duration("ttl", 10*time.Minute, "maximum lifetime (up to 2 hours)")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if err := endpoint(*addr); err != nil {
+		return err
+	}
+	ip, err := netip.ParseAddr(*peer)
+	if err != nil || !private(ip) || f.NArg() != 0 || *ttl <= 0 || *ttl > 2*time.Hour || (*backend != "read" && *backend != "standard") {
+		return errors.New("edge requires a private or loopback -peer, read or standard backend and a positive -ttl up to 2h")
+	}
+	pair, err := tls.LoadX509KeyPair(*cert, *key)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, *ttl)
+	defer cancel()
+	ln, err := net.Listen("tcp4", *addr)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	return serveEdge(ctx, peerListener{ln, ip}, pair, *backend, !*unpooled)
+}
+
+// Both backends receive the same production middleware and proxy traffic.
+// The experimental server never binds to the benchmark network.
+func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, backend string, pooled bool) error {
+	local, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer local.Close()
+	h := shanraq.Handler(settings.HTTP{Production: true, AllowedHosts: []string{"test"}}, workload(true))
+	var app interface {
+		Serve(net.Listener) error
+		Close() error
+	} = &readhttp.Server{Handler: h}
+	if backend == "standard" {
+		app = &http.Server{Handler: h, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 15 * time.Second}
+	}
+	defer app.Close()
+	transport := &http.Transport{DisableCompression: true, MaxIdleConnsPerHost: 256, MaxConnsPerHost: 256, IdleConnTimeout: 12 * time.Second, ResponseHeaderTimeout: 5 * time.Second}
+	defer transport.CloseIdleConnections()
+	target := &url.URL{Scheme: "http", Host: local.Addr().String()}
+	proxy := &httputil.ReverseProxy{Transport: transport, Rewrite: func(p *httputil.ProxyRequest) {
+		p.SetURL(target)
+		p.Out.Host = p.In.Host
+		p.SetXForwarded()
+	}}
+	if pooled {
+		proxy.BufferPool = make(copyBuffers, 64)
+	}
+	kernel, _ := os.ReadFile("/proc/sys/kernel/osrelease")
+	info := edgeInfo{Pooled: pooled, Backend: backend, Platform: runtime.GOOS + "/" + runtime.GOARCH, Go: runtime.Version(), Revision: revision(), Kernel: strings.TrimSpace(string(kernel))}
+	sample := sampler()
+	var mu sync.Mutex
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /_soak/sample", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		v := sample()
+		mu.Unlock()
+		// Independent clocks cannot establish per-request GC overlap.
+		v.Ends = nil
+		v.TCP = readTCP()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(reading{info, v})
+	})
+	mux.Handle("GET /", proxy)
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16 << 10,
+		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"}}}
+	defer srv.Close()
+	done := make(chan error, 2)
+	go func() { done <- app.Serve(local) }()
+	go func() { done <- srv.Serve(tls.NewListener(ln, srv.TLSConfig)) }()
+	fmt.Printf("Benchmark edge ready at %s (%s)\n", ln.Addr(), backend)
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+func clientTLS(pem []byte) (*tls.Config, error) {
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		return nil, errors.New("invalid benchmark certificate")
+	}
+	return &tls.Config{RootCAs: roots, ServerName: testName, MinVersion: tls.VersionTLS13, NextProtos: []string{"http/1.1"}}, nil
+}
+
+func (cfg config) network(ctx context.Context, addr, cert string, r *report) error {
+	if err := endpoint(addr); err != nil {
+		return err
+	}
+	pem, err := os.ReadFile(cert)
+	if err != nil {
+		return err
+	}
+	tc, err := clientTLS(pem)
+	if err != nil {
+		return err
+	}
+	d := tls.Dialer{Config: tc, NetDialer: &net.Dialer{Timeout: 5 * time.Second}}
+	dial := func(ctx context.Context) (net.Conn, error) { return d.DialContext(ctx, "tcp4", addr) }
+	// Use a separate connection for observations. The first HTTP request
+	// on the edge is still the first preflight on the measured path.
+	tr := &http.Transport{TLSClientConfig: tc, DisableCompression: true, MaxResponseHeaderBytes: 16 << 10}
+	defer tr.CloseIdleConnections()
+	sample := func() (snapshot, error) {
+		deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(deadline, "GET", "https://"+addr+"/_soak/sample", nil)
+		if err != nil {
+			return snapshot{}, err
+		}
+		res, err := tr.RoundTrip(req)
+		if err != nil {
+			return snapshot{}, err
+		}
+		defer res.Body.Close()
+		var v reading
+		raw, err := io.ReadAll(io.LimitReader(res.Body, 65537))
+		if err != nil || res.StatusCode != 200 || len(raw) > 65536 || json.Unmarshal(raw, &v) != nil || v.Stats.Procs < 1 || (v.Edge.Backend != "read" && v.Edge.Backend != "standard") {
+			return snapshot{}, errors.New("invalid benchmark edge sample")
+		}
+		if r.Edge != nil && (*r.Edge != v.Edge || v.Stats.Procs != r.ServerProcs) {
+			return snapshot{}, errors.New("edge changed during measurement")
+		}
+		r.Edge = &v.Edge
+		v.Stats.Remote = true
+		return v.Stats, nil
+	}
+	return cfg.runLoad(ctx, dial, sample, r)
+}

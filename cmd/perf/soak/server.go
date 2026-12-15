@@ -27,6 +27,8 @@ const textSize = 32 << 10
 
 // Only the child samples the runtime. The generator has its own heap and GC.
 type snapshot struct {
+	TCP                   *tcpStats `json:",omitempty"`
+	Remote                bool      `json:"-"`
 	Scheduler             observe.SchedulerStats
 	Procs                 int
 	At                    int64
@@ -50,33 +52,57 @@ func itemHandler() http.Handler {
 	return mux
 }
 
-func serve() error {
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		return err
-	}
-	defer ln.Close()
+func workload(edge bool) http.Handler {
 	payload := bytes.Repeat([]byte("x"), largeSize)
 	text := string(payload[:textSize])
 	monitored := observe.New(observe.Options{}).Measure(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, text) }))
 	items := itemHandler()
-	s := &readhttp.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// Give both proxy backends identical framing for larger transfers.
+	textLen, largeLen := strconv.Itoa(textSize), strconv.Itoa(largeSize)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/text" {
+			if edge {
+				w.Header().Set("Content-Length", textLen)
+			}
 			monitored.ServeHTTP(w, r)
 		} else if r.URL.Path == "/large" {
+			if edge {
+				w.Header().Set("Content-Length", largeLen)
+			}
 			w.Write(payload)
 		} else if r.URL.Path == "/small" {
 			w.Write(payload[:128])
 		} else {
 			items.ServeHTTP(w, r)
 		}
-	})}
+	})
+}
+
+func serve() error {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	s := &readhttp.Server{Handler: workload(false)}
 	go s.Serve(ln)
 	defer s.Close()
 	out := json.NewEncoder(os.Stdout)
 	if err := out.Encode(ln.Addr().String()); err != nil {
 		return err
 	}
+	sample := sampler()
+	in := bufio.NewScanner(os.Stdin)
+	for in.Scan() {
+		v := sample()
+		if err := out.Encode(v); err != nil {
+			return err
+		}
+	}
+	return in.Err()
+}
+
+func sampler() func() snapshot {
 	samples := []metrics.Sample{
 		{Name: "/memory/classes/heap/objects:bytes"},
 		{Name: "/gc/heap/live:bytes"},
@@ -84,8 +110,7 @@ func serve() error {
 	}
 	var gc debug.GCStats
 	var probe observe.SchedulerProbe
-	in := bufio.NewScanner(os.Stdin)
-	for in.Scan() {
+	return func() snapshot {
 		metrics.Read(samples)
 		debug.ReadGCStats(&gc)
 		v := snapshot{
@@ -99,11 +124,8 @@ func serve() error {
 		for _, end := range gc.PauseEnd {
 			v.Ends = append(v.Ends, end.UnixNano())
 		}
-		if err := out.Encode(v); err != nil {
-			return err
-		}
+		return v
 	}
-	return in.Err()
 }
 
 func child(ctx context.Context, serverProcs int, run func(string, func() (snapshot, error)) error) error {

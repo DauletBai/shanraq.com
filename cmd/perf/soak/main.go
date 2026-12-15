@@ -1,4 +1,4 @@
-// Command soak measures sustained, scheduled HTTP transfers on loopback.
+// Command soak measures sustained, scheduled HTTP transfers on loopback or a private TLS test network.
 package main
 
 import (
@@ -46,11 +46,31 @@ func save(path string, r report) error {
 	return os.Rename(f.Name(), path)
 }
 
+func revision() string {
+	var rev string
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range info.Settings {
+			if s.Key == "vcs.revision" {
+				rev = s.Value
+			}
+			if s.Key == "vcs.modified" && s.Value == "true" {
+				rev += "-dirty"
+			}
+		}
+	}
+	return rev
+}
+
 func run() error {
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		return serve()
 	}
+	if len(os.Args) > 1 && os.Args[1] == "edge" {
+		return edgeCommand(os.Args[2:])
+	}
 	var cfg config
+	target := flag.String("connect", "", "private IPv4:port of a soak edge")
+	cert := flag.String("cert", "", "trusted benchmark certificate for -connect")
 	flag.IntVar(&cfg.Rate, "rate", 20000, "scheduled requests per second")
 	flag.IntVar(&cfg.Workers, "workers", 128, "persistent TCP connections")
 	flag.IntVar(&cfg.Windows, "windows", 60, "measured five-second windows after one warmup window")
@@ -77,23 +97,22 @@ func run() error {
 		Config: cfg, Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		Procs: runtime.GOMAXPROCS(0), StartedUTC: time.Now().UTC().Format(time.RFC3339),
 	}
-	if info, ok := debug.ReadBuildInfo(); ok {
-		for _, s := range info.Settings {
-			if s.Key == "vcs.revision" {
-				r.Revision = s.Value
-			}
-			if s.Key == "vcs.modified" && s.Value == "true" {
-				r.Revision += "-dirty"
-			}
-		}
+	r.Revision = revision()
+	if (*target == "") != (*cert == "") || (*target != "" && *serverProcs != 0) {
+		return errors.New("use -connect and -cert together, without -server-procs")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.Windows+1)*interval+30*time.Second)
 	defer cancel()
-	err := child(ctx, *serverProcs, func(addr string, sample func() (snapshot, error)) error {
-		return cfg.measure(ctx, addr, sample, &r)
-	})
+	var err error
+	if *target != "" {
+		err = cfg.network(ctx, *target, *cert, &r)
+	} else {
+		err = child(ctx, *serverProcs, func(addr string, sample func() (snapshot, error)) error {
+			return cfg.measure(ctx, addr, sample, &r)
+		})
+	}
 	if err != nil {
 		return err
 	}
