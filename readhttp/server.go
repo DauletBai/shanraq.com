@@ -165,6 +165,7 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 	reader := bufio.NewReader(&limited)
 	w := response{header: make(http.Header)}
 	var headers headerBlock
+	var batch requestScopes
 	var refreshed int64
 	for !s.stopping.Load() {
 		// Count bytes already read ahead for the next request against its limit.
@@ -194,15 +195,12 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 		headers.learn(r)
 		r.RemoteAddr = remote
 		head, closeAfter := r.Method == "HEAD", r.Close
-		w.reset()
-		requestCtx, done := context.WithCancel(ctx)
-		// Both reader paths return a fresh, unshared request.
-		*r = *r.WithContext(requestCtx)
-		s.Handler.ServeHTTP(&w, r)
-		done()
+		batch.serve(ctx, s.Handler, &w, r)
 		if !w.send(c.Conn, head, closeAfter || s.stopping.Load()) {
 			return
 		}
+		// Release application header values before waiting for another request.
+		w.reset()
 		c.busy.Store(false)
 	}
 }

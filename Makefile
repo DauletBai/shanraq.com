@@ -146,3 +146,7 @@ perf-production:
 	go test -run '^$$' -bench '^BenchmarkProductionHTTP$$/.*/^Cold$$' -benchmem -benchtime=150x -count=7 -cpu=4 ./cmd/perf
 	go test -run '^$$' -bench '^BenchmarkProductionHTTP$$/.*/^Warm' -benchmem -benchtime=1s -count=7 -cpu=4 ./cmd/perf
 	go test -run '^$$' -bench '^BenchmarkPolicyHeaders$$' -benchmem -benchtime=500ms -count=7 -cpu=4 ./readhttp
+
+.PHONY: perf-lifecycle
+perf-lifecycle:
+	go test -run '^$$' -bench '^BenchmarkRequestLifecycle$$' -benchmem -benchtime=300ms -count=7 -cpu=4 ./readhttp

@@ -26,7 +26,12 @@ type response struct {
 }
 
 func (w *response) reset() {
-	clear(w.header)
+	// A large map keeps its backing storage even after clear.
+	if len(w.header) > 64 {
+		w.header = make(http.Header)
+	} else {
+		clear(w.header)
+	}
 	w.status = 0
 	w.failed, w.sniff, w.close = false, false, false
 	w.wire.Reset()

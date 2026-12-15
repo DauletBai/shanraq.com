@@ -4,6 +4,7 @@ package readhttp
 
 import (
 	"bufio"
+	"context"
 	"strings"
 	"testing"
 )
@@ -41,5 +42,28 @@ func TestScanAllocationBudget(t *testing.T) {
 		if got != 0 {
 			t.Fatalf("scan allocated %.2f times, budget 0", got)
 		}
+	}
+}
+
+// Measure groups so the shared cost of issuing fresh request scopes is
+// included even though AllocsPerRun rounds down to a whole allocation.
+func TestLifecycleAllocationBudget(t *testing.T) {
+	const requests = 1024
+	for _, tc := range []struct {
+		name    string
+		observe func(context.Context)
+		limit   float64
+	}{
+		{"JSON", nil, 5.25},
+		{"Err", func(c context.Context) { _ = c.Err() }, 5.25},
+		{"Done", func(c context.Context) { _ = c.Done() }, 8.25},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := replayHandler(tc.observe)
+			got := testing.AllocsPerRun(10, func() { replay(t, h, requests) }) / requests
+			if got > tc.limit {
+				t.Fatalf("got %.3f allocations per request, budget %.2f", got, tc.limit)
+			}
+		})
 	}
 }

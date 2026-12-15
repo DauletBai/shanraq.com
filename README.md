@@ -265,6 +265,8 @@ Run `make perf-production` for [cold and warm TCP measurements](docs/performance
 with host checks, request IDs and metrics enabled.
 
 Run `make perf-parser` to [measure scanning and request creation](docs/performance.md#stage-x-request-parsing).
+Run `make perf-lifecycle` to [measure complete Read requests](docs/performance.md#stage-xi-request-lifecycle)
+with and without cancellation observers.
 For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
 run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`
 with **Open local JSON** on the local `/benchmarks` page.

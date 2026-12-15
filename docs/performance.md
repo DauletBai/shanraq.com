@@ -17,6 +17,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-lifecycle` | Replay typed JSON requests with four context usage patterns | Console |
 | `make perf-parser` | Measure request scanning and creation of handler-owned requests | Console |
 | `make perf-fiber` | Compare Shanraq, Read and Fiber in separate processes | `fiber.json`, `fiber-modules.txt` |
 | `make perf-production` | Measure cold and warm TCP requests with the host policy and monitor enabled | Console |
@@ -409,6 +410,30 @@ on the single record at the median. The one-worker medians were within
 1.5%. Fiber allocated less memory on both routes. These results apply to
 the tested local workloads and do not establish a general ranking.
 
+## Stage XI request lifecycle
+
+Read gives each request a distinct context. Checking `Err`, `Deadline` or
+`Value` can use the connection state while the handler is running. A call
+to `Done`, including one made by `context.WithTimeout`, creates a standard
+cancellable child. Once observed, its channel stays the same. Returning
+from the handler or unwinding a panic cancels outstanding work. Forced
+closure still cancels the connection and its children.
+
+A connection allocates eight single-use scopes together. Holding an old
+scope cannot expose a later request. The scopes contain no request bodies,
+header maps or socket buffers. If a handler observes `Done`, the next seven
+requests on that connection use `context.WithCancel` directly before Read
+tries delayed initialization again. This limits the overhead for workloads
+that consistently wait on cancellation. Idle connections release response
+header values and replace maps with more than 64 entries.
+
+Run `make perf-lifecycle` to isolate the Read connection loop. A memory
+transport alternates IDs 42 and 73 and checks the status and JSON for every
+response. The benchmark includes parsing, admission, routing, a typed JSON
+handler, cancellation and response framing. It excludes application
+middleware, network calls and HTTP client allocations. Each sample uses
+a single connection. Use `make perf-production` for the separate TCP test.
+
 ## Memory and allocation engineering
 
 The [handler results](benchmarks/a6b0323-allocations.txt) isolate the
@@ -432,7 +457,9 @@ Run `make perf-allocations` to check handler allocation budgets, zero heap
 allocations in the buffered scanner and a maximum of four for the complete
 repeated-header read with a simple path and query. CI includes this
 target in `make perf-ci` without race or coverage instrumentation. The
-tests use 1,000 calls after warmup.
+parser tests use 1,000 calls after warmup. The lifecycle test averages
+ten batches of 1,024 requests to include fractional costs. Its limits
+are 5.25 allocations per JSON or `Err` request and 8.25 with `Done`.
 For a differential check of request parsing and stream boundaries, run
 `go test -run '^$' -fuzz=FuzzRequestParity -fuzztime=30s ./readhttp`.
 
