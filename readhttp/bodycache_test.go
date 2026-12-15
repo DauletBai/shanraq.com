@@ -43,7 +43,7 @@ func TestReuseAfterWriteAndDrain(t *testing.T) {
 	first := bytes.Repeat([]byte("x"), size)
 	w.Write(first)
 	c := new(bufferConn)
-	if !w.send(c, false, false) || !bytes.HasSuffix(c.Bytes(), first) || s.bodies.count != 1 {
+	if !w.send(c, false) || !bytes.HasSuffix(c.Bytes(), first) || s.bodies.count != 1 {
 		t.Fatal("failed to retain the completed transfer")
 	}
 	w.reset()
@@ -51,7 +51,7 @@ func TestReuseAfterWriteAndDrain(t *testing.T) {
 	next := bytes.Repeat([]byte("y"), size-1)
 	w.Write([]byte("z"))
 	w.Write(next)
-	if s.bodies.count != 0 || !w.send(c, false, false) || !bytes.HasSuffix(c.Bytes(), append([]byte("z"), next...)) {
+	if s.bodies.count != 0 || !w.send(c, false) || !bytes.HasSuffix(c.Bytes(), append([]byte("z"), next...)) {
 		t.Fatal("buffer reuse changed the response")
 	}
 	if err := s.Shutdown(t.Context()); err != nil || s.bodies.bytes != 0 || s.bodies.bufs[0] != nil {

@@ -40,6 +40,16 @@ func (w *response) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// Forward io.StringWriter without losing response accounting.
+func (w *response) WriteString(s string) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	n, err := io.WriteString(w.ResponseWriter, s)
+	w.bytes += int64(n)
+	return n, err
+}
+
 // Preserve the server's optimized file transfer path.
 func (w *response) ReadFrom(r io.Reader) (int64, error) {
 	if fast, ok := w.ResponseWriter.(io.ReaderFrom); ok {

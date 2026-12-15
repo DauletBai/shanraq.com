@@ -78,7 +78,7 @@ func TestInterruptedTransfer(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := new(interruptedConn)
-	if w.send(c, false, false) || c.writes != 2 {
+	if w.send(c, false) || c.writes != 2 {
 		t.Fatal("expected connection close after partial body write")
 	}
 	if w.body != nil || w.wire.Cap() > retainedLimit {

@@ -200,9 +200,10 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 			return
 		}
 		r.RemoteAddr = remote
-		head, closeAfter := r.Method == "HEAD", r.Close
+		w.head = r.Method == http.MethodHead
+		closeAfter := r.Close
 		batch.serve(ctx, s.Handler, &w, r)
-		if !w.send(c.Conn, head, closeAfter || s.stopping.Load()) {
+		if !w.send(c.Conn, closeAfter || s.stopping.Load()) {
 			return
 		}
 		// Release application header values before waiting for another request.

@@ -12,22 +12,24 @@ import (
 )
 
 const (
-	bodyLimit     = 1 << 20
-	retainedLimit = 64 << 10
+	bodyLimit       = 1 << 20
+	retainedLimit   = 64 << 10
+	vectorThreshold = 32 << 10
+	sniffLimit      = 512 // http.DetectContentType examines at most this many bytes.
 )
 
 // Freeze the headers when the handler commits. Frame the buffered body
 // ourselves so a handler cannot leave a stale length on the connection.
 type response struct {
-	header               http.Header
-	second               int64
-	date                 []byte
-	wire                 bytes.Buffer
-	body                 []byte
-	parts                net.Buffers
-	cache                *bodyCache
-	status               int
-	failed, sniff, close bool
+	header                     http.Header
+	second                     int64
+	date                       []byte
+	wire                       bytes.Buffer
+	body                       []byte
+	parts                      net.Buffers
+	cache                      *bodyCache
+	status, length             int
+	failed, sniff, close, head bool
 }
 
 func (w *response) reset() {
@@ -37,8 +39,8 @@ func (w *response) reset() {
 	} else {
 		clear(w.header)
 	}
-	w.status = 0
-	w.failed, w.sniff, w.close = false, false, false
+	w.status, w.length = 0, 0
+	w.failed, w.sniff, w.close, w.head = false, false, false, false
 	w.wire.Reset()
 	w.body = w.body[:0]
 }
@@ -141,26 +143,52 @@ func (w *response) writePolicyHeaders() bool {
 }
 
 func (w *response) Write(p []byte) (int, error) {
+	keep, err := w.prepare(len(p))
+	if err != nil {
+		return 0, err
+	}
+	w.body = append(w.body, p[:keep]...)
+	return len(p), nil
+}
+
+// WriteString copies directly from the string into the owned body buffer.
+func (w *response) WriteString(s string) (int, error) {
+	keep, err := w.prepare(len(s))
+	if err != nil {
+		return 0, err
+	}
+	w.body = append(w.body, s[:keep]...)
+	return len(s), nil
+}
+
+// Count the full representation even when HEAD only needs a sniffing prefix.
+func (w *response) prepare(n int) (int, error) {
 	if w.status == 0 {
 		w.WriteHeader(200)
 	}
 	if w.status == 204 || w.status == 304 || w.status == 205 {
 		return 0, http.ErrBodyNotAllowed
 	}
-	if len(p) > bodyLimit-len(w.body) {
+	if n > bodyLimit-w.length {
 		w.failed = true
 		return 0, http.ErrContentLength
 	}
-	if size := len(w.body) + len(p); size > retainedLimit && size > cap(w.body) && w.cache != nil {
-		if buf := w.cache.take(size); buf != nil {
+	w.length += n
+	if w.head {
+		if !w.sniff {
+			return 0, nil
+		}
+		return min(n, sniffLimit-len(w.body)), nil
+	}
+	if w.length > retainedLimit && w.length > cap(w.body) && w.cache != nil {
+		if buf := w.cache.take(w.length); buf != nil {
 			w.body = append(buf, w.body...)
 		}
 	}
-	w.body = append(w.body, p...)
-	return len(p), nil
+	return n, nil
 }
 
-func (w *response) send(c net.Conn, head, closeAfter bool) bool {
+func (w *response) send(c net.Conn, closeAfter bool) bool {
 	if w.status == 0 {
 		w.WriteHeader(200)
 	}
@@ -176,7 +204,7 @@ func (w *response) send(c net.Conn, head, closeAfter bool) bool {
 	}
 	if w.status != 204 && w.status != 304 {
 		b = append(b, "Content-Length: "...)
-		b = strconv.AppendInt(b, int64(len(w.body)), 10)
+		b = strconv.AppendInt(b, int64(w.length), 10)
 		b = append(b, "\r\n"...)
 	}
 	if closeAfter || w.close {
@@ -185,7 +213,10 @@ func (w *response) send(c net.Conn, head, closeAfter bool) bool {
 	b = append(b, "\r\n"...)
 	w.wire.Write(b)
 	var ok bool
-	if !head && w.wire.Len()+len(w.body) > retainedLimit {
+	// Avoid splitting a medium response into two Write calls on wrappers
+	// that cannot use the TCP vector path.
+	_, tcp := c.(*net.TCPConn)
+	if !w.head && (w.wire.Len()+len(w.body) > retainedLimit || tcp && len(w.body) >= vectorThreshold) {
 		// TCP can write both slices together. Keep the descriptors across
 		// requests, but drop both references even after a partial write.
 		w.parts = append(w.parts[:0], w.wire.Bytes(), w.body)
@@ -196,7 +227,7 @@ func (w *response) send(c net.Conn, head, closeAfter bool) bool {
 		w.parts = parts[:0]
 		ok = err == nil && n == int64(want)
 	} else {
-		if !head {
+		if !w.head {
 			w.wire.Write(w.body)
 		}
 		n, err := c.Write(w.wire.Bytes())
