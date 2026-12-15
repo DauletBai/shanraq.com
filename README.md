@@ -271,6 +271,11 @@ Run `make perf-transfer` to check response sizes from 256 B to 256 KiB.
 Use `PERF_BASE=ca56578 make perf-stability` to [compare Read revisions](docs/performance.md#stage-xii-http-throughput-and-stability)
 with up to 128 clients, including throughput spread and worst p99 latency.
 
+Use `PERF_BASE=a17c92b make perf-tail` to [measure p99 and p99.9](docs/performance.md#stage-xiii-high-concurrency-and-tail-latency)
+on persistent TCP connections. Run `make perf-phases` to trace individual
+stages of an HTTP request. For expensive handlers, consider an
+[optional concurrency limit](docs/production.md#limit-expensive-handlers).
+
 For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
 run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`
 with **Open local JSON** on the local `/benchmarks` page.

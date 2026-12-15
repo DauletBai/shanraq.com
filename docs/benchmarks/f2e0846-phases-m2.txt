@@ -1,0 +1,27 @@
+go test -run '^$' -bench '^BenchmarkReadTail$' -benchtime=16384x -count=5 -cpu=4 ./cmd/perf
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkReadTail/Shared/8-4 16384 12437 ns/op 114.0 body-p99-us 56.75 client-p99-us 7.042 handler-p99-us 193.5 request-p99-us 119.6 response-p99-us 380.1 total-p99-us
+BenchmarkReadTail/Shared/8-4 16384 12841 ns/op 127.1 body-p99-us 61.21 client-p99-us 8.084 handler-p99-us 199.8 request-p99-us 124.2 response-p99-us 416.6 total-p99-us
+BenchmarkReadTail/Shared/8-4 16384 15903 ns/op 156.5 body-p99-us 69.75 client-p99-us 10.38 handler-p99-us 233.3 request-p99-us 155.8 response-p99-us 497.5 total-p99-us
+BenchmarkReadTail/Shared/8-4 16384 18084 ns/op 177.4 body-p99-us 76.38 client-p99-us 11.25 handler-p99-us 304.5 request-p99-us 167.8 response-p99-us 587.9 total-p99-us
+BenchmarkReadTail/Shared/8-4 16384 19068 ns/op 182.5 body-p99-us 80.38 client-p99-us 10.38 handler-p99-us 302.5 request-p99-us 189.2 response-p99-us 623.1 total-p99-us
+BenchmarkReadTail/Dedicated/8-4 16384 17795 ns/op 167.9 body-p99-us 43.17 client-p99-us 10.67 handler-p99-us 288.6 request-p99-us 177.6 response-p99-us 590.8 total-p99-us
+BenchmarkReadTail/Dedicated/8-4 16384 18299 ns/op 176.0 body-p99-us 41.58 client-p99-us 10.92 handler-p99-us 306.2 request-p99-us 184.0 response-p99-us 618.5 total-p99-us
+BenchmarkReadTail/Dedicated/8-4 16384 19524 ns/op 183.5 body-p99-us 46.12 client-p99-us 11.92 handler-p99-us 332.4 request-p99-us 212.4 response-p99-us 634.0 total-p99-us
+BenchmarkReadTail/Dedicated/8-4 16384 20350 ns/op 187.4 body-p99-us 44.71 client-p99-us 12.67 handler-p99-us 331.1 request-p99-us 214.6 response-p99-us 665.7 total-p99-us
+BenchmarkReadTail/Dedicated/8-4 16384 18120 ns/op 181.2 body-p99-us 42.29 client-p99-us 10.42 handler-p99-us 318.0 request-p99-us 175.5 response-p99-us 618.5 total-p99-us
+BenchmarkReadTail/Shared/128-4 16384 20603 ns/op 2586 body-p99-us 1419 client-p99-us 10.46 handler-p99-us 3844 request-p99-us 3266 response-p99-us 6385 total-p99-us
+BenchmarkReadTail/Shared/128-4 16384 20259 ns/op 2223 body-p99-us 1328 client-p99-us 8.208 handler-p99-us 3888 request-p99-us 3386 response-p99-us 6139 total-p99-us
+BenchmarkReadTail/Shared/128-4 16384 17396 ns/op 2230 body-p99-us 1344 client-p99-us 7.417 handler-p99-us 3246 request-p99-us 2851 response-p99-us 5292 total-p99-us
+BenchmarkReadTail/Shared/128-4 16384 19525 ns/op 2298 body-p99-us 1203 client-p99-us 9.208 handler-p99-us 3618 request-p99-us 3158 response-p99-us 5784 total-p99-us
+BenchmarkReadTail/Shared/128-4 16384 20243 ns/op 3028 body-p99-us 1296 client-p99-us 9.334 handler-p99-us 3815 request-p99-us 3363 response-p99-us 6931 total-p99-us
+BenchmarkReadTail/Dedicated/128-4 16384 16757 ns/op 1734 body-p99-us 52.67 client-p99-us 4.458 handler-p99-us 3735 request-p99-us 2949 response-p99-us 5086 total-p99-us
+BenchmarkReadTail/Dedicated/128-4 16384 23607 ns/op 2292 body-p99-us 64.62 client-p99-us 11.38 handler-p99-us 5624 request-p99-us 4765 response-p99-us 16839 total-p99-us
+BenchmarkReadTail/Dedicated/128-4 16384 22122 ns/op 2605 body-p99-us 73.42 client-p99-us 7.750 handler-p99-us 4853 request-p99-us 4082 response-p99-us 7957 total-p99-us
+BenchmarkReadTail/Dedicated/128-4 16384 26985 ns/op 2825 body-p99-us 99.00 client-p99-us 14.54 handler-p99-us 9396 request-p99-us 12142 response-p99-us 17277 total-p99-us
+BenchmarkReadTail/Dedicated/128-4 16384 18621 ns/op 1684 body-p99-us 55.67 client-p99-us 4.292 handler-p99-us 4033 request-p99-us 3366 response-p99-us 5768 total-p99-us
+PASS
+ok shanraq.com/cmd/perf 7.182s

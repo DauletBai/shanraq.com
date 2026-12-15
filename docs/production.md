@@ -85,6 +85,39 @@ Set `APP_ENV=production` and list the exact forwarded Host values in
 See [protocol limits](performance.md#experimental-readhttp-server) and
 [production benchmarks](performance.md#production-http-engine).
 
+Allow up to 4 MiB per Read server for cleared idle large body buffers.
+Budget separately for active responses and per-connection buffers.
+See [the mixed workload](performance.md#stage-xiii-high-concurrency-and-tail-latency)
+for latency and memory measurements.
+
+## Limit expensive handlers
+
+`shanraq.LimitConcurrency(n)` accepts up to `n` simultaneous handler
+calls in one process. A nonpositive limit panics during setup. The
+middleware is optional and works with both HTTP servers.
+
+```go
+// Both routes draw from the same eight slots.
+reports := shanraq.LimitConcurrency(8)
+mux.Handle("GET /reports", reports(listReports))
+mux.Handle("GET /reports/{id}", reports(showReport))
+mux.Handle("GET /readyz", ready)
+```
+
+Use an independent limit for each constrained resource. A full group
+returns HTTP 503 with a JSON error, `Retry-After: 1` and
+`Cache-Control: no-store` immediately. The slot lasts until the handler
+returns or panics. Background jobs and the subsequent buffered TCP write
+are outside the limit. It does not reserve capacity across replicas.
+Choose a value from measurements of the downstream resource and leave
+health probes outside the group. Keep request authentication and the
+production monitor outside the limiter when they must apply to rejections.
+
+Count 503 responses separately from successful requests. A lower p99
+during overload can simply reflect rejected work. Use a
+[PostgreSQL gate](postgres.md) if database work needs a bounded wait
+queue. Use per-caller rate limits to control request frequency.
+
 ## HTTP settings
 
 `config.LoadHTTP()` reads the process environment once. Unset variables

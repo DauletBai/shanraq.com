@@ -1,0 +1,163 @@
+Reference a17c92b091513fe095a5b0b5a559baaa59e3fb1c
+Candidate f2e0846abe8ac44e041b475fc99d5bb5c5c9a27e
+go version go1.27.5 darwin/arm64
+# round 1 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8846 ns/op 113051 req/s 1578 small-max-us 166.6 small-p99-us 332.6 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9708 ns/op 519.1 large-max-us 416.7 large-p99-us 504.4 large-p999-us 103005 req/s 463.5 small-max-us 287.8 small-p99-us 383.2 small-p999-us 18118 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6276 ns/op 159337 req/s 2219 small-max-us 1514 small-p99-us 1888 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 8317 ns/op 3320 large-max-us 2662 large-p99-us 3092 large-p999-us 120239 req/s 3269 small-max-us 2464 small-p99-us 2866 small-p999-us 18119 B/op 14 allocs/op
+PASS
+# round 1 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8697 ns/op 114983 req/s 408.6 small-max-us 183.0 small-p99-us 318.8 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9088 ns/op 410.6 large-max-us 275.8 large-p99-us 349.7 large-p999-us 110041 req/s 464.0 small-max-us 160.7 small-p99-us 338.8 small-p999-us 1830 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6171 ns/op 162041 req/s 2530 small-max-us 1439 small-p99-us 1813 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 10092 ns/op 32152 large-max-us 14598 large-p99-us 31987 large-p999-us 99084 req/s 32308 small-max-us 7486 small-p99-us 31874 small-p999-us 1847 B/op 14 allocs/op
+PASS
+# round 2 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8252 ns/op 121176 req/s 433.6 small-max-us 149.2 small-p99-us 308.8 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9076 ns/op 427.1 large-max-us 290.1 large-p99-us 383.6 large-p999-us 110183 req/s 453.4 small-max-us 158.6 small-p99-us 325.5 small-p999-us 1814 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6303 ns/op 158662 req/s 2525 small-max-us 1730 small-p99-us 2248 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 7823 ns/op 2888 large-max-us 2371 large-p99-us 2656 large-p999-us 127826 req/s 2397 small-max-us 1831 small-p99-us 2182 small-p999-us 1863 B/op 14 allocs/op
+PASS
+# round 2 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8079 ns/op 123785 req/s 356.1 small-max-us 142.5 small-p99-us 298.0 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9772 ns/op 497.6 large-max-us 396.0 large-p99-us 474.6 large-p999-us 102337 req/s 497.6 small-max-us 282.2 small-p99-us 385.6 small-p999-us 18118 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6264 ns/op 159654 req/s 2595 small-max-us 1481 small-p99-us 2011 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 8487 ns/op 3460 large-max-us 2650 large-p99-us 3415 large-p999-us 117823 req/s 3660 small-max-us 2306 small-p99-us 3045 small-p999-us 18119 B/op 14 allocs/op
+PASS
+# round 3 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8056 ns/op 124127 req/s 514.1 small-max-us 142.5 small-p99-us 316.9 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9920 ns/op 2176 large-max-us 414.3 large-p99-us 2034 large-p999-us 100807 req/s 2182 small-max-us 291.0 small-p99-us 414.2 small-p999-us 18118 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6157 ns/op 162408 req/s 2261 small-max-us 1441 small-p99-us 1807 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 8475 ns/op 3259 large-max-us 2747 large-p99-us 3213 large-p999-us 117995 req/s 3817 small-max-us 2440 small-p99-us 2970 small-p999-us 18119 B/op 14 allocs/op
+PASS
+# round 3 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8414 ns/op 118845 req/s 400.3 small-max-us 155.2 small-p99-us 315.5 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9112 ns/op 396.0 large-max-us 259.7 large-p99-us 377.8 large-p999-us 109750 req/s 409.4 small-max-us 160.6 small-p99-us 311.6 small-p999-us 1846 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6320 ns/op 158222 req/s 2274 small-max-us 1482 small-p99-us 1830 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 8043 ns/op 2394 large-max-us 2279 large-p99-us 2388 large-p999-us 124325 req/s 2947 small-max-us 1933 small-p99-us 2335 small-p999-us 1815 B/op 14 allocs/op
+PASS
+# round 4 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8640 ns/op 115746 req/s 2176 small-max-us 160.1 small-p99-us 1382 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9193 ns/op 407.6 large-max-us 300.5 large-p99-us 403.4 large-p999-us 108775 req/s 539.6 small-max-us 165.3 small-p99-us 342.9 small-p999-us 1814 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6348 ns/op 157534 req/s 2315 small-max-us 1489 small-p99-us 1912 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 8177 ns/op 2796 large-max-us 2572 large-p99-us 2735 large-p999-us 122293 req/s 2623 small-max-us 1978 small-p99-us 2409 small-p999-us 1847 B/op 14 allocs/op
+PASS
+# round 4 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8083 ns/op 123714 req/s 374.1 small-max-us 139.8 small-p99-us 298.3 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9701 ns/op 560.8 large-max-us 418.8 large-p99-us 533.1 large-p999-us 103079 req/s 439.6 small-max-us 284.0 small-p99-us 401.5 small-p999-us 18118 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6245 ns/op 160131 req/s 1922 small-max-us 1445 small-p99-us 1738 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 8346 ns/op 2645 large-max-us 2447 large-p99-us 2641 large-p999-us 119813 req/s 3143 small-max-us 2114 small-p99-us 2631 small-p999-us 18119 B/op 14 allocs/op
+PASS
+# round 5 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8205 ns/op 121879 req/s 412.3 small-max-us 143.5 small-p99-us 315.1 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9817 ns/op 544.8 large-max-us 436.1 large-p99-us 541.7 large-p999-us 101864 req/s 514.0 small-max-us 282.8 small-p99-us 387.5 small-p999-us 18118 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6234 ns/op 160419 req/s 2972 small-max-us 1512 small-p99-us 2585 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 8511 ns/op 3099 large-max-us 2724 large-p99-us 3082 large-p999-us 117500 req/s 3968 small-max-us 2249 small-p99-us 2918 small-p999-us 18119 B/op 14 allocs/op
+PASS
+# round 5 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8118 ns/op 123182 req/s 365.8 small-max-us 143.5 small-p99-us 308.6 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9158 ns/op 412.4 large-max-us 303.8 large-p99-us 395.4 large-p999-us 109194 req/s 436.3 small-max-us 163.2 small-p99-us 318.1 small-p999-us 1846 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6313 ns/op 158400 req/s 2083 small-max-us 1466 small-p99-us 1815 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 7945 ns/op 2598 large-max-us 2376 large-p99-us 2503 large-p999-us 125873 req/s 2921 small-max-us 1866 small-p99-us 2384 small-p999-us 1847 B/op 14 allocs/op
+PASS
+# round 6 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8164 ns/op 122493 req/s 416.8 small-max-us 146.6 small-p99-us 303.5 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 9158 ns/op 375.3 large-max-us 275.7 large-p99-us 331.8 large-p999-us 109200 req/s 406.0 small-max-us 167.0 small-p99-us 312.8 small-p999-us 1814 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 6257 ns/op 159820 req/s 3059 small-max-us 1507 small-p99-us 2258 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 8543 ns/op 2817 large-max-us 2275 large-p99-us 2658 large-p999-us 117058 req/s 2847 small-max-us 2027 small-p99-us 2390 small-p999-us 1831 B/op 14 allocs/op
+PASS
+# round 6 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 8803 ns/op 113603 req/s 416.5 small-max-us 152.8 small-p99-us 368.2 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 11203 ns/op 1282 large-max-us 490.1 large-p99-us 700.5 large-p999-us 89260 req/s 1235 small-max-us 330.2 small-p99-us 501.7 small-p999-us 18118 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 9805 ns/op 101986 req/s 3092 small-max-us 2358 small-p99-us 2894 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 20335 ns/op 8293 large-max-us 6329 large-p99-us 7746 large-p999-us 49175 req/s 9256 small-max-us 6341 small-p99-us 8675 small-p999-us 18119 B/op 14 allocs/op
+PASS
+# round 7 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 13186 ns/op 75840 req/s 635.1 small-max-us 249.2 small-p99-us 517.1 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 15890 ns/op 1545 large-max-us 740.3 large-p99-us 993.6 large-p999-us 62933 req/s 1411 small-max-us 498.4 small-p99-us 745.4 small-p999-us 18118 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 11055 ns/op 90461 req/s 4288 small-max-us 2493 small-p99-us 3611 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 15953 ns/op 9346 large-max-us 7009 large-p99-us 9207 large-p999-us 62683 req/s 12760 small-max-us 6178 small-p99-us 9385 small-p999-us 18120 B/op 14 allocs/op
+PASS
+# round 7 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 12991 ns/op 76974 req/s 876.7 small-max-us 237.4 small-p99-us 504.2 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 14456 ns/op 922.0 large-max-us 423.9 large-p99-us 659.0 large-p999-us 69175 req/s 1479 small-max-us 270.7 small-p99-us 575.8 small-p999-us 1814 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 13021 ns/op 76800 req/s 7741 small-max-us 3307 small-p99-us 5745 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 18020 ns/op 6134 large-max-us 5252 large-p99-us 6117 large-p999-us 55494 req/s 6832 small-max-us 4985 small-p99-us 5913 small-p999-us 1815 B/op 14 allocs/op
+PASS
+# round 8 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 13161 ns/op 75984 req/s 879.8 small-max-us 251.8 small-p99-us 566.0 small-p999-us 1726 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 15299 ns/op 1558 large-max-us 504.3 large-p99-us 744.7 large-p999-us 65363 req/s 1500 small-max-us 301.3 small-p99-us 639.2 small-p999-us 1846 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 12740 ns/op 78495 req/s 4002 small-max-us 3021 small-p99-us 3629 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 15982 ns/op 4959 large-max-us 4284 large-p99-us 4785 large-p999-us 62572 req/s 5022 small-max-us 3717 small-p99-us 4559 small-p999-us 1847 B/op 14 allocs/op
+PASS
+# round 8 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkPersistentTail/Small/8-4 16384 12343 ns/op 81019 req/s 654.9 small-max-us 221.5 small-p99-us 479.5 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/8-4 16384 16242 ns/op 1028 large-max-us 686.6 large-p99-us 1016 large-p999-us 61567 req/s 956.1 small-max-us 502.6 small-p99-us 780.9 small-p999-us 18118 B/op 14 allocs/op
+BenchmarkPersistentTail/Small/128-4 16384 12710 ns/op 78681 req/s 4340 small-max-us 3028 small-p99-us 3649 small-p999-us 1725 B/op 14 allocs/op
+BenchmarkPersistentTail/Mixed/128-4 16384 14779 ns/op 6809 large-max-us 4540 large-p99-us 5966 large-p999-us 67662 req/s 7310 small-max-us 4512 small-p99-us 5922 small-p999-us 18119 B/op 14 allocs/op
+PASS

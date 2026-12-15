@@ -17,6 +17,8 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-baseline` | Record a local reference before editing | `baseline.json` |
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
+| `make perf-tail` | Compare persistent TCP p99 and p99.9 for small and mixed responses | `tail.txt` |
+| `make perf-phases` | Trace connection, handler and response latency on one clock | Console |
 | `make perf-stability` | Compare Read revisions at 1, 8, 32 and 128 clients | `read-stability.json` |
 | `make perf-transfer` | Measure fixed-size response transfers and allocations over TCP | Console |
 | `make perf-lifecycle` | Replay typed JSON requests with four context usage patterns | Console |
@@ -605,8 +607,8 @@ The allocation figures cover both ends, including the client HTTP parser.
 
 Both larger transfers improved in all seven pairs. The 64 KiB body fits
 the retention limit on its own, but the previous combined buffer exceeded
-it once headers were added. At 256 KiB the body still needs a fresh buffer
-on each request. The smaller sizes changed by less than 1%.
+it once headers were added. Stage XII still needed a fresh body buffer on each 256 KiB
+request. [Stage XIII](#stage-xiii-high-concurrency-and-tail-latency) adds bounded reuse. The smaller sizes changed by less than 1%.
 
 | Read measurement | XI | XII | XII faster in |
 | --- | ---: | ---: | ---: |
@@ -656,6 +658,147 @@ three and four of seven rounds respectively. Fiber used about 3.01 server
 allocations per request and Read used 5.13 and 4.13. The default Shanraq
 server had the highest list median in this run. These short batches do
 not establish a sustained throughput lead.
+
+## Stage XIII high concurrency and tail latency
+
+Read now keeps up to 16 cleared body buffers with a combined idle capacity
+of 4 MiB per server. This applies to buffers larger than 64 KiB and up to
+1 MiB. Active bodies and smaller per-connection buffers are separate.
+The server picks the smallest sufficient buffer. If the lock is busy, it
+skips reuse. No handler can borrow another response's bytes. Completed
+writes release the storage and shutdown drops idle buffers after draining.
+The engine still runs the handler and writes every response.
+
+The [optional route limit](production.md#limit-expensive-handlers) is off
+in every comparison below. All measurements used Go 1.27.5 on Apple M2,
+darwin/arm64, on 15 December 2026. They exclude TLS, the proxy and storage.
+The client checks every response. A status or body mismatch fails the run.
+
+### Persistent TCP transfers
+
+Run `PERF_BASE=a17c92b make perf-tail` from the framework checkout.
+The script copies the same test file into a temporary reference checkout
+and alternates the leading build for eight pairs. Each worker warms one
+TCP connection and sends one request at a time. Each batch covers 16,384
+requests with GOMAXPROCS=4 shared by client and server. The client reads
+the HTTP response and verifies the bytes within the timed operation.
+There is no shared client connection pool. Each mixed batch has 15,360
+responses of 128 B and 1,024 responses of 256 KiB. Transfers are staggered
+across connections. The small-only control always sends 128 B.
+
+Go calls the benchmark once with a single operation before each full
+batch. The initial harness opened all worker sockets even in this probe.
+After two complete trial runs a third hit a local TCP address allocation
+error. We discarded that incomplete series, limited the probe to one
+worker and repeated all three runs. Each full batch still uses the stated
+number of connections. The table below covers only the corrected harness.
+On hosts with a limited ephemeral port range, allow time between runs
+for closed sockets to expire. The script publishes a new report only
+after the entire series succeeds.
+
+The [two complete trial runs](benchmarks/3aa0e4b-probes-m2.txt)
+include a 56.3 ms maximum in a small-only batch at 128 clients.
+They are retained for inspection and excluded from the final medians.
+
+A second [experimental build](benchmarks/3ff157c-alternate-m2.txt) used
+a smaller request layout and changed socket deadline refresh timing.
+Across 24 pairs the small-only p99 at 128 clients rose 15.1% despite a
+32 B/op saving. We removed both changes. In a separate
+[12-pair check](benchmarks/f2e0846-control-m2.txt) with 32,768 small
+responses per batch the reverted path was within 0.2% of XII on p99.
+These trials informed the design and are separate from the final runs.
+
+[Run 1](benchmarks/f2e0846-tail-m2-1.txt) ·
+[Run 2](benchmarks/f2e0846-tail-m2-2.txt) ·
+[Run 3](benchmarks/f2e0846-tail-m2-3.txt). The tables use all 24 pairs
+per scenario. XII is `a17c92b` and XIII is `f2e0846`. We compute each
+percentile inside a batch, then take the median across batches. Wins
+count pairs with lower p99 for XIII. The last column shows the slowest
+individual response in XIII across all three runs.
+
+| Workload | Clients | Body | XII p99 µs | XIII p99 µs | Change | Wins | XII p99.9 µs | XIII p99.9 µs | XIII max µs |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Small | 8 | 128 B | 228.3 | 236.0 | +3.4% | 9/24 | 475.2 | 504.2 | 2,595 |
+| Mixed | 8 | 128 B | 482.6 | 260.7 | -46.0% | 24/24 | 723.0 | 529.1 | 5,144 |
+| Mixed | 8 | 256 KiB | 743.5 | 411.1 | -44.7% | 23/24 | 918.0 | 611.1 | 1,558 |
+| Small | 128 | 128 B | 2,771.0 | 3,022.5 | +9.1% | 9/24 | 3,520.0 | 3,614.5 | 7,763 |
+| Mixed | 128 | 128 B | 5,291.0 | 4,432.0 | -16.2% | 18/24 | 6,843.0 | 5,934.5 | 78,725 |
+| Mixed | 128 | 256 KiB | 5,618.5 | 4,630.0 | -17.6% | 18/24 | 7,121.0 | 6,018.5 | 76,600 |
+
+A 256 KiB batch percentile uses only 1,024 large transfers. Its p99.9 is
+the second slowest transfer, so inspect the raw runs for outliers.
+Throughput and allocated bytes per operation include the TCP client,
+validation and connection teardown. Both builds use identical payloads.
+
+| Workload | Clients | XII req/s | XIII req/s | Change | XII bytes/op | XIII bytes/op |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Small | 8 | 79,636 | 78,252 | -1.7% | 1,726 | 1,726 |
+| Mixed | 8 | 62,145 | 70,290 | +13.1% | 18,118 | 1,830 |
+| Small | 128 | 83,278 | 79,656 | -4.3% | 1,725 | 1,725 |
+| Mixed | 128 | 61,887 | 62,739 | +1.4% | 18,119 | 1,847 |
+
+At 128 clients mixed traffic allocated 89.8% fewer bytes per operation
+and saw lower p99 in 18 of 24 pairs for both sizes. The slowest individual
+request still took 78.7 ms. The control with small responses alone had
+9.1% higher p99 at 128 clients and 3.4% higher p99 at eight clients.
+That workload never borrows a large buffer. The separate control check
+above did not reproduce the increase. Budget for this uncertainty when
+sizing a service and test your own traffic mix.
+
+### Where a lookup waits
+
+Run `make perf-phases` for a diagnostic using Go's HTTP client and
+`httptrace`. Each worker sends four warmup requests. Each timed batch
+uses a different query index for every lookup to associate the server's
+handler timestamps with the client's trace. Client and server share a
+process with GOMAXPROCS=4. This diagnostic adds instrumentation overhead
+and uses a different protocol from the independent comparison.
+
+[Five samples per case](benchmarks/f2e0846-phases-m2.txt). Each cell is
+the median of five batch p99 values in microseconds. The columns represent
+different request distributions. Adding their percentiles would be invalid.
+
+| Workers | Transport | Start to connection | Connection to handler | Handler | Return to first byte | First byte to validation | End to end |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | Shared | 69.8 | 233.3 | 10.4 | 155.8 | 156.5 | 497.5 |
+| 8 | Per worker | 43.2 | 318.0 | 10.9 | 184.0 | 181.2 | 618.5 |
+| 128 | Shared | 1,328 | 3,815 | 9.2 | 3,266 | 2,298 | 6,139 |
+| 128 | Per worker | 64.6 | 4,853 | 7.8 | 4,082 | 2,292 | 7,957 |
+
+At 128 clients a separate transport per worker reduced the wait for a
+connection while increasing the end-to-end p99. The handler column
+covers the mux and typed JSON generation. Socket I/O, parsing, framing
+and scheduling contribute to the surrounding intervals. These measurements
+cannot isolate kernel time or explain every outlier.
+
+### Cold and warm JSON check
+
+[Independent process results](benchmarks/f2e0846-stability-m2.json)
+from `PERF_BASE=a17c92b make perf-stability` at `f2e0846`. The
+[Stage XII protocol](#compare-read-revisions) uses GOMAXPROCS=2 per
+process and a shared client transport. Each build had 64 cold starts
+per route.
+
+The table shows medians from eight warm batches of 10,000 requests.
+These small JSON responses never use the large body cache.
+
+| Route | Clients | XII req/s | XIII req/s | XII p99 µs | XIII p99 µs | XIII peak req/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `/items/42` | 1 | 18,081 | 18,585 | 102.9 | 101.8 | 21,507 |
+| `/items/42` | 8 | 77,182 | 75,914 | 390.5 | 396.0 | 85,640 |
+| `/items/42` | 32 | 67,155 | 57,178 | 1,571.1 | 1,917.4 | 90,751 |
+| `/items/42` | 128 | 45,366 | 50,237 | 6,736.1 | 6,014.8 | 68,260 |
+| `/items` | 1 | 17,895 | 18,040 | 103.8 | 101.1 | 21,118 |
+| `/items` | 8 | 77,146 | 69,349 | 375.7 | 436.0 | 85,767 |
+| `/items` | 32 | 59,067 | 47,311 | 1,836.3 | 2,262.0 | 79,108 |
+| `/items` | 128 | 42,961 | 44,135 | 6,453.9 | 6,747.9 | 61,973 |
+
+Median cold first-request latency fell from 419 to 390 µs for
+`/items/42` and from 432 to 423 µs for `/items`. At 128 clients
+warm p99 fell from 6.74 to 6.01 ms on the lookup and rose from
+6.45 to 6.75 ms on the list. Both routes slowed at 32 clients.
+Small JSON results varied with the route and concurrency. These
+loopback measurements do not predict production latency.
 
 ## Memory and allocation engineering
 
