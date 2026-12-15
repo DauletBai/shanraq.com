@@ -1,0 +1,132 @@
+Benchmark (BenchmarkHTTPTransport|BenchmarkRequestLifecycle), 32768 requests per batch
+Reference a14e577fdb57a6211f53ac25236bf445c2c4025f
+Candidate cbdc3c2d3486132c624a9a3fea010cc06ef73608
+go version go1.27.5 darwin/arm64
+# round 1 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 899.7 ns/op 976 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8533 ns/op 117189 req/s 402.8 response-max-us 167.2 response-p99-us 318.5 response-p999-us 1725 B/op 14 allocs/op
+PASS
+# round 1 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 863.3 ns/op 944 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8607 ns/op 116188 req/s 493.7 response-max-us 176.3 response-p99-us 323.2 response-p999-us 1694 B/op 14 allocs/op
+PASS
+# round 2 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 789.5 ns/op 944 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8182 ns/op 122215 req/s 439.8 response-max-us 144.9 response-p99-us 294.0 response-p999-us 1694 B/op 14 allocs/op
+PASS
+# round 2 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 831.4 ns/op 976 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8165 ns/op 122476 req/s 477.6 response-max-us 145.4 response-p99-us 341.5 response-p999-us 1725 B/op 14 allocs/op
+PASS
+# round 3 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 835.2 ns/op 976 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8250 ns/op 121215 req/s 574.1 response-max-us 149.4 response-p99-us 324.6 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 3 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 803.4 ns/op 944 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8182 ns/op 122220 req/s 437.6 response-max-us 145.7 response-p99-us 321.2 response-p999-us 1694 B/op 14 allocs/op
+PASS
+# round 4 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 791.9 ns/op 944 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8154 ns/op 122641 req/s 382.8 response-max-us 143.0 response-p99-us 298.6 response-p999-us 1694 B/op 14 allocs/op
+PASS
+# round 4 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 818.8 ns/op 976 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8101 ns/op 123440 req/s 384.7 response-max-us 141.7 response-p99-us 287.0 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 5 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 819.2 ns/op 976 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8114 ns/op 123244 req/s 459.0 response-max-us 140.9 response-p99-us 304.9 response-p999-us 1725 B/op 14 allocs/op
+PASS
+# round 5 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 813.1 ns/op 944 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8173 ns/op 122357 req/s 440.5 response-max-us 141.5 response-p99-us 316.7 response-p999-us 1693 B/op 14 allocs/op
+PASS
+# round 6 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 792.2 ns/op 944 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8150 ns/op 122706 req/s 388.5 response-max-us 142.3 response-p99-us 316.5 response-p999-us 1694 B/op 14 allocs/op
+PASS
+# round 6 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 822.4 ns/op 976 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8090 ns/op 123617 req/s 475.1 response-max-us 143.2 response-p99-us 315.8 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 7 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 820.1 ns/op 976 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8303 ns/op 120432 req/s 391.0 response-max-us 156.7 response-p99-us 320.1 response-p999-us 1726 B/op 14 allocs/op
+PASS
+# round 7 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 792.4 ns/op 944 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8213 ns/op 121765 req/s 388.2 response-max-us 147.2 response-p99-us 305.1 response-p999-us 1694 B/op 14 allocs/op
+PASS
+# round 8 candidate
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 796.7 ns/op 944 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8218 ns/op 121689 req/s 525.2 response-max-us 143.4 response-p99-us 315.3 response-p999-us 1693 B/op 14 allocs/op
+PASS
+# round 8 reference
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/readhttp
+cpu: Apple M2
+BenchmarkRequestLifecycle/JSON-4 32768 838.3 ns/op 976 B/op 5 allocs/op
+BenchmarkHTTPTransport/GET-256-4 32768 8094 ns/op 123543 req/s 414.4 response-max-us 143.7 response-p99-us 325.0 response-p999-us 1726 B/op 14 allocs/op
+PASS

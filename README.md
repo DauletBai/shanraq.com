@@ -290,6 +290,10 @@ Run `PERF_BASE=dcdc57e make perf-transport` to [compare HTTP transfers](docs/per
 over persistent TCP connections. Use `make perf-soak PERF_ARGS="-text -rate 20000 -windows 4"`
 to check monitored 32 KiB string responses at a fixed arrival rate.
 
+Run `PERF_BASE=a14e577 make perf-small` to compare [short responses](docs/performance.md#stage-xvii-small-responses-and-tail-latency)
+in memory and over TCP. Use `make perf-soak PERF_ARGS="-json -rate 30000 -windows 6"`
+to measure scheduled JSON requests, including missed starts and tail latency.
+
 For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
 run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`
 with **Open local JSON** on the local `/benchmarks` page.

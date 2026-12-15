@@ -18,6 +18,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
 | `make perf-scheduler` | Alternate server GOMAXPROCS at a fixed arrival rate | `scheduler.*/` |
+| `make perf-small` | Compare short JSON request cost and 256 B TCP latency | `small.txt` |
 | `make perf-transport` | Compare verified GET, monitored string and HEAD transfers over TCP | `transport.txt` |
 | `make perf-soak` | Track missed arrivals, tail latency, heap and GC on a fixed schedule | `soak.json` |
 | `make perf-tail` | Compare persistent TCP p99 and p99.9 for small and mixed responses | `tail.txt` |
@@ -828,7 +829,7 @@ the request monitor.
 ### Reading a soak report
 
 - **FirstUS** measures the first verified response (128 B by default,
-  32 KiB with `-text`) after TCP connect
+  32 KiB with `-text`, a small item record with `-json`) after TCP connect
   in a fresh server process. Each connection gets one such preflight.
   Window 0 is a five-second warmup. Both are separate from `Windows`.
 - **Rate** defaults to 20,000 scheduled starts per second over 128
@@ -840,7 +841,8 @@ the request monitor.
   matching body bytes. Small transfers are 128 B. With `-mixed`, one
   scheduled slot in each full group of 16 requests a 256 KiB body.
   With `-text`, every request returns a monitored 32 KiB string.
-  Choose at most one of `-text` and `-mixed`.
+  With `-json`, the client alternates item IDs and checks the media type as well.
+  Choose at most one of `-json`, `-text` and `-mixed`.
   Any I/O or validation error aborts the run. There are no retries.
 - **Missed** counts starts at least 10 ms late. The client skips those
   slots and preserves future deadlines. Every window must satisfy
@@ -1176,6 +1178,104 @@ all four pairs. Scheduled p99.9 increased in both short comparisons
 and decreased in both longer comparisons. First-response times also
 varied. Repeat on the target host with a separate load generator
 before predicting production latency.
+
+## Stage XVII small responses and tail latency
+
+The experimental `readhttp.Server` now sizes storage for repeated public header blocks
+by field count. A Host-only request needs no value slots. One or two
+optional fields use two slots, and three or four use four. Each request
+still owns its URL, headers and mutable slices. Escaped paths keep the
+standard URL parser. Private or changed headers still use the full
+request parser.
+
+The response writer reserves 256 bytes on its first write and reuses
+the HTTP 200 status line and automatic Date header on the same connection
+within one second. Other statuses supply their own line. The handler can
+still set or suppress Date. No payload, request ID or application header
+is cached by this change. The standard HTTP server remains the default.
+
+### Reproduce the short response tests
+
+```sh
+PERF_BASE=a14e577 make perf-small
+make perf-soak PERF_ARGS="-json -rate 30000 -workers 128 -windows 6"
+go run ./cmd/perf/soak -report bin/perf/soak.json
+```
+
+Save the reports under distinct names between runs. The reference
+`a14e577` adds the harness to stage XVI. The candidate is `cbdc3c2`.
+Measurements were taken on 15 December 2026 on Apple M2, darwin/arm64
+with Go 1.27.5. Both processes ran on the same host for scheduled
+traffic. No proxy, TLS or database was involved.
+
+### Paired comparisons
+
+Each invocation of `make perf-small` alternates the build order over
+eight pairs of 32,768 operations per workload. By default the reference
+is the first parent of HEAD. The same benchmark code runs on both builds
+with four Go execution slots.
+
+- JSON drives a parameterized route through the connection loop in
+  memory. The test checks two alternating IDs. Its ns/op includes
+  parsing, routing, encoding and framing without network I/O.
+- GET-256 uses eight persistent TCP connections and a 256-byte body.
+  Each connection completes one warmup request. Workers verify every
+  payload before recording latency. B/op includes client and server.
+
+Values are medians of the individual batch metrics across
+[run 1](benchmarks/cbdc3c2-small-m2-1.txt),
+[run 2](benchmarks/cbdc3c2-small-m2-2.txt) and
+[run 3](benchmarks/cbdc3c2-small-m2-3.txt). A better pair means a
+higher request rate or a lower cost or latency. Ties are excluded
+from the win count. The maximum latency row summarizes batch maxima.
+
+| Workload | Metric | Before | After | Change | Better pairs |
+| --- | --- | ---: | ---: | ---: | ---: |
+| JSON | ns/op | 826.15 | 794.1 | -3.9% | 24/24 |
+| JSON | B/op | 976 | 944 | -3.3% | 24/24 |
+| JSON | allocs/op | 5 | 5 | +0.0% | 0/24 |
+| GET-256 | ns/op | 8,162.5 | 8,178.5 | +0.2% | 7/24 |
+| GET-256 | req/s | 122,511 | 122,268.5 | -0.2% | 7/24 |
+| GET-256 | maximum (µs) | 461.4 | 438.7 | -4.9% | 16/24 |
+| GET-256 | p99 (µs) | 144.6 | 143.65 | -0.7% | 14/24 |
+| GET-256 | p99.9 (µs) | 317.85 | 315.9 | -0.6% | 11/24 |
+| GET-256 | B/op | 1,726 | 1,694 | -1.9% | 24/24 |
+| GET-256 | allocs/op | 14 | 14 | +0.0% | 0/24 |
+
+Peak throughput reached 123,891 req/s before and 123,550 req/s after.
+
+JSON used 32 fewer bytes per request and ran faster in all 24 pairs.
+Allocation counts stayed flat. The TCP test also saved 32 B/op, but
+throughput fell slightly and the tail latency wins were inconsistent.
+These measurements do not establish a transport speedup.
+
+### Scheduled JSON transfers
+
+The client schedules 30,000 starts per second over 128 persistent
+connections and verifies the status, media type, length and bytes
+returned by `shanraq.JSON` for `/items/42` and `/items/73`. The two
+responses differ in both content and length. Client and server each
+use two Go execution slots. First measures the first response after
+TCP connection setup in a fresh process. The five-second warmup is
+separate. Each percentile is the median of six five-second window
+percentiles. Total includes client scheduling delay. RTT starts when
+the request is dispatched. Missed starts are omitted from latency
+samples. Server B/op includes sampling overhead.
+
+| Build | First µs | Verified | Missed | Total p99 µs | Total p99.9 µs | RTT p99 µs | RTT p99.9 µs | Server B/op |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Before 1](benchmarks/a14e577-small-json-m2-1.json) | 375.8 | 897,836 | 2,164 | 230.7 | 9,534.0 | 193.4 | 5,993.2 | 976 |
+| [After 1](benchmarks/cbdc3c2-small-json-m2-1.json) | 488.6 | 899,097 | 903 | 116.0 | 278.8 | 93.1 | 256.5 | 944 |
+| [After 2](benchmarks/cbdc3c2-small-json-m2-2.json) | 141.7 | 899,414 | 586 | 119.6 | 292.9 | 95.8 | 270.9 | 944 |
+| [Before 2](benchmarks/a14e577-small-json-m2-2.json) | 801.6 | 898,818 | 1,182 | 116.5 | 290.7 | 92.4 | 268.3 | 976 |
+
+The table follows execution order. The first reference run preceded
+the code changes. The second pair reversed the order. Total p99 fell
+in the first pair but rose from 116.5 to 119.6 µs in the second.
+The large first-run p99.9 difference did not repeat either. Across
+1,800,000 scheduled starts per build, the client missed 3,346 starts
+before (0.186%) and 1,489 after (0.083%). Host scheduling affects
+both processes. Use separate hosts for a production latency claim.
 
 ## Memory and allocation engineering
 
