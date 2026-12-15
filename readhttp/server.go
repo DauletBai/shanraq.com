@@ -174,18 +174,17 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 	w := response{header: make(http.Header), cache: &s.bodies}
 	var headers headerBlock
 	var batch requestScopes
-	var refresh time.Time
+	var refreshed int64
 	for !s.stopping.Load() {
 		// Count bytes already read ahead for the next request against its limit.
 		limited.N = headerLimit - int64(reader.Buffered())
-		// Refresh relative to this connection so busy sockets do not all
-		// update their timers on the same wall-clock second.
+		// Amortize deadline updates across busy keep-alive requests.
 		now := time.Now()
-		if !now.Before(refresh) {
+		if now.Unix() != refreshed {
 			if c.SetDeadline(now.Add(15*time.Second)) != nil {
 				return
 			}
-			refresh = now.Add(time.Second)
+			refreshed = now.Unix()
 		}
 		r, err := headers.read(reader)
 		if err != nil {

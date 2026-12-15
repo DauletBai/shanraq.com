@@ -139,46 +139,34 @@ func (h *headerBlock) read(br *bufio.Reader) (*http.Request, error) {
 	return r, nil
 }
 
-// Copy the target once. Keep the URL and header slots private to each
-// request. A typical keep-alive with Host and one other public field
-// needs only one slot, even with hundreds of simultaneous connections.
+type ownedRequest struct {
+	http.Request
+	values [4]string
+}
+
+// Copy the target once. Simple paths share that immutable string with
+// RequestURI and keep their URL in the request's own allocation.
 func (h *headerBlock) request(m requestMatch) *http.Request {
 	uri := string(m.target)
-	var req *http.Request
-	var values []string
+	var req *ownedRequest
 	if m.pathEnd < 0 {
 		u, err := url.ParseRequestURI(uri)
 		if err != nil {
 			return nil
 		}
-		full := new(struct {
-			http.Request
-			values [4]string
-		})
-		req, values = &full.Request, full.values[:]
+		req = new(ownedRequest)
 		req.URL = u
 	} else {
-		if h.n <= 1 {
-			small := new(struct {
-				http.Request
-				u      url.URL
-				values [1]string
-			})
-			req, values = &small.Request, small.values[:]
-			req.URL = &small.u
-		} else {
-			full := new(struct {
-				http.Request
-				u      url.URL
-				values [4]string
-			})
-			req, values = &full.Request, full.values[:]
-			req.URL = &full.u
-		}
-		req.URL.Path = uri[:m.pathEnd]
+		full := new(struct {
+			ownedRequest
+			u url.URL
+		})
+		req = &full.ownedRequest
+		req.URL = &full.u
+		full.u.Path = uri[:m.pathEnd]
 		if m.pathEnd < len(uri) {
-			req.URL.RawQuery = uri[m.pathEnd+1:]
-			req.URL.ForceQuery = req.URL.RawQuery == ""
+			full.u.RawQuery = uri[m.pathEnd+1:]
+			full.u.ForceQuery = full.u.RawQuery == ""
 		}
 	}
 	req.Method, req.RequestURI, req.Host = m.method, uri, h.host
@@ -187,8 +175,8 @@ func (h *headerBlock) request(m requestMatch) *http.Request {
 	req.Header = make(http.Header, h.n)
 	for i := range h.n {
 		f := h.fields[i]
-		values[i] = f.value
-		req.Header[f.key] = values[i : i+1 : i+1]
+		req.values[i] = f.value
+		req.Header[f.key] = req.values[i : i+1 : i+1]
 	}
-	return req
+	return &req.Request
 }
