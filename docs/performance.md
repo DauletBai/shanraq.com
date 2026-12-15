@@ -1335,6 +1335,7 @@ proxy retains up to 64 idle 32 KiB copy buffers. This optimization
 belongs to the test proxy and does not change application defaults.
 
 - **ConnectUS** includes the first TCP connection and TLS handshake.
+  New TLS reports split those phases into **TCPUS** and **TLSUS**.
   **FirstUS** starts after that handshake and ends after body validation.
   Each worker completes one preflight before the warmup.
 - **Verified per scheduled second** divides successful responses by
@@ -1407,6 +1408,23 @@ The results support using a bounded proxy buffer pool for allocation
 savings. They do not establish a consistently faster backend or a
 maximum throughput. Repeat on independent hardware with longer windows
 of observation before choosing an engine for a deployment.
+
+### Cold connection investigation
+
+Revision `aa6a0d7` added individual dial and handshake timers.
+On a fresh guest pair, the pooled Read edge stayed running across
+two generator processes. Each ran with `-json -workers 8 -rate 1000
+-windows 1`. Neither generator used TLS session resumption.
+
+| Generator | TCP dial ms | TLS handshake ms | First HTTP response ms | Verified | Missed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [First after boot](benchmarks/aa6a0d7-cold-linux-arm64-1.json) | 1.439 | 1,702.820 | 1.817 | 5,000 | 0 |
+| [Second process](benchmarks/aa6a0d7-cold-linux-arm64-2.json) | 0.172 | 3.351 | 0.286 | 5,000 | 0 |
+
+The outlier occurred during the handshake, before the first HTTP
+request. The measurements cannot identify its root cause or predict
+how often it occurs on a long-running host. Keep cold handshake time
+separate from steady-state request latency.
 
 ## Memory and allocation engineering
 
