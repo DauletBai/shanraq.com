@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -18,19 +19,23 @@ import (
 // Keep only aggregate counts for known pages. Never retain a request, query,
 // referrer, client address or registration in the exported file.
 type hour struct {
-	Start   int64
-	Pages   map[string]int
-	Demos   map[string]int
-	Latency [9]int
+	Start      int64
+	Pages      map[string]int
+	Demos      map[string]int
+	Latency    [9]int
+	Browsers   []byte
+	Free, Paid int
 }
 type trafficReport struct {
-	Version          int
-	Revision         string
-	Started, Updated time.Time
-	Hours            []hour
-	HTTP             observe.Snapshot
-	Waitlist         int
-	Platforms, Uses  map[string]int
+	Version                      int
+	Revision                     string
+	Started, Updated             time.Time
+	Hours                        []hour
+	HTTP                         observe.Snapshot
+	Visitors24, Visitors168      int
+	FreeAvailable, PaidAvailable bool
+	Waitlist                     int
+	Platforms, Uses              map[string]int
 }
 type traffic struct {
 	mu       sync.Mutex
@@ -38,6 +43,8 @@ type traffic struct {
 	file     string
 	started  time.Time
 	revision string
+	kits     string
+	pending  map[string]*receipt
 }
 
 func openTraffic(dir string) (*traffic, error) {
@@ -64,10 +71,17 @@ func openTraffic(dir string) (*traffic, error) {
 		return nil, err
 	}
 	var saved trafficReport
-	if json.Unmarshal(b, &saved) != nil || saved.Version != 1 {
+	if json.Unmarshal(b, &saved) != nil || (saved.Version != 1 && saved.Version != 2) {
 		return nil, errors.New("invalid traffic snapshot")
 	}
+	// A v1 request count is not a confirmed browser view.
+	if saved.Version == 1 {
+		return t, nil
+	}
 	for _, h := range saved.Hours {
+		if len(h.Browsers) != 0 && len(h.Browsers) != bitmapSize {
+			return nil, errors.New("invalid audience bitmap")
+		}
 		if h.Start > 0 && h.Pages != nil && h.Demos != nil {
 			t.hours[h.Start%168] = h
 		}
@@ -84,34 +98,32 @@ func demoRedirect(w http.ResponseWriter, r *http.Request) {
 func (t *traffic) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		_, demo := destinations[path]
-		if r.Method != "GET" || r.URL.Query().Get("go-get") == "1" {
-			next.ServeHTTP(w, r)
+		switch path {
+		case "/_kit":
+			t.kit(w, r)
+			return
+		case "/_view":
+			t.view(w, r)
+			return
+		case "/_received":
+			t.confirm(w, r)
 			return
 		}
-		if !demo {
-			switch path {
-			case "/", "/docs", "/examples", "/cli", "/benchmarks", "/studio", "/studio/desktop", "/studio/admin", waitPath, "/examples/catalog":
-			default:
-				next.ServeHTTP(w, r)
-				return
-			}
+		_, demo := destinations[path]
+		if r.Method != http.MethodGet || (!publicPage(path) && !demo) || r.URL.Query().Get("go-get") == "1" || !eligible(r) {
+			next.ServeHTTP(w, r)
+			return
 		}
 		start := time.Now()
 		next.ServeHTTP(w, r)
 		duration := time.Since(start)
-		n := start.Unix() / 3600
 		t.mu.Lock()
 		defer t.mu.Unlock()
-		h := &t.hours[n%168]
-		if h.Start != n {
-			*h = hour{Start: n, Pages: map[string]int{}, Demos: map[string]int{}}
-		}
+		h := t.current()
 		if demo {
 			h.Demos[path]++
 			return
 		}
-		h.Pages[path]++
 		i := 0
 		for i < 8 && duration > time.Millisecond<<i {
 			i++
@@ -123,7 +135,7 @@ func (t *traffic) wrap(next http.Handler) http.Handler {
 // One writer rotates a private snapshot. File I/O stays outside request locks.
 func (t *traffic) flush(m *observe.Monitor, list *waitlist) error {
 	now := time.Now().UTC()
-	s := trafficReport{Version: 1, Revision: t.revision, Updated: now, Started: t.started, HTTP: m.Snapshot(), Platforms: map[string]int{}, Uses: map[string]int{}}
+	s := trafficReport{Version: 2, FreeAvailable: t.kits != "", Revision: t.revision, Updated: now, Started: t.started, HTTP: m.Snapshot(), Platforms: map[string]int{}, Uses: map[string]int{}}
 	list.mu.Lock()
 	if list.path == "" {
 		s.Waitlist = -1
@@ -149,14 +161,18 @@ func (t *traffic) flush(m *observe.Monitor, list *waitlist) error {
 	}
 	list.mu.Unlock()
 	t.mu.Lock()
+	t.current()
 	for _, h := range t.hours {
 		if age := now.Unix()/3600 - h.Start; age >= 0 && age < 168 {
+			h.Browsers = slices.Clone(h.Browsers)
 			h.Pages = maps.Clone(h.Pages)
 			h.Demos = maps.Clone(h.Demos)
 			s.Hours = append(s.Hours, h)
 		}
 	}
 	t.mu.Unlock()
+	s.Visitors24 = audience(s.Hours, now.Unix()/3600, 24)
+	s.Visitors168 = audience(s.Hours, now.Unix()/3600, 168)
 	data, err := json.Marshal(s)
 	if err != nil {
 		return err

@@ -126,14 +126,44 @@ The documentation site optionally exports a private JSON file when
 account with mode 0700. Keep this directory outside every web root.
 Leave the variable unset to disable collection. The exporter replaces
 `traffic.json` with a mode 0600 file every 30 seconds and on shutdown.
-No dashboard, metrics endpoint or visitor cookie is added to the public site.
+The site serves no public report. Version 2 starts a new series because
+version 1 counted raw GETs. Keep an operator copy of v1 before migrating.
 
-The site retains up to 168 UTC hour buckets across restarts. Counts cover
-GET requests to a fixed set of pages and three demo redirects. They include
-repeat visits and automated requests. A redirect does not confirm a demo
-login. Elapsed times cover application page handling, with upper bounds
-of 1, 2, 4, 8, 16, 32, 64 and 128 ms plus an overflow bucket. HTTP status
-totals cover all requests since the current process started. Waitlist counts
-cover active registrations grouped by platform and intended use, with no
-addresses or receipt hashes. The report excludes URLs outside the allowlist,
-query values, referrers, client IPs and request bodies.
+- Open [Traffic preferences](https://shanraq.com/privacy#exclude) once in
+  each working browser profile. The exclusion is a first-party, HttpOnly,
+  host-only Secure cookie valid for one year. Removing it on the preferences
+  page resumes counting. DNT and GPC still take precedence.
+- Views require a visible documentation or product page and a same-origin
+  browser event. Prefetches, common bots, module discovery and requests
+  from excluded browsers are filtered. Demo redirects are separate and
+  do not confirm a login. The standalone catalog has no tracking script.
+- A seven-day HttpOnly cookie selects a random position among 32,768 bits.
+  The site stores only the union per UTC hour. Linear counting over the
+  last 24 or 168 buckets estimates distinct browsers. No IP address, raw
+  identifier, query, referrer or registration goes into these buckets.
+  Blocked cookies, multiple devices, automation and disabled JavaScript
+  affect the estimate. A saturated bitmap returns -1 (unavailable).
+- HTTP status totals cover all requests since process start for diagnostics.
+  Handler latency covers eligible page requests in buckets up to 1, 2, 4,
+  8, 16, 32, 64 and 128 ms plus overflow. Waitlist totals count active
+  registrations by platform and use independently of analytics preferences.
+- These features are specific to the official HTTPS origin shanraq.com.
+  Applications built with the framework never enable them automatically.
+
+### Offline kits
+
+To enable first-party downloads on the official site, put the six ZIPs from
+[the candidate release](https://github.com/DauletBai/shanraq.com/releases/tag/v0.1.0-rc.1)
+in a directory that the service can read but cannot modify. Set SITE_KIT_DIR
+to its absolute path alongside SITE_STATS_DIR. Run the site with -check
+before restarting. It verifies each archive against the SHA-256 digest in
+cmd/site/kits.go. Review the release, filenames and hashes together on upgrades.
+
+An eligible transfer counts once after the server sends the whole ZIP
+and receives a single-use receipt from the browser after SHA-256 verification.
+Receipts expire after ten minutes and the pending table is bounded. A restart
+or lost acknowledgement can undercount. This measures delivery to a browser.
+It cannot establish a disk save, installation, purchase or unique customer.
+Direct GitHub downloads and Go proxy fetches are outside these counts.
+No paid product is served here. A future authorized Studio delivery must
+select the paid edition on the server and use the same receipt protocol.

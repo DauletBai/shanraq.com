@@ -35,6 +35,14 @@ shnrq page about
 shnrq check
 shnrq dev</code></pre>
     <p>Open <code>http://127.0.0.1:8080/about</code>. If this site is using port 8080, start the application with <code>shnrq dev -addr 127.0.0.1:8090</code> and use port 8090 instead.</p>
+    {{with offlineKits}}
+    <div id="kits">
+      <h3>Download a free offline kit</h3>
+      <p>Shanraq v0.1.0-rc.1 · Choose your operating system and processor. Each ZIP is about 10 MB.</p>
+      <div class="kit-links">{{range .}}<a href="https://github.com/DauletBai/shanraq.com/releases/download/v0.1.0-rc.1/{{.Name}}" data-kit="{{.Name}}" data-sha="{{.Sum}}">{{.Label}} ↓</a>{{end}}</div>
+      <small role="status">The browser checks SHA-256 before saving. <a href="https://github.com/DauletBai/shanraq.com/releases/tag/v0.1.0-rc.1">Release files on GitHub ↗</a></small>
+    </div>
+    {{end}}
     <p>Save a change in <code>views/pages/public/about.html</code> to see the browser refresh. See the <a href="/cli#dev">development commands</a> for reload, diagnostics and route inspection. The installed CLI pins the module version. For an offline kit or a checkout, keep the local framework directory in place.</p>
   </section>
   <section id="http">

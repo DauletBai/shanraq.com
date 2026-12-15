@@ -83,8 +83,18 @@ func siteWithInterest(ctx context.Context, mux *shanraq.Mux, service *api.API, p
 		liveDemo(ctx, mux)
 	}
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
-	toggle.Funcs(template.FuncMap{"highlightGo": highlightGo, "benchRevision": benchmarkRevision})
+	toggle.Funcs(template.FuncMap{
+		"audienceEnabled": func() bool { return os.Getenv("SITE_STATS_DIR") != "" },
+		"offlineKits": func() []kit {
+			if os.Getenv("SITE_KIT_DIR") != "" {
+				return kits
+			}
+			return nil
+		},
+		"highlightGo": highlightGo, "benchRevision": benchmarkRevision})
 	pages := template.Must(toggle.ParseFS(site, "templates/*.html"))
+	mux.HandleFunc("GET /privacy", privacy(pages))
+	mux.HandleFunc("POST /privacy", privacy(pages))
 	for path := range destinations {
 		mux.HandleFunc("GET "+path, demoRedirect)
 	}
@@ -186,6 +196,15 @@ func run(check, list, spec bool) error {
 		if err != nil {
 			return err
 		}
+	}
+	if dir := os.Getenv("SITE_KIT_DIR"); dir != "" {
+		if stats == nil {
+			return fmt.Errorf("SITE_KIT_DIR requires SITE_STATS_DIR")
+		}
+		if err := checkKits(dir); err != nil {
+			return err
+		}
+		stats.kits = dir
 	}
 	if check {
 		slog.Info("configuration valid", "production", cfg.Production)

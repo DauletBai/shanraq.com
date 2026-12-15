@@ -29,6 +29,7 @@
   {{end}}
   {{if $studio}}<link rel="stylesheet" href="/static/studio.css">{{end}}
   <script defer src="/static/site.js"></script>
+  {{if audienceEnabled}}<script defer src="/static/audience.js"></script>{{end}}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -63,6 +64,19 @@
   {{else if eq .Section "waitlist"}}{{template "waitlist" .}}
   {{else if $guide}}{{template "studio-guide" .}}
   {{else if eq .Section "realtime"}}{{template "realtime" .}}
+  {{else if eq .Section "privacy"}}
+  <section class="examples">
+    <h1>Traffic preferences</h1>
+    {{if .Excluded}}
+    <p><strong>This browser is excluded.</strong> Views, demo visits and kit downloads from this browser stay out of audience reports for one year or until you clear cookies.</p>
+    <div class="actions"><a class="btn primary" href="/">Open website</a><a class="btn" href="/benchmarks">Benchmarks</a></div>
+    <form method="post" action="/privacy?include"><button class="more">Remove exclusion</button></form>
+    {{else}}
+    <p>Shanraq estimates the number of browsers using a random, shared counting bucket stored in a first-party cookie for seven days. We respect Do Not Track and Global Privacy Control.</p>
+    <form method="post" id="exclude" action="/privacy?exclude"><button class="btn primary">Exclude this browser</button></form>
+    {{end}}
+    <p>The exclusion uses a first-party cookie. Set it in each browser you use for work. Service health totals still include all requests. Registration and GitHub are separate.</p>
+  </section>
   {{else if eq .Section "missing"}}
   <section class="examples">
     <small>HTTP 404</small>
@@ -109,6 +123,7 @@
       </div>
     </nav>
     <p>Shanraq.com — Web Framework</p>
+    {{if audienceEnabled}}<a class="preferences" href="/privacy">Traffic preferences</a>{{end}}
   </div>
 </footer>
 <dialog aria-label="Search documentation">
