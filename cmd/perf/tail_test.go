@@ -37,6 +37,9 @@ func BenchmarkReadTail(b *testing.B) {
 }
 
 func traceRead(b *testing.B, workers int, shared bool) {
+	// Go probes the benchmark with one operation before the full batch.
+	// Do not open sockets for workers with no requests in that probe.
+	workers = min(workers, b.N)
 	base := time.Now()
 	now := func() int64 { return time.Since(base).Nanoseconds() }
 	samples := make([]phases, b.N)

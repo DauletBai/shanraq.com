@@ -34,6 +34,9 @@ func TestConcurrentTransfers(t *testing.T) {
 }
 
 func runTransfers(t testing.TB, workers, count int, mixed bool) {
+	// Go probes the benchmark with one operation before the full batch.
+	// Do not open sockets for workers with no requests in that probe.
+	workers = min(workers, count)
 	b, _ := t.(*testing.B)
 	isLarge := func(i int) bool { return mixed && (i/workers+i%workers)%16 == 0 }
 	const large = 256 << 10
