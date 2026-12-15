@@ -10,29 +10,33 @@ if [[ ${1:-} == --independent ]]; then
   shift
   cp "$root/scripts/perf/independent.go.tmpl" "$work/main.go"
   cp "$root/scripts/perf/items.go.tmpl" "$work/items.go"
-  module=shanraq.com@v0.1.0-rc.1
+  if [[ -n $(git -C "$root" status --porcelain) ]]; then
+    echo "Commit local changes before recording a reproducible comparison." >&2
+    exit 1
+  fi
   export GOMAXPROCS=2
   BENCH_REVISION=$(git -C "$root" rev-parse HEAD)
-  export BENCH_REVISION
+  export BENCH_REVISION BENCH_FRAMEWORK="$BENCH_REVISION"
   export BENCH_CPU=$(awk -F ': ' '/^model name/{print $2;exit}' /proc/cpuinfo 2>/dev/null || sysctl -n machdep.cpu.brand_string)
 else
   cp "$root"/cmd/perf/{main,report}.go "$work/"
-  module=shanraq.com@v0.0.0
 fi
 cp "$root/scripts/perf/frameworks.go.tmpl" "$work/frameworks.go"
 (
   cd "$work"
   go mod init example.com/compare
-  if [[ $module == shanraq.com@v0.0.0 ]]; then
-    go mod edit -replace="shanraq.com=$root"
-  fi
-  pins=("$module" github.com/gin-gonic/gin@v1.12.0 github.com/gofiber/fiber/v3@v3.7.0
+  go mod edit -require=shanraq.com@v0.0.0 -replace="shanraq.com=$root"
+  pins=(github.com/gin-gonic/gin@v1.12.0 github.com/gofiber/fiber/v3@v3.7.0
     github.com/goravel/framework@v1.18.1 github.com/goravel/gin@v1.18.1
     github.com/labstack/echo/v5@v5.5.0 github.com/go-chi/chi/v5@v5.5.0)
   for pin in "${pins[@]}"; do go mod edit -require="$pin"; done
   go build -mod=mod -p 2 -ldflags="-s -w" -o compare .
-  if [[ $module != shanraq.com@v0.0.0 ]]; then
+  if [[ ${BENCH_FRAMEWORK:-} != "" ]]; then
     go version -m compare > "$root/bin/perf/modules.txt"
+    grep -Fq "$(printf '=>\t%s\t' "$root")" "$root/bin/perf/modules.txt" || {
+      echo "Shanraq was not built from this checkout" >&2
+      exit 1
+    }
     # Reject silent upgrades of directly compared modules.
     for pin in "${pins[@]}"; do
       grep -Fq "$(printf 'dep\t%s\t%s\t' "${pin%@*}" "${pin#*@}")" "$root/bin/perf/modules.txt" || {

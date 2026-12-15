@@ -44,6 +44,7 @@ type report struct {
 	Cold      []cold  `json:"cold"`
 	Date      string  `json:"date"`
 	Revision  string  `json:"revision"`
+	Framework string  `json:"framework,omitempty"`
 	Reference string  `json:"reference,omitempty"`
 	Run       string  `json:"run"`
 	Go        string  `json:"go"`
@@ -161,7 +162,8 @@ func run(path string, scale bool) error {
 		return err
 	}
 	report := report{
-		Date: time.Now().UTC().Format(time.RFC3339), Revision: os.Getenv("BENCH_REVISION"), Reference: os.Getenv("BENCH_REFERENCE"), Run: os.Getenv("GITHUB_RUN_ID"),
+		Framework: os.Getenv("BENCH_FRAMEWORK"),
+		Date:      time.Now().UTC().Format(time.RFC3339), Revision: os.Getenv("BENCH_REVISION"), Reference: os.Getenv("BENCH_REFERENCE"), Run: os.Getenv("GITHUB_RUN_ID"),
 		Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, CPU: os.Getenv("BENCH_CPU"),
 		CPUs: runtime.NumCPU(), Procs: runtime.GOMAXPROCS(0), Requests: requests, Warmup: warmup,
 	}
