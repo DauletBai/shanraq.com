@@ -1,0 +1,52 @@
+Handler benchmarks: reference
+goos: linux
+goarch: amd64
+pkg: example.com/compare/bench
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkGenerated/record-2         	  369025	       882.4 ns/op	     608 B/op	       8 allocs/op
+BenchmarkGenerated/record-2         	  426138	       880.5 ns/op	     608 B/op	       8 allocs/op
+BenchmarkGenerated/list-2           	  139281	      2553 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/list-2           	  120502	      2806 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/page-2           	  139930	      2559 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/page-2           	  138906	      2593 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/browser-2        	  511430	       700.9 ns/op	     600 B/op	       8 allocs/op
+BenchmarkGenerated/browser-2        	  538286	       698.0 ns/op	     600 B/op	       8 allocs/op
+Handler benchmarks: candidate
+goos: linux
+goarch: amd64
+pkg: example.com/compare/bench
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkGenerated/record-2         	  358998	       892.1 ns/op	     608 B/op	       8 allocs/op
+BenchmarkGenerated/record-2         	  399735	       894.9 ns/op	     608 B/op	       8 allocs/op
+BenchmarkGenerated/list-2           	  152638	      2233 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/list-2           	  160440	      2194 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/page-2           	  147142	      2301 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/page-2           	  154008	      2300 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/browser-2        	  526922	       714.5 ns/op	     600 B/op	       8 allocs/op
+BenchmarkGenerated/browser-2        	  521839	       709.4 ns/op	     600 B/op	       8 allocs/op
+Handler benchmarks: candidate
+goos: linux
+goarch: amd64
+pkg: example.com/compare/bench
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkGenerated/record-2         	  360452	       887.3 ns/op	     608 B/op	       8 allocs/op
+BenchmarkGenerated/record-2         	  373201	       892.6 ns/op	     608 B/op	       8 allocs/op
+BenchmarkGenerated/list-2           	  157515	      2210 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/list-2           	  166237	      2189 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/page-2           	  157686	      2286 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/page-2           	  152532	      2309 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/browser-2        	  520921	       710.9 ns/op	     600 B/op	       8 allocs/op
+BenchmarkGenerated/browser-2        	  514014	       712.0 ns/op	     600 B/op	       8 allocs/op
+Handler benchmarks: reference
+goos: linux
+goarch: amd64
+pkg: example.com/compare/bench
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkGenerated/record-2         	  370174	       859.3 ns/op	     608 B/op	       8 allocs/op
+BenchmarkGenerated/record-2         	  429645	       855.1 ns/op	     608 B/op	       8 allocs/op
+BenchmarkGenerated/list-2           	  141878	      2540 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/list-2           	  137733	      2546 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/page-2           	  137214	      2550 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/page-2           	  136184	      2575 ns/op	    1488 B/op	       8 allocs/op
+BenchmarkGenerated/browser-2        	  524872	       695.6 ns/op	     600 B/op	       8 allocs/op
+BenchmarkGenerated/browser-2        	  528433	       696.4 ns/op	     600 B/op	       8 allocs/op

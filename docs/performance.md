@@ -18,6 +18,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
 | `make perf-routing` | Compare two revisions with the same generated routes and HTTP middleware | `routing.json` |
+| `make perf-scale` | Compare two revisions at 1, 8, 32 and 128 concurrent HTTP clients | `scale.json` |
 | `make perf-generated` | Compare the same generated application with and without its typed JSON encoder | `generated.json` |
 | `make perf-pair` | Compare cold and warm runs of two Shanraq revisions offline | `pair.json` |
 | `make perf-independent` | Compare cold and warm runs against pinned releases | `independent.json`, `modules.txt` |
@@ -420,6 +421,153 @@ The cold list took longer (485.2 → 527.2 µs). This test changes the encoder,
 whereas the routing test changes the framework with the encoder enabled
 in both builds. Neither experiment isolates the cause of the Mac list
 regression in the full HTTP stack.
+
+## Concurrency and scalability
+
+Performance Optimization V reduces contention in two shared data structures.
+
+- A monitor distributes requests across up to 32 sets of atomic counters.
+  The shard count follows GOMAXPROCS at construction. Each request starts
+  and finishes on the same shard. Scrapes sum all shards. This trades up to
+  8 KiB of counter storage per monitor and more work per scrape for fewer
+  concurrent writes to the same cache lines.
+- A memory store can retain one immutable first page, up to 100 rows plus
+  one lookahead row. After the second eligible read without a write, a hit
+  copies the requested slice without taking the store lock. A larger page
+  can replace a smaller one. Create, update and delete invalidate the page
+  before releasing the write lock. Readers already in progress can finish
+  against the prior snapshot. Returned slices are independent. Row values
+  must still be immutable. Cursors past the first page, filtered searches,
+  snapshots and PostgreSQL queries do not use this shortcut.
+
+### Parallel operations on Apple M2
+
+Run `go test -run '^$' -bench Parallel -benchmem -cpu 8 -benchtime=400ms -count=2 ./observe ./resource`.
+To compare with the parent, copy the two new `parallel_test.go` files into
+its checkout. The [raw samples](benchmarks/6b5b6c8-parallel.txt) use the
+order parent, candidate, candidate, parent with two samples per block.
+The table gives medians across four samples per build. Each worker reuses
+its own request and response sink for the monitor tests. List tests share
+20 rows and update one ID at the indicated frequency per worker.
+
+| Operation | ns/op before → after | B/op before → after |
+| --- | ---: | ---: |
+| Measure | 229 → 96 | 48 → 48 |
+| Full HTTP monitor | 1,048 → 1,003 | 464 → 464 |
+| List only | 282 → 231 | 480 → 480 |
+| One update per 16 operations | 433 → 273 | 450 → 483 |
+| One update per two operations | 294 → 333 | 240 → 241 |
+
+The largest gain was in metrics-only middleware. Mixed reads and writes
+allocated more bytes as readers rebuilt the page. With 50% writes the new
+median was slower. Parent samples for that case ranged from 217 to 381 ns
+and candidate samples from 322 to 356 ns. Repeat on your hardware before
+drawing conclusions for a write-heavy store.
+
+### Reproduce the HTTP scaling test
+
+Run `PERF_BASE=e53c8df make perf-scale` at `6b5b6c8` to repeat this comparison.
+The default baseline is the first parent of HEAD. The target writes
+`bin/perf/scale.json` and requires no external modules. It runs the same
+[generated application and middleware](#http-routing-and-memory) for both
+builds, including a fixed HTML response. The driver checks the HTTP status,
+media type and response body on every request.
+
+Each route and build gets 64 fresh process starts. In each of eight rounds
+the final process also serves four warm batches at 1, 8, 32 and 128 clients
+in rotating order. Each batch has 500 warmups followed by 10,000 measured
+requests. A client has at most one request outstanding. The two builds run
+back to back for each route and swap order on the second rotation. Each
+process uses GOMAXPROCS=2. The driver and server share a host over loopback.
+
+The tables show parent → candidate. Throughput and p99 are medians of
+eight batch results. Cold times are medians of 64 starts. Raw reports
+also include p50, p95, bytes and allocations. These tests measure how a
+single instance handles more concurrent readers. They exclude WAN latency,
+database I/O, HTML template rendering and multi-instance scaling.
+
+[Linux CI run](https://github.com/DauletBai/shanraq.com/actions/runs/49488621025/job/152349445396)
+and [handler samples](benchmarks/6b5b6c8-handlers.txt).
+
+### Linux on GitHub Actions
+
+Intel(R) Xeon(R) 6975P-C, linux/amd64, go1.27.5. [Raw measurements](benchmarks/6b5b6c8.json).
+
+| Route | First response (µs) | Process launch through response (µs) |
+| --- | ---: | ---: |
+| Record | 324 → 315 | 2,195 → 2,182 |
+| List | 331 → 324 | 2,186 → 2,164 |
+| Page | 341 → 340 | 2,213 → 2,194 |
+| HTML | 323 → 304 | 2,154 → 2,162 |
+
+| Route | Clients | Requests/s | Change | p99 (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| Record | 1 | 17,254 → 17,374 | +0.7% | 96 → 96 |
+| Record | 8 | 74,536 → 73,781 | -1.0% | 482 → 482 |
+| Record | 32 | 79,165 → 79,113 | -0.1% | 1,404 → 1,393 |
+| Record | 128 | 70,781 → 71,622 | +1.2% | 4,916 → 4,975 |
+| List | 1 | 15,459 → 15,743 | +1.8% | 109 → 108 |
+| List | 8 | 65,221 → 65,635 | +0.6% | 547 → 548 |
+| List | 32 | 68,767 → 68,404 | -0.5% | 1,564 → 1,574 |
+| List | 128 | 60,458 → 60,804 | +0.6% | 5,489 → 5,388 |
+| Page | 1 | 15,415 → 15,625 | +1.4% | 111 → 108 |
+| Page | 8 | 64,098 → 65,362 | +2.0% | 558 → 552 |
+| Page | 32 | 66,669 → 68,000 | +2.0% | 1,646 → 1,531 |
+| Page | 128 | 61,119 → 61,134 | ≈0% | 5,695 → 5,270 |
+| HTML | 1 | 17,064 → 17,213 | +0.9% | 98 → 98 |
+| HTML | 8 | 72,417 → 73,026 | +0.8% | 511 → 507 |
+| HTML | 32 | 75,107 → 75,090 | ≈0% | 1,423 → 1,454 |
+| HTML | 128 | 68,391 → 68,395 | ≈0% | 5,064 → 5,136 |
+
+### macOS on Apple Silicon
+
+Apple M2, darwin/arm64, go1.27.5. [Raw measurements](benchmarks/6b5b6c8-macos.json).
+
+| Route | First response (µs) | Process launch through response (µs) |
+| --- | ---: | ---: |
+| Record | 756 → 804 | 15,130 → 15,765 |
+| List | 923 → 827 | 16,244 → 15,881 |
+| Page | 813 → 803 | 15,496 → 15,235 |
+| HTML | 839 → 749 | 15,667 → 15,712 |
+
+| Route | Clients | Requests/s | Change | p99 (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| Record | 1 | 10,151 → 9,874 | -2.7% | 213 → 235 |
+| Record | 8 | 31,819 → 34,017 | +6.9% | 1,094 → 904 |
+| Record | 32 | 29,212 → 30,117 | +3.1% | 3,858 → 3,651 |
+| Record | 128 | 24,935 → 25,653 | +2.9% | 13,041 → 11,989 |
+| List | 1 | 9,265 → 9,211 | -0.6% | 240 → 239 |
+| List | 8 | 29,537 → 29,502 | -0.1% | 1,108 → 1,136 |
+| List | 32 | 25,766 → 26,309 | +2.1% | 4,426 → 4,223 |
+| List | 128 | 21,549 → 22,423 | +4.1% | 13,935 → 13,700 |
+| Page | 1 | 9,606 → 9,110 | -5.2% | 230 → 238 |
+| Page | 8 | 29,227 → 29,521 | +1.0% | 1,109 → 1,086 |
+| Page | 32 | 26,139 → 26,171 | +0.1% | 4,231 → 4,248 |
+| Page | 128 | 22,124 → 21,036 | -4.9% | 13,513 → 15,630 |
+| HTML | 1 | 10,100 → 9,889 | -2.1% | 222 → 218 |
+| HTML | 8 | 28,911 → 32,614 | +12.8% | 1,269 → 961 |
+| HTML | 32 | 29,040 → 28,943 | -0.3% | 3,879 → 3,763 |
+| HTML | 128 | 24,378 → 24,484 | +0.4% | 12,994 → 12,435 |
+
+### Reading the results
+
+On Linux the versioned page had a lower p99 in seven of eight rounds at
+32 clients. At 128 clients its median p99 fell from 5.70 to 5.27 ms, with
+nearly unchanged throughput. Across the Linux tests the throughput changes
+ranged from −1.0% to +2.0%.
+
+At eight clients on the M2, HTML throughput rose 12.8% while list throughput
+changed by −0.1%. This comparison starts at the end of stage IV. It cannot
+establish that the earlier list slowdown has been recovered. At 128 clients
+the list gained 4.1%, but the versioned page lost 4.9% and its p99 rose
+from 13.51 to 15.63 ms. Its p99 was higher in six of eight paired rounds.
+At one client all four M2 throughput medians were lower.
+
+The highest observed candidate throughput on each route was at 32 clients
+on Linux and eight on the M2. Adding clients past those points increased
+response time on these hosts. The in-process speedups do not predict a
+uniform gain over HTTP. Test the actual request mix and latency budget
+before changing application concurrency limits.
 
 ## Response optimization
 

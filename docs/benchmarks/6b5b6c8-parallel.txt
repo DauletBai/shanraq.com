@@ -1,0 +1,88 @@
+observe base
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/observe
+cpu: Apple M2
+BenchmarkParallelMonitor/Measure-8         	 2397164	       199.3 ns/op	      48 B/op	       1 allocs/op
+BenchmarkParallelMonitor/Measure-8         	 2412871	       199.4 ns/op	      48 B/op	       1 allocs/op
+BenchmarkParallelMonitor/HTTP-8            	  467262	      1197 ns/op	     464 B/op	       5 allocs/op
+BenchmarkParallelMonitor/HTTP-8            	  453031	      1064 ns/op	     464 B/op	       5 allocs/op
+PASS
+resource base
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/resource
+cpu: Apple M2
+BenchmarkParallelList/Read-8         	 2155977	       221.4 ns/op	     480 B/op	       1 allocs/op
+BenchmarkParallelList/Read-8         	 1835989	       225.1 ns/op	     480 B/op	       1 allocs/op
+BenchmarkParallelList/Mixed-8        	 1487316	       317.6 ns/op	     450 B/op	       0 allocs/op
+BenchmarkParallelList/Mixed-8        	 1506103	       320.3 ns/op	     450 B/op	       0 allocs/op
+BenchmarkParallelList/Churn-8        	 2213230	       217.0 ns/op	     240 B/op	       0 allocs/op
+BenchmarkParallelList/Churn-8        	 2208502	       217.1 ns/op	     240 B/op	       0 allocs/op
+PASS
+observe new
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/observe
+cpu: Apple M2
+BenchmarkParallelMonitor/Measure-8         	 6689972	        70.26 ns/op	      48 B/op	       1 allocs/op
+BenchmarkParallelMonitor/Measure-8         	 6877464	        81.38 ns/op	      48 B/op	       1 allocs/op
+BenchmarkParallelMonitor/HTTP-8            	  471331	      1004 ns/op	     464 B/op	       5 allocs/op
+BenchmarkParallelMonitor/HTTP-8            	  475830	       991.1 ns/op	     464 B/op	       5 allocs/op
+PASS
+resource new
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/resource
+cpu: Apple M2
+BenchmarkParallelList/Read-8         	 3331490	       246.0 ns/op	     480 B/op	       1 allocs/op
+BenchmarkParallelList/Read-8         	 2284039	       229.2 ns/op	     480 B/op	       1 allocs/op
+BenchmarkParallelList/Mixed-8        	 1763610	       272.2 ns/op	     483 B/op	       1 allocs/op
+BenchmarkParallelList/Mixed-8        	 1705622	       273.4 ns/op	     483 B/op	       1 allocs/op
+BenchmarkParallelList/Churn-8        	 1208383	       337.3 ns/op	     241 B/op	       0 allocs/op
+BenchmarkParallelList/Churn-8        	 1480316	       329.5 ns/op	     241 B/op	       0 allocs/op
+PASS
+observe new
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/observe
+cpu: Apple M2
+BenchmarkParallelMonitor/Measure-8         	 5094745	       121.9 ns/op	      48 B/op	       1 allocs/op
+BenchmarkParallelMonitor/Measure-8         	 4034974	       110.5 ns/op	      48 B/op	       1 allocs/op
+BenchmarkParallelMonitor/HTTP-8            	  437114	      1007 ns/op	     464 B/op	       5 allocs/op
+BenchmarkParallelMonitor/HTTP-8            	  476552	      1001 ns/op	     464 B/op	       5 allocs/op
+PASS
+resource new
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/resource
+cpu: Apple M2
+BenchmarkParallelList/Read-8         	 2248054	       217.8 ns/op	     480 B/op	       1 allocs/op
+BenchmarkParallelList/Read-8         	 2072444	       232.4 ns/op	     480 B/op	       1 allocs/op
+BenchmarkParallelList/Mixed-8        	 1819142	       273.0 ns/op	     483 B/op	       1 allocs/op
+BenchmarkParallelList/Mixed-8        	 1815463	       270.7 ns/op	     483 B/op	       1 allocs/op
+BenchmarkParallelList/Churn-8        	 1243399	       322.4 ns/op	     241 B/op	       0 allocs/op
+BenchmarkParallelList/Churn-8        	 1394596	       355.8 ns/op	     241 B/op	       0 allocs/op
+PASS
+observe base
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/observe
+cpu: Apple M2
+BenchmarkParallelMonitor/Measure-8         	 1869171	       259.1 ns/op	      48 B/op	       1 allocs/op
+BenchmarkParallelMonitor/Measure-8         	 1837730	       261.2 ns/op	      48 B/op	       1 allocs/op
+BenchmarkParallelMonitor/HTTP-8            	  430490	      1031 ns/op	     464 B/op	       5 allocs/op
+BenchmarkParallelMonitor/HTTP-8            	  472552	      1008 ns/op	     464 B/op	       5 allocs/op
+PASS
+resource base
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/resource
+cpu: Apple M2
+BenchmarkParallelList/Read-8         	 1447702	       353.9 ns/op	     480 B/op	       1 allocs/op
+BenchmarkParallelList/Read-8         	 1356552	       339.1 ns/op	     480 B/op	       1 allocs/op
+BenchmarkParallelList/Mixed-8        	  974347	       630.8 ns/op	     450 B/op	       0 allocs/op
+BenchmarkParallelList/Mixed-8        	  827425	       546.5 ns/op	     450 B/op	       0 allocs/op
+BenchmarkParallelList/Churn-8        	 1248679	       381.2 ns/op	     240 B/op	       0 allocs/op
+BenchmarkParallelList/Churn-8        	 1235128	       369.9 ns/op	     240 B/op	       0 allocs/op
+PASS

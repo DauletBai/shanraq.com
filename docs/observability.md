@@ -95,6 +95,9 @@ path. No DSN, query text or parameter values appear in the output.
 `m.Metrics` serves the [Prometheus text format](https://prometheus.io/docs/instrumenting/exposition_formats/)
 version 0.0.4. Scrape each replica separately. Counters reset on restart.
 `m.Snapshot()` reads the same process-local counters for diagnostics.
+Each monitor uses one set of counters per Go execution slot at construction
+(up to 32 sets). Each request updates a single set. Snapshot and scrape
+costs scale with the number of sets. See the [concurrency measurements](performance.md#concurrency-and-scalability).
 
 | Metric | Meaning |
 | --- | --- |

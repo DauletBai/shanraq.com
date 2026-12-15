@@ -262,6 +262,10 @@ Run `make perf-routing` to [compare routing and memory use](docs/performance.md#
 across revisions. Both builds run the same generated API and HTML route
 with request monitoring, the default security policy and browser 404 handling.
 
+Run `make perf-scale` to [measure concurrency and scalability](docs/performance.md#concurrency-and-scalability)
+at 1, 8, 32 and 128 clients. Compare cold starts, warm throughput, tail
+latency and allocations across two revisions.
+
 Run `make perf-generated` to [measure generated JSON](docs/performance.md#generated-json-benchmarks)
 offline. It builds the same application twice and compares handlers, cold
 starts and warm HTTP requests for one record, a list and a versioned page.
