@@ -126,13 +126,13 @@ Warm uses eight workers. Each column is the median of seven round values.
 
 | Server | Cold first request (µs) | Warm requests/s | Warm p95 (µs) |
 | --- | ---: | ---: | ---: |
-| Fiber v3.7.0 | 321.35 | 85,293 | 208.20 |
-| Shanraq v0.1.0-rc.1 | 372.51 | 74,212 | 251.10 |
-| net/http Go 1.27.5 | 359.62 | 73,904 | 250.99 |
-| Gin v1.12.0 | 373.64 | 73,252 | 254.06 |
-| Echo v5.5.0 | 389.10 | 72,806 | 256.89 |
-| Chi v5.5.0 | 371.13 | 71,590 | 265.82 |
-| Goravel with Gin v1.18.1 | 451.37 | 66,864 | 279.15 |
+| Fiber v3.7.0 | 321.350 | 85,293 | 208.196 |
+| Shanraq v0.1.0-rc.1 | 372.506 | 74,212 | 251.099 |
+| net/http Go 1.27.5 | 359.623 | 73,904 | 250.987 |
+| Gin v1.12.0 | 373.644 | 73,252 | 254.062 |
+| Echo v5.5.0 | 389.102 | 72,806 | 256.895 |
+| Chi v5.5.0 | 371.125 | 71,590 | 265.819 |
+| Goravel with Gin v1.18.1 | 451.374 | 66,864 | 279.146 |
 
 Shanraq ranged from 71,593 to 75,177 requests/s and net/http from 72,520 to
 76,736. Their ranges overlap. The shared host, client and scheduler can
