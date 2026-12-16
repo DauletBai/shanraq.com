@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"shanraq.com/internal/childlog"
 )
 
 func TestPreview(t *testing.T) {
@@ -105,7 +107,7 @@ func TestDevRefusesPublicListener(t *testing.T) {
 func TestSplitDiagnostic(t *testing.T) {
 	var log strings.Builder
 	var hint location
-	w := lineWriter{dst: &log, match: hint.match}
+	w := childlog.Writer{Dst: &log, Match: hint.match}
 	input := strings.Repeat("x", 6000) + "\npanic: pages/home.html: template: content:17: unclosed action\n"
 	for _, b := range []byte(input) {
 		if _, err := w.Write([]byte{b}); err != nil {

@@ -1255,6 +1255,11 @@ article pre {
 }
 
 @media(max-width:560px) {
+  article pre {
+    padding: 14px;
+    font-size: 13px
+  }
+
   .hero {
     padding-top: 26px
   }
@@ -1356,6 +1361,22 @@ article pre {
   .guide aside {
     max-height: calc(100dvh - 140px);
     overflow-y: auto
+  }
+}
+
+@media(min-width:801px) and (max-height:760px) {
+  .guide aside {
+    top: 96px;
+    max-height: calc(100dvh - 112px);
+    gap: 0
+  }
+
+  .guide aside b {
+    margin-bottom: 6px
+  }
+
+  .guide aside a {
+    padding-block: 1.5px
   }
 }
 

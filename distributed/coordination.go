@@ -47,7 +47,25 @@ func TryRun(ctx context.Context, db *sql.DB, key string, work Work) (bool, error
 // should include the tenant, operation and version. Include all inputs
 // that affect the operation in input. A matching retry returns false, nil.
 func Once(ctx context.Context, db *sql.DB, scope, key string, input any, work Work) (bool, error) {
-	if db == nil || !name.MatchString(scope) || key == "" || len(key) > 256 || !utf8.ValidString(key) || strings.ContainsRune(key, 0) || work == nil {
+	if db == nil {
+		return false, ErrInvalid
+	}
+	return once(ctx, func(ctx context.Context, fn func(*sql.Tx) error) error {
+		return postgres.Transaction(ctx, db, fn)
+	}, scope, key, input, work)
+}
+
+// OnceOnCluster uses the same durable operation keys as Once on the selected
+// primary. Only a caller can initiate a retry after an unconfirmed commit.
+func OnceOnCluster(ctx context.Context, cluster *postgres.Cluster, scope, key string, input any, work Work) (bool, error) {
+	if cluster == nil {
+		return false, ErrInvalid
+	}
+	return once(ctx, cluster.Transaction, scope, key, input, work)
+}
+
+func once(ctx context.Context, transaction func(context.Context, func(*sql.Tx) error) error, scope, key string, input any, work Work) (bool, error) {
+	if !name.MatchString(scope) || key == "" || len(key) > 256 || !utf8.ValidString(key) || strings.ContainsRune(key, 0) || work == nil {
 		return false, ErrInvalid
 	}
 	b, err := json.Marshal(input, json.Deterministic(true))
@@ -56,7 +74,7 @@ func Once(ctx context.Context, db *sql.DB, scope, key string, input any, work Wo
 	}
 	digest := sha256.Sum256(b)
 	var applied bool
-	err = postgres.Transaction(ctx, db, func(tx *sql.Tx) error {
+	err = transaction(ctx, func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, `INSERT INTO shanraq.operation_keys(scope,key,fingerprint)
  VALUES ($1,$2,$3) ON CONFLICT (scope,key) DO NOTHING`, scope, key, digest[:])
 		if err != nil {

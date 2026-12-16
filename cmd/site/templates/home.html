@@ -114,6 +114,7 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
 <section class="wrap split operations" aria-labelledby="operations">
   <div>
     <h2 id="operations">Run in production<em>.</em></h2>
+    <p>From the <a href="/docs#source">current source</a>, test a release on a small share of traffic, roll it back if checks fail and replace unhealthy replicas. <a href="/docs#cluster">Cluster reports</a> show which nodes can serve requests and which PostgreSQL pool accepts writes.</p>
     <p>On 16 December 2026, we ran 21 rounds of <code>GET /items/42</code> on Apple M2 with eight workers over loopback. Shanraq handled 95,073–105,163 requests/s (median 103,452). Experimental Read handled 57,735–119,532 (median 117,432). <a href="/benchmarks">Compare nine server configurations</a>.</p>
     <p>On Linux we also measured small responses sharing HTTP/2 connections with large transfers. See how the range of p99 latency changed across four windows. <a href="/benchmarks#linux-http2">Explore the Linux results</a>.</p>
     <a class="more" href="/docs#production">Deployment guide {{template "arrow"}}</a>
@@ -121,7 +122,7 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
   <div class="guides">
     <a href="/docs#security"><h3>HTTP security</h3><p>Browser policies, host checks and TLS</p>{{template "arrow"}}</a>
     <a href="/docs#ratelimit"><h3>Rate limits</h3><p>Quotas by user, API key or IP address</p>{{template "arrow"}}</a>
-    <a href="/docs#observe"><h3>Observability</h3><p>Request IDs, structured logs and Prometheus metrics</p>{{template "arrow"}}</a>
+    <a href="/docs#observe"><h3>Observability</h3><p>Request IDs, Prometheus metrics and probe latency</p>{{template "arrow"}}</a>
     <a href="/docs#performance"><h3>Performance</h3><p>Benchmarks, profiles and regression tests</p>{{template "arrow"}}</a>
   </div>
 </section>

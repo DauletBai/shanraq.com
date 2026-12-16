@@ -63,6 +63,15 @@ A callback failure rolls back its writes, the event and the key. If the
 connection fails during commit, the caller may be unable to tell whether
 the transaction committed. Reuse the same key to resolve a retry. Save
 any result that must be returned on replay in the same transaction.
+
+For [primary discovery](postgres.md#primary-discovery), replace
+`distributed.Once(ctx, db, ...)` with
+`distributed.OnceOnCluster(ctx, cluster, ...)`. Both use the same
+operation key table and fingerprint. On `postgres.ErrCommitUnconfirmed`,
+verify the authoritative database has the required commit history before
+retrying with the original key and input. An asynchronous standby can be
+missing both the key and the write. Keep external actions outside the
+transaction and use durable events for delivery.
 `Once` records the fingerprint only. Keep keys for the entire retry
 window. They have no automatic expiration. After a key is removed its
 request can run again.

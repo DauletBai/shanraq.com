@@ -35,7 +35,10 @@ check:
 	go build ./...
 	go test -race ./...
 
-.PHONY: test-postgres test-repositories test-distributed bench-postgres
+.PHONY: test-postgres test-repositories test-distributed test-postgres-failover bench-postgres
+test-postgres-failover: build
+	bash scripts/perf/postgres.sh --failover
+
 test-distributed: build
 	bash scripts/perf/postgres.sh --distributed
 

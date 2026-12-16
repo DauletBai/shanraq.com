@@ -19,10 +19,18 @@ function updateNavigation(event) {
     active = topics.findLast(topic => topic.section.getBoundingClientRect().top <= readingLine) ?? topics[0];
     if (event?.type === 'scroll') destination = '';
   }
-  if (currentTopic === active) return;
+  if (currentTopic === active && event?.type !== 'resize') return;
   currentTopic?.link.removeAttribute('aria-current');
   active.link.setAttribute('aria-current', 'location');
   currentTopic = active;
+  // Reveal the active command without moving the article.
+  const menu = active.link.parentElement;
+  if (menu.scrollHeight > menu.clientHeight) {
+    const top = active.link.offsetTop;
+    const bottom = top + active.link.offsetHeight;
+    if (top < menu.scrollTop) menu.scrollTop = active === topics[0] ? 0 : top;
+    else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight;
+  }
 }
 
 window.addEventListener('scroll', updateNavigation, { passive: true });

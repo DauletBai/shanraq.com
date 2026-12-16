@@ -199,6 +199,9 @@ optionally add localized messages alongside the field codes.
 
 For PostgreSQL, see [pool limits, admission control, cursor pages and batch reads and writes](docs/postgres.md).
 The generated repository accepts a shared connection pool or transaction.
+For an externally managed PostgreSQL cluster, [primary discovery](docs/postgres.md#primary-discovery)
+checks the writable server again inside each transaction. Use
+`distributed.OnceOnCluster` to keep a command key and its writes together.
 
 ## Development commands
 
@@ -213,6 +216,27 @@ The generated repository accepts a shared connection pool or transaction.
 Run these in a trusted generated application or the framework checkout
 to work on the documentation site. See the [CLI guide](docs/cli.md#development-commands)
 for supported files, development error pages and older starters.
+
+Before switching traffic, run `shnrq ready https://app.example.com` from
+any directory. The [deployment check](docs/cli.md#deployment-check)
+can also verify the release ID on both probes. Build the CLI from this
+checkout for this command. With two running releases and a trusted routing
+adapter, [`shnrq rollout`](docs/production.md#blue-green-deployment) can
+switch traffic, check the live route and automatically restore the previous
+release if verification fails. Use [canary delivery](docs/production.md#canary-deployment)
+with a compatible adapter to shift 5%, 25%, 50% and 100% of requests.
+Each stage checks candidate traffic, error rate and p95 latency.
+With a `canary-v2` adapter, [adaptive delivery](docs/production.md#adaptive-delivery)
+also compares both releases and adjusts how long each stage runs.
+For local process recovery, [`shnrq supervise`](docs/production.md#replica-recovery)
+shares traffic among ready replicas of one release and replaces failed
+processes with a bounded restart budget.
+Across hosts, [`shnrq failover`](docs/production.md#host-failover) checks
+each node over mutual TLS, withdraws unhealthy nodes and readmits them
+after two successful probe pairs. Run gateways in separate failure domains.
+Use [private cluster reports](docs/observability.md#cluster-reports) to
+inspect admission, probe latency, replica restarts, PostgreSQL role changes
+and unconfirmed commits without adding a public endpoint.
 
 ## HTTP security
 
@@ -516,6 +540,8 @@ make perf-ci
 - `make test-dev` checks CLI diagnostics, route output, live reload and recovery from broken code.
 - `make test-realtime` checks 128 simultaneous SSE and WebSocket connections.
 - `make test-production` exercises a generated release binary on loopback, including SIGTERM.
+- `make test-postgres-failover` rehearses physical replication, loss of the primary,
+  promotion and recovery with disposable PostgreSQL instances.
 - `make test-release` builds the native CLI kit twice, compares checksums and tests a generated app offline. Run `make release` in a clean framework checkout for all six [release kits](docs/releases.md).
 - `make test-postgres` requires Bash and the PostgreSQL server tools
   `initdb`, `pg_ctl` and `psql` on your PATH. Run it as a regular user.

@@ -7,6 +7,54 @@ in the terminal. Pause the simulated dependency to compare liveness and
 readiness. The dashboard and probes run outside the monitored API, so they
 do not inflate its counters.
 
+## Cluster reports
+
+Use the same probes that decide whether an application can receive traffic.
+In a trusted private directory outside the document root, reserve a separate
+file for each producer. The following flags extend the
+[supervisor and gateway examples](cli.md). Put them before the executable
+or list of origins.
+
+| Producer | Optional flag |
+| --- | --- |
+| `shnrq supervise` | `-cluster-file /var/lib/myapp/metrics/replicas.json` |
+| `shnrq failover` | `-cluster-file /var/lib/myapp/metrics/gateway.json` |
+
+For a [PostgreSQL cluster](postgres.md#primary-discovery), register
+`cluster.Check` with readiness. In the long-running server function, add
+
+```go
+stop, err := observe.StartClusterExport("/var/lib/myapp/metrics/postgres.json", cluster.Snapshot)
+if err != nil {
+    return err
+}
+defer stop()
+```
+
+Create the parent directory first. Choose a new path or an existing
+report of the same kind. The exporter replaces its file on
+startup and every five seconds using a temporary file (0600 on Unix).
+The initial write must succeed. Later errors are logged. A graceful stop
+publishes `Stopped: true`. A crash can leave an old file. Check the UTC
+`Updated` and per-node `Checked` timestamps even if the file was just
+copied. A zero timestamp means no observation yet. Use a private,
+read-only collection path and synchronized clocks across machines.
+
+Each version 1 report describes one process. Match nodes by configuration
+order, starting at 1 in events. `ProbeUS` holds up to 30 durations in
+microseconds, oldest first. Application samples time the health and
+readiness check sequence. Database samples time the role query including
+pool wait. These durations do not measure user requests. `Events` holds
+the latest 32 transitions. A successful first check can still leave a
+node checking until it qualifies for admission.
+
+PostgreSQL reports include pool usage and cumulative waits. Read-only
+status alone cannot establish replication health. `PrimaryChanges`
+counts changes between uniquely writable pools after the first selection.
+`Unconfirmed` counts failed commit calls with potentially unknown outcomes.
+Reconcile the operation before retrying it. Each application process sees
+its own pools and transactions. Reports reset at restart.
+
 ## Monitor an application
 
 Use one monitor per group of handlers. The following setup assumes a public

@@ -36,7 +36,7 @@ func load(*http.Request) (menu, error) {
 
 // Register mounts the HTML catalog at path and its JSON representation at /api/menu.
 func Register(mux shanraq.Registrar, path string) {
-	base := template.Must(template.New("menu").Funcs(template.FuncMap{"price": kz.Tenge}).ParseFS(assets.Files, "toggle.html"))
+	base := template.Must(template.New("menu").Funcs(template.FuncMap{"price": kz.Tenge, "siteExample": func() bool { return path == "/examples/catalog" }}).ParseFS(assets.Files, "toggle.html"))
 	page := template.Must(base.Parse(source))
 	mux.Handle("GET /menu.css", security.Static(styles))
 	mux.Handle("GET "+path, shanraq.HTML(page, "menu", load))

@@ -6,6 +6,9 @@ work=$(mktemp -d /tmp/shnrq-load.XXXXXXXX)
 export LC_ALL=C GOWORK=off PGHOST="$work" PGDATABASE=postgres PGUSER=shanraq_load PGPORT=56433
 unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS PGPASSWORD PGPASSFILE
 cleanup() {
+  if [[ -f "$work/standby/postmaster.pid" ]]; then
+    pg_ctl -D "$work/standby" -m fast -w stop || return 1
+  fi
   if [[ -f "$work/db/postmaster.pid" ]]; then
     pg_ctl -D "$work/db" -m fast -w stop || return 1
   fi
@@ -19,6 +22,11 @@ trap cleanup EXIT
   "$root/bin/shnrq" migrate > "$work/migrate.sql"
   go mod edit -require=github.com/jackc/pgx/v5@v5.13.0
   case "${1:-}" in
+    --failover)
+      mkdir -p internal/cluster
+      cp "$root/scripts/postgres_failover_test.go.tmpl" internal/cluster/failover_test.go
+      go test -race -mod=mod -c -o "$work/failover.test" ./internal/cluster
+      ;;
     --scale)
       mkdir -p cmd/scale "$root/bin/perf"
       cp "$root/scripts/perf/highload.go.tmpl" cmd/scale/main.go
@@ -50,6 +58,10 @@ trap cleanup EXIT
 initdb -U "$PGUSER" -A trust --no-locale -E UTF8 -D "$work/db" > "$work/init.log"
 pg_ctl -D "$work/db" -l "$work/server.log" -o "-c listen_addresses='' -k $work -p $PGPORT" -w start
 psql -X -q -v ON_ERROR_STOP=1 -f "$work/migrate.sql"
+if [[ ${1:-} == --failover ]]; then
+  (cd "$work" && ./failover.test -test.v -test.timeout=90s)
+  exit 0
+fi
 if [[ ${1:-} == --distributed ]]; then
   unset SHANRAQ_TEST_WORKER SHANRAQ_AFTER_RESTART
   "$work/cluster.test" -test.v -test.timeout=90s -test.coverprofile="$root/bin/audit/distributed-postgres.out"

@@ -1,12 +1,9 @@
 package dev
 
 import (
-	"bytes"
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"net"
@@ -22,6 +19,7 @@ import (
 
 	"shanraq.com"
 	"shanraq.com/config"
+	"shanraq.com/internal/childlog"
 )
 
 type stamp struct {
@@ -189,58 +187,20 @@ func (l *location) match(b []byte) bool {
 	return *l != ""
 }
 
-// Child output can split a diagnostic or JSON event across several writes.
-// Forward all bytes and inspect only a bounded prefix of each startup line.
-type lineWriter struct {
-	dst   io.Writer
-	match func([]byte) bool
-	line  []byte
-}
-
-func (w *lineWriter) Write(data []byte) (int, error) {
-	n, err := w.dst.Write(data)
-	for len(data) > 0 && w.match != nil {
-		part, rest, complete := bytes.Cut(data, []byte{'\n'})
-		w.line = append(w.line, part[:min(len(part), 4096-len(w.line))]...)
-		if !complete {
-			break
-		}
-		if w.match(w.line) {
-			w.match = nil
-		}
-		w.line = w.line[:0]
-		data = rest
-	}
-	return n, err
-}
-
 // Run the candidate on its own loopback port. Shanraq.Run logs the assigned
 // address only after binding. Never publish a partially built candidate.
 func launch(ctx context.Context, pkg, path string, diagnostic *location) (*process, error) {
 	compiler := tool(ctx, "go", "build", "-mod=readonly", "-o", path, pkg)
-	compiler.Stderr = &lineWriter{dst: os.Stderr, match: diagnostic.match}
+	compiler.Stderr = &childlog.Writer{Dst: os.Stderr, Match: diagnostic.match}
 	if err := compiler.Run(); err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(path)
 	cmd.Env = append(os.Environ(), "HTTP_ADDR=127.0.0.1:0", "HTTP_DRAIN_DELAY=0s", "HTTP_SHUTDOWN_TIMEOUT=2s")
 	cmd.WaitDelay = time.Second
-	cmd.Stderr = &lineWriter{dst: os.Stderr, match: diagnostic.match}
+	cmd.Stderr = &childlog.Writer{Dst: os.Stderr, Match: diagnostic.match}
 	address := make(chan string, 1)
-	cmd.Stdout = &lineWriter{dst: os.Stdout, match: func(line []byte) bool {
-		var event struct {
-			Message string `json:"msg"`
-			Addr    string `json:"addr"`
-		}
-		if json.Unmarshal(line, &event) != nil || event.Message != "listening" {
-			return false
-		}
-		if h, _, err := net.SplitHostPort(event.Addr); err != nil || h != "127.0.0.1" {
-			return false
-		}
-		address <- event.Addr
-		return true
-	}}
+	cmd.Stdout = childlog.Listening(os.Stdout, false, address)
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

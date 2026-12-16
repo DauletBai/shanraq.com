@@ -8,6 +8,23 @@ import (
 	"shanraq.com"
 )
 
+type pageMetadata struct {
+	Path, Description string
+}
+
+var publicPages = map[string]*pageMetadata{
+	"home":       {"/", "Build Go web applications with Shanraq. Explore typed APIs, HTML templates, PostgreSQL, background jobs and deployment tools built on the Go standard library."},
+	"docs":       {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
+	"examples":   {"/examples", "Try live Go handlers and compare an HTML tea menu with its JSON API. Run deployment and recovery exercises locally."},
+	"cli":        {"/cli", "Use shnrq to generate a Go project, run tests, verify readiness, roll out a canary release and recover failed replicas."},
+	"benchmarks": {"/benchmarks", "Compare nine Go HTTP configurations across 21 rounds on Apple M2. Inspect cold starts, warm throughput and HTTP/2 tail latency on Linux."},
+	"studio":     {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
+	"desktop":    {"/studio/desktop", "Generate a marketplace, manage a SaaS subscription, rehearse a deployment and prepare a client handover with Shanraq Studio Desktop."},
+	"admin":      {"/studio/admin", "Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery."},
+	"store":      {"/store", "Browse the free Shanraq Go framework, commercial Studio Desktop with Shanraq Admin and the forthcoming Go bookstore tutorial."},
+	"waitlist":   {waitPath, "Join the free Shanraq Studio Desktop waitlist for launch pricing and supported platforms. Try the sandbox before signing up."},
+}
+
 func registerDiscovery(mux *shanraq.Mux, paths []string) {
 	const origin = "https://shanraq.com"
 	type entry struct {

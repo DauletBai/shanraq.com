@@ -26,13 +26,26 @@ import (
 //go:embed views public
 var assets embed.FS
 
+// Set at build time with RELEASE_ID. Use a public identifier.
+var releaseID string
+
+func probe(h http.HandlerFunc) http.HandlerFunc {
+	if releaseID == "" {
+		return h
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Shanraq-Release", releaseID)
+		h(w, r)
+	}
+}
+
 func routes(ctx context.Context, cfg config.HTTP, mux *shanraq.Mux) http.Handler {
 	return application(ctx,cfg,mux,api.New(mux,"Application API","v1"))
 }
 
 func application(ctx context.Context,cfg config.HTTP,mux *shanraq.Mux,service *api.API)http.Handler{
-	mux.HandleFunc("GET /healthz", observe.Health)
-	mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second))
+	mux.HandleFunc("GET /healthz", probe(observe.Health))
+	mux.HandleFunc("GET /readyz", probe(observe.ReadyUntil(ctx, time.Second)))
 	// Register persistent, authorized routes here for production.
 	if !cfg.Production {
 		registerMemory(mux,service)

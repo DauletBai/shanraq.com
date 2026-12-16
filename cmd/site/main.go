@@ -92,6 +92,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	}
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{
+		"metadata":        func(section string) *pageMetadata { return publicPages[section] },
 		"audienceEnabled": func() bool { return os.Getenv("SITE_STATS_DIR") != "" },
 		"offlineKits": func() []kit {
 			if os.Getenv("SITE_KIT_DIR") != "" {

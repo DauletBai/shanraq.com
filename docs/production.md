@@ -44,6 +44,336 @@ curl -fsS -H 'Host: app.example.com' http://127.0.0.1:8090/healthz
 curl -fsS -H 'Host: app.example.com' http://127.0.0.1:8090/readyz
 ```
 
+## Verify a release
+
+Use a CLI and starter generated from the current checkout. Supply a unique,
+public build identifier. The generated Makefile accepts letters, digits,
+periods, underscores, colons and hyphens. The label is embedded at build
+time and appears on both probe responses. Omitting it keeps the header absent.
+
+```sh
+RELEASE_ID=build-42 make release
+APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com HTTP_ADDR=127.0.0.1:8090 bin/server
+```
+
+From a second terminal, target the candidate instance directly before
+sending it traffic.
+
+```sh
+shnrq ready -host app.example.com -release build-42 -json http://127.0.0.1:8090
+```
+
+Proceed only on exit code zero. For a pool, check each instance separately.
+A successful request through a load balancer can reach any replica. Verify
+the artifact digest separately. A probe label is a claim from the process.
+The command only reads probes. Your deployment system controls traffic
+and rollback. See the [CLI reference](cli.md#deployment-check) for timing.
+
+Existing applications can use `shnrq ready` without a label if they already
+serve the standard Shanraq probes. To support `-release`, set the same
+`X-Shanraq-Release` header in both handlers before writing the response.
+
+## Blue-green deployment
+
+Use `shnrq rollout` to move traffic between two running, labeled releases.
+Keep enough capacity for both, share session state and use schema changes
+that both versions can read. Keep jobs idempotent. Rolling back a route
+does not undo writes, messages or migrations.
+
+1. The CLI requires two consecutive successful probe pairs on the candidate.
+   It checks the previous instance directly and through the visitor route.
+   Each probe must carry its expected release ID. The optional `-smoke`
+   check requests a representative page on all three origins. Pick a cheap
+   GET with no side effects. It checks the status only.
+2. The adapter moves new requests to the candidate. Existing requests stay
+   on their original upstream. The CLI checks the visitor route immediately,
+   waits up to 500 ms between rounds and checks again at the end of the
+   observation window. Each HTTP request has a two-second timeout.
+3. A failed routed check, an uncertain switch or an interruption during
+   observation triggers recovery. The CLI checks the old instance again,
+   requests the inverse switch and verifies the previous visitor route.
+   Recovery has a separate 20-second budget, including after SIGINT or
+   SIGTERM. A process crash or SIGKILL requires external reconciliation.
+
+| Outcome | Operator action |
+| --- | --- |
+| `promoted` | Verify production metrics. Drain the old instance before stopping it. |
+| `rejected` | No change by this rollout. Investigate preflight checks or a route conflict. |
+| `rolled_back` | Previous route verified. Investigate the candidate before retrying. |
+| `manual_intervention` | Keep both running. Inspect the route and both instances before taking further action. |
+
+Only promotion exits zero. The command never stops either process.
+Monitoring ends when the command exits. Check every ingress separately
+when one URL does not represent the entire fleet. A failure between
+samples can still affect requests. The CLI cannot replay them.
+
+### Switch adapter contract
+
+Provide an absolute path to a trusted executable. The CLI runs it directly
+with two arguments, the expected active release ID followed by the desired
+ID. The adapter inherits the process environment. Map IDs to known upstreams
+and use the provider's atomic compare-and-swap operation. Serialize deployments
+per route from preflight through recovery. Use unique release IDs and reject
+stale changes. Keep connections to the previous upstream alive until drained.
+
+Exit 0 once routing has changed. Exit 3 only if no mutation occurred.
+Other failures, including the 10-second adapter timeout, leave the result
+uncertain. Recovery uses the same executable with the IDs reversed.
+Make changes synchronous and ensure timed-out operations cannot apply later.
+If the previous instance fails its checks, the CLI leaves the route alone
+and reports `manual_intervention`.
+
+### Local rehearsal
+
+Run `make test-production` from the checkout for an automated rehearsal.
+To try it manually on macOS or Linux, start two new starter builds in
+separate terminals. Use the same application directory and different
+output paths.
+
+```sh
+# Terminal 1
+RELEASE_ID=v1 make release OUT=bin/blue
+APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com HTTP_ADDR=127.0.0.1:8091 bin/blue
+
+# Terminal 2
+RELEASE_ID=v2 make release OUT=bin/green
+APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com HTTP_ADDR=127.0.0.1:8092 bin/green
+```
+
+In a third terminal, run the following from the framework checkout.
+The example listens on loopback. Its switch adapter talks to the proxy
+over a private Unix socket. The route resets to v1 on restart.
+
+```sh
+make build
+go build -o bin/bluegreen ./examples/bluegreen
+export SHANRAQ_ROUTE_SOCKET="$(mktemp -d)/route.sock"
+bin/bluegreen &
+router=$!
+bin/shnrq ready -host app.example.com -release v1 http://127.0.0.1:8090
+bin/shnrq rollout -from v1 -to v2 -host app.example.com \
+  -current http://127.0.0.1:8091 -candidate http://127.0.0.1:8092 \
+  -switch "$PWD/bin/bluegreen" -smoke / -observe 10s -json \
+  http://127.0.0.1:8090
+```
+
+For a rollback rehearsal, stop the green process during observation.
+Expect `rolled_back` and a nonzero exit. Check v1 with `shnrq ready`.
+After testing, stop the proxy with `kill "$router"`, wait for it to exit
+and stop any remaining test processes.
+
+## Canary deployment
+
+Build the two releases and start the [local proxy](#local-rehearsal) on
+v1. Use the following command **instead of** the single switch. Keep a
+separate request stream running through the front end. For an automated
+test with local traffic and an idle-route rollback, use `make test-production`.
+
+```sh
+bin/shnrq rollout -canary -from v1 -to v2 -host app.example.com \
+  -current http://127.0.0.1:8091 -candidate http://127.0.0.1:8092 \
+  -switch "$PWD/bin/bluegreen" -smoke / -observe 30s \
+  -min-requests 20 -max-errors 1 -max-p95 500ms -json \
+  http://127.0.0.1:8090
+```
+
+Each weight (5%, 25%, 50%, 100%) starts a fresh sample. During mixed
+traffic, both release IDs are valid at the front end. The CLI also
+checks the candidate directly. At 100% only the candidate ID is accepted.
+The CLI samples cumulative candidate metrics about every two seconds and
+at the end of each window. Once the minimum sample is reached, exceeding
+either limit triggers recovery. Low volume at the end of the window,
+missing or inconsistent metrics and failed probes also trigger recovery.
+Use thresholds that reflect the service's error and latency budgets.
+These are absolute limits. The CLI does not estimate the old release's
+performance or compare the two statistically.
+
+### Canary adapter contract
+
+Only enable this mode on an adapter implementing the following arguments.
+Use the same 10-second command timeout and exit codes as the single switch.
+
+```text
+canary-v1 FROM TO ID ACTION PERCENT
+```
+
+The CLI generates a fresh 32-character hexadecimal ID for each rollout.
+Validate both releases and the ID atomically. Reject competing owners and
+ordinary switches during a rollout. Reject out-of-order or duplicate steps.
+
+| Action | Required behavior |
+| --- | --- |
+| `step` | Start at 5 from the expected active release, then advance to 25, 50 and 100. Reset metrics on each transition. |
+| `stats` | Verify ownership and weight. Print exactly `ID PERCENT REQUESTS ERRORS P95_MS` on stdout, at most 256 bytes. |
+| `commit` | Accept 100 only. Make the candidate the sole active release and release ownership. |
+| `abort` | Accept 0 from the current owner. Restore the previous release and release ownership. |
+
+Count completed candidate requests, including HTTP 5xx responses and proxy
+failures. Exclude readiness, liveness and synthetic checks. Use nonnegative
+decimal integers. Report nearest-rank p95 in milliseconds rounded up, at
+least 1 for a nonempty sample and 0 for an empty sample. Attribute late
+completions to their original window. Long-lived streams can delay or
+escape measurement. Monitor them separately.
+
+The loopback example distributes **requests**, without session affinity.
+It uses a separate counter for probe paths and the `shnrq-probe/1` user
+agent. Clients can set that header themselves. Production adapters should
+identify synthetic traffic at a trusted ingress and persist ownership.
+If the controller dies, reconcile the route before starting another
+deployment. The example logs the ID to stderr. After checking that v1
+is healthy and the controller has stopped, an operator can run
+`bin/bluegreen canary-v1 v1 v2 "$ID" abort 0` with the same socket and ID,
+then verify v1 through the front end. A failed recovery requires manual
+inspection. No traffic checks continue after promotion.
+
+## Adaptive delivery
+
+Use the [adaptive CLI flags](cli.md#adaptive-rollout) to compare completed
+requests from two releases at the same ingress. The local proxy supports
+both protocols. In the canary rehearsal, replace `-canary` with `-adaptive`.
+Run `make test-production` for a short local rehearsal of both modes.
+
+At 5%, 25% and 50%, the CLI evaluates candidate and baseline traffic from
+the same stage. At 100% it reuses the final baseline sample from 50%
+because the previous release no longer receives new requests. A missing
+baseline, invalid sample or counter reset triggers recovery.
+
+| Condition | Decision |
+| --- | --- |
+| Candidate reaches its minimum and exceeds an absolute limit | Start recovery immediately at that sample, even if the baseline is sparse |
+| Both samples reach the minimum and the relative allowance is exceeded | Start recovery, even when both releases meet the absolute limits |
+| Mixed stage, at least double the minimum for each release, no errors on either and candidate p95 no higher than baseline | Advance at the first qualifying check after half a window |
+| Sufficient data within all limits | Advance at the end of the window |
+| Either sample too small | Continue sampling for up to one more window, then recover if still insufficient |
+
+At 100% the CLI always observes at least one full window before committing.
+With the default 30 seconds, a successful mixed stage takes roughly
+15–60 seconds. Probe and adapter calls add overhead. Traffic weights
+always follow 5%, 25%, 50% and 100% in sequence.
+
+These rules compare aggregate observations. Different endpoints, cache
+warmup and uneven traffic can skew the comparison. Use representative
+traffic, choose a sample minimum appropriate to the error budget and
+monitor individual operations separately. At the default minimum of
+20 requests, one error already represents 5%.
+
+### Adaptive adapter contract
+
+Use the same actions, release checks, ownership and exit codes as
+[canary-v1](#canary-adapter-contract), with `canary-v2` as the first
+argument for every action, including recovery. Reject protocol changes
+while a deployment is active. For `stats`, print exactly eight fields.
+
+```text
+ID PERCENT REQUESTS ERRORS P95_MS BASELINE_REQUESTS BASELINE_ERRORS BASELINE_P95_MS
+```
+
+Both triples are cumulative within the stage and exclude synthetic probes.
+Reset both on each step. At 100% return `0 0 0` for the baseline triple.
+The CLI selects the saved comparison sample. For manual recovery of an
+interrupted v2 rehearsal, confirm that v1 is healthy and the controller
+has stopped, then use `bin/bluegreen canary-v2 v1 v2 "$ID" abort 0` and
+verify the visitor route.
+
+## Replica recovery
+
+Use [`shnrq supervise`](cli.md#supervise-a-release) to keep several processes
+of a single release behind one loopback origin on a trusted host. In the
+[local rehearsal](#local-rehearsal), keep the two build commands and replace
+the two server invocations with the following commands in separate terminals.
+
+```sh
+shnrq supervise -host app.example.com -release v1 -listen 127.0.0.1:8091 "$PWD/bin/blue"
+shnrq supervise -host app.example.com -release v2 -listen 127.0.0.1:8092 "$PWD/bin/green"
+```
+
+The router still owns release weights and rollback. Each supervisor
+distributes requests round-robin across its own ready processes.
+Keep the binary at each path immutable. Build a new release at a new path.
+Use a shared durable store for sessions and data, allow for a connection
+pool per process and run migrations separately. Keep scheduled work safe
+across replicas. Place a trusted TLS proxy in front and preserve the Host.
+
+The supervisor starts the executable directly under its own account with
+the current working directory and inherited environment. It sets
+`APP_ENV=production`, `HTTP_ALLOWED_HOSTS` to the selected host,
+`HTTP_ADDR=127.0.0.1:0`, `HTTP_DRAIN_DELAY=0s` and
+`HTTP_SHUTDOWN_TIMEOUT=10s`. Each process must emit the standard production
+JSON `listening` event on stdout within ten seconds. The OS assigns the port.
+
+| Event | Action |
+| --- | --- |
+| Two consecutive successful health and readiness pairs with the expected release | Admit the process or return it to rotation. |
+| A failed probe | Withdraw immediately. Keep probing. Readiness failures alone never trigger a restart. |
+| Three consecutive health failures, startup failure or process exit | Stop the failed child if needed, then spend one replacement attempt. |
+| No ready processes | Return HTTP 503 with `Retry-After: 1` while recovery continues. |
+| Restart budget exhausted | Quarantine that slot for the life of the supervisor. If all slots are quarantined, exit with an error. |
+
+Each probe has a two-second timeout. By default each slot can retry after
+1, 2, 4, 8 and 16 seconds. The delay doubles up to 30 seconds. A minute of
+consecutive successful checks restores the slot's original budget. Investigate
+`replica quarantined` events and correct the cause before restarting the
+supervisor. Apply restart limits to any outer service manager as well.
+
+A request in flight at failure can still fail. The supervisor never resends
+it to another replica. On SIGTERM the listener drains for up to ten seconds
+before children receive a termination signal. Allow another eleven seconds
+for graceful child exit on Unix. A child that cannot be signaled or misses
+the deadline is killed. Use an OS service manager for the entire process
+group and separate hosts for host-level failover.
+
+## Host failover
+
+Deploy the same labeled build in at least two independent failure domains.
+Each host runs its own supervisor. Each gateway checks every host directly
+and distributes traffic round-robin among eligible hosts. Gateways share
+no writable state. A partition can leave them with different healthy sets.
+
+1. Give each node its own server key and certificate covering its private DNS
+   name or IP. Give each gateway a client key and certificate. Use separate
+   dedicated trust roots for these two roles. Every client trusted by the
+   node's CA can connect. Limit that CA to authorized gateways.
+2. On node A, bind the supervisor to its private interface. Repeat on node B
+   with its own address and identity. Restrict access to the gateway hosts.
+
+```sh
+shnrq supervise -host app.example.com -release v1 -replicas 2 \
+  -listen 10.0.1.10:8443 -cert node-a.pem -key node-a.key \
+  -ca gateways-ca.pem "$PWD/bin/blue"
+```
+
+3. Run the [gateway command](cli.md#failover-across-hosts) on at least two
+   independent ingress hosts. Each node URL sets the TLS name. The forwarded
+   HTTP Host remains `app.example.com`. The gateway and supervisor use mutual
+   TLS 1.3 and load PEM files at startup. Rotate one instance at a time.
+4. Put a redundant load balancer in front of the ingress hosts. Route each
+   ingress to its local gateway. Preserve Host and use `GET /readyz` with
+   that Host to remove an ingress that has lost all nodes. A lone gateway
+   or a lone external load balancer is a single point of failure.
+
+Both probes must return the expected release and JSON twice in succession.
+The pair shares a two-second deadline. The first failed check removes the
+node. A recovering node returns automatically after two good pairs. If dialing
+fails before a connection opens, a bodyless GET or HEAD can use one other
+ready node. Writes, protocol upgrades, HTTP error responses and failures
+after connection establishment never trigger this fallback. An in-flight
+request can still fail. Use application-level idempotency for retries.
+Size the surviving hosts for the full load.
+
+| Gateway endpoint | With eligible nodes | Without eligible nodes |
+| --- | --- | --- |
+| `GET /healthz` | 200 | 200 while the gateway is alive |
+| `GET /readyz` | 200 | 503 |
+| Application routes | Forward to an eligible host | 503 with `Retry-After: 1` |
+
+Use separate gateways per release when combining this with `shnrq rollout`.
+The rollout adapter controls release weights. Failover never promotes a
+candidate or restarts a remote process. Plan database failover, fencing,
+shared sessions and storage independently. Health checks cannot prevent
+conflicting writes to independent databases during a partition.
+For a replicated PostgreSQL database, wire [primary discovery](postgres.md#primary-discovery)
+into application readiness and transactions.
+
 ## HTTPS and HTTP/2
 
 When the application owns the HTTPS endpoint, `RunTLS` applies the same
@@ -292,6 +622,13 @@ their loops to exit before closing database pools or local live channels.
 
 Run `make test-production` from the framework checkout. The test generates
 a disposable app with a resource, builds it, checks host restrictions,
-verifies the demo API is absent, sends SIGTERM and observes both probes.
+verifies the demo API is absent, switches between two live releases,
+drains the candidate to trigger rollback and verifies both probes.
+It also stops one replica, checks continued service and replacement,
+then exercises quarantine with a mismatched release.
+The host rehearsal uses two local process trees. It records HTTP statuses
+during withdrawal, checks service after each switch, restores a host at
+its original address and verifies readiness when all hosts disappear.
+Repeat a controlled outage in staging to validate the actual network and ingress.
 When available, systemd-analyze checks the unit with the test executable
 substituted. This test does not install or start a system service.

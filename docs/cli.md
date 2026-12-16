@@ -38,7 +38,8 @@ Run `make release` in the generated directory to test and build
 `bin/server`. See [production readiness](production.md) for configuration,
 deployment files and `bin/server -check`.
 
-Run all remaining commands from the application root.
+Run the remaining project commands from the application root.
+`shnrq ready`, `shnrq rollout`, `shnrq supervise` and `shnrq failover` accept targets from any directory.
 
 ## Development commands
 
@@ -95,6 +96,185 @@ review changes to resources and `routes_gen.go` before using `shnrq wire`.
 `shnrq check` runs the same diagnostics, lists files requiring gofmt,
 then runs `go vet ./...` and `go test ./...`. A failure exits nonzero.
 Use `go test -race ./...` for an additional concurrency check.
+
+### Deployment check
+
+Build `shnrq` from the current checkout. The published v0.1.0-rc.1 kit
+predates this command. Run it from any directory against a running instance.
+
+```sh
+shnrq ready https://app.example.com
+shnrq ready -timeout 45s -successes 3 -host app.example.com \
+  -release build-42 -json http://127.0.0.1:8090
+```
+
+Each round requests `/healthz` and then `/readyz` from the supplied origin.
+Each probe must return HTTP 200, an application/json media type and the
+Shanraq body `{"status":"ok"}` within 1 KiB. Whitespace is allowed.
+Redirects fail the round. Each request has a two-second limit within
+the overall deadline. Any failure resets the streak. By default the
+command waits 500 ms between rounds and requires two consecutive passes
+within 30 seconds.
+
+Use `-host` for an HTTP virtual host. The URL still determines the network
+destination and TLS certificate name. Use `-release` to require a matching
+`X-Shanraq-Release` on both responses. See [building a labeled release](production.md#verify-a-release).
+
+With `-json`, a valid invocation prints one report on standard output.
+Use the exit code for automation. Zero indicates success. A timeout or
+interruption exits nonzero and writes a diagnostic to standard error.
+HTTP status zero means the last round had no response for that probe,
+including when a failed health check skipped readiness.
+
+```json
+{"ready":true,"attempts":2,"consecutive":2,"health_status":200,"readiness_status":200}
+```
+
+### Blue-green rollout
+
+Build the CLI from the current checkout. Keep both labeled instances
+running. The final URL must reach the front end that routes visitor
+requests. Use a trusted, absolute adapter path.
+
+```sh
+shnrq rollout -from v1 -to v2 -host app.example.com \
+  -current http://127.0.0.1:8091 -candidate http://127.0.0.1:8092 \
+  -switch /opt/shop/switch-route -smoke / -observe 30s -json \
+  https://app.example.com
+```
+
+`-timeout` controls the candidate startup checks (default 30s).
+`-observe` sets the post-switch observation window (default 30s).
+`-smoke` adds an optional read-only GET path that must return 2xx.
+The CLI connects directly to each origin and ignores proxy environment
+variables during rollout. The Host override applies to every check.
+
+Only `promoted` exits zero. With `-json` the report includes `outcome`,
+`from`, `to`, the number of attempted post-switch checks (`checks`) and,
+on failure, `failure` and any `recovery_failure`. Keep both releases running
+on errors. See the [adapter contract and local rehearsal](production.md#blue-green-deployment).
+
+### Canary rollout
+
+Use `-canary` with a `canary-v1` adapter to move requests in four stages.
+The following command uses the default thresholds.
+
+```sh
+shnrq rollout -canary -from v1 -to v2 -host app.example.com \
+  -current http://127.0.0.1:8091 -candidate http://127.0.0.1:8092 \
+  -switch /opt/shop/switch-route -smoke / -observe 30s \
+  -min-requests 20 -max-errors 1 -max-p95 500ms -json \
+  https://app.example.com
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `-observe` | Time **per stage**. Four 30s stages take at least two minutes. |
+| `-min-requests` | Minimum completed candidate requests in each stage, excluding probes. |
+| `-max-errors` | Maximum percentage of candidate requests that failed, from 0 to 100. |
+| `-max-p95` | Maximum 95th percentile latency, in millisecond resolution. |
+
+The CLI checks 5%, 25%, 50% and 100% in order. At 5%, 20 completed
+candidate requests typically require around 400 requests overall. Increase
+the observation window for low traffic. Insufficient data triggers recovery.
+The JSON report adds a `deployment_id` and a `stages` array with `percent`,
+`requests`, `errors` and `p95_ms` for each stage entered. Values describe the
+last sample. Zero counts may also mean a check failed before sampling.
+See [canary deployment](production.md#canary-deployment) for operational limits.
+
+### Adaptive rollout
+
+Use `-adaptive` with a `canary-v2` adapter. It enables all four canary
+stages and the existing absolute limits. With `-canary` alone the CLI
+continues to use the fixed windows and `canary-v1` protocol.
+
+```sh
+shnrq rollout -adaptive -from v1 -to v2 -host app.example.com \
+  -current http://127.0.0.1:8091 -candidate http://127.0.0.1:8092 \
+  -switch /opt/shop/switch-route -smoke / -observe 30s \
+  -max-p95-growth 25 -p95-slack 2ms -max-error-rise 0.5 -json \
+  https://app.example.com
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-max-p95-growth` | 25 | Allowed p95 increase as a percentage of the previous release's p95 |
+| `-p95-slack` | 2ms | Minimum allowance for timing noise, in whole milliseconds. Use 0 for a strict percentage |
+| `-max-error-rise` | 0.5 | Allowed increase in failure rate, in percentage points |
+
+The larger latency allowance applies. With a baseline of 100 ms, the
+candidate may take up to 125 ms. With a baseline of 1 ms, it may take
+up to 3 ms. The absolute `-max-p95` and `-max-errors` limits still apply.
+
+The JSON stage report adds `baseline` (previous release counts and p95),
+`baseline_stage` (traffic weight when sampled), `window` (standard,
+accelerated or extended) and `elapsed_ms`. A failure before sampling can
+leave baseline fields absent. See [adaptive delivery](production.md#adaptive-delivery)
+for timing, protocol details and rollback behavior.
+
+### Supervise a release
+
+Build the CLI from this checkout and use a trusted, labeled starter binary.
+Run the command in the application's working directory.
+
+```sh
+RELEASE_ID=v1 make release OUT=bin/blue
+shnrq supervise -host app.example.com -release v1 \
+  -listen 127.0.0.1:8091 -replicas 2 "$PWD/bin/blue"
+```
+
+The first line on stdout is the loopback origin. Check it in a second terminal
+with `shnrq ready -host app.example.com -release v1 http://127.0.0.1:8091`.
+Child output and JSON lifecycle events go to stderr.
+Both `supervise` and `failover` accept an optional `-cluster-file` before
+the positional arguments. Use a different absolute path per process.
+See [cluster reports](observability.md#cluster-reports) for examples.
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `-host` | Required | Production host and probe Host header |
+| `-release` | Required | Expected release on both probes |
+| `-listen` | `127.0.0.1:8091` | Numeric loopback or private address, port 0 for automatic allocation |
+| `-cert`, `-key`, `-ca` | None | Server chain, private key and gateway trust roots in PEM format. Required on private addresses |
+| `-replicas` | 2 | Local process slots, 1 to 32 |
+| `-interval` | 1s | Positive delay after each probe pair |
+| `-max-restarts` | 5 | Replacements per slot, 0 disables replacements |
+| `-backoff` | 1s | First retry delay, positive and at most 30s |
+
+See [replica recovery](production.md#replica-recovery) for admission,
+shutdown and recovery limits. Use a different port for each release.
+
+### Failover across hosts
+
+Build the CLI from this checkout. Start two supervisors for the same
+release on separate machines as shown in [host failover](production.md#host-failover).
+On each ingress host run a gateway behind the local reverse proxy.
+
+```sh
+shnrq failover -host app.example.com -release v1 \
+  -listen 127.0.0.1:8090 -interval 1s \
+  -cert gateway.pem -key gateway.key -ca nodes-ca.pem \
+  https://node-a.internal:8443 https://node-b.internal:8443
+```
+
+Supply 2 to 32 distinct origins without paths, credentials, queries or
+fragments. Use a numeric loopback listener (default `127.0.0.1:8090`).
+The gateway prints its origin on stdout. It logs node transitions as JSON
+on stderr. The default delay between checks is one second per node.
+The Host and release are required. Use all three PEM flags for HTTPS.
+
+For a local rehearsal, omit the certificate flags and use only HTTP on
+numeric loopback addresses. Run these commands in separate terminals.
+
+```sh
+shnrq supervise -host app.example.com -release v1 -listen 127.0.0.1:8091 "$PWD/bin/blue"
+shnrq supervise -host app.example.com -release v1 -listen 127.0.0.1:8092 "$PWD/bin/blue"
+shnrq failover -host app.example.com -release v1 http://127.0.0.1:8091 http://127.0.0.1:8092
+shnrq ready -host app.example.com -release v1 http://127.0.0.1:8090
+```
+
+Stop one supervisor and repeat the last check. Restart it at the same
+address and watch for the `node ready` event before stopping its peer.
 
 ### Registered routes
 

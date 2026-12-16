@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"shanraq.com/internal/sqltest"
+	"shanraq.com/postgres"
 	"shanraq.com/realtime"
 )
 
@@ -33,6 +34,26 @@ func TestLockOwnership(t *testing.T) {
 		if calls != i || ok != (i == 2) || !errors.Is(err, want) {
 			t.Fatalf("attempt %d: ok=%v err=%v calls=%d", i, ok, err, calls)
 		}
+	}
+}
+
+func TestOnceOnCluster(t *testing.T) {
+	ctx := t.Context()
+	if _, err := OnceOnCluster(ctx, nil, "shop", "key", 42, nil); err != ErrInvalid {
+		t.Fatal(err)
+	}
+	role := sqltest.Step{SQL: "pg_is_in_recovery", Row: []driver.Value{true}}
+	failure := errors.New("connection lost")
+	db := sqltest.Open(t, role, begin, role, sqltest.Step{SQL: "INSERT INTO shanraq.operation_keys"}, sqltest.Step{SQL: "COMMIT", Err: failure})
+	replica := sqltest.Open(t, sqltest.Step{SQL: role.SQL, Row: []driver.Value{false}})
+	cluster, err := postgres.NewCluster(postgres.ClusterConfig{ProbeTimeout: time.Second, RefreshInterval: time.Minute}, db, replica)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	applied, err := OnceOnCluster(ctx, cluster, "shop", "key", 42, func(*sql.Tx) error { calls++; return nil })
+	if applied || calls != 1 || !errors.Is(err, postgres.ErrCommitUnconfirmed) || !errors.Is(err, failure) {
+		t.Fatal(applied, calls, err)
 	}
 }
 

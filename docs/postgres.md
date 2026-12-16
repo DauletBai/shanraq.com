@@ -45,6 +45,92 @@ before raising the connection limit. Always propagate request contexts.
 Inside a transaction, use its repository for all operations to avoid
 waiting for another connection while holding one.
 
+## Primary discovery
+
+Use this opt-in path when an operator or a database service manages
+replication and promotion. Supply 2 to 32 distinct application-owned
+`*sql.DB` pools for the same database, each pinned to one server. Set
+connection and network timeouts in the driver and apply a separate pool
+budget to each server. The framework module has no driver dependency.
+
+```go
+cluster, err := postgres.NewCluster(postgres.ClusterConfig{
+    ProbeTimeout:    500 * time.Millisecond,
+    RefreshInterval: 2 * time.Second,
+}, nodeA, nodeB)
+if err != nil {
+    return err
+}
+// In a generated application, keep the release header on this route.
+mux.HandleFunc("GET /readyz", probe(observe.ReadyUntil(ctx, time.Second, cluster.Check)))
+```
+
+Use [cluster.Snapshot](observability.md#cluster-reports) to inspect the
+latest discovery, pool occupancy, primary changes and unconfirmed commits.
+Reading a snapshot does not trigger discovery or extend its cache lifetime.
+
+Replace the existing readiness registration. Keep liveness independent of
+the database. Share the cluster across requests. Use the request context
+for the transaction and all statements inside it.
+
+```go
+err := cluster.Transaction(ctx, func(tx *sql.Tx) error {
+    store := products.Postgres{DB: tx}
+    _, err := store.Create(ctx, input)
+    return err
+})
+```
+
+The first transaction discovers the primary. Concurrent callers share
+one parallel round. Successful and failed results expire after
+`RefreshInterval`. A readiness check starts a fresh round or joins the
+one in progress. Canceling a waiter leaves the shared checks running
+within their own timeout. Use a context-aware driver.
+
+Each discovery checks whether the server is outside recovery and the
+transaction is writable. The selected connection repeats that check
+**inside the transaction** before calling application code. A failed
+connection, begin or role check allows one new selection and setup
+attempt. Each discovery round and each setup has a separate
+`ProbeTimeout`. Give the request its own overall deadline. A callback
+keeps that deadline after setup and runs at most once per call.
+
+| Outcome | Application action |
+| --- | --- |
+| `postgres.ErrNoPrimary` | Report temporary unavailability. Check promotion, connectivity, read-only settings and pool capacity. |
+| `postgres.ErrMultiplePrimaries` | Stop writes. Have the operator isolate the old writer and verify cluster state before resuming. |
+| Callback error or panic | Shanraq requests rollback. The error or panic propagates. |
+| `postgres.ErrCommitUnconfirmed` | Inspect the underlying commit error and reconcile the operation by its durable key. Do not blindly resubmit a write. |
+
+Use `errors.Is` for these errors. A commit error can indicate a definite
+rejection or a lost acknowledgment. Shanraq preserves the driver error
+and never invokes the callback again after work starts. Keep commits,
+rollbacks and connection selection outside the callback. For a command
+that clients may retry, use [distributed.OnceOnCluster](distributed.md#commit-a-command-once).
+
+Discovery can only see reachable servers. It cannot establish consensus,
+prevent a partitioned writer from accepting writes or promote a standby.
+Fence the old primary before promotion. Select a replication policy
+that matches the application's tolerance for lost commits. A missing
+transaction on a lagging replica also means its operation key may be
+missing. Reconcile external effects independently. Components that take a
+single pool still use that pool until the application changes their wiring.
+
+### Rehearse a primary failure
+
+Run `make test-postgres-failover` with PostgreSQL 16 tools on PATH.
+The test uses a generated application with the existing test driver,
+private Unix sockets and disposable data directories. It takes a physical
+base backup, waits for a subsequent write to stream to the standby,
+interrupts a transaction, stops the old server, promotes the standby and
+checks for duplicate commands and partial writes. It then runs 16
+concurrent transactions. Only the test harness controls the servers.
+
+If the machine can run only one PostgreSQL instance at a time, use
+`SHANRAQ_SERIAL_STANDBY=1 make test-postgres-failover`. This exercises
+promotion from the backup and reconnects the same application. It skips
+concurrent streaming replication. Use the default mode in CI.
+
 ## Bound outstanding work
 
 A connection limit caps the number of open connections. Callers can still

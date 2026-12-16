@@ -13,7 +13,7 @@
     <li>Configure <code>DB_DRIVER</code> and <code>DATABASE_URL</code> for that database. Use the generated instructions for the runtime role, host settings and HTTPS. Build the application and initialize the first owner once with <code>-admin-init</code>, supplying the password through standard input.</li>
     <li>Check <code>/readyz</code>, sign in at <code>/admin/</code> as the owner and confirm the expected collections. Create a test seller and restart the staging app. The record should still be there.</li>
   </ol>
-  <p>Before delivery, you can replace the mark in <code>admin/mark.svg</code> and update <code>admin/brand.json</code>. Rebuild the application to apply those changes.</p>
+  <p>Before delivery, rehearse a <a href="/docs#production">deployment and rollback</a> with staging data. You can replace the mark in <code>admin/mark.svg</code> and update <code>admin/brand.json</code>. Rebuild the application to apply those changes.</p>
 </section>
 
 <section id="access">

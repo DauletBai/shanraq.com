@@ -50,7 +50,7 @@ func loadHTTP(lookup func(string) (string, bool)) (HTTP, error) {
 	if list, ok := lookup("HTTP_ALLOWED_HOSTS"); ok {
 		for entry := range strings.SplitSeq(list, ",") {
 			entry = strings.TrimSpace(entry)
-			if !validAuthority(entry) {
+			if !ValidAuthority(entry) {
 				return HTTP{}, errors.New("HTTP_ALLOWED_HOSTS: expected literal hosts with optional ports")
 			}
 			cfg.AllowedHosts = append(cfg.AllowedHosts, entry)
@@ -79,7 +79,9 @@ func validPort(port string) bool {
 	return err == nil && n > 0
 }
 
-func validAuthority(s string) bool {
+// ValidAuthority reports whether s is a literal host with an optional numeric
+// port, using the same rules as HTTP_ALLOWED_HOSTS.
+func ValidAuthority(s string) bool {
 	if host, port, err := net.SplitHostPort(s); err == nil {
 		return validPort(port) && validHost(host) && s == net.JoinHostPort(host, port)
 	}

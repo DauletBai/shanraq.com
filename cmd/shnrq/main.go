@@ -24,6 +24,10 @@ const usage = `Shanraq.com — Web Framework
   shnrq routes     List registered HTTP patterns without listening
   shnrq openapi    Print the versioned OpenAPI document as JSON
   shnrq check      Run doctor, formatting checks, go vet and tests
+  shnrq ready [flags] URL  Wait for a running application to pass both probes
+  shnrq rollout [flags] URL  Switch releases and roll back on failed verification
+  shnrq supervise [flags] BINARY  Route to healthy replicas of one release and recover failed processes
+  shnrq failover [flags] ORIGIN ORIGIN ...  Route one release across independent application hosts
   shnrq page SLUG  Create a public HTML page at /SLUG
   shnrq resource NAME FIELD:TYPE ...
   shnrq json NAME  Regenerate the typed JSON response encoder
@@ -47,6 +51,19 @@ func run(args []string) error {
 		if len(args) == 1 || len(args) == 2 && args[1] == "-json" {
 			return printVersion(os.Stdout, len(args) == 2)
 		}
+	case "ready", "rollout", "supervise", "failover":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if args[0] == "failover" {
+			return runFailover(ctx, args[1:], os.Stdout)
+		}
+		if args[0] == "supervise" {
+			return runSupervise(ctx, args[1:], os.Stdout)
+		}
+		if args[0] == "rollout" {
+			return runRollout(ctx, args[1:], os.Stdout)
+		}
+		return runReady(ctx, args[1:], os.Stdout)
 	case "dev", "doctor", "routes", "openapi", "check":
 		var addr string
 		if args[0] == "dev" {

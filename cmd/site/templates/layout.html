@@ -6,21 +6,14 @@
   <title>{{.Title}}</title>
   {{$guide := eq .Section "desktop" "admin"}}
   {{$studio := or $guide (eq .Section "studio" "waitlist")}}
-  {{if eq .Section "benchmarks"}}
-  <meta name="description" content="Compare Go HTTP servers across 21 rounds on Apple M2. Explore cold connections, missed starts and tail latency for HTTP/1.1 and HTTP/2 on Linux.">
-  {{else if eq .Section "store"}}
-  <meta name="description" content="Explore Shanraq Studio Desktop, Shanraq Admin, the free Go framework and forthcoming books.">
-  {{else if eq .Section "waitlist"}}
-  <meta name="description" content="Join the Shanraq Studio Desktop waitlist for launch pricing and supported platforms.">
-  {{else if eq .Section "desktop"}}
-  <meta name="description" content="Follow a marketplace project through Studio Desktop. Choose a starter, review a change, run checks and prepare a client handover.">
-  {{else if eq .Section "admin"}}
-  <meta name="description" content="Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery.">
-  {{else if eq .Section "studio"}}
-  <meta name="description" content="Preview Shanraq Studio, a commercial desktop workspace for Go developers. Explore project generation, optional AI assistance and Shanraq Admin for client applications.">
-  {{else}}
-  <meta name="description" content="Build APIs and server-rendered applications with Shanraq, a Go web framework with no third-party Go dependencies.">
-  {{end}}
+  {{with metadata .Section}}
+  <link rel="canonical" href="https://shanraq.com{{.Path}}">
+  <meta name="description" content="{{.Description}}">
+  <meta property="og:title" content="{{$.Title}}">
+  <meta property="og:description" content="{{.Description}}">
+  <meta property="og:url" content="https://shanraq.com{{.Path}}">
+  <meta property="og:type" content="website">
+  {{else}}<meta name="robots" content="noindex">{{end}}
   <link rel="icon" href="/assets/brand/shanraq.svg">
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/theme.css">
@@ -144,7 +137,7 @@
     <a href="/docs#security">HTTP security <span>CSRF · CSP · HSTS · TLS · headers · static files</span></a>
     <a href="/docs#validation">Validation <span>Rules · fields · translations · 422</span></a>
     <a href="/docs#views">Templates and pages <span>HTML · layouts · partials</span></a>
-    <a href="/docs#data">PostgreSQL <span>Resources · migrations · seeds · CRUD</span></a>
+    <a href="/docs#data">PostgreSQL <span>Resources · migrations · seeds · CRUD · primary discovery · failover</span></a>
     <a href="/docs#auth">Authentication <span>Sessions · roles · permissions · passwords · tokens · MFA · recovery · devices</span></a>
     <a href="/docs#jobs">Background jobs <span>Queues · scheduler · retries</span></a>
     <a href="/docs#production">Production readiness <span>Release · configuration · secrets · deployment · systemd · shutdown</span></a>
@@ -157,6 +150,13 @@
     <a href="/docs#notifications">Notifications <span>Email · inbox · SMTP · languages</span></a>
     <a href="/cli">CLI reference <span>dev · doctor · routes · check · new · page · resource · notification · wire · migrate · seed</span></a>
     <a href="/cli#version">CLI version <span>release · revision · build · platform · checksum</span></a>
+    <a href="/docs#cluster">Cluster reports <span>probe latency · replicas · PostgreSQL · incident detection</span></a>
+    <a href="/cli#ready">Deployment checks <span>shnrq ready · readiness · release ID</span></a>
+    <a href="/cli#rollout">Blue-green deployment <span>shnrq rollout · switch · automatic rollback</span></a>
+    <a href="/cli#canary">Canary deployment <span>progressive delivery · traffic split · error rate · p95</span></a>
+    <a href="/cli#adaptive">Adaptive deployment <span>shnrq rollout · baseline · latency regression · error rate</span></a>
+    <a href="/cli#recovery">Replica recovery <span>shnrq supervise · self-healing · load balancing · restart limits</span></a>
+    <a href="/cli#failover">Host failover <span>shnrq failover · high availability · nodes · mutual TLS</span></a>
     <a href="/examples">Examples <span>Code · routing · templates</span></a>
     <a href="/examples/catalog">Tea menu <span>Catalog · KZT · HTML</span></a>
     <a href="/store">Shanraq Store <span>Software · Books · Go · DMK Press</span></a>
