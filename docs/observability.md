@@ -250,7 +250,7 @@ version 1 counted raw GETs. Keep an operator copy of v1 before migrating.
 ### Offline kits
 
 To enable first-party downloads on the official site, put the six ZIPs from
-[the candidate release](https://github.com/DauletBai/shanraq.com/releases/tag/v0.1.0-rc.1)
+[the candidate release](https://github.com/DauletBai/shanraq.com/releases/tag/v0.1.0-rc.2)
 in a directory that the service can read but cannot modify. Set SITE_KIT_DIR
 to its absolute path alongside SITE_STATS_DIR. Run the site with -check
 before restarting. It verifies each archive against the SHA-256 digest in

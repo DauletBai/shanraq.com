@@ -15,12 +15,12 @@ import (
 type kit struct{ Name, Label, Sum string }
 
 var kits = []kit{
-	{"shanraq-v0.1.0-rc.1-darwin-amd64.zip", "macOS · Intel", "9ced4fb4336f4c6becd2292b70fed3522987f2414bdd923cf4b795c9a994f303"},
-	{"shanraq-v0.1.0-rc.1-darwin-arm64.zip", "macOS · Apple silicon", "540ca8057f3782df49250638427b1fb76102d08bf7d5ebc65df0e60090fa4c9e"},
-	{"shanraq-v0.1.0-rc.1-linux-amd64.zip", "Linux · x64", "152b3be93d6d4573fb0e1ee716ce0b0f459c1559fce1cb21529d53ef31127674"},
-	{"shanraq-v0.1.0-rc.1-linux-arm64.zip", "Linux · ARM64", "f9e22f95f18bc0e67b1d1122f337740d96b52aec707a5662d8588bd3d4da2305"},
-	{"shanraq-v0.1.0-rc.1-windows-amd64.zip", "Windows · x64", "cc7b19a6c670e87da8a3f3ad1a54366299f5adf585d5aa1f9fb87d5d1b3acb21"},
-	{"shanraq-v0.1.0-rc.1-windows-arm64.zip", "Windows · ARM64", "9478b01050abc8b770487abc789c1b15951056f77e1f81f97b441238c1ede8c4"},
+	{"shanraq-v0.1.0-rc.2-darwin-amd64.zip", "macOS · Intel", "c37715391a85d66ce444c5113cbec87481cbe048869e950d340501ee578f4407"},
+	{"shanraq-v0.1.0-rc.2-darwin-arm64.zip", "macOS · Apple silicon", "3e3071f109bf39083552a7197f1051f821d1e26d88a54d02a1ee727af6b416e4"},
+	{"shanraq-v0.1.0-rc.2-linux-amd64.zip", "Linux · x64", "27ccec8d05de9791d599f8f4035676ca69c9ee6b61dd5a9868592fb0c263f2fb"},
+	{"shanraq-v0.1.0-rc.2-linux-arm64.zip", "Linux · ARM64", "41a6e07ff74c2dea7c5de15af2d585d450c78a4d0de17a95e4579107103c32fa"},
+	{"shanraq-v0.1.0-rc.2-windows-amd64.zip", "Windows · x64", "f9f465d1239062b99c3d659b63b4dc3b52bc84850ea93add985a6a50955adeeb"},
+	{"shanraq-v0.1.0-rc.2-windows-arm64.zip", "Windows · ARM64", "c4c4cc64239bfb6c8ba72f75abfff64aa9b82bbe4e96f11e43d92e61b8efc998"},
 }
 
 // A mirror must contain exactly the expected bytes for every listed kit.

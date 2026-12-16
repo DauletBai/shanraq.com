@@ -15,7 +15,7 @@
     </div>
   </div>
 
-  <p class="bench-reports"><a href="/benchmarks" id="bench-current">Apple M2 · 16 Dec</a> · <a href="/benchmarks?sample=ci" id="bench-ci">Linux CI</a> · <a href="#linux-http2">Linux · HTTP/2 ↓</a></p>
+  <p class="bench-reports"><a href="/benchmarks" id="bench-current">Apple M2 · 16 Dec</a> · <a href="/benchmarks?sample=ci" id="bench-ci">Linux CI</a> · <a href="#html-rc2">RC2 · HTML ↓</a> · <a href="#linux-http2">Linux · HTTP/2 ↓</a></p>
   <details class="bench-archive"><summary>15 December archive · 42 rounds</summary>
     <p class="bench-reports"><a href="/benchmarks?sample=peak" id="bench-peak">All six runs</a> · <a href="/benchmarks?sample=latest" id="bench-latest">Runs 3–6</a> · <a href="/benchmarks?sample=m2-first" id="bench-m2-first">Run 1</a> · <a href="/benchmarks?sample=m2" id="bench-m2">Run 2</a></p>
     <p>On 15 December with eight workers on <code>GET /items/42</code>, Shanraq peaked at 106,370 requests/s (median 61,774) and Read at 118,839 (median 75,041).</p>
@@ -44,6 +44,26 @@
   </div>
 
   <div class="bench-meta" id="bench-meta"></div>
+  <section class="bench-panel network-results" id="html-rc2" aria-labelledby="html-title">
+    <h2 id="html-title">Public HTML in RC2</h2>
+    <p>16 December 2026 · Apple M2 · HTTP/1.1 loopback · 16 clients · Five runs per build</p>
+    <p>We tested the homepage, documentation and benchmarks with the same clients on eff5458 and the RC2 preview. The new handler renders these pages once and reuses the HTML. All 96,000 measured requests matched the reference bodies for their build.</p>
+    <div class="network-table" tabindex="0" role="region" aria-label="Warm public HTML throughput and tail latency">
+      <table>
+        <thead>
+          <tr><th scope="col">Metric</th><th scope="col">Before</th><th scope="col">RC2 preview</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Min req/s</th><td>2,188</td><td>7,887</td></tr>
+          <tr><th scope="row">Median req/s</th><td>2,263</td><td>8,534</td></tr>
+          <tr><th scope="row">Max req/s</th><td>2,618</td><td>11,297</td></tr>
+          <tr><th scope="row">Median p99 (ms)</th><td>22.11</td><td>4.69</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>In a separate cold test, building the handler and serving the first documentation request took 3.68 ms in RC2, up from 3.52 ms. These numbers describe local HTML traffic. The JSON charts above use different routes and workloads.</p>
+    <p><a class="more" href="https://github.com/DauletBai/shanraq.com/blob/v0.1.0-rc.2/docs/benchmarks/site-rc2.md">All runs and reproduction steps {{template "arrow"}}</a></p>
+  </section>
   <section class="bench-panel network-results" id="linux-http2" aria-labelledby="linux-title">
     <h2 id="linux-title">HTTP/2 stream contention on Linux</h2>
     <p>16 December 2026 · Direct TLS 1.3 · 32 workers · 3,000 scheduled requests/s</p>
