@@ -32,11 +32,16 @@ import (
 const testName = "shanraq-soak.test"
 
 type edgeOptions struct {
-	backend         string
-	pooled, noReuse bool
+	streams               int
+	streamStats, profiled bool
+	backend               string
+	pooled, noReuse       bool
 }
 
 type edgeInfo struct {
+	MaxStreams                              int    `json:",omitempty"`
+	StreamStats                             bool   `json:",omitempty"`
+	Profiled                                bool   `json:",omitempty"`
 	Upstream                                string `json:",omitempty"`
 	Pooled                                  bool
 	Backend, Platform, Go, Revision, Kernel string
@@ -87,6 +92,9 @@ func edgeCommand(args []string) error {
 	backend := f.String("backend", "read", "direct TLS handler or loopback proxy backend (direct, read or standard)")
 	noReuse := f.Bool("no-reuse", false, "open a new upstream connection per request for a control run")
 	unpooled := f.Bool("unpooled", false, "disable reuse of proxy copy buffers for a control run")
+	streams := f.Int("max-streams", 256, "HTTP/2 concurrent stream limit per connection (1–256)")
+	stats := f.Bool("stream-stats", false, "group handler durations by same-connection overlap at entry")
+	profiles := f.String("profile-dir", "", "new private directory for local CPU, mutex and block profiles")
 	ttl := f.Duration("ttl", 10*time.Minute, "maximum lifetime (up to 2 hours)")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -102,6 +110,9 @@ func edgeCommand(args []string) error {
 	if *backend == "direct" && (*unpooled || *noReuse) {
 		return errors.New("direct TLS has no upstream, remove -unpooled and -no-reuse")
 	}
+	if *streams < 1 || *streams > 256 {
+		return errors.New("-max-streams must be between 1 and 256")
+	}
 	pair, err := tls.LoadX509KeyPair(*cert, *key)
 	if err != nil {
 		return err
@@ -115,7 +126,13 @@ func edgeCommand(args []string) error {
 		return err
 	}
 	defer ln.Close()
-	return serveEdge(ctx, peerListener{ln, ip}, pair, edgeOptions{backend: *backend, pooled: *backend != "direct" && !*unpooled, noReuse: *noReuse})
+	opts := edgeOptions{backend: *backend, pooled: *backend != "direct" && !*unpooled, noReuse: *noReuse,
+		streams: *streams, streamStats: *stats, profiled: *profiles != ""}
+	run := func() error { return serveEdge(ctx, peerListener{ln, ip}, pair, opts) }
+	if opts.profiled {
+		return profileEdge(*profiles, run)
+	}
+	return run()
 }
 
 func validBackend(name string) bool {
@@ -192,8 +209,12 @@ func serveFrontend(ctx context.Context, ln net.Listener, pair tls.Certificate, o
 	}
 	kernel, _ := os.ReadFile("/proc/sys/kernel/osrelease")
 	info := edgeInfo{
+		MaxStreams: opts.streams, StreamStats: opts.streamStats, Profiled: opts.profiled,
 		Upstream: upstream, Pooled: opts.pooled, Backend: opts.backend, Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		Go: runtime.Version(), Revision: revision(), Kernel: strings.TrimSpace(string(kernel)),
+	}
+	if info.MaxStreams == 0 {
+		info.MaxStreams = 256
 	}
 	if opts.noReuse {
 		info.Upstream = "close"
@@ -201,16 +222,23 @@ func serveFrontend(ctx context.Context, ln net.Listener, pair tls.Certificate, o
 	sample := sampler()
 	var mu sync.Mutex
 	var probe concurrencyProbe
+	if opts.streamStats {
+		probe.timings = new(handlerTimings)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /_soak/sample", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		v := sample()
+		if probe.timings != nil {
+			v.Handlers = probe.timings.take()
+			v.ServerCPU = processCPU()
+		}
+		v.PeakPerConn = probe.peak.Swap(0)
 		mu.Unlock()
 		// Independent clocks cannot establish per-request GC overlap.
 		v.Ends = nil
 		v.TCP = readTCP()
 		v.UpstreamDials = dials.Load()
-		v.PeakPerConn = probe.peak.Swap(0)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(reading{info, v})
 	})
@@ -221,7 +249,7 @@ func serveFrontend(ctx context.Context, ln net.Listener, pair tls.Certificate, o
 	srv := shanraq.NewServer(mux)
 	srv.ConnContext = probe.connection
 	srv.Protocols = protocols
-	srv.HTTP2 = &http.HTTP2Config{MaxConcurrentStreams: 256}
+	srv.HTTP2 = &http.HTTP2Config{MaxConcurrentStreams: info.MaxStreams}
 	srv.ReadTimeout = 0
 	srv.WriteTimeout = 10 * time.Second
 	srv.IdleTimeout = 15 * time.Second

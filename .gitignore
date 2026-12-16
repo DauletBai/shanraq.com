@@ -9,6 +9,7 @@ bin/
 # Go build outputs
 *.test
 *.out
+*.pprof
 
 # IDE and editor files
 .idea/

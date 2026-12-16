@@ -30,6 +30,9 @@ func replay(path string, out io.Writer) error {
 		return errors.New("missing TLS connection metadata")
 	}
 	direct := r.Edge != nil && r.Edge.Backend == "direct"
+	if e := r.Edge; e != nil && (e.MaxStreams < 0 || e.MaxStreams > 256 || (e.StreamStats && e.MaxStreams == 0)) {
+		return errors.New("invalid HTTP/2 stream limit")
+	}
 	if direct && (r.Edge.Pooled || r.Edge.Upstream != "" || r.Warmup.UpstreamDials != 0) {
 		return errors.New("direct TLS report contains proxy metadata")
 	}
@@ -39,6 +42,9 @@ func replay(path string, out io.Writer) error {
 		}
 	}
 	for _, w := range r.Windows {
+		if (r.Edge != nil && r.Edge.StreamStats) != (w.Handlers != nil) || w.ServerCPUUS < 0 {
+			return errors.New("invalid handler statistics")
+		}
 		if direct && w.UpstreamDials != 0 {
 			return errors.New("direct TLS report contains upstream connections")
 		}
@@ -128,6 +134,7 @@ func (r report) summary(out io.Writer) {
 		if peakConn > 0 {
 			fmt.Fprintf(out, "Peak concurrent handlers on one connection: %d\n", peakConn)
 		}
+		r.streamSummary(out)
 		if r.Edge.Upstream != "" {
 			fmt.Fprintf(out, "Upstream %s, %d new connections during measured windows\n", r.Edge.Upstream, dials)
 		}

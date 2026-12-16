@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"sync/atomic"
+	"time"
 )
 
 func (cfg config) major() int {
@@ -51,9 +52,12 @@ func (cfg config) opener(addr string, dial func(context.Context) (net.Conn, erro
 
 type activeKey struct{}
 
-// Count overlapping proxy handlers on one physical connection. The
+// Count overlapping handlers on one physical connection. The
 // sampling endpoint is separate and never enters this handler.
-type concurrencyProbe struct{ peak atomic.Int64 }
+type concurrencyProbe struct {
+	peak    atomic.Int64
+	timings *handlerTimings
+}
 
 func (*concurrencyProbe) connection(ctx context.Context, _ net.Conn) context.Context {
 	return context.WithValue(ctx, activeKey{}, new(atomic.Int64))
@@ -68,6 +72,12 @@ func (p *concurrencyProbe) wrap(next http.Handler) http.Handler {
 			if p.peak.CompareAndSwap(old, n) {
 				break
 			}
+		}
+		if p.timings != nil {
+			start := time.Now()
+			next.ServeHTTP(w, r)
+			p.timings.record(n, time.Since(start))
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

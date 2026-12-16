@@ -27,10 +27,12 @@ const textSize = 32 << 10
 
 // Only the child samples the runtime. The generator has its own heap and GC.
 type snapshot struct {
-	PeakPerConn           int64     `json:",omitempty"`
-	UpstreamDials         uint64    `json:",omitempty"`
-	TCP                   *tcpStats `json:",omitempty"`
-	Remote                bool      `json:"-"`
+	Handlers              *handlerStats `json:",omitempty"`
+	ServerCPU             time.Duration `json:",omitempty"`
+	PeakPerConn           int64         `json:",omitempty"`
+	UpstreamDials         uint64        `json:",omitempty"`
+	TCP                   *tcpStats     `json:",omitempty"`
+	Remote                bool          `json:"-"`
 	Scheduler             observe.SchedulerStats
 	Procs                 int
 	At                    int64

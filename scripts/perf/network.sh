@@ -22,7 +22,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
 
 for backend in standard read direct; do
   "$tmp/soak" edge -listen 127.0.0.1:0 -peer 127.0.0.1 -backend "$backend" -ttl 2m \
-    -cert "$tmp/cert.pem" -key "$tmp/key.pem" > "$tmp/$backend.log" &
+    -stream-stats -max-streams 8 -cert "$tmp/cert.pem" -key "$tmp/key.pem" > "$tmp/$backend.log" &
   pid=$!
   addr=
   for _ in {1..100}; do
@@ -53,6 +53,10 @@ for backend in standard read direct; do
     grep -Fq "Server allocations per verified request" "$tmp/replay.txt"
     grep -Fq "by largest component" "$tmp/replay.txt"
     grep -Fq "≥2 ms or missed" "$tmp/replay.txt"
+    grep -Fq "Handler overlap at entry" "$tmp/replay.txt"
+    if [[ "$protocol" == h2 ]]; then
+      grep -Fq "HTTP/2 limit 8 streams" "$tmp/replay.txt"
+    fi
     if [[ "$backend" == direct ]]; then
       grep -Fq "TLS 1.3 direct backend" "$tmp/replay.txt"
     else
