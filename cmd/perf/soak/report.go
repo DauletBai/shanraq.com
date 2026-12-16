@@ -32,9 +32,11 @@ type report struct {
 }
 
 type window struct {
-	PeakPerConn                          int64     `json:",omitempty"`
-	UpstreamDials                        uint64    `json:",omitempty"`
-	TCP                                  *tcpStats `json:",omitempty"`
+	Tail                                 *tailStats `json:",omitempty"`
+	ClientCPUUS                          float64    `json:",omitempty"`
+	PeakPerConn                          int64      `json:",omitempty"`
+	UpstreamDials                        uint64     `json:",omitempty"`
+	TCP                                  *tcpStats  `json:",omitempty"`
 	ClientScheduler, ServerScheduler     observe.SchedulerStats
 	AnalysisUS                           float64
 	BoundarySlots, BoundaryMissed        int
@@ -50,6 +52,32 @@ type window struct {
 	PauseUS                              float64
 	WithGCEnd, Slow, SlowWithGCEnd       int
 	HistoryTruncated                     bool
+}
+
+// Classify verified transfers taking at least 2 ms from scheduled start
+// by their largest component. MissedBusy counts skipped slots whose
+// previous request alone occupied the worker past the cutoff.
+type tailStats struct {
+	Busy, Dispatch, RTT, MissedBusy int
+}
+
+func (t *tailStats) record(busy, lag, rtt time.Duration) {
+	dispatch := lag - busy
+	switch {
+	case rtt >= max(busy, dispatch):
+		t.RTT++
+	case busy >= dispatch:
+		t.Busy++
+	default:
+		t.Dispatch++
+	}
+}
+
+func (t *tailStats) add(x tailStats) {
+	t.Busy += x.Busy
+	t.Dispatch += x.Dispatch
+	t.RTT += x.RTT
+	t.MissedBusy += x.MissedBusy
 }
 
 // All latency fields are in microseconds. Empty groups have zero values.
@@ -190,6 +218,12 @@ func (cfg config) summarize(b *batch, before, after snapshot) window {
 		}
 	}
 	result.Total = quantiles(data)
+	if len(b.tails) != 0 {
+		result.Tail = new(tailStats)
+		for _, t := range b.tails {
+			result.Tail.add(t)
+		}
+	}
 	data = data[:0]
 	for _, x := range b.slots {
 		if x.lag < maxLag {

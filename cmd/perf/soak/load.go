@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"runtime"
 	"sync"
 	"time"
 
@@ -35,9 +36,10 @@ var (
 
 type client struct {
 	net.Conn
-	cc     *http.ClientConn
-	reader *bufio.Reader
-	buf    []byte
+	cc       *http.ClientConn
+	reader   *bufio.Reader
+	buf      []byte
+	finished time.Time // Last verified completion on this worker, including prior windows.
 }
 
 func rawOpener(dial func(context.Context) (net.Conn, error)) func(context.Context) (client, error) {
@@ -121,6 +123,7 @@ type transfer struct{ lag, rtt time.Duration }
 type batch struct {
 	start   time.Time
 	slots   []transfer
+	tails   []tailStats     // One writer per worker.
 	scratch []time.Duration // Used only by the collector.
 	done    sync.WaitGroup
 }
@@ -129,7 +132,20 @@ func (cfg config) due(i int) time.Duration {
 	return time.Duration(int64(i) * int64(time.Second) / int64(cfg.Rate))
 }
 
-func (cfg config) send(ctx context.Context, c client, w int, b *batch) error {
+// Keep the original absolute arrival time. Yield to other runnable work
+// during the optional final interval instead of dispatching early.
+func (cfg config) waitUntil(due time.Time) time.Time {
+	time.Sleep(time.Until(due) - cfg.Lead)
+	now := time.Now()
+	for now.Before(due) {
+		runtime.Gosched()
+		now = time.Now()
+	}
+	return now
+}
+
+func (cfg config) send(ctx context.Context, c *client, w int, b *batch) error {
+	var tail tailStats
 	until := b.start.Add(interval + 5*time.Second)
 	if c.cc != nil {
 		// A socket deadline would interrupt unrelated HTTP/2 streams.
@@ -144,19 +160,31 @@ func (cfg config) send(ctx context.Context, c client, w int, b *batch) error {
 			return err
 		}
 		due := b.start.Add(cfg.due(i))
-		time.Sleep(time.Until(due))
-		start := time.Now()
+		start := cfg.waitUntil(due)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		lag := start.Sub(due)
 		// Never move later arrivals forward or build an unbounded backlog.
 		if lag >= maxLag {
 			b.slots[i] = transfer{lag: lag}
+			if c.finished.Sub(due) >= maxLag {
+				tail.MissedBusy++
+			}
 			continue
 		}
-		if err := cfg.request(ctx, c, i); err != nil {
+		if err := cfg.request(ctx, *c, i); err != nil {
 			return err
 		}
-		b.slots[i] = transfer{lag, time.Since(start)}
+		done := time.Now()
+		rtt := done.Sub(start)
+		b.slots[i] = transfer{lag, rtt}
+		if lag+rtt >= 2*time.Millisecond {
+			tail.record(max(0, c.finished.Sub(due)), lag, rtt)
+		}
+		c.finished = done
 	}
+	b.tails[w] = tail
 	return nil
 }
 
@@ -232,7 +260,7 @@ func (cfg config) runLoad(parent context.Context, open func(context.Context) (cl
 		jobs[w] = ch
 		workers.Go(func() {
 			for b := range ch {
-				if err := cfg.send(ctx, c, w, b); err != nil {
+				if err := cfg.send(ctx, &c, w, b); err != nil {
 					cancel(err)
 				}
 				b.done.Done()
@@ -247,6 +275,7 @@ func (cfg config) runLoad(parent context.Context, open func(context.Context) (cl
 	for i := range ring {
 		ring[i].scratch = scratch
 		ring[i].slots = make([]transfer, size)
+		ring[i].tails = make([]tailStats, cfg.Workers)
 	}
 	before, err := sample()
 	if err != nil {
@@ -255,6 +284,7 @@ func (cfg config) runLoad(parent context.Context, open func(context.Context) (cl
 	report.ServerProcs = before.Procs
 	var probe observe.SchedulerProbe
 	probe.Sample()
+	cpu := processCPU()
 	origin := time.Now().Add(20 * time.Millisecond)
 	queue := func(n int) {
 		b := &ring[n%len(ring)]
@@ -280,6 +310,7 @@ func (cfg config) runLoad(parent context.Context, open func(context.Context) (cl
 			return fmt.Errorf("server counters reset during measurement")
 		}
 		clientStats := probe.Sample()
+		nextCPU := processCPU()
 		if n+2 <= cfg.Windows {
 			queue(n + 2)
 		}
@@ -287,6 +318,10 @@ func (cfg config) runLoad(parent context.Context, open func(context.Context) (cl
 		result := cfg.summarize(b, before, after)
 		result.AnalysisUS = micros(time.Since(analysisStart))
 		result.ClientScheduler = clientStats
+		if cpu >= 0 && nextCPU >= cpu {
+			result.ClientCPUUS = micros(nextCPU - cpu)
+		}
+		cpu = nextCPU
 		result.ServerScheduler = after.Scheduler
 		if n == 0 {
 			report.Warmup = result

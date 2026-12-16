@@ -1,10 +1,87 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestPacingBounds(t *testing.T) {
+	cfg := config{Workers: 1, Rate: 100, Windows: 1}
+	for _, lead := range []time.Duration{-1, 0, 250 * time.Microsecond, time.Millisecond, time.Millisecond + 1} {
+		cfg.Lead = lead
+		want := lead >= 0 && lead <= time.Millisecond
+		if (cfg.validate() == nil) != want {
+			t.Fatalf("unexpected validation for %s", lead)
+		}
+		if want {
+			due := time.Now().Add(lead)
+			if cfg.waitUntil(due).Before(due) {
+				t.Fatalf("early dispatch with lead %s", lead)
+			}
+		}
+	}
+}
+
+func TestPacedMissesAcrossWindows(t *testing.T) {
+	cfg := config{Workers: 1, Rate: 1000, Windows: 1, Lead: time.Millisecond}
+	conn, peer := net.Pipe()
+	defer conn.Close()
+	defer peer.Close()
+	b := batch{start: time.Now().Add(-time.Second), slots: make([]transfer, 3), tails: make([]tailStats, 1)}
+	c := client{Conn: conn, finished: b.start.Add(maxLag + time.Millisecond)}
+	for _, want := range []int{2, 0} {
+		if err := cfg.send(t.Context(), &c, 0, &b); err != nil {
+			t.Fatal(err)
+		}
+		w := cfg.summarize(&b, snapshot{}, snapshot{})
+		if w.Missed != 3 || w.Verified != 0 || *w.Tail != (tailStats{MissedBusy: want}) {
+			t.Fatalf("unexpected skipped slots %+v", w)
+		}
+		b.start = b.start.Add(time.Second / 2)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := cfg.send(ctx, &c, 0, &b); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled worker returned %v", err)
+	}
+}
+
+func TestTailReplay(t *testing.T) {
+	var stats tailStats
+	stats.record(1500, 1800, 300)
+	stats.record(500, 1800, 300)
+	stats.record(0, 1000, 1000)
+	stats.record(500, 1000, 1700)
+	if stats != (tailStats{Busy: 1, Dispatch: 1, RTT: 2}) {
+		t.Fatal(stats)
+	}
+	path := filepath.Join(t.TempDir(), "pacing.json")
+	r := report{Config: config{Workers: 1, Rate: 1, Windows: 1, Lead: time.Millisecond},
+		Warmup:  window{Tail: &tailStats{Busy: 5}, ClientCPUUS: 100},
+		Windows: []window{{Verified: 4, Missed: 1, Tail: &stats, ClientCPUUS: 7500000}}}
+	if err := save(path, r); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := replay(path, &out); err != nil || !strings.Contains(out.String(), "worker busy 1, dispatch 1, RTT 2") ||
+		!strings.Contains(out.String(), "Generator CPU 1.500") {
+		t.Fatalf("%v %s", err, out.String())
+	}
+	for _, invalid := range []*tailStats{nil, {RTT: 5}, {Dispatch: -1}, {MissedBusy: 2}} {
+		r.Windows[0].Tail = invalid
+		if err := save(path, r); err != nil {
+			t.Fatal(err)
+		}
+		if replay(path, &out) == nil {
+			t.Fatalf("accepted invalid tail %+v", invalid)
+		}
+	}
+}
 
 func TestBoundaryMisses(t *testing.T) {
 	cfg := config{Rate: 100, Workers: 1}

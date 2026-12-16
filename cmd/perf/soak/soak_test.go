@@ -104,8 +104,8 @@ func TestMissedSlotsAreNotSent(t *testing.T) {
 	defer conn.Close()
 	defer peer.Close()
 	cfg := config{Rate: 1000, Workers: 1}
-	b := &batch{start: time.Now().Add(-time.Second), slots: make([]transfer, 3)}
-	if err := cfg.send(t.Context(), client{Conn: conn}, 0, b); err != nil {
+	b := &batch{start: time.Now().Add(-time.Second), slots: make([]transfer, 3), tails: make([]tailStats, 1)}
+	if err := cfg.send(t.Context(), &client{Conn: conn}, 0, b); err != nil {
 		t.Fatal(err)
 	}
 	if w := cfg.summarize(b, snapshot{}, snapshot{}); w.Missed != 3 {

@@ -39,6 +39,9 @@ for backend in standard read direct; do
     resumed=7
     if [[ "$protocol" == h2 ]]; then
       args+=(-connections 2)
+      if [[ "$backend" == direct ]]; then
+        args+=(-lead 250us)
+      fi
       path="bin/perf/network-$backend-h2.json"
       expected="HTTP/2"
       resumed=1
@@ -51,6 +54,10 @@ for backend in standard read direct; do
     grep -Fq "TLS handshake" "$tmp/replay.txt"
     grep -Fq "$resumed resumed" "$tmp/replay.txt"
     grep -Fq "Server allocations per verified request" "$tmp/replay.txt"
+    grep -Fq "by largest component" "$tmp/replay.txt"
+    if [[ "$backend" == direct && "$protocol" == h2 ]]; then
+      grep -Fq "Generator lead 250µs" "$tmp/replay.txt"
+    fi
     if [[ "$backend" == direct ]]; then
       grep -Fq "TLS 1.3 direct backend" "$tmp/replay.txt"
     else

@@ -45,6 +45,14 @@ func replay(path string, out io.Writer) error {
 		if w.Missed < 0 || w.Verified < 0 || w.Verified != r.Config.Rate*int(interval/time.Second)-w.Missed {
 			return errors.New("scheduled request count mismatch")
 		}
+		if t := w.Tail; t != nil {
+			if min(t.Busy, t.Dispatch, t.RTT, t.MissedBusy) < 0 || t.MissedBusy > w.Missed ||
+				t.Busy > w.Verified || t.Dispatch > w.Verified-t.Busy || t.RTT > w.Verified-t.Busy-t.Dispatch {
+				return errors.New("invalid tail counts")
+			}
+		} else if r.Config.Lead != 0 {
+			return errors.New("missing tail counts")
+		}
 	}
 	r.summary(out)
 	return nil
@@ -60,12 +68,24 @@ func (r report) summary(out io.Writer) {
 	var worst, peak int
 	var maxRTT, pause float64
 	var p99, p999, rtt []float64
+	var lag999, rtt999 []float64
+	var tail tailStats
+	var cpu float64
+	var tails, cpuSamples int
 	var truncated bool
 	var tcp tcpStats
 	var dials, allocated, objects uint64
 	var peakConn int64
 	samples := 0
 	for i, w := range r.Windows {
+		if w.Tail != nil {
+			tail.add(*w.Tail)
+			tails++
+		}
+		if w.ClientCPUUS > 0 {
+			cpu += w.ClientCPUUS
+			cpuSamples++
+		}
 		peakConn = max(peakConn, w.PeakPerConn)
 		dials += w.UpstreamDials
 		allocated += w.AllocatedBytes
@@ -85,6 +105,8 @@ func (r report) summary(out io.Writer) {
 			p99 = append(p99, w.Total.P99)
 			p999 = append(p999, w.Total.P999)
 			rtt = append(rtt, w.RTT.P99)
+			lag999 = append(lag999, w.Lag.P999)
+			rtt999 = append(rtt999, w.RTT.P999)
 			if peak == 0 || w.Total.P99 > r.Windows[peak-1].Total.P99 {
 				peak = i + 1
 			}
@@ -135,6 +157,15 @@ func (r report) summary(out io.Writer) {
 		w := r.Windows[peak-1]
 		fmt.Fprintf(out, "Worst scheduled p99 %.1f µs in window %d (lag p99 %.1f µs, RTT p99 %.1f µs, %d missed)\n", w.Total.P99, peak, w.Lag.P99, w.RTT.P99, w.Missed)
 		fmt.Fprintf(out, "Slowest RTT %.1f µs in window %d\n", maxRTT, worst)
+	}
+	if tails == len(r.Windows) {
+		fmt.Fprintf(out, "Generator lead %s, verified ≥2 ms by largest component: worker busy %d, dispatch %d, RTT %d, busy at cutoff %d of %d missed\n", r.Config.Lead, tail.Busy, tail.Dispatch, tail.RTT, tail.MissedBusy, missed)
+		if len(lag999) > 0 {
+			fmt.Fprintf(out, "Median window lag p99.9 %.1f µs, RTT p99.9 %.1f µs\n", median(lag999), median(rtt999))
+		}
+	}
+	if cpuSamples == len(r.Windows) {
+		fmt.Fprintf(out, "Generator CPU %.3f seconds per scheduled second\n", cpu/(float64(cpuSamples)*micros(interval)))
 	}
 	if verified > 0 && objects > 0 {
 		fmt.Fprintf(out, "Server allocations per verified request %.1f bytes, %.2f objects\n", float64(allocated)/float64(verified), float64(objects)/float64(verified))
