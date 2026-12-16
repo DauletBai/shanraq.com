@@ -50,7 +50,7 @@ func replay(path string, out io.Writer) error {
 				t.Busy > w.Verified || t.Dispatch > w.Verified-t.Busy || t.RTT > w.Verified-t.Busy-t.Dispatch {
 				return errors.New("invalid tail counts")
 			}
-		} else if r.Config.Lead != 0 {
+		} else if r.Config.Lead != 0 || r.Config.Nanosleep {
 			return errors.New("missing tail counts")
 		}
 	}
@@ -159,6 +159,9 @@ func (r report) summary(out io.Writer) {
 		fmt.Fprintf(out, "Slowest RTT %.1f µs in window %d\n", maxRTT, worst)
 	}
 	if tails == len(r.Windows) {
+		if r.Config.Nanosleep {
+			fmt.Fprintln(out, "Generator timer Linux nanosleep")
+		}
 		fmt.Fprintf(out, "Generator lead %s, verified ≥2 ms by largest component: worker busy %d, dispatch %d, RTT %d, busy at cutoff %d of %d missed\n", r.Config.Lead, tail.Busy, tail.Dispatch, tail.RTT, tail.MissedBusy, missed)
 		if len(lag999) > 0 {
 			fmt.Fprintf(out, "Median window lag p99.9 %.1f µs, RTT p99.9 %.1f µs\n", median(lag999), median(rtt999))

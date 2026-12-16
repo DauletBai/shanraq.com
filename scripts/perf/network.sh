@@ -41,6 +41,8 @@ for backend in standard read direct; do
       args+=(-connections 2)
       if [[ "$backend" == direct ]]; then
         args+=(-lead 250us)
+      elif [[ "$backend" == read && "$(uname -s)" == Linux ]]; then
+        args+=(-nanosleep)
       fi
       path="bin/perf/network-$backend-h2.json"
       expected="HTTP/2"
@@ -57,6 +59,8 @@ for backend in standard read direct; do
     grep -Fq "by largest component" "$tmp/replay.txt"
     if [[ "$backend" == direct && "$protocol" == h2 ]]; then
       grep -Fq "Generator lead 250µs" "$tmp/replay.txt"
+    elif [[ "$backend" == read && "$protocol" == h2 && "$(uname -s)" == Linux ]]; then
+      grep -Fq "Generator timer Linux nanosleep" "$tmp/replay.txt"
     fi
     if [[ "$backend" == direct ]]; then
       grep -Fq "TLS 1.3 direct backend" "$tmp/replay.txt"

@@ -17,6 +17,7 @@ import (
 )
 
 type config struct {
+	Nanosleep              bool          `json:",omitempty"`
 	Lead                   time.Duration `json:",omitempty"`
 	Protocol               string        `json:",omitempty"`
 	Connections            int           `json:",omitempty"`
@@ -33,6 +34,9 @@ func (cfg config) sockets() int {
 }
 
 func (cfg config) validate() error {
+	if cfg.Nanosleep && (cfg.Lead != 0 || cfg.Workers > 32) {
+		return errors.New("-nanosleep requires -lead 0 and at most 32 workers")
+	}
 	if cfg.Lead < 0 || cfg.Lead > time.Millisecond {
 		return errors.New("-lead must be between 0 and 1ms")
 	}
@@ -95,6 +99,7 @@ func run() error {
 	flag.StringVar(&cfg.Protocol, "protocol", "", "private TLS comparison using h1 or h2 (default raw HTTP/1.1)")
 	flag.IntVar(&cfg.Connections, "connections", 0, "HTTP/2 data connections (default one)")
 	flag.DurationVar(&cfg.Lead, "lead", 0, "wake workers early and yield until due (0 to 1ms, costs generator CPU)")
+	flag.BoolVar(&cfg.Nanosleep, "nanosleep", false, "use Linux nanosleep instead of Go timers (up to 32 workers)")
 	flag.IntVar(&cfg.Rate, "rate", 20000, "scheduled requests per second")
 	flag.IntVar(&cfg.Workers, "workers", 128, "concurrent request workers")
 	flag.IntVar(&cfg.Windows, "windows", 60, "measured five-second windows after one warmup window")
@@ -116,6 +121,9 @@ func run() error {
 	}
 	if err := cfg.validate(); err != nil {
 		return err
+	}
+	if cfg.Nanosleep && runtime.GOOS != "linux" {
+		return errLinuxTimer
 	}
 	r := report{
 		Config: cfg, Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH,

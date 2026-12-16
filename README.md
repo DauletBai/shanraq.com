@@ -297,7 +297,10 @@ to measure scheduled JSON requests, including missed starts and tail latency.
 Run `make perf-network` to check HTTP/1.1 and HTTP/2 on loopback with
 direct TLS and both reverse proxy backends. See [HTTP/2 multiplexing](docs/performance.md#stage-xx-http2-and-multiplexing)
 for the cost of sharing sockets and [direct TLS measurements](docs/performance.md#stage-xxi-direct-tls-and-memory)
-for allocations and tail latency. Use [RunTLS or ServeTLS](docs/production.md#https-and-http2)
+for allocations and tail latency. The [HTTP/2 scheduling experiment](docs/performance.md#stage-xxii-http2-tail-latency-and-scheduling)
+separates worker backlog, dispatch delay and HTTP round trips. Compare
+missed starts and generator CPU before choosing an early wakeup time.
+Use [RunTLS or ServeTLS](docs/production.md#https-and-http2)
 to serve HTTPS directly. Follow the [two-host Linux guide](docs/performance.md#stage-xviii-linux-network-and-production-benchmarking)
 to move the load generator onto a separate private machine and compare
 first connections, warm throughput, missed starts and TCP retransmissions.

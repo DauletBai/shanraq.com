@@ -1775,6 +1775,125 @@ your deployment requirements, then repeat with representative traffic,
 more windows and a randomized order. The benchmark controls the client
 pool. The application does not impose that socket count on callers.
 
+## Stage XXII HTTP/2 tail latency and scheduling
+
+A request due at 10 ms starts at 11.5 ms and finishes at 12.1 ms.
+Its scheduled latency is 2.1 ms. Only 0.6 ms elapsed during the HTTP
+exchange. To understand the other 1.5 ms, check when that worker
+finished its previous request.
+
+The generator keeps the last verified completion for each worker across
+five-second windows. For every verified request taking at least 2 ms
+from its scheduled start, it counts the largest of three components.
+
+| Report field | Component |
+| --- | --- |
+| `Tail.Busy` | Time from the scheduled start until the worker completed an earlier request, or zero if free |
+| `Tail.Dispatch` | Remaining start delay, including timer wakeup, scheduling and generator bookkeeping |
+| `Tail.RTT` | Time from dispatch through response verification, including client queueing, transport and server work |
+
+The components add up for each individual request. Ties favor RTT,
+then busy time. These counts describe where time elapsed. They cannot
+identify an OS or server cause on their own. Read lag and RTT percentiles
+separately because their ranks can refer to different requests.
+
+Starts at least 10 ms late remain missed and never enter the percentiles
+or the three verified counts. `Tail.MissedBusy` counts the subset whose
+worker was still occupied at the cutoff. To count all scheduled requests
+that failed to finish in under 2 ms, add the three verified counts and
+all missed starts once.
+
+### Reproduce the scheduling comparison
+
+Start a fresh [direct TLS server](#stage-xxi-direct-tls-and-memory)
+for each run. On the other host use the same command with `-lead 0`,
+`-lead 250us` and `-lead 1ms`, writing a different file each time.
+
+```sh
+GOMAXPROCS=2 ./soak -connect 10.44.0.1:9443 -cert cert.pem \
+  -json -workers 32 -rate 6000 -windows 2 -protocol h2 -connections 4 \
+  -lead 250us -out lead-250us-01.json
+./soak -report lead-250us-01.json
+```
+
+By default workers sleep until the scheduled time. A positive lead
+wakes each worker up to 1 ms early. It yields with `runtime.Gosched`
+and checks the monotonic clock until due. The worker never sends early
+or retries a missed slot. Concurrent workers can keep multiple cores
+busy. On Linux and macOS, `ClientCPUUS` measures process user and system
+CPU time between samples, including report processing that overlaps
+the next window. Divide by scheduled time to estimate the number of
+cores used. Older reports lack this breakdown. The server configuration
+and public throughput benchmark are unchanged.
+
+On a Linux generator, try `-nanosleep` with the default zero lead.
+This uses a blocking system call and recomputes the remaining time after
+an interruption. Each sleeping worker can occupy an OS thread, so the
+option accepts at most 32 workers. The default Go timer has no such
+thread cost. Reports from Linux can be replayed on any supported OS.
+The network smoke test exercises different timers to check correctness.
+Use identical timer settings when comparing server implementations.
+
+### Linux measurements on 16 December 2026
+
+The [stage XXI test environment](#stage-xxi-direct-tls-and-memory)
+used two Linux arm64 guests on one Apple M2, each with two vCPUs and
+512 MiB RAM. We repeated that setup with Go 1.27.5, a private virtio
+link and GOMAXPROCS=2 on both ends. Every run started new processes
+and four direct HTTP/2 connections with TLS 1.3 and resumption off.
+The generator alternated JSON item lookups across 32 workers.
+Each cold connection and first response in the run tables refers to
+the first socket. Five seconds of warmup precede two measured five-second
+windows at 6,000 scheduled starts/s.
+
+Each configuration has three runs. The tables show medians of window
+percentiles, sums of counts and ratios of totals. CPU is generator CPU
+seconds per scheduled second. B/req is server allocation per verified
+request. The last column in the component table includes missed starts
+in both the numerator and the denominator.
+
+#### Early wakeup experiment
+
+Revision `a96fb3a`. Each lead occupied each position in a block of
+three once.
+
+| Lead | Verified | Missed | p99 ms | p99.9 ms | Lag p99.9 ms | RTT p99.9 ms | CPU | B/req |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 179,786 | 214 | 1.596 | 8.202 | 4.145 | 4.179 | 0.303 | 4,339 |
+| 250 µs | 179,929 | 71 | 3.505 | 5.503 | 2.057 | 5.343 | 1.049 | 4,356 |
+| 1 ms | 179,901 | 99 | 5.145 | 12.351 | 6.777 | 8.701 | 1.948 | 4,346 |
+
+| Lead | Busy | Dispatch | RTT | Busy at cutoff | ≥2 ms or missed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 239 | 143 | 159 | 154 | 0.419% |
+| 250 µs | 224 | 2,083 | 7,133 | 50 | 5.284% |
+| 1 ms | 390 | 84 | 109,831 | 76 | 61.336% |
+
+Both positive leads increased p99 in every block. The 250 µs lead had
+a lower median p99.9 and fewer misses, but used over three times as much
+generator CPU and increased the fraction missing the 2 ms target.
+At 1 ms, the generator used nearly two cores and most slow transfers
+spent the largest part of their time in the HTTP exchange. That includes
+the time for the client to process responses. Keep the zero lead for
+normal comparisons.
+
+<details>
+<summary>All nine runs in order, cold timings and raw reports</summary>
+
+| Run | Lead | Connect ms | First ms | Verified | Missed | p99 ms | p99.9 ms | Lag p99.9 ms | RTT p99.9 ms | CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/a96fb3a-pacing-linux-01.json) | 0 | 6.743 | 0.769 | 59,936 | 64 | 1.596 | 9.084 | 4.803 | 4.162 | 0.307 |
+| [2](benchmarks/a96fb3a-pacing-linux-02.json) | 250 µs | 8.741 | 1.338 | 59,962 | 38 | 3.312 | 9.650 | 4.929 | 7.232 | 1.048 |
+| [3](benchmarks/a96fb3a-pacing-linux-03.json) | 1 ms | 7.747 | 1.155 | 59,977 | 23 | 5.099 | 9.766 | 3.979 | 7.162 | 1.946 |
+| [4](benchmarks/a96fb3a-pacing-linux-04.json) | 250 µs | 6.927 | 0.927 | 60,000 | 0 | 3.126 | 4.884 | 1.953 | 4.820 | 1.046 |
+| [5](benchmarks/a96fb3a-pacing-linux-05.json) | 1 ms | 7.420 | 1.068 | 59,932 | 68 | 5.277 | 13.882 | 7.693 | 11.026 | 1.946 |
+| [6](benchmarks/a96fb3a-pacing-linux-06.json) | 0 | 7.908 | 1.119 | 60,000 | 0 | 1.533 | 1.790 | 1.303 | 0.825 | 0.304 |
+| [7](benchmarks/a96fb3a-pacing-linux-07.json) | 1 ms | 7.866 | 1.388 | 59,992 | 8 | 5.107 | 9.656 | 4.904 | 7.415 | 1.951 |
+| [8](benchmarks/a96fb3a-pacing-linux-08.json) | 0 | 7.866 | 1.007 | 59,850 | 150 | 1.848 | 20.340 | 7.183 | 15.161 | 0.298 |
+| [9](benchmarks/a96fb3a-pacing-linux-09.json) | 250 µs | 4.741 | 0.446 | 59,967 | 33 | 4.006 | 10.448 | 5.278 | 9.478 | 1.052 |
+
+</details>
+
 ## Memory and allocation engineering
 
 The [handler results](benchmarks/a6b0323-allocations.txt) isolate the

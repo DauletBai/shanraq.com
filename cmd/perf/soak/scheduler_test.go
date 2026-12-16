@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -20,10 +21,35 @@ func TestPacingBounds(t *testing.T) {
 		}
 		if want {
 			due := time.Now().Add(lead)
-			if cfg.waitUntil(due).Before(due) {
-				t.Fatalf("early dispatch with lead %s", lead)
+			if start, err := cfg.waitUntil(due); err != nil || start.Before(due) {
+				t.Fatalf("wait with lead %s returned %v, %v", lead, start, err)
 			}
 		}
+	}
+}
+
+func TestLinuxTimer(t *testing.T) {
+	cfg := config{Workers: 32, Rate: 6000, Windows: 1, Nanosleep: true}
+	if err := cfg.validate(); err != nil {
+		t.Fatal(err)
+	}
+	due := time.Now().Add(time.Millisecond)
+	start, err := cfg.waitUntil(due)
+	if runtime.GOOS == "linux" {
+		if err != nil || start.Before(due) {
+			t.Fatalf("Linux timer returned %v, %v", start, err)
+		}
+	} else if !errors.Is(err, errLinuxTimer) {
+		t.Fatal("expected an unsupported timer error")
+	}
+	cfg.Workers++
+	if cfg.validate() == nil {
+		t.Fatal("accepted too many OS threads")
+	}
+	cfg.Workers--
+	cfg.Lead = 1
+	if cfg.validate() == nil {
+		t.Fatal("accepted conflicting timers")
 	}
 }
 

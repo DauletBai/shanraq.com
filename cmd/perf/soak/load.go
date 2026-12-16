@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -134,15 +135,20 @@ func (cfg config) due(i int) time.Duration {
 
 // Keep the original absolute arrival time. Yield to other runnable work
 // during the optional final interval instead of dispatching early.
-func (cfg config) waitUntil(due time.Time) time.Time {
+func (cfg config) waitUntil(due time.Time) (time.Time, error) {
+	if cfg.Nanosleep {
+		return linuxWait(due)
+	}
 	time.Sleep(time.Until(due) - cfg.Lead)
 	now := time.Now()
 	for now.Before(due) {
 		runtime.Gosched()
 		now = time.Now()
 	}
-	return now
+	return now, nil
 }
+
+var errLinuxTimer = errors.New("-nanosleep requires a Linux generator")
 
 func (cfg config) send(ctx context.Context, c *client, w int, b *batch) error {
 	var tail tailStats
@@ -160,7 +166,10 @@ func (cfg config) send(ctx context.Context, c *client, w int, b *batch) error {
 			return err
 		}
 		due := b.start.Add(cfg.due(i))
-		start := cfg.waitUntil(due)
+		start, err := cfg.waitUntil(due)
+		if err != nil {
+			return err
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
