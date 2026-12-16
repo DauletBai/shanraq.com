@@ -6,6 +6,7 @@
     <a href="#start">Local setup</a>
     <a href="#project">Build a marketplace</a>
     <a href="#run">Run the project</a>
+    <a href="#saas">SaaS provider panel</a>
     <a href="#ai">Optional AI</a>
     <a href="#review">Review changes</a>
     <a href="#handover">Client handover</a>
@@ -72,6 +73,18 @@
 go vet ./...</code></pre>
   <p>For a disposable demo, keep production mode off and leave <code>DATABASE_URL</code> and <code>DB_DRIVER</code> unset. Supply a unique <code>ADMIN_PASSWORD</code> of at least 15 characters through your local environment. Run <code>go run .</code> with port 8080 free. Open <code>http://localhost:8080/admin/</code> and sign in as <code>admin</code>.</p>
   <p><strong>Check the result.</strong> Create a sample seller, reopen the record and check its name. Restarting clears in-memory records. Follow the <a href="/studio/admin#setup">PostgreSQL setup</a> for persistent data, employees and workflows.</p>
+</section>
+
+<section id="saas">
+  <h2>Manage a SaaS workspace</h2>
+  <p>Open the <a href="/go/studio">Studio demo</a>, select <strong>Try live demo</strong> and choose <strong>SaaS</strong>. Each sample company has its own seats, subscription and resource allocation.</p>
+  <ol>
+    <li>In <strong>Builder</strong>, assign the last available seat to Atlas Design. Open <strong>Subscription</strong> to explore the trial and renewal options.</li>
+    <li>Open <strong>Billing &amp; usage</strong> to review the estimate, choose USD, EUR, GBP, JPY or KZT and issue a sample invoice. Simulate payment and check the totals by currency in <strong>Provider</strong>.</li>
+    <li>In <strong>Provider → Infrastructure</strong>, compare the reserved CPU, memory and storage with the available pool. Try reducing the pool below the reserved total to see how the panel handles a conflict.</li>
+    <li>Under <strong>Deployments</strong>, choose <strong>Provision &amp; deploy</strong> for Atlas Design, then <strong>Deploy update</strong>. Select <strong>Test failed health check</strong>. The active release stays at v1.1.0. Choose <strong>Roll back</strong> to restore v1.0.0.</li>
+  </ol>
+  <p class="guide-note">The sandbox simulates payments and hosting. In a generated PostgreSQL project, the local provider panel queues approved releases for a separate worker. Your hosting partner supplies the HTTPS adapter that provisions resources, checks readiness and switches traffic. See <code>STUDIO.md</code> in the export for setup and recovery steps.</p>
 </section>
 
 <section id="ai">
