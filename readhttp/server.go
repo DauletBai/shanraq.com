@@ -168,16 +168,19 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 			slog.Error("readhttp: handler panic")
 		}
 	}()
-	remote := c.RemoteAddr().String()
 	limited := io.LimitedReader{R: c}
-	reader := bufio.NewReader(&limited)
+	stream := requestStream{
+		remote: c.RemoteAddr().String(),
+		reader: bufio.NewReader(&limited),
+		scopes: newRequestScopes(ctx),
+	}
 	w := response{header: make(http.Header), cache: &s.bodies}
-	var headers headerBlock
-	var batch requestScopes
+	// Exact type only. Never unwrap middleware, including embedded muxes.
+	stream.public, _ = s.Handler.(*PublicMux)
 	var refreshed int64
 	for !s.stopping.Load() {
 		// Count bytes already read ahead for the next request against its limit.
-		limited.N = headerLimit - int64(reader.Buffered())
+		limited.N = headerLimit - int64(stream.reader.Buffered())
 		// Amortize deadline updates across busy keep-alive requests.
 		now := time.Now()
 		if now.Unix() != refreshed {
@@ -186,12 +189,24 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 			}
 			refreshed = now.Unix()
 		}
-		r, err := headers.read(reader)
+		m, size, err := stream.headers.peek(stream.reader)
 		if err != nil {
-			if err == errUnsupported && !s.stopping.Load() {
-				io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
-			}
 			return
+		}
+		var route *publicRoute
+		var value string
+		if stream.public != nil && size != 0 {
+			route, value = stream.public.match(m)
+		}
+		var r *http.Request
+		if route == nil {
+			r, err = stream.headers.consume(stream.reader, m, size)
+			if err != nil {
+				if err == errUnsupported && !s.stopping.Load() {
+					io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+				}
+				return
+			}
 		}
 		// Publish busy before checking the stop flag. Shutdown either
 		// sees an active writer or prevents dispatch, even on read-ahead.
@@ -199,11 +214,22 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 		if s.stopping.Load() {
 			return
 		}
-		r.RemoteAddr = remote
-		w.head = r.Method == http.MethodHead
-		closeAfter := r.Close
-		batch.serve(ctx, s.Handler, &w, r)
-		if !w.send(c.Conn, closeAfter || s.stopping.Load()) {
+		closeAfter := false
+		if route != nil {
+			if !stream.dispatch(&w, route, value, m, size) {
+				return
+			}
+		} else {
+			r.RemoteAddr = stream.remote
+			w.head = r.Method == http.MethodHead
+			closeAfter = r.Close
+			stream.scopes.serve(s.Handler, &w, r)
+		}
+		if route != nil && stream.public.BatchWrites && stream.reader.Buffered() > 0 {
+			if !stream.sendBatch(s, c.Conn, &w) {
+				return
+			}
+		} else if !w.send(c.Conn, closeAfter || s.stopping.Load()) {
 			return
 		}
 		// Release application header values before waiting for another request.

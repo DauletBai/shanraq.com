@@ -506,6 +506,40 @@ during overload can simply reflect rejected work. Use a
 [PostgreSQL gate](postgres.md) if database work needs a bounded wait
 queue. Use per-caller rate limits to control request frequency.
 
+### Adapt to a shared service
+
+For short routes that compete for the same service, share one limiter.
+Start with a measured target and a ceiling that the service can sustain.
+
+```go
+reports := shanraq.NewAdaptiveLimit(shanraq.AdaptiveOptions{
+    Min: 4, Max: 16, Target: 40 * time.Millisecond,
+    Queue: 8, MaxWait: 10 * time.Millisecond,
+})
+mux.Handle("GET /reports", reports.HTTP(listReports))
+mux.Handle("GET /reports/{id}", reports.HTTP(showReport))
+```
+
+The limiter starts at Min. It measures handler execution from admission
+to return, excluding queue time. Every 32 eligible completions it lowers
+the limit by a quarter (rounded down, at least one slot) if eight or
+more exceed Target. It adds one slot if at most two exceed Target and
+at least 16 finish with all slots occupied. Other windows leave the
+limit unchanged. Work already admitted can finish after a reduction.
+Panics, canceled requests and stale samples from a previous limit do
+not train the next window. The limiter does not inspect response status.
+
+Set both queue fields to zero for immediate rejection. Otherwise the
+queue admits waiters in arrival order. A full queue or expired wait
+returns the same 503 response as the fixed limit. Keep MaxWait below
+the client timeout. Set separate deadlines on downstream calls.
+`reports.Stats()` returns the current limit, active and waiting counts,
+plus cumulative rejections and expired waits. Use separate instances
+for unrelated services. Exclude streaming and readiness routes.
+
+The default server does not install this middleware. Check the
+[adaptive benchmark](benchmarks/adaptive.md) before enabling it.
+
 ## HTTP settings
 
 `config.LoadHTTP()` reads the process environment once. Unset variables

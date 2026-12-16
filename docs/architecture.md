@@ -59,6 +59,37 @@ The documentation site uses `go/scanner` to highlight Go examples on the
 server. CSS selects the light or dark palette. Shell commands stay plain.
 Applications can use the shared theme independently of the documentation site.
 
+## Typed GET routes
+
+Start with one `shanraq.Mux` and pass it to `shanraq.Run` or `shanraq.RunTLS`.
+A lookup that needs only a context and one path segment can use the
+following registration in this checkout.
+
+```go
+type Item struct {
+    ID string `json:"id"`
+}
+var mux shanraq.Mux
+shanraq.GetJSON(&mux, "/items/{id}", func(ctx context.Context, id string) (Item, error) {
+    return Item{ID: id}, nil
+})
+```
+
+The callback receives the decoded segment and the request context,
+including middleware values and cancellation. A literal path passes an
+empty string. The root `/` matches only the root. Go's ServeMux handles
+HEAD, method conflicts, redirects and route precedence. Successful lookups
+return HTTP 200. Errors go to `shanraq.WriteError`. For headers, query
+parameters, multiple segments or a different success status, register
+`shanraq.JSON` with `mux.Handle` on the same router.
+
+Both `shanraq.GetJSON` and the experimental `readhttp.GetJSON` use the
+[same route and encoder](../internal/respond/lookup.go). The latter
+retains its configurable error policy. Only a deliberately mounted
+`readhttp.PublicMux` can skip request construction on eligible direct
+reads. An application route never opts into that shortcut implicitly.
+See the [measurements and tradeoffs](benchmarks/unified.md).
+
 ## Developer tooling
 
 The starter registers on [shanraq.Mux](../mux.go), which embeds the standard

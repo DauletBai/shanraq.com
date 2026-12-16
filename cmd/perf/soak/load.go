@@ -22,7 +22,9 @@ const (
 )
 
 var (
-	items = [...]struct {
+	bufferedRequest = []byte("GET /data HTTP/1.1\r\nHost: test\r\nAccept: application/json\r\n\r\n")
+	bufferedBody    = []byte(`"` + string(expected[:bufferedSize-2]) + `"`)
+	items           = [...]struct {
 		path          string
 		request, body []byte
 	}{
@@ -63,7 +65,9 @@ func (c client) close() {
 
 func (cfg config) request(ctx context.Context, c client, slot int) error {
 	path, req, want := "/small", smallRequest, expected[:128]
-	if cfg.JSON {
+	if cfg.BufferedJSON {
+		path, req, want = "/data", bufferedRequest, bufferedBody
+	} else if cfg.JSON {
 		// Alternate IDs for each worker, even with an even worker count.
 		it := items[(slot/cfg.Workers+slot%cfg.Workers)%len(items)]
 		path, req, want = it.path, it.request, it.body
@@ -99,7 +103,10 @@ func (cfg config) request(ctx context.Context, c client, slot int) error {
 	if resp.StatusCode != 200 || resp.ContentLength != int64(len(want)) {
 		return fmt.Errorf("unexpected HTTP %d, length %d", resp.StatusCode, resp.ContentLength)
 	}
-	if cfg.JSON && resp.Header.Get("Content-Type") != "application/json" {
+	if cfg.BufferedJSON && (resp.Header.Get("X-Request-ID") == "" || resp.Header.Get("X-Content-Type-Options") != "nosniff") {
+		return errors.New("missing monitored headers")
+	}
+	if (cfg.JSON || cfg.BufferedJSON) && resp.Header.Get("Content-Type") != "application/json" {
 		return fmt.Errorf("unexpected JSON content type")
 	}
 	body := c.buf[:len(want)]
@@ -122,6 +129,7 @@ func (cfg config) request(ctx context.Context, c client, slot int) error {
 type transfer struct{ lag, rtt time.Duration }
 
 type batch struct {
+	warmup  bool
 	start   time.Time
 	slots   []transfer
 	tails   []tailStats     // One writer per worker.
@@ -221,7 +229,7 @@ func (cfg config) runLoad(parent context.Context, open func(context.Context) (cl
 		}
 		workers.Wait()
 	}()
-	preflight := cfg
+	preflight := cfg.phase(true)
 	preflight.Mixed = false // Always start mixed connections with a small response.
 	sockets := make([]client, cfg.sockets())
 	for w := range cfg.Workers {
@@ -243,7 +251,9 @@ func (cfg config) runLoad(parent context.Context, open func(context.Context) (cl
 		size := 128
 		if cfg.Mixed {
 			size = largeSize
-		} else if cfg.Text {
+		} else if cfg.BufferedJSON {
+			size = bufferedSize
+		} else if preflight.Text {
 			size = textSize
 		}
 		c.buf = make([]byte, size)
@@ -269,7 +279,7 @@ func (cfg config) runLoad(parent context.Context, open func(context.Context) (cl
 		jobs[w] = ch
 		workers.Go(func() {
 			for b := range ch {
-				if err := cfg.send(ctx, &c, w, b); err != nil {
+				if err := cfg.phase(b.warmup).send(ctx, &c, w, b); err != nil {
 					cancel(err)
 				}
 				b.done.Done()
@@ -297,6 +307,7 @@ func (cfg config) runLoad(parent context.Context, open func(context.Context) (cl
 	origin := time.Now().Add(20 * time.Millisecond)
 	queue := func(n int) {
 		b := &ring[n%len(ring)]
+		b.warmup = n == 0
 		b.start = origin.Add(time.Duration(n) * interval)
 		b.done.Add(cfg.Workers)
 		for _, ch := range jobs {
@@ -342,4 +353,13 @@ func (cfg config) runLoad(parent context.Context, open func(context.Context) (cl
 		before = after
 	}
 	return context.Cause(ctx)
+}
+
+// Keep the phase on the batch. Workers can cross the warmup boundary while
+// the previous window is still being sampled.
+func (cfg config) phase(warmup bool) config {
+	if cfg.Burst {
+		cfg.Text = warmup
+	}
+	return cfg
 }

@@ -24,9 +24,7 @@ func LimitConcurrency(maxActive int) func(http.Handler) http.Handler {
 			for {
 				n := active.Load()
 				if n >= int64(maxActive) {
-					w.Header().Set("Cache-Control", "no-store")
-					w.Header().Set("Retry-After", "1")
-					respond.Write(w, http.StatusServiceUnavailable, "application/json", []byte(`{"error":"service_unavailable"}`))
+					busyResponse(w)
 					return
 				}
 				if active.CompareAndSwap(n, n+1) {
@@ -37,4 +35,10 @@ func LimitConcurrency(maxActive int) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func busyResponse(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Retry-After", "1")
+	respond.Write(w, http.StatusServiceUnavailable, "application/json", []byte(`{"error":"service_unavailable"}`))
 }

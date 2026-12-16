@@ -144,6 +144,33 @@ func TestStreamAndInformationalStatus(t *testing.T) {
 	}
 }
 
+func TestConcurrentStreamCopies(t *testing.T) {
+	const size = 70 << 10
+	m := observe.New(observe.Options{})
+	h := m.Measure(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Force the fallback through several chunks, with a short final read.
+		w.WriteHeader(http.StatusCreated)
+		if n, err := io.CopyN(w, r.Body, size+1); n != size || err != io.EOF {
+			t.Errorf("copied %d bytes with error %v", n, err)
+		}
+	}))
+	var wg sync.WaitGroup
+	for i := range 16 {
+		wg.Go(func() {
+			body := strings.Repeat(string(rune('A'+i)), size)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("POST", "/", strings.NewReader(body)))
+			if w.Code != http.StatusCreated || w.Body.String() != body {
+				t.Error("stream content or status changed")
+			}
+		})
+	}
+	wg.Wait()
+	if s := m.Snapshot(); s.Bytes != 16*size || s.Status[2] != 16 {
+		t.Fatal(s)
+	}
+}
+
 func TestMetricsAndConcurrency(t *testing.T) {
 	m := observe.New(observe.Options{})
 	release := make(chan struct{})
@@ -246,5 +273,53 @@ func TestRequestMetadataLifetime(t *testing.T) {
 	cancel(cause)
 	if context.Cause(child) != cause || child.Err() != context.Canceled || observe.RequestID(parent) != "" {
 		t.Fatal("lost cancellation or modified parent")
+	}
+}
+
+func TestBufferedHeaderLifetime(t *testing.T) {
+	var logs bytes.Buffer
+	h := monitor(&logs).HTTP(shanraq.JSON(201, func(*http.Request) (string, error) { return "ok", nil }))
+	first := send(h, "/")
+	fields := first.Header()
+	id := fields.Get("X-Request-ID")
+	if first.Code != 201 || id == "" || !strings.Contains(logs.String(), `"bytes":4`) || !strings.Contains(logs.String(), `"status":201`) {
+		t.Fatal(first.Code, logs.String())
+	}
+	for _, key := range []string{"X-Request-Id", "Content-Type", "X-Content-Type-Options"} {
+		if cap(fields[key]) != 1 {
+			t.Fatal(key, fields)
+		}
+	}
+	fields["Content-Type"][0] = "changed"
+	second := send(h, "/")
+	if fields.Get("X-Request-ID") != id || fields.Get("Content-Type") != "changed" || fields.Get("X-Content-Type-Options") != "nosniff" || second.Header().Get("Content-Type") != "application/json" || second.Header().Get("X-Request-ID") == id {
+		t.Fatal("response headers shared across fields or requests")
+	}
+}
+
+type partialBodyWriter struct{ http.ResponseWriter }
+
+func (w partialBodyWriter) Write(body []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(body[:min(2, len(body))])
+	if err == nil && n < len(body) {
+		err = io.ErrShortWrite
+	}
+	return n, err
+}
+
+func TestBufferedPartialWriteAccounting(t *testing.T) {
+	for _, full := range []bool{true, false} {
+		m := observe.New(observe.Options{})
+		wrap := m.Measure
+		if full {
+			wrap = m.HTTP
+		}
+		h := wrap(shanraq.JSON(201, func(*http.Request) (string, error) { return "ok", nil }))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(partialBodyWriter{w}, httptest.NewRequest("GET", "/", nil))
+		s := m.Snapshot()
+		if w.Code != 201 || w.Body.Len() != 2 || s.Status[2] != 1 || s.Bytes != 2 || w.Header().Get("X-Content-Type-Options") != "nosniff" || (w.Header().Get("X-Request-ID") != "") != full {
+			t.Fatalf("full=%t: status %d, headers %v, stats %+v", full, w.Code, w.Header(), s)
+		}
 	}
 }

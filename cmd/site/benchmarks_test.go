@@ -22,6 +22,14 @@ const (
 	latestM2  = "13786a9e4002813e677154af1b56f695abf4f509"
 )
 
+// Keep historical report keys stable while naming the experimental configuration by its Go type.
+func benchmarkLabel(key string) string {
+	if key == "Shanraq-Read" {
+		return "`readhttp.Server`"
+	}
+	return key
+}
+
 func TestBenchmarkSnapshot(t *testing.T) {
 	h := routes(t.Context(), new(shanraq.Mux))
 	get := func(path string) string {
@@ -33,6 +41,14 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/benchmarks")
+	if !strings.Contains(page, `id="bench-loopback"`) {
+		t.Fatal("missing backend control")
+	}
+	for _, url := range []string{"/", "/docs", "/benchmarks"} {
+		if regexp.MustCompile(`Shanraq[ ·-]+(Standard|Read|Public)\b`).MatchString(get(url)) {
+			t.Errorf("%s exposes a benchmark label as a product name", url)
+		}
+	}
 	t.Run("stream ranges", func(t *testing.T) {
 		for _, pair := range [][2]int{{1, 6}, {2, 5}, {3, 4}} {
 			var values []float64
@@ -160,7 +176,7 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		}
 		for name, values := range rates {
 			slices.Sort(values)
-			line := fmt.Sprintf("| %s | %.0f | %.0f | %.0f |", name, values[0], values[10], values[20])
+			line := fmt.Sprintf("| %s | %.0f | %.0f | %.0f |", benchmarkLabel(name), values[0], values[10], values[20])
 			if !strings.Contains(strings.ReplaceAll(string(doc), ",", ""), line) {
 				t.Errorf("missing range %s", line)
 			}
@@ -372,7 +388,7 @@ func checkHTTPReport(t *testing.T, raw []byte, source, revision string) httpRepo
 			slices.Sort(rps)
 			slices.Sort(p95)
 			fmt.Fprintf(&summary, "| %s | %.2f / %.2f / %.2f | %.0f / %.0f / %.0f | %.2f / %.2f / %.2f |\n",
-				g.Server, cold[0], cold[3], cold[6], rps[0], rps[3], rps[6], p95[0], p95[3], p95[6])
+				benchmarkLabel(g.Server), cold[0], cold[3], cold[6], rps[0], rps[3], rps[6], p95[0], p95[3], p95[6])
 		}
 	}
 	const doc = "../../docs/benchmarks/current.md"

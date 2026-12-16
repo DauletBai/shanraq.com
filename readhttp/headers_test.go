@@ -11,6 +11,14 @@ import (
 
 const publicHeaders = "Host: example.test\r\nAccept: application/json\r\nUser-Agent: test\r\n\r\n"
 
+func (h *headerBlock) read(br *bufio.Reader) (*http.Request, error) {
+	m, size, err := h.peek(br)
+	if err != nil {
+		return nil, err
+	}
+	return h.consume(br, m, size)
+}
+
 func learned(t testing.TB) headerBlock {
 	t.Helper()
 	r, err := http.ReadRequest(bufio.NewReader(strings.NewReader("GET /old HTTP/1.1\r\n" + publicHeaders)))
@@ -181,6 +189,29 @@ func TestRequestTargetParity(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("%q: got %#v, want %#v", target, got, want)
 		}
+	}
+}
+
+func BenchmarkRequestTarget(b *testing.B) {
+	h := learned(b)
+	for _, tc := range []struct{ name, target, path string }{
+		{"Simple", "/items/42", "/items/42"},
+		{"Escaped", "/items/a%2Fb", "/items/a/b"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			wire := []byte("GET " + tc.target + " HTTP/1.1\r\n" + publicHeaders)
+			m, n := h.scan(wire)
+			if n != len(wire) {
+				b.Fatal("missing request")
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				r := h.request(m)
+				if r == nil || r.URL.Path != tc.path || r.UserAgent() != "test" {
+					b.Fatal("incorrect request")
+				}
+			}
+		})
 	}
 }
 

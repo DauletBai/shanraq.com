@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"flag"
@@ -58,6 +59,101 @@ func BenchmarkSite(b *testing.B) {
 						}
 					}
 				})
+			}
+		})
+	}
+}
+
+// countingWriter models a transport without ReaderFrom. Count bytes without
+// keeping a second copy of the response in a recorder on each iteration.
+type countingWriter struct {
+	header     http.Header
+	code, size int
+}
+
+func (w *countingWriter) Header() http.Header  { return w.header }
+func (w *countingWriter) WriteHeader(code int) { w.code = code }
+func (w *countingWriter) Write(p []byte) (int, error) {
+	w.size += len(p)
+	return len(p), nil
+}
+
+// BenchmarkSiteHandler includes routing, host checks, security headers,
+// request IDs and metrics. BenchmarkSite measures rendering separately.
+func BenchmarkSiteHandler(b *testing.B) {
+	cfg := config.HTTP{Production: true, AllowedHosts: []string{"example.com"}}
+	h := shanraq.Handler(cfg, benchmarkSite(b.Context()))
+	for _, tc := range []struct{ name, path string }{
+		{"Docs", "/docs"}, {"CSS", "/static/site.css"}, {"JSON", "/static/benchmarks-current.json"},
+	} {
+		base := httptest.NewRequest("GET", tc.path, nil)
+		first := httptest.NewRecorder()
+		h.ServeHTTP(first, base.Clone(b.Context()))
+		tag := first.Header().Get("ETag")
+		if first.Code != 200 || first.Body.Len() == 0 || tag == "" {
+			b.Fatalf("invalid initial response for %s, status %d", tc.path, first.Code)
+		}
+		for _, status := range []int{200, 304} {
+			b.Run(fmt.Sprintf("%s/%d", tc.name, status), func(b *testing.B) {
+				req := base.Clone(b.Context())
+				want := first.Body.Len()
+				if status == 304 {
+					req.Header.Set("If-None-Match", tag)
+					want = 0
+				}
+				w := &countingWriter{header: make(http.Header)}
+				r := new(http.Request)
+				b.ReportAllocs()
+				for b.Loop() {
+					*r = *req
+					clear(w.header)
+					w.code, w.size = 200, 0
+					h.ServeHTTP(w, r)
+					if w.code != status || w.size != want {
+						b.Fatalf("got %d, %d bytes", w.code, w.size)
+					}
+				}
+			})
+		}
+	}
+}
+
+// BenchmarkSiteTransfer includes both ends of a persistent local TLS connection.
+// Validate the protocol and the complete body rather than timing headers alone.
+func BenchmarkSiteTransfer(b *testing.B) {
+	const asset = "static/benchmarks-current.json"
+	data, err := publicFiles.ReadFile(asset)
+	if err != nil {
+		b.Fatal(err)
+	}
+	want := sha256.Sum256(data)
+	for _, major := range []int{1, 2} {
+		b.Run(fmt.Sprintf("HTTP%d", major), func(b *testing.B) {
+			s := httptest.NewUnstartedServer(shanraq.Handler(config.HTTP{}, benchmarkSite(b.Context())))
+			s.EnableHTTP2 = major == 2
+			s.StartTLS()
+			defer s.Close()
+			client := s.Client()
+			client.Timeout = 5 * time.Second
+			digest := sha256.New()
+			var sum [sha256.Size]byte
+			fetch := func() {
+				resp, err := client.Get(s.URL + "/" + asset)
+				if err != nil {
+					b.Fatal(err)
+				}
+				digest.Reset()
+				_, err = io.Copy(digest, resp.Body)
+				resp.Body.Close()
+				if err != nil || resp.StatusCode != 200 || resp.ProtoMajor != major || !bytes.Equal(digest.Sum(sum[:0]), want[:]) {
+					b.Fatalf("unexpected transfer %s %s, error %v", resp.Proto, resp.Status, err)
+				}
+			}
+			fetch()
+			b.ReportAllocs()
+			b.SetBytes(int64(len(data)))
+			for b.Loop() {
+				fetch()
 			}
 		})
 	}

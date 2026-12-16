@@ -18,14 +18,29 @@ var defaults = [...]struct{ key, value string }{
 	{"Cross-Origin-Resource-Policy", "same-origin"},
 }
 
+// Handler accepts response-owned storage when the monitor wraps the
+// policy directly. It runs the same checks for every caller.
+type Handler func(http.ResponseWriter, *http.Request, *Fields)
+
+func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h(w, r, new(Fields))
+}
+
+type Fields [len(defaults)]string
+
+func Apply(h http.Header) { new(Fields).Apply(h) }
+
 // Apply preserves explicit upstream policies. Slices belong to this response.
-func Apply(h http.Header) {
-	var values [len(defaults)]string
+func (values *Fields) Apply(h http.Header) {
+	fresh := len(h) == 0 || len(h) == 1 && len(h["X-Request-Id"]) != 0
 	for i, field := range defaults {
-		if current := h[field.key]; len(current) == 0 || current[0] == "" {
-			values[i] = field.value
-			h[field.key] = values[i : i+1 : i+1]
+		if !fresh {
+			if current := h[field.key]; len(current) != 0 && current[0] != "" {
+				continue
+			}
 		}
+		values[i] = field.value
+		h[field.key] = values[i : i+1 : i+1]
 	}
 }
 

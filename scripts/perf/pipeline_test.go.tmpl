@@ -1,0 +1,7 @@
+package main
+
+func init() {
+	pipelineTargets = append(pipelineTargets, func() target {
+		return fiberAdapter("Fiber-v3.7.0", nil)
+	})
+}

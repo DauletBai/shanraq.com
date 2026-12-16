@@ -87,16 +87,48 @@ func TestLifecycleAllocationBudget(t *testing.T) {
 		observe func(context.Context)
 		limit   float64
 	}{
-		{"JSON", nil, 5.25},
-		{"Err", func(c context.Context) { _ = c.Err() }, 5.25},
+		{"JSON", nil, 5.10},
+		{"Err", func(c context.Context) { _ = c.Err() }, 5.10},
 		{"Done", func(c context.Context) { _ = c.Done() }, 8.25},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := replayHandler(tc.observe)
 			got := testing.AllocsPerRun(10, func() { replay(t, h, requests) }) / requests
+			t.Logf("%.3f allocations per request", got)
 			if got > tc.limit {
 				t.Fatalf("got %.3f allocations per request, budget %.2f", got, tc.limit)
 			}
 		})
+	}
+}
+
+func TestPublicAllocationBudget(t *testing.T) {
+	const requests = 1024
+	m := replayPublic()
+	got := testing.AllocsPerRun(10, func() { replay(t, m, requests) }) / requests
+	t.Logf("%.3f allocations per request", got)
+	if got > 1.10 {
+		t.Fatalf("got %.3f allocations per public lookup, budget 1.10", got)
+	}
+}
+
+func TestPipelineAllocationBudget(t *testing.T) {
+	m := replayPublic()
+	m.BatchWrites = true
+	input := strings.Repeat(pipelineGET("42"), 8)
+	// transportConn supplies 100 groups. The first lookup uses the full
+	// parser, then seven replies share a write before the next group.
+	got := testing.AllocsPerRun(10, func() {
+		c := &transportConn{request: input}
+		ctx, cancel := context.WithCancel(context.Background())
+		s := &Server{Handler: m}
+		s.serveConn(ctx, &connection{Conn: c, cancel: cancel})
+		if c.writes != 101 {
+			t.Fatalf("got %d writes, want 101", c.writes)
+		}
+	}) / 800
+	t.Logf("%.3f allocations per pipelined lookup", got)
+	if got > 1.10 {
+		t.Fatalf("got %.3f allocations per pipelined lookup, budget 1.10", got)
 	}
 }

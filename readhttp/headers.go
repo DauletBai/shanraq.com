@@ -115,17 +115,23 @@ var errUnsupported = errors.New("readhttp: unsupported request")
 // Only admitted requests can populate the block. An exact match has
 // the same validated host and public fields, no body or framing, and
 // scan checks the method, target and protocol on every request.
-func (h *headerBlock) read(br *bufio.Reader) (*http.Request, error) {
-	if h.wire != "" {
-		if _, err := br.Peek(1); err != nil {
-			return nil, err
-		}
-		buf, _ := br.Peek(br.Buffered())
-		if m, size := h.scan(buf); size != 0 {
-			if r := h.request(m); r != nil {
-				_, err := br.Discard(size)
-				return r, err
-			}
+func (h *headerBlock) peek(br *bufio.Reader) (requestMatch, int, error) {
+	if h.wire == "" {
+		return requestMatch{}, 0, nil
+	}
+	if _, err := br.Peek(1); err != nil {
+		return requestMatch{}, 0, err
+	}
+	buf, _ := br.Peek(br.Buffered())
+	m, size := h.scan(buf)
+	return m, size, nil
+}
+
+func (h *headerBlock) consume(br *bufio.Reader, m requestMatch, size int) (*http.Request, error) {
+	if size != 0 {
+		if r := h.request(m); r != nil {
+			_, err := br.Discard(size)
+			return r, err
 		}
 	}
 	r, err := http.ReadRequest(br)
@@ -146,22 +152,22 @@ type simpleRequest struct {
 
 // Keep the common Host-only and one/two-field requests in smaller
 // allocation classes. Each header still owns its mutable value slice.
-func (h *headerBlock) simple() (*simpleRequest, []string) {
+func requestStorage[T any](n int) (*T, []string) {
 	switch {
-	case h.n == 0:
-		return new(simpleRequest), nil
-	case h.n <= 2:
+	case n == 0:
+		return new(T), nil
+	case n <= 2:
 		r := new(struct {
-			simpleRequest
-			values [2]string
+			request T
+			values  [2]string
 		})
-		return &r.simpleRequest, r.values[:]
+		return &r.request, r.values[:]
 	default:
 		r := new(struct {
-			simpleRequest
-			values [4]string
+			request T
+			values  [4]string
 		})
-		return &r.simpleRequest, r.values[:]
+		return &r.request, r.values[:]
 	}
 }
 
@@ -176,14 +182,10 @@ func (h *headerBlock) request(m requestMatch) *http.Request {
 		if err != nil {
 			return nil
 		}
-		r := new(struct {
-			http.Request
-			values [4]string
-		})
-		req, values = &r.Request, r.values[:]
+		req, values = requestStorage[http.Request](h.n)
 		req.URL = u
 	} else {
-		full, slots := h.simple()
+		full, slots := requestStorage[simpleRequest](h.n)
 		req, values = &full.Request, slots
 		req.URL = &full.u
 		full.u.Path = uri[:m.pathEnd]

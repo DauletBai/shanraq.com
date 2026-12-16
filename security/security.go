@@ -43,9 +43,9 @@ func (p Policy) Wrap(next http.Handler) http.Handler {
 		}
 	}
 	hsts := "max-age=" + strconv.FormatInt(int64(p.HSTSMaxAge/time.Second), 10)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return webpolicy.Handler(func(w http.ResponseWriter, r *http.Request, fields *webpolicy.Fields) {
 		h := w.Header()
-		webpolicy.Apply(h)
+		fields.Apply(h)
 		if len(hosts) > 0 && !slices.ContainsFunc(hosts, func(host string) bool { return strings.EqualFold(host, r.Host) }) {
 			reject(w, http.StatusMisdirectedRequest, `{"error":"invalid_host"}`)
 			return

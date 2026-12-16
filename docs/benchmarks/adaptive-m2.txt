@@ -1,0 +1,90 @@
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkAdaptiveHTTP/clients=1/adaptive=false-4 16384 396.3 cold-us 88.62 p99-us 24151 req/s
+BenchmarkAdaptiveHTTP/clients=1/adaptive=true-4 16384 129.9 cold-us 66.83 p99-us 24808 req/s
+BenchmarkAdaptiveHTTP/clients=32/adaptive=false-4 16384 95.46 cold-us 885.5 p99-us 120348 req/s
+BenchmarkAdaptiveHTTP/clients=32/adaptive=true-4 16384 122.2 cold-us 895.4 p99-us 120491 req/s
+BenchmarkAdaptiveHTTP/clients=128/adaptive=false-4 16384 132.1 cold-us 2844 p99-us 120066 req/s
+BenchmarkAdaptiveHTTP/clients=128/adaptive=true-4 16384 133.0 cold-us 2953 p99-us 114363 req/s
+PASS
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkAdaptiveCapacity/adaptive=false-4 2048 1461 cold-us 5023 phase1-p99-us 32.00 phase1-peak 6829 phase1-req/s 13690 phase2-p99-us 32.00 phase2-peak 2537 phase2-req/s 5087 phase3-p99-us 32.00 phase3-peak 6862 phase3-req/s
+BenchmarkAdaptiveCapacity/adaptive=true-4 2048 1486 cold-us 9.000 phase1-limit 10627 phase1-p99-us 11.00 phase1-peak 6354 phase1-req/s 3.000 phase2-limit 13878 phase2-p99-us 9.000 phase2-peak 2523 phase2-req/s 9.000 phase3-limit 7129 phase3-p99-us 9.000 phase3-peak 6665 phase3-req/s
+PASS
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkAdaptiveHTTP/clients=1/adaptive=false-4 16384 257.9 cold-us 81.17 p99-us 24227 req/s
+BenchmarkAdaptiveHTTP/clients=1/adaptive=true-4 16384 133.9 cold-us 69.33 p99-us 24445 req/s
+BenchmarkAdaptiveHTTP/clients=32/adaptive=false-4 16384 120.8 cold-us 1033 p99-us 100846 req/s
+BenchmarkAdaptiveHTTP/clients=32/adaptive=true-4 16384 117.2 cold-us 879.9 p99-us 125095 req/s
+BenchmarkAdaptiveHTTP/clients=128/adaptive=false-4 16384 129.3 cold-us 2718 p99-us 126212 req/s
+BenchmarkAdaptiveHTTP/clients=128/adaptive=true-4 16384 136.3 cold-us 2739 p99-us 125808 req/s
+PASS
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkAdaptiveCapacity/adaptive=false-4 2048 1570 cold-us 5562 phase1-p99-us 32.00 phase1-peak 6868 phase1-req/s 13775 phase2-p99-us 32.00 phase2-peak 2516 phase2-req/s 5972 phase3-p99-us 32.00 phase3-peak 6840 phase3-req/s
+BenchmarkAdaptiveCapacity/adaptive=true-4 2048 1502 cold-us 9.000 phase1-limit 10670 phase1-p99-us 11.00 phase1-peak 6413 phase1-req/s 3.000 phase2-limit 15183 phase2-p99-us 9.000 phase2-peak 2523 phase2-req/s 9.000 phase3-limit 8166 phase3-p99-us 10.00 phase3-peak 6627 phase3-req/s
+PASS
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkAdaptiveHTTP/clients=1/adaptive=false-4 16384 384.4 cold-us 88.54 p99-us 24421 req/s
+BenchmarkAdaptiveHTTP/clients=1/adaptive=true-4 16384 133.8 cold-us 68.38 p99-us 24694 req/s
+BenchmarkAdaptiveHTTP/clients=32/adaptive=false-4 16384 119.8 cold-us 876.0 p99-us 121058 req/s
+BenchmarkAdaptiveHTTP/clients=32/adaptive=true-4 16384 125.6 cold-us 840.8 p99-us 124184 req/s
+BenchmarkAdaptiveHTTP/clients=128/adaptive=false-4 16384 148.9 cold-us 2619 p99-us 126542 req/s
+BenchmarkAdaptiveHTTP/clients=128/adaptive=true-4 16384 132.9 cold-us 2458 p99-us 124985 req/s
+PASS
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkAdaptiveCapacity/adaptive=false-4 2048 1584 cold-us 4980 phase1-p99-us 32.00 phase1-peak 6867 phase1-req/s 39805 phase2-p99-us 32.00 phase2-peak 2455 phase2-req/s 5014 phase3-p99-us 32.00 phase3-peak 6862 phase3-req/s
+BenchmarkAdaptiveCapacity/adaptive=true-4 2048 1474 cold-us 11.00 phase1-limit 10700 phase1-p99-us 11.00 phase1-peak 6401 phase1-req/s 4.000 phase2-limit 14043 phase2-p99-us 12.00 phase2-peak 2499 phase2-req/s 8.000 phase3-limit 8347 phase3-p99-us 11.00 phase3-peak 6623 phase3-req/s
+PASS
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkAdaptiveHTTP/clients=1/adaptive=false-4 16384 444.4 cold-us 88.25 p99-us 24059 req/s
+BenchmarkAdaptiveHTTP/clients=1/adaptive=true-4 16384 126.4 cold-us 73.17 p99-us 24395 req/s
+BenchmarkAdaptiveHTTP/clients=32/adaptive=false-4 16384 123.0 cold-us 836.2 p99-us 124991 req/s
+BenchmarkAdaptiveHTTP/clients=32/adaptive=true-4 16384 135.8 cold-us 838.1 p99-us 124783 req/s
+BenchmarkAdaptiveHTTP/clients=128/adaptive=false-4 16384 143.1 cold-us 2644 p99-us 126080 req/s
+BenchmarkAdaptiveHTTP/clients=128/adaptive=true-4 16384 121.2 cold-us 2917 p99-us 123677 req/s
+PASS
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkAdaptiveCapacity/adaptive=false-4 2048 1552 cold-us 5234 phase1-p99-us 32.00 phase1-peak 6842 phase1-req/s 21574 phase2-p99-us 32.00 phase2-peak 2495 phase2-req/s 4890 phase3-p99-us 32.00 phase3-peak 6827 phase3-req/s
+BenchmarkAdaptiveCapacity/adaptive=true-4 2048 1584 cold-us 9.000 phase1-limit 11076 phase1-p99-us 11.00 phase1-peak 6426 phase1-req/s 4.000 phase2-limit 13997 phase2-p99-us 9.000 phase2-peak 2516 phase2-req/s 10.00 phase3-limit 8214 phase3-p99-us 11.00 phase3-peak 6609 phase3-req/s
+PASS
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkAdaptiveHTTP/clients=1/adaptive=false-4 16384 386.7 cold-us 85.67 p99-us 24389 req/s
+BenchmarkAdaptiveHTTP/clients=1/adaptive=true-4 16384 148.6 cold-us 81.29 p99-us 24391 req/s
+BenchmarkAdaptiveHTTP/clients=32/adaptive=false-4 16384 132.1 cold-us 883.0 p99-us 119604 req/s
+BenchmarkAdaptiveHTTP/clients=32/adaptive=true-4 16384 141.9 cold-us 862.9 p99-us 124003 req/s
+BenchmarkAdaptiveHTTP/clients=128/adaptive=false-4 16384 154.7 cold-us 2816 p99-us 124695 req/s
+BenchmarkAdaptiveHTTP/clients=128/adaptive=true-4 16384 133.9 cold-us 2507 p99-us 124744 req/s
+PASS
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/cmd/perf
+cpu: Apple M2
+BenchmarkAdaptiveCapacity/adaptive=false-4 2048 1564 cold-us 6738 phase1-p99-us 32.00 phase1-peak 6835 phase1-req/s 14174 phase2-p99-us 32.00 phase2-peak 2489 phase2-req/s 5991 phase3-p99-us 32.00 phase3-peak 6772 phase3-req/s
+BenchmarkAdaptiveCapacity/adaptive=true-4 2048 1790 cold-us 10.00 phase1-limit 11321 phase1-p99-us 12.00 phase1-peak 6372 phase1-req/s 3.000 phase2-limit 13849 phase2-p99-us 10.00 phase2-peak 2496 phase2-req/s 10.00 phase3-limit 8438 phase3-p99-us 12.00 phase3-peak 6560 phase3-req/s
+PASS

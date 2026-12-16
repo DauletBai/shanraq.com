@@ -1,0 +1,145 @@
+Apple M2, darwin/arm64, Go 1.27.5, GOMAXPROCS=4
+Trace and connection counts: before
+body=128 requests=64 reads=129 data_reads=64 writes=64 wire_bytes=38080
+body=128 read_entries=164 write_entries=64
+body=4096 requests=64 reads=129 data_reads=64 writes=128 wire_bytes=293312
+body=4096 read_entries=173 write_entries=128
+body=8192 requests=64 reads=129 data_reads=64 writes=192 wire_bytes=555456
+body=8192 read_entries=184 write_entries=192
+body=16384 requests=64 reads=129 data_reads=64 writes=192 wire_bytes=1079744
+body=16384 read_entries=194 write_entries=192
+body=65536 requests=64 reads=129 data_reads=64 writes=192 wire_bytes=4225536
+body=65536 read_entries=194 write_entries=192
+Trace and connection counts: after
+body=128 requests=64 reads=129 data_reads=64 writes=64 wire_bytes=38080
+body=128 read_entries=156 write_entries=64
+body=4096 requests=64 reads=129 data_reads=64 writes=128 wire_bytes=293312
+body=4096 read_entries=166 write_entries=128
+body=8192 requests=64 reads=129 data_reads=64 writes=128 wire_bytes=554240
+body=8192 read_entries=190 write_entries=128
+body=16384 requests=64 reads=129 data_reads=64 writes=128 wire_bytes=1078592
+body=16384 read_entries=194 write_entries=128
+body=65536 requests=64 reads=129 data_reads=64 writes=128 wire_bytes=4224320
+body=65536 read_entries=194 write_entries=128
+Primary timing pairs: 4,096 requests per large response case and 16,384 per small control case
+before
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       362.0 cold-us	       217.6 p99-us	     10961 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       213.9 cold-us	      4898 p99-us	     22601 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       295.8 cold-us	       350.8 p99-us	      5493 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       279.5 cold-us	     10524 p99-us	     10086 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       211.1 cold-us	        88.33 p99-us	     17404 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       168.3 cold-us	      1485 p99-us	     63790 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       220.1 cold-us	      6255 p99-us	     48263 req/s
+after
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       450.5 cold-us	       354.9 p99-us	      7560 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       263.0 cold-us	      6028 p99-us	     17571 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       503.1 cold-us	       425.5 p99-us	      5160 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       302.5 cold-us	     13145 p99-us	      9148 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       485.7 cold-us	       141.2 p99-us	     15709 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       158.0 cold-us	      2111 p99-us	     51521 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       435.7 cold-us	      7741 p99-us	     39162 req/s
+after
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       499.4 cold-us	       274.0 p99-us	      9716 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       215.0 cold-us	      5017 p99-us	     21408 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       345.4 cold-us	       405.8 p99-us	      5036 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       304.5 cold-us	     12966 p99-us	     10301 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       255.8 cold-us	       101.7 p99-us	     16446 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       177.5 cold-us	      1446 p99-us	     66763 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       200.2 cold-us	      6420 p99-us	     56906 req/s
+before
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       520.9 cold-us	       315.2 p99-us	      8812 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       212.2 cold-us	      4512 p99-us	     21343 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       378.8 cold-us	       371.2 p99-us	      5350 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       307.8 cold-us	     11268 p99-us	      9554 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       276.0 cold-us	       124.0 p99-us	     15521 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       178.7 cold-us	      1504 p99-us	     64694 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       224.6 cold-us	      6248 p99-us	     45961 req/s
+before
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       360.6 cold-us	       242.5 p99-us	     10046 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       247.5 cold-us	      4465 p99-us	     21922 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       339.2 cold-us	       374.0 p99-us	      5287 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       323.0 cold-us	     12217 p99-us	      9223 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       311.2 cold-us	       100.6 p99-us	     16753 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       178.9 cold-us	      1492 p99-us	     64102 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       238.0 cold-us	      5394 p99-us	     55959 req/s
+after
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       365.3 cold-us	       258.3 p99-us	     10173 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       240.0 cold-us	      4219 p99-us	     22706 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       331.9 cold-us	       355.5 p99-us	      5374 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       332.0 cold-us	     12634 p99-us	      9027 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       318.8 cold-us	        98.00 p99-us	     16815 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       189.4 cold-us	      1520 p99-us	     63881 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       230.8 cold-us	      4782 p99-us	     60662 req/s
+after
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       367.0 cold-us	       255.3 p99-us	     10142 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       261.7 cold-us	      4381 p99-us	     22779 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       329.8 cold-us	       358.2 p99-us	      5537 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       325.8 cold-us	     10784 p99-us	      9752 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       380.3 cold-us	        98.46 p99-us	     16782 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       172.5 cold-us	      1550 p99-us	     64003 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       226.5 cold-us	      4786 p99-us	     60084 req/s
+before
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       503.5 cold-us	       253.8 p99-us	     10099 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       226.7 cold-us	      4477 p99-us	     22399 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       377.1 cold-us	       370.2 p99-us	      5307 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       319.2 cold-us	     10725 p99-us	     10348 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       377.3 cold-us	       114.3 p99-us	     16092 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       184.6 cold-us	      1486 p99-us	     64007 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       236.2 cold-us	      5392 p99-us	     59569 req/s
+before
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       400.8 cold-us	       257.6 p99-us	     10048 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       261.4 cold-us	      4485 p99-us	     22769 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       319.6 cold-us	       361.1 p99-us	      5386 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       333.4 cold-us	     11930 p99-us	      9176 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       288.8 cold-us	        97.21 p99-us	     16787 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       169.8 cold-us	      1508 p99-us	     64429 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       297.5 cold-us	      5238 p99-us	     60465 req/s
+after
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       373.0 cold-us	       259.3 p99-us	     10035 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       241.5 cold-us	      4828 p99-us	     22233 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       346.6 cold-us	       359.8 p99-us	      5487 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       321.5 cold-us	     11113 p99-us	      9934 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       326.9 cold-us	        97.67 p99-us	     16759 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       189.2 cold-us	      1611 p99-us	     61793 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       226.2 cold-us	      4835 p99-us	     61053 req/s
+after
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       342.6 cold-us	       256.6 p99-us	     10131 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       264.3 cold-us	      4329 p99-us	     23088 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       323.7 cold-us	       348.8 p99-us	      5584 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       311.6 cold-us	     12160 p99-us	      9563 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       337.9 cold-us	        98.21 p99-us	     16685 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       187.0 cold-us	      1499 p99-us	     63657 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       226.0 cold-us	      5632 p99-us	     55278 req/s
+before
+BenchmarkNetworkIO/bytes=16384/clients=1-4         	    4096	       399.7 cold-us	       249.5 p99-us	     10128 req/s
+BenchmarkNetworkIO/bytes=16384/clients=32-4        	    4096	       239.4 cold-us	      4652 p99-us	     22309 req/s
+BenchmarkNetworkIO/bytes=65536/clients=1-4         	    4096	       310.4 cold-us	       355.3 p99-us	      5410 req/s
+BenchmarkNetworkIO/bytes=65536/clients=32-4        	    4096	       322.8 cold-us	     12115 p99-us	      9453 req/s
+BenchmarkUnifiedHTTP/clients=1-4         	   16384	       332.1 cold-us	        99.67 p99-us	     16684 req/s
+BenchmarkUnifiedHTTP/clients=32-4        	   16384	       184.6 cold-us	      1617 p99-us	     62524 req/s
+BenchmarkUnifiedHTTP/clients=128-4       	   16384	       251.7 cold-us	      5707 p99-us	     55699 req/s
+Longer follow-up: 16,384 requests per 64 KiB batch with 32 clients
+after
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       417.0 cold-us	     10516 p99-us	     10845 req/s
+before
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       286.9 cold-us	     10319 p99-us	     11058 req/s
+before
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       335.0 cold-us	      9973 p99-us	     10966 req/s
+after
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       340.5 cold-us	     21865 p99-us	      5779 req/s
+after
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       563.9 cold-us	     23403 p99-us	      5094 req/s
+before
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       541.9 cold-us	     34711 p99-us	      4152 req/s
+before
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       543.2 cold-us	     15404 p99-us	      7582 req/s
+after
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       439.8 cold-us	     15074 p99-us	      7831 req/s
+after
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       482.5 cold-us	     16371 p99-us	      7307 req/s
+before
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       366.3 cold-us	     19104 p99-us	      6059 req/s
+before
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       539.2 cold-us	     14585 p99-us	      7976 req/s
+after
+BenchmarkNetworkIO/bytes=65536/clients=32-4         	   16384	       449.9 cold-us	     14473 p99-us	      8003 req/s

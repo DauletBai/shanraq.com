@@ -109,6 +109,14 @@ ranges and refuses directories, dot-prefixed paths and non-seekable files.
 The filesystem must confine symlinks. Keep templates, secrets and user
 uploads outside this tree. Use [storage](storage.md) for uploaded content.
 
+When given an `embed.FS` directly, `security.Static` computes a SHA-256
+ETag on demand and keeps just the validator per file. Browsers can send
+`If-None-Match` to receive a bodyless 304 for unchanged content. The
+handler preserves caller-supplied ETags and cache policy. If middleware
+transforms a response, it must manage validators for each encoding.
+Other filesystems may change, so the handler relies on their modification
+times and any validators you supply.
+
 ## Verification
 
 Run `go test -race ./security ./auth ./cmd/shnrq ./cmd/site` for the

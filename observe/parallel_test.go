@@ -72,3 +72,39 @@ func TestParallelAccounting(t *testing.T) {
 		}
 	}
 }
+
+func TestParallelRequestIDs(t *testing.T) {
+	const workers, requests = 16, 128
+	ids := make(chan string, workers*requests)
+	h := observe.New(observe.Options{}).HTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := observe.RequestID(r.Context())
+		if id != w.Header().Get("X-Request-ID") || len(id) != 26 || strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+			t.Errorf("unexpected ID %q", id)
+		}
+		ids <- id
+	}))
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			r := httptest.NewRequest("GET", "/", nil)
+			r.Header.Set("X-Request-ID", "client-supplied")
+			w := &sink{make(http.Header)}
+			for range requests {
+				clear(w.header)
+				h.ServeHTTP(w, r)
+			}
+		})
+	}
+	wg.Wait()
+	close(ids)
+	seen := make(map[string]bool)
+	for id := range ids {
+		if seen[id] {
+			t.Fatalf("reused request ID %q", id)
+		}
+		seen[id] = true
+	}
+	if len(seen) != workers*requests {
+		t.Fatal(len(seen))
+	}
+}

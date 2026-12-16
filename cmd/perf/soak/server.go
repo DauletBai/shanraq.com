@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"shanraq.com"
+	settings "shanraq.com/config"
 	"shanraq.com/observe"
 	"shanraq.com/readhttp"
 )
@@ -83,13 +84,30 @@ func workload(edge bool) http.Handler {
 	})
 }
 
-func serve() error {
+const bufferedSize = 64 << 10
+
+func bufferedHandler() http.Handler {
+	value := string(expected[:bufferedSize-2])
+	mux := new(shanraq.Mux)
+	mux.Handle("GET /data", shanraq.JSON(http.StatusOK, func(*http.Request) (string, error) { return value, nil }))
+	return shanraq.Handler(settings.HTTP{Production: true, AllowedHosts: []string{"test"}}, mux)
+}
+
+func serve(buffered bool) error {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
 	defer ln.Close()
-	s := &readhttp.Server{Handler: workload(false)}
+	var s interface {
+		Serve(net.Listener) error
+		Close() error
+	}
+	if buffered {
+		s = shanraq.NewServer(bufferedHandler())
+	} else {
+		s = &readhttp.Server{Handler: workload(false)}
+	}
 	go s.Serve(ln)
 	defer s.Close()
 	out := json.NewEncoder(os.Stdout)
@@ -135,15 +153,23 @@ func sampler() func() snapshot {
 	}
 }
 
-func child(ctx context.Context, serverProcs int, run func(string, func() (snapshot, error)) error) error {
+func child(ctx context.Context, serverProcs, memoryMiB int, buffered bool, run func(string, func() (snapshot, error)) error) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, exe, "serve")
+	mode := "serve"
+	if buffered {
+		mode = "serve-buffered"
+	}
+	cmd := exec.CommandContext(ctx, exe, mode)
 	cmd.Stderr = os.Stderr
+	cmd.Env = os.Environ()
 	if serverProcs != 0 {
-		cmd.Env = append(os.Environ(), "GOMAXPROCS="+strconv.Itoa(serverProcs))
+		cmd.Env = append(cmd.Env, "GOMAXPROCS="+strconv.Itoa(serverProcs))
+	}
+	if memoryMiB != 0 {
+		cmd.Env = append(cmd.Env, "GOMEMLIMIT="+strconv.Itoa(memoryMiB)+"MiB")
 	}
 	in, err := cmd.StdinPipe()
 	if err != nil {

@@ -14,17 +14,24 @@ import (
 
 func TestGoSourceText(t *testing.T) {
 	view := template.Must(template.New("test").Funcs(template.FuncMap{"highlightGo": highlightGo}).ParseFS(site, "templates/syntax.html"))
-	tags := regexp.MustCompile(`<[^>]+>`)
+	tags := regexp.MustCompile(`<code class="syntax">|</code>|<span class="(source-line|comment|str|value|type|fn|name|kw)">|</span>`)
 	for _, source := range []string{
 		samples[0].Code, samples[1].Code, samples[2].Code,
 		"// <script> & escaped text\n\tname := `first\nsecond`\n\n/* one\ntwo */",
 		"if n < 42 { return \"Сәлем, \\\"Go\\\"\" }\n",
+		"/* </span>\r\n<img src=x onerror=alert(1)> */\r\ns := `<&\r\n>\r\n`; f(s)",
+		"</code><script>alert('unsafe')</script>\n// &lt; \" '",
+		"\xff", "",
 	} {
 		var out strings.Builder
 		if err := view.ExecuteTemplate(&out, "go", source); err != nil {
 			t.Fatal(err)
 		}
-		got := html.UnescapeString(tags.ReplaceAllString(out.String(), ""))
+		text := tags.ReplaceAllString(out.String(), "")
+		if strings.ContainsAny(text, "<>") {
+			t.Fatalf("unexpected markup in %q", out.String())
+		}
+		got := html.UnescapeString(text)
 		if got != source {
 			t.Errorf("rendered %q, want %q", got, source)
 		}

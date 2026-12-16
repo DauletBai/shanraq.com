@@ -27,11 +27,14 @@ import (
 	"shanraq.com/view"
 )
 
-//go:embed templates/*.html static/*
+//go:embed templates/*.html
 var site embed.FS
 
+//go:embed static/*
+var publicFiles embed.FS
+
 var benchmarkRevision = sync.OnceValue(func() string {
-	raw, err := site.ReadFile("static/benchmarks.json")
+	raw, err := publicFiles.ReadFile("static/benchmarks.json")
 	if err != nil {
 		panic(err)
 	}
@@ -143,7 +146,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 		}
 		mux.Handle("GET "+p.url, view.StaticHTML(pages, "layout", pageData{p.section, p.title, samples, !production}))
 	}
-	mux.Handle("GET /static/", security.Static(site))
+	mux.Handle("GET /static/", security.Static(publicFiles))
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", security.Static(assets.Public)))
 	mux.HandleFunc("GET /hello/{name}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -157,7 +160,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Language", "en")
-		if (r.Method == "GET" || r.Method == "HEAD") && r.URL.Query().Get("go-get") == "1" {
+		if (r.Method == "GET" || r.Method == "HEAD") && goImportRequest(r) {
 			w.Header().Set("X-Robots-Tag", "noindex")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			fmt.Fprint(w, `<!doctype html><html><head><meta name="go-import" content="shanraq.com git https://github.com/DauletBai/shanraq.com"></head></html>`)
@@ -165,6 +168,10 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 		}
 		handler.ServeHTTP(w, r)
 	})
+}
+
+func goImportRequest(r *http.Request) bool {
+	return r.URL.RawQuery != "" && r.URL.Query().Get("go-get") == "1"
 }
 
 func main() {

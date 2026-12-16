@@ -2,6 +2,7 @@ package readhttp
 
 import (
 	"bytes"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -14,6 +15,8 @@ import (
 const (
 	bodyLimit       = 1 << 20
 	retainedLimit   = 64 << 10
+	smallLimit      = 4 << 10
+	trimAfter       = 32
 	vectorThreshold = 32 << 10
 	sniffLimit      = 512 // http.DetectContentType examines at most this many bytes.
 )
@@ -29,10 +32,33 @@ type response struct {
 	parts                      net.Buffers
 	cache                      *bodyCache
 	status, length             int
+	smallRun                   uint8
 	failed, sniff, close, head bool
 }
 
+// Release oversized buffers only after a sustained change in response size.
+// Alternating payloads can still reuse the connection's storage.
+func (w *response) trim() {
+	const keep = 2 * smallLimit
+	if max(cap(w.body), w.wire.Cap()) <= keep || max(w.length, w.wire.Len()) > smallLimit {
+		w.smallRun = 0
+		return
+	}
+	w.smallRun++
+	if w.smallRun < trimAfter {
+		return
+	}
+	w.smallRun = 0
+	if cap(w.body) > keep {
+		w.body = nil
+	}
+	if w.wire.Cap() > keep {
+		w.wire = bytes.Buffer{}
+	}
+}
+
 func (w *response) reset() {
+	w.trim()
 	// A large map keeps its backing storage even after clear.
 	if len(w.header) > 64 {
 		w.header = make(http.Header)
@@ -206,7 +232,7 @@ func (w *response) prepare(n int) (int, error) {
 	return n, nil
 }
 
-func (w *response) send(c net.Conn, closeAfter bool) bool {
+func (w *response) send(c io.Writer, closeAfter bool) bool {
 	if w.status == 0 {
 		w.WriteHeader(200)
 	}

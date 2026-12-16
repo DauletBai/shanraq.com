@@ -3,28 +3,36 @@ package main
 import (
 	"go/scanner"
 	"go/token"
+	"html/template"
 	"strings"
 )
 
-type fragment struct {
-	Class, Text string
-}
-
-// Split source into lines for the editor gutter. Keep the original whitespace
-// and let html/template escape every fragment, including strings and comments.
-func highlightGo(source string) [][]fragment {
-	lines := [][]fragment{{}}
+// highlightGo emits only fixed markup and classes from tokenClass. Escape all
+// source text, including whitespace between tokens, before marking the result
+// as an HTML fragment for the code element.
+func highlightGo(source string) template.HTML {
+	const line = `<span class="source-line">`
+	var out strings.Builder
+	out.Grow(len(source) + len(line))
+	out.WriteString(line)
 	appendText := func(class, text string) {
 		for {
 			part, rest, newline := strings.Cut(text, "\n")
 			if part != "" {
-				last := len(lines) - 1
-				lines[last] = append(lines[last], fragment{class, part})
+				if class != "" {
+					out.WriteString(`<span class="`)
+					out.WriteString(class)
+					out.WriteString(`">`)
+				}
+				out.WriteString(template.HTMLEscapeString(part))
+				if class != "" {
+					out.WriteString("</span>")
+				}
 			}
 			if !newline {
 				return
 			}
-			lines = append(lines, nil)
+			out.WriteString("</span>\n" + line)
 			text = rest
 		}
 	}
@@ -34,19 +42,16 @@ func highlightGo(source string) [][]fragment {
 	scan.Init(file, []byte(source), func(token.Position, string) {}, scanner.ScanComments)
 	cursor := 0
 	for {
-		pos, tok, literal := scan.Scan()
+		pos, tok, _ := scan.Scan()
 		if tok == token.EOF {
 			break
 		}
-		if tok == token.SEMICOLON && literal == "\n" {
-			continue // Ignore semicolons inserted by the scanner.
+		if tok == token.SEMICOLON {
+			continue // Preserve explicit semicolons in the unstyled text.
 		}
-		if literal == "" {
-			literal = tok.String()
-		}
-		start := file.Offset(pos)
-		end := start + len(literal)
-		class := tokenClass(tok, literal, source[:start], source[end:])
+		// Scanner literals may omit carriage returns in comments and raw strings.
+		start, end := file.Offset(pos), file.Offset(scan.End())
+		class := tokenClass(tok, source[start:end], source[:start], source[end:])
 		if class != "" {
 			appendText("", source[cursor:start])
 			appendText(class, source[start:end])
@@ -54,7 +59,8 @@ func highlightGo(source string) [][]fragment {
 		}
 	}
 	appendText("", source[cursor:])
-	return lines
+	out.WriteString("</span>")
+	return template.HTML(out.String())
 }
 
 // Snippets may be incomplete statements, so use local context for names.

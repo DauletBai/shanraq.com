@@ -3,6 +3,7 @@
   const workload = document.querySelector('#workload');
   const workers = document.querySelector('#workers');
   const metric = document.querySelector('#metric');
+  const loopback = document.querySelector('#bench-loopback');
   const status = document.querySelector('#bench-status');
   const chart = document.querySelector('#bench-chart');
   const note = document.querySelector('#bench-note');
@@ -62,6 +63,7 @@
     const format = new Intl.NumberFormat('en-US', {maximumFractionDigits: higher ? 0 : 2}).format;
     const rows = (cold ? report.cold : report.groups)
       .filter(g => g.route === workload.value && (cold || g.workers === Number(workers.value)))
+      .filter(g => g.server !== (loopback.checked ? 'Shanraq' : 'Shanraq-Read'))
       .map(g => {
         const values = (cold ? g[key] : g.runs.map(r => r[key])).map(x => key === 'launch_us' ? x / 1000 : x);
         const sorted = [...values].sort((a, b) => a - b);
@@ -78,9 +80,10 @@
     chart.replaceChildren(heading);
     for (const {server, score, median, low, high, values} of rows) {
       const [base, version] = server.split('-v');
-      const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin', 'Laravel-Go': 'Laravel Go', 'Shanraq-Read': 'Shanraq · Read'}[base] || base;
+      const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin', 'Laravel-Go': 'Laravel Go', 'Shanraq-Read': 'Shanraq'}[base] || base;
       const label = el('span', name, 'bench-name');
-      label.append(el('small', version ? 'v' + version : base.startsWith('Shanraq') ? revisionLabel(report) : report.go));
+      const backend = loopback.checked ? 'Loopback only' : 'net/http';
+      label.append(el('small', name === 'Shanraq' ? backend + ' · ' + revisionLabel(report) : version ? 'v' + version : report.go));
       const details = el('details');
       const summary = el('summary', undefined, 'bench-grid');
       const bar = el('progress');
@@ -109,6 +112,8 @@
     params.set('route', workload.value);
     if (!cold) params.set('workers', workers.value);
     params.set('metric', key);
+    if (loopback.checked) params.set('backend', 'read');
+    else params.delete('backend');
     const settings = new URLSearchParams(params);
     for (const id of samples) {
       if (id === 'current') settings.delete('sample');
@@ -206,7 +211,10 @@
     meta.replaceChildren();
     report = data;
     command.textContent = reproduce(data);
-    document.querySelector('#bench-read').hidden = !data.cold.some(g => g.server === 'Shanraq-Read');
+    const hasLoopback = data.cold.some(g => g.server === 'Shanraq-Read');
+    document.querySelector('#bench-read').hidden = !hasLoopback;
+    loopback.parentElement.hidden = !hasLoopback;
+    loopback.checked = hasLoopback && params.get('backend') === 'read';
     document.querySelector('#bench-others').hidden = data.cold.length === 6;
     document.querySelector('#bench-history').hidden = local;
     document.querySelector('#bench-source').textContent = data.cold.length / 2 + ' server configurations · ' +

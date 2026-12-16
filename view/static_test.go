@@ -2,6 +2,7 @@ package view_test
 
 import (
 	"html/template"
+	"net/http"
 	"net/http/httptest"
 	"sync"
 	"sync/atomic"
@@ -9,6 +10,36 @@ import (
 
 	"shanraq.com/view"
 )
+
+func TestStaticHeaderOwnership(t *testing.T) {
+	page := template.Must(template.New("page").Parse("test"))
+	h := view.StaticHTML(page, "page", nil)
+	get := func(encoding string) http.Header {
+		w := httptest.NewRecorder()
+		if encoding != "" {
+			w.Header().Set("Content-Encoding", encoding)
+		}
+		h(w, httptest.NewRequest("GET", "/", nil))
+		return w.Header()
+	}
+	first := get("")
+	tag := first.Get("ETag")
+	if tag == "" || first.Get("Content-Length") != "4" || first.Get("Accept-Ranges") != "bytes" {
+		t.Fatal(first)
+	}
+	for key, values := range first {
+		if len(values) != 1 || cap(values) != 1 {
+			t.Fatalf("%s shares spare capacity", key)
+		}
+		values[0] = "modified"
+		first.Add(key, "another")
+	}
+	second := get("gzip")
+	if second.Get("Content-Length") != "" || second.Get("ETag") != tag ||
+		second.Get("Content-Type") != "text/html; charset=utf-8" || second.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal(second)
+	}
+}
 
 func TestStaticHTML(t *testing.T) {
 	var calls atomic.Int32

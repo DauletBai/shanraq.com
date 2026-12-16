@@ -13,11 +13,11 @@ import (
 func TestRetainedScopesAcrossBatches(t *testing.T) {
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var batch requestScopes
+	batch := newRequestScopes(parent)
 	var kept []context.Context
-	for i := range scopeBatch * 4 {
+	for i := range scopeSlots * 2 {
 		r := new(http.Request)
-		batch.serve(parent, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		batch.serve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
 			if ctx.Err() != nil {
 				t.Fatal("new request canceled")
@@ -28,7 +28,7 @@ func TestRetainedScopesAcrossBatches(t *testing.T) {
 				}
 			}
 			kept = append(kept, ctx)
-			if i == scopeBatch+1 {
+			if i == scopeSampleInterval+1 {
 				_ = ctx.Done()
 			}
 		}), nil, r)
@@ -45,15 +45,39 @@ func TestRetainedScopesAcrossBatches(t *testing.T) {
 	}
 }
 
+func TestRetainedRequestsAcrossBatches(t *testing.T) {
+	const count = 2 * scopeSlots
+	var kept []*http.Request
+	h := replayHandler(nil)
+	replay(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.UserAgent() != "test" || r.Context().Err() != nil {
+			t.Fatal("new request inherited state")
+		}
+		h.ServeHTTP(w, r)
+		r.Header["User-Agent"][0] = strconv.Itoa(len(kept))
+		kept = append(kept, r)
+	}), count)
+	for i, r := range kept {
+		id := "73"
+		if i%2 != 0 {
+			id = "42"
+		}
+		if r.RequestURI != "/items/"+id || r.URL.Path != r.RequestURI || r.PathValue("id") != id ||
+			r.UserAgent() != strconv.Itoa(i) || r.Context().Err() != context.Canceled {
+			t.Fatalf("retained request %d changed", i)
+		}
+	}
+}
+
 func TestScopeCancellationTree(t *testing.T) {
 	for _, force := range []bool{false, true} {
 		parent, stop := context.WithCancel(context.Background())
-		var batch requestScopes
+		batch := newRequestScopes(parent)
 		var child, request context.Context
 		var done <-chan struct{}
 		var release context.CancelFunc
 		after := make(chan struct{})
-		batch.serve(parent, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		batch.serve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			request = r.Context()
 			if _, has := request.Deadline(); has {
 				t.Fatal("unexpected deadline")
@@ -79,15 +103,21 @@ func TestScopeCancellationTree(t *testing.T) {
 }
 
 func TestScopeFirstObservationRace(t *testing.T) {
-	for range 100 {
+	for round := range 100 {
 		parent, cancel := context.WithCancel(context.Background())
-		s := &requestScope{ctx: parent}
+		state := &scopeState{ctx: parent}
+		s := new(requestScope)
+		s.state.Store(state)
 		start := make(chan struct{})
+		observed := make(chan struct{}, 4)
 		var wg sync.WaitGroup
-		for range 4 {
+		var channels [4]<-chan struct{}
+		for i := range channels {
 			wg.Go(func() {
 				<-start
 				done := s.Done()
+				channels[i] = done
+				observed <- struct{}{}
 				_ = s.Err()
 				_ = s.Value(struct{}{})
 				_, _ = s.Deadline()
@@ -102,14 +132,23 @@ func TestScopeFirstObservationRace(t *testing.T) {
 			})
 		}
 		close(start)
-		s.finish()
+		// Exercise both competing first observers and immediate completion.
+		if round%2 == 0 {
+			<-observed
+		}
+		s.finish(state)
 		wg.Wait()
+		for _, ch := range channels {
+			if ch != s.Done() || s.Err() != context.Canceled || context.Cause(s) != context.Canceled {
+				t.Fatal("observers disagree about request cancellation")
+			}
+		}
 		cancel()
 	}
 }
 
 func TestScopePanic(t *testing.T) {
-	var batch requestScopes
+	batch := newRequestScopes(context.Background())
 	for range 2 {
 		var ctx context.Context
 		func() {
@@ -118,7 +157,7 @@ func TestScopePanic(t *testing.T) {
 					t.Error("lost panic")
 				}
 			}()
-			batch.serve(context.Background(), http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			batch.serve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				ctx = r.Context()
 				_ = ctx.Done()
 				panic(http.ErrAbortHandler)
@@ -146,12 +185,12 @@ func TestIdleConnectionReleasesHeaders(t *testing.T) {
 func TestMixedRequestScopes(t *testing.T) {
 	parent, stop := context.WithCancel(context.Background())
 	defer stop()
-	var batch requestScopes
-	for i := range scopeBatch + 1 {
-		batch.serve(parent, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	batch := newRequestScopes(parent)
+	for i := range scopeSampleInterval + 1 {
+		batch.serve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
 			_, lazy := ctx.(*requestScope)
-			if lazy != (i%scopeBatch == 0) {
+			if lazy != (i%scopeSampleInterval == 0) {
 				t.Fatalf("unexpected context mode on request %d", i)
 			}
 			if i == 0 {

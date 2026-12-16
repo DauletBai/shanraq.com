@@ -53,25 +53,24 @@ func ListEncoder[T any]() Encoder[[]T] {
 // and pagination metadata, until the last string passes UTF-8 validation.
 func Encoded[T any](status int, fn func(*http.Request) (T, error), fail func(http.ResponseWriter, *http.Request, error), encode Encoder[T]) http.HandlerFunc {
 	if encode == nil || status == http.StatusNoContent {
-		return standard(status, fn, fail)
+		return adapt(fn, fail, standardWriter[T](status))
 	}
-	return func(w http.ResponseWriter, r *http.Request) {
-		value, err := fn(r)
-		if err != nil {
-			fail(w, r, err)
-			return
-		}
+	return adapt(fn, fail, generatedWriter(status, encode))
+}
+
+func generatedWriter[T any](status int, encode Encoder[T]) func(http.ResponseWriter, T) error {
+	return func(w http.ResponseWriter, value T) error {
 		buf := scratch.Get().(*[]byte)
 		body, err := encode(*buf, value)
 		if err != nil {
 			scratch.Put(buf)
-			fail(w, r, err)
-			return
+			return err
 		}
 		Write(w, status, "application/json", body)
 		if cap(body) <= maxBufferCap {
 			*buf = body[:0]
 		}
 		scratch.Put(buf)
+		return nil
 	}
 }

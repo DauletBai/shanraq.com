@@ -15,6 +15,29 @@ import (
 	"shanraq.com/api"
 )
 
+func TestSiteAssetRevalidation(t *testing.T) {
+	h := benchmarkSite(t.Context())
+	for _, path := range []string{"/static/site.css", "/assets/theme.js", "/static/benchmarks-current.json", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
+		first := httptest.NewRecorder()
+		h.ServeHTTP(first, httptest.NewRequest("GET", path, nil))
+		tag := first.Header().Get("ETag")
+		if first.Code != 200 || first.Body.Len() == 0 || tag == "" {
+			t.Fatalf("%s missing asset or validator", path)
+		}
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("If-None-Match", tag)
+		again := httptest.NewRecorder()
+		h.ServeHTTP(again, req)
+		if again.Code != 304 || again.Body.Len() != 0 || again.Header().Get("ETag") != tag {
+			t.Fatalf("%s failed revalidation with status %d", path, again.Code)
+		}
+		t.Logf("%s %d bytes, revalidated with no body", path, first.Body.Len())
+	}
+	if _, err := publicFiles.Open("templates/layout.html"); err == nil {
+		t.Fatal("public filesystem contains templates")
+	}
+}
+
 func TestProductionDiscovery(t *testing.T) {
 	mux := new(shanraq.Mux)
 	h := siteHandler(t.Context(), mux, api.New(mux, "Tea API", "v1"), true)

@@ -59,6 +59,58 @@ func TestReuseAfterWriteAndDrain(t *testing.T) {
 	}
 }
 
+func TestResponseStorageAfterBurst(t *testing.T) {
+	w := response{header: make(http.Header)}
+	c := new(bufferConn)
+	send := func(size int) {
+		t.Helper()
+		body := bytes.Repeat([]byte("x"), size)
+		c.Reset()
+		if _, err := w.Write(body); err != nil || !w.send(c, false) {
+			t.Fatal("response failed", err)
+		}
+		_, got, ok := bytes.Cut(c.Bytes(), []byte("\r\n\r\n"))
+		if !ok || !bytes.Equal(got, body) {
+			t.Fatal("wrong response after size change")
+		}
+		w.reset()
+	}
+	// A non-TCP writer joins the headers and body, growing both buffers.
+	for range 2 {
+		send(32 << 10)
+		for range trimAfter - 1 {
+			send(128)
+		}
+		if cap(w.body) < 32<<10 || w.wire.Cap() < 32<<10 {
+			t.Fatal("storage discarded during alternating traffic")
+		}
+	}
+	send(128)
+	if cap(w.body) != 0 || w.wire.Cap() != 0 {
+		t.Fatal("burst storage retained after sustained small responses")
+	}
+	send(128)
+	send(32 << 10)
+}
+
+func TestTrimKeepsSmallBuffer(t *testing.T) {
+	for _, largeBody := range []bool{false, true} {
+		body, wire := 512, 32<<10
+		if largeBody {
+			body, wire = wire, body
+		}
+		w := response{body: make([]byte, 0, body), header: make(http.Header)}
+		w.wire.Grow(wire)
+		for range trimAfter {
+			w.reset()
+		}
+		if largeBody && (cap(w.body) != 0 || w.wire.Cap() != 512) ||
+			!largeBody && (cap(w.body) != 512 || w.wire.Cap() != 0) {
+			t.Fatalf("body capacity %d, wire capacity %d", cap(w.body), w.wire.Cap())
+		}
+	}
+}
+
 type bufferConn struct {
 	net.Conn
 	bytes.Buffer

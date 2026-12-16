@@ -38,6 +38,7 @@ func BenchmarkResponse(b *testing.B) {
 		{"JSONList", shanraq.JSON(200, func(*http.Request) ([]product, error) { return rows, nil }), string(want)},
 		{"JSONPointer", shanraq.JSON(200, func(*http.Request) (*product, error) { return &rows[0], nil }), `{"id":1,"name":"Mint tea","price_tiyn":80000}`},
 		{"JSON16K", shanraq.JSON(200, func(*http.Request) (string, error) { return text, nil }), `"` + text + `"`},
+		{"JSON64K", shanraq.JSON(200, func(*http.Request) (string, error) { return large[:65534], nil }), `"` + large[:65534] + `"`},
 		{"JSON128K", shanraq.JSON(200, func(*http.Request) (string, error) { return large, nil }), `"` + large + `"`},
 		{"HTML16K", shanraq.HTML(page, "page", func(*http.Request) (string, error) { return text, nil }), "<main>" + text + "</main>"},
 	} {

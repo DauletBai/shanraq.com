@@ -3,7 +3,7 @@ package readhttp
 import (
 	"context"
 	"net/http"
-	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -15,20 +15,23 @@ var completed = func() context.Context {
 	return ctx
 }()
 
-// A scope initially delegates to the connection. Only a call to Done
-// needs a private cancellation channel, including when deriving a child.
-// Once observed, the channel must remain identical after handler return.
-type requestScope struct {
-	mu     sync.Mutex
+// One immutable state is shared by the connection until Done is observed.
+// A scope moves exactly once, either to a private cancellable child or to
+// nil (finished without observing Done). It never refers to a request.
+type scopeState struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 }
 
+type requestScope struct {
+	state atomic.Pointer[scopeState]
+}
+
 func (s *requestScope) current() context.Context {
-	s.mu.Lock()
-	ctx := s.ctx
-	s.mu.Unlock()
-	return ctx
+	if state := s.state.Load(); state != nil {
+		return state.ctx
+	}
+	return completed
 }
 
 func (s *requestScope) Deadline() (time.Time, bool) { return s.current().Deadline() }
@@ -36,60 +39,73 @@ func (s *requestScope) Err() error                  { return s.current().Err() }
 func (s *requestScope) Value(key any) any           { return s.current().Value(key) }
 
 func (s *requestScope) Done() <-chan struct{} {
-	s.mu.Lock()
-	if s.cancel == nil && s.ctx != completed {
-		s.ctx, s.cancel = context.WithCancel(s.ctx)
+	state := s.state.Load()
+	if state == nil {
+		return completed.Done()
 	}
-	ctx := s.ctx
-	s.mu.Unlock()
-	return ctx.Done()
+	if state.cancel != nil {
+		return state.ctx.Done()
+	}
+	ctx, cancel := context.WithCancel(state.ctx)
+	if s.state.CompareAndSwap(state, &scopeState{ctx, cancel}) {
+		return ctx.Done()
+	}
+	// Another observer or handler completion won the transition.
+	cancel()
+	return s.current().Done()
 }
 
-func (s *requestScope) finish() bool {
-	s.mu.Lock()
-	cancel := s.cancel
-	if cancel == nil {
-		s.ctx = completed
+// Only the serving goroutine finishes the scope, exactly once.
+func (s *requestScope) finish(parent *scopeState) bool {
+	if s.state.CompareAndSwap(parent, nil) {
+		return false
 	}
-	s.mu.Unlock()
-	if cancel != nil {
-		cancel()
-		return true
-	}
-	return false
+	s.state.Load().cancel()
+	return true
 }
 
 // Each connection issues small groups of single-use scopes. They never
 // reference the request, its headers or the socket buffers. Never refill
 // old groups: a handler may still hold any previous context.
-const scopeBatch = 8
+const scopeSampleInterval = 8
+const scopeSlots = 32
 
 type requestScopes struct {
+	parent *scopeState
 	unused []requestScope
 	eager  int
 }
 
-func (b *requestScopes) serve(parent context.Context, h http.Handler, w http.ResponseWriter, r *http.Request) {
-	// Handlers awaiting cancellation already need a full child context.
-	// Use it directly for the next seven requests, then sample again.
+func newRequestScopes(parent context.Context) requestScopes {
+	return requestScopes{parent: &scopeState{ctx: parent}}
+}
+
+func (b *requestScopes) serve(h http.Handler, w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := b.begin()
+	defer b.end(ctx, cancel)
+	*r = *r.WithContext(ctx)
+	h.ServeHTTP(w, r)
+}
+
+func (b *requestScopes) begin() (context.Context, context.CancelFunc) {
+	// Sample one in eight handlers when cancellation is frequently observed.
 	if b.eager > 0 {
 		b.eager--
-		ctx, cancel := context.WithCancel(parent)
-		defer cancel()
-		*r = *r.WithContext(ctx)
-	} else {
-		if len(b.unused) == 0 {
-			b.unused = make([]requestScope, scopeBatch)
-		}
-		s := &b.unused[0]
-		b.unused = b.unused[1:]
-		s.ctx = parent
-		defer func() {
-			if s.finish() {
-				b.eager = scopeBatch - 1
-			}
-		}()
-		*r = *r.WithContext(s)
+		return context.WithCancel(b.parent.ctx)
 	}
-	h.ServeHTTP(w, r)
+	if len(b.unused) == 0 {
+		b.unused = make([]requestScope, scopeSlots)
+	}
+	s := &b.unused[0]
+	b.unused = b.unused[1:]
+	s.state.Store(b.parent)
+	return s, nil
+}
+
+func (b *requestScopes) end(ctx context.Context, cancel context.CancelFunc) {
+	if cancel != nil {
+		cancel()
+	} else if ctx.(*requestScope).finish(b.parent) {
+		b.eager = scopeSampleInterval - 1
+	}
 }

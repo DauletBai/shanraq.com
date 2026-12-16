@@ -4,7 +4,6 @@ package observe
 
 import (
 	"context"
-	"crypto/rand"
 	"log/slog"
 	prng "math/rand/v2"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"shanraq.com/internal/respond"
 	"shanraq.com/internal/webpolicy"
 )
 
@@ -82,24 +82,43 @@ func (m *Monitor) HTTP(next http.Handler) http.Handler { return m.wrap(next, tru
 // request IDs or successful access logs.
 func (m *Monitor) Measure(next http.Handler) http.Handler { return m.wrap(next, false) }
 
+// requestMeta keeps mutable header slots separate from the logged ID.
+type requestMeta struct {
+	info   requestInfo
+	header [1]string
+	fields respond.Fields
+}
+
 func (m *Monitor) wrap(next http.Handler, full bool) http.Handler {
+	policy, _ := next.(webpolicy.Handler)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
-		var id string
-		if full {
-			id = rand.Text()
-			// Allocate the single header slot alongside the metadata. A handler
-			// can change the header without changing the ID used by logs.
-			meta := &struct {
-				info   requestInfo
-				header [1]string
-			}{requestInfo{Context: r.Context(), id: id, logger: m.logger}, [1]string{id}}
-			w.Header()["X-Request-Id"] = meta.header[:]
-			r = r.WithContext(&meta.info)
-		}
 		rec := responsePool.Get().(*response)
 		rec.ResponseWriter = w
 		defer rec.release()
+		var id string
+		var defaults *webpolicy.Fields
+		if full {
+			id = requestID()
+			// Allocate policy fields with the metadata only for an adjacent
+			// policy. Never pool storage referenced by a context or header.
+			var meta *requestMeta
+			if policy != nil {
+				bundle := new(struct {
+					requestMeta
+					defaults webpolicy.Fields
+				})
+				meta, defaults = &bundle.requestMeta, &bundle.defaults
+			} else {
+				meta = new(requestMeta)
+			}
+			meta.info = requestInfo{Context: r.Context(), id: id, logger: m.logger}
+			meta.header[0] = id
+			w.Header()["X-Request-Id"] = meta.header[:]
+			rec.meta = meta
+			rec.http11 = r.ProtoMajor == 1 && r.ProtoMinor == 1 && r.Method != http.MethodConnect
+			r = r.WithContext(&meta.info)
+		}
 		// Keep both updates of the in-flight gauge on the same shard.
 		c := &m.counters
 		if len(m.extra) > 0 {
@@ -156,6 +175,10 @@ func (m *Monitor) wrap(next http.Handler, full bool) http.Handler {
 				panic(http.ErrAbortHandler)
 			}
 		}()
+		if defaults != nil {
+			policy(rec.writer(), r, defaults)
+			return
+		}
 		next.ServeHTTP(rec.writer(), r)
 	})
 }

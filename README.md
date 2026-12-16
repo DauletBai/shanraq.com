@@ -292,6 +292,20 @@ terminal. Compare liveness and readiness by pausing the sample dependency.
 See the [observability guide](docs/observability.md) and
 [HTTP benchmarks](docs/performance.md) for setup and measured overhead.
 
+## Choose an HTTP server
+
+Start with `shanraq.Run` or `shanraq.RunTLS` for an application. Both
+use Go’s `net/http` server with the framework’s host checks and monitoring.
+In this checkout, [`shanraq.GetJSON`](docs/architecture.md#typed-get-routes)
+registers a lookup with either `shanraq.Mux` or `http.ServeMux`. Existing
+`shanraq.JSON` routes work alongside it.
+
+For a bounded GET/HEAD backend behind a trusted local proxy,
+`shanraq.RunReadOnly` uses the experimental `readhttp.Server` with the
+same middleware. The optional `readhttp.PublicMux` router is designed
+for public JSON lookups. Its fast path requires a direct mount without
+middleware. All three configurations belong to the same Go module.
+
 ## Test performance
 
 [Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks) on
@@ -310,16 +324,18 @@ Run `make perf-production` for [cold and warm TCP measurements](docs/performance
 with host checks, request IDs and metrics enabled.
 
 Run `make perf-parser` to [measure scanning and request creation](docs/performance.md#stage-x-request-parsing).
-Run `make perf-lifecycle` to [measure complete Read requests](docs/performance.md#stage-xi-request-lifecycle)
+Run `make perf-lifecycle` to [measure loopback requests](docs/performance.md#stage-xi-request-lifecycle)
 with and without cancellation observers.
 Run `make perf-transfer` to check response sizes from 256 B to 256 KiB.
-Use `PERF_BASE=ca56578 make perf-stability` to [compare Read revisions](docs/performance.md#stage-xii-http-throughput-and-stability)
+Use `PERF_BASE=ca56578 make perf-stability` to [compare loopback server revisions](docs/performance.md#stage-xii-http-throughput-and-stability)
 with up to 128 clients, including throughput spread and worst p99 latency.
 
 Use `PERF_BASE=a17c92b make perf-tail` to [measure p99 and p99.9](docs/performance.md#stage-xiii-high-concurrency-and-tail-latency)
 on persistent TCP connections. Run `make perf-phases` to trace individual
 stages of an HTTP request. For expensive handlers, consider an
 [optional concurrency limit](docs/production.md#limit-expensive-handlers).
+Use `make perf-adaptive` to [measure adaptive admission](docs/benchmarks/adaptive.md)
+as downstream capacity changes.
 
 Use `make perf-soak` to [profile sustained HTTP load](docs/performance.md#stage-xiv-sustained-load-and-latency-profiling).
 Check missed requests, client scheduling delay, response latency and
@@ -359,6 +375,14 @@ connections from the reverse proxy to the application.
 For the [three-server comparison](docs/performance.md#focused-fiber-comparison),
 run `make perf-fiber` from a clean checkout. Load `bin/perf/fiber.json`
 with **Open local JSON** on the local `/benchmarks` page.
+
+For public GET endpoints that only need a context and an optional path
+value, see [PublicMux and the Fiber comparison](docs/benchmarks/public-routes.md).
+`make perf-public` runs a separate local experiment with 1 to 128 clients.
+The default router, middleware and application server stay unchanged.
+If your trusted proxy pipelines HTTP/1.1 requests, see the
+[write batching experiment](docs/benchmarks/pipeline.md) and run
+`make perf-pipeline` to compare one and eight outstanding requests per connection.
 
 Run `make perf-pair` to [compare two Shanraq revisions](docs/performance.md#compare-two-revisions)
 offline. The report includes first-request time, process launch through first

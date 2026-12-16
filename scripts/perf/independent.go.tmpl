@@ -211,10 +211,22 @@ func run(path string, scale bool) error {
 	return nil
 }
 
+// Keep the original server keys in JSON for existing consumers.
+func serverLabel(key string) string {
+	switch key {
+	case "Shanraq-Read":
+		return "readhttp.Server"
+	case "Shanraq-Public":
+		return "readhttp.PublicMux"
+	default:
+		return key
+	}
+}
+
 func (r report) print() {
 	fmt.Printf("%-24s %-12s %12s %12s\n", "Cold medians", "Route", "First µs", "Launch µs")
 	for _, g := range r.Cold {
-		fmt.Printf("%-24s %-12s %12.1f %12.1f\n", g.Server, g.Route, middle(g.First), middle(g.Launch))
+		fmt.Printf("%-24s %-12s %12.1f %12.1f\n", serverLabel(g.Server), g.Route, middle(g.First), middle(g.Launch))
 	}
 	fmt.Printf("%-24s %-12s %7s %10s %9s %9s %9s %10s %10s\n", "Warm medians", "Route", "Workers", "RPS", "p50 µs", "p95 µs", "p99 µs", "B/req", "alloc/req")
 	for _, g := range r.Groups {
@@ -227,7 +239,7 @@ func (r report) print() {
 			b = append(b, v.Bytes)
 			a = append(a, v.Allocs)
 		}
-		fmt.Printf("%-24s %-12s %7d %10.0f %9.1f %9.1f %9.1f %10.1f %10.2f\n", g.Server, g.Route, g.Workers, middle(rps), middle(p50), middle(p95), middle(p99), middle(b), middle(a))
+		fmt.Printf("%-24s %-12s %7d %10.0f %9.1f %9.1f %9.1f %10.1f %10.2f\n", serverLabel(g.Server), g.Route, g.Workers, middle(rps), middle(p50), middle(p95), middle(p99), middle(b), middle(a))
 	}
 	fmt.Printf("%-24s %-12s %7s %10s %10s %10s %14s\n", "Warm stability", "Route", "Workers", "Min RPS", "Max RPS", "MAD %", "Worst p99 µs")
 	for _, g := range r.Groups {
@@ -236,7 +248,7 @@ func (r report) print() {
 			rates = append(rates, run.RPS)
 			tails = append(tails, run.P99)
 		}
-		fmt.Printf("%-24s %-12s %7d %10.0f %10.0f %10.2f %14.1f\n", g.Server, g.Route, g.Workers, slices.Min(rates), slices.Max(rates), relativeMAD(rates), slices.Max(tails))
+		fmt.Printf("%-24s %-12s %7d %10.0f %10.0f %10.2f %14.1f\n", serverLabel(g.Server), g.Route, g.Workers, slices.Min(rates), slices.Max(rates), relativeMAD(rates), slices.Max(tails))
 	}
 }
 

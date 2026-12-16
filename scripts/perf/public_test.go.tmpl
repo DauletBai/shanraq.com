@@ -1,0 +1,18 @@
+package main
+
+import "testing"
+
+func BenchmarkFiberReplay(b *testing.B) {
+	f := fiberAdapter("Fiber-v3.7.0", nil).server.(fiberServer).app
+	s := f.Server()
+	s.Handler = f.Handler()
+	wire := &replayConn{left: b.N}
+	b.ReportAllocs()
+	b.ResetTimer()
+	if err := s.ServeConn(wire); err != nil {
+		b.Fatal(err)
+	}
+	if wire.bad || wire.replies != b.N {
+		b.Fatalf("%d of %d, invalid=%v", wire.replies, b.N, wire.bad)
+	}
+}

@@ -20,6 +20,11 @@ func TestSchedule(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range []config{
+		{Rate: 1, Workers: 1, Windows: 1, Burst: true, Mixed: true},
+		{Rate: 1, Workers: 1, Windows: 1, Burst: true, JSON: true},
+		{Rate: 1, Workers: 1, Windows: 1, Burst: true, Text: true},
+		{Rate: 1, Workers: 1, Windows: 1, ServerMemoryMiB: -1},
+		{Rate: 1, Workers: 1, Windows: 1, ServerMemoryMiB: 20, Protocol: "h2"},
 		{Rate: 1, Workers: 1, Windows: 1, Mixed: true, Text: true},
 		{Rate: 1, Workers: 1, Windows: 1, Mixed: true, JSON: true},
 		{Rate: 1, Workers: 1, Windows: 1, Text: true, JSON: true},
@@ -44,6 +49,42 @@ func TestSchedule(t *testing.T) {
 		if n != 1 {
 			t.Fatalf("group %d had %d large responses", i/16, n)
 		}
+	}
+}
+
+func TestBurstPhases(t *testing.T) {
+	cfg := config{Workers: 1, Rate: 1, Windows: 1, Burst: true}
+	if err := cfg.validate(); err != nil || !cfg.phase(true).Text || cfg.phase(false).Text {
+		t.Fatal("expected text warmup followed by small responses", err)
+	}
+	text := config{Text: true}
+	if !text.phase(true).Text || !text.phase(false).Text {
+		t.Fatal("ordinary text workload changed between phases")
+	}
+}
+
+func TestBufferedJSON(t *testing.T) {
+	cfg := config{Workers: 1, Rate: 1, Windows: 1, BufferedJSON: true}
+	if err := cfg.validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []config{{JSON: true}, {Mixed: true}, {Text: true}, {Burst: true}, {Protocol: "h2"}} {
+		bad.Workers, bad.Rate, bad.Windows, bad.BufferedJSON = 1, 1, 1, true
+		if bad.validate() == nil {
+			t.Fatalf("accepted incompatible workload %+v", bad)
+		}
+	}
+	s := httptest.NewServer(bufferedHandler())
+	defer s.Close()
+	conn, err := net.DialTimeout("tcp", s.Listener.Addr().String(), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	c := client{Conn: conn, reader: bufio.NewReader(conn), buf: make([]byte, bufferedSize)}
+	if err := cfg.request(t.Context(), c, 0); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -167,11 +208,11 @@ func TestCancellationAndReport(t *testing.T) {
 func TestReplay(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "soak.json")
 	r := report{
-		Config: config{Workers: 1, Rate: 1, Windows: 3},
-		Warmup: window{Verified: 5, Total: latency{P99: 900}},
+		Config: config{Workers: 1, Rate: 1, Windows: 3, Burst: true, ServerMemoryMiB: 20},
+		Warmup: window{Verified: 5, Total: latency{P99: 900}, LiveBytes: 10 << 20, GC: 70},
 		Windows: []window{
-			{Verified: 5, Total: latency{P99: 100}, RTT: latency{Max: 80}},
-			{Missed: 5},
+			{Verified: 5, Total: latency{P99: 100}, RTT: latency{Max: 80}, GC: 2},
+			{Missed: 5, LiveBytes: 3 << 20, GC: 4},
 			{Verified: 4, Missed: 1, Total: latency{P99: 200}, RTT: latency{Max: 150}},
 		},
 	}
@@ -182,7 +223,8 @@ func TestReplay(t *testing.T) {
 	if err := replay(path, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"9 verified, 6 missed", "scheduled p99 150.0", "window 3"} {
+	for _, want := range []string{"9 verified, 6 missed", "scheduled p99 150.0", "window 3",
+		"GOMEMLIMIT 20 MiB", "warmup live heap 10.00 MiB", "Largest sampled live heap 3.00 MiB, 6 completed GC cycles"} {
 		if !bytes.Contains(out.Bytes(), []byte(want)) {
 			t.Fatal(out.String())
 		}

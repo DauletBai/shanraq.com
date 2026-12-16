@@ -116,7 +116,7 @@ func (t *traffic) wrap(next http.Handler) http.Handler {
 			return
 		}
 		_, demo := destinations[path]
-		if r.Method != http.MethodGet || (!publicPage(path) && !demo) || r.URL.Query().Get("go-get") == "1" || !eligible(r) {
+		if r.Method != http.MethodGet || (!publicPage(path) && !demo) || goImportRequest(r) || !eligible(r) {
 			next.ServeHTTP(w, r)
 			return
 		}

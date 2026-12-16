@@ -30,15 +30,32 @@ func Release(buf *bytes.Buffer) {
 
 // JSON adapts a typed endpoint. A 204 response discards the returned value.
 func JSON[T any](status int, fn func(*http.Request) (T, error), fail func(http.ResponseWriter, *http.Request, error)) http.HandlerFunc {
-	if status != http.StatusNoContent {
-		if encode := generated[T](); encode != nil {
-			return Encoded(status, fn, fail, encode)
-		}
-	}
-	return standard(status, fn, fail)
+	return adapt(fn, fail, JSONWriter[T](status))
 }
 
-func standard[T any](status int, fn func(*http.Request) (T, error), fail func(http.ResponseWriter, *http.Request, error)) http.HandlerFunc {
+// JSONWriter selects an encoder once for both request and value handlers.
+func JSONWriter[T any](status int) func(http.ResponseWriter, T) error {
+	if status != http.StatusNoContent {
+		if encode := generated[T](); encode != nil {
+			return generatedWriter(status, encode)
+		}
+	}
+	return standardWriter[T](status)
+}
+
+func adapt[T any](fn func(*http.Request) (T, error), fail func(http.ResponseWriter, *http.Request, error), write func(http.ResponseWriter, T) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		value, err := fn(r)
+		if err == nil {
+			err = write(w, value)
+		}
+		if err != nil {
+			fail(w, r, err)
+		}
+	}
+}
+
+func standardWriter[T any](status int) func(http.ResponseWriter, T) error {
 	t := reflect.TypeFor[T]()
 	var fast *plan
 	if status != http.StatusNoContent {
@@ -51,33 +68,24 @@ func standard[T any](status int, fn func(*http.Request) (T, error), fail func(ht
 	// A size hint belongs to this endpoint only. Repeated large responses
 	// are cheaper to marshal directly than to grow and discard a buffer.
 	var cooldown atomic.Uint32
-	return func(w http.ResponseWriter, r *http.Request) {
-		value, err := fn(r)
-		if err != nil {
-			fail(w, r, err)
-			return
-		}
+	return func(w http.ResponseWriter, value T) error {
 		if status == http.StatusNoContent {
 			w.WriteHeader(status)
-			return
+			return nil
 		}
 		if fast != nil && cooldown.Load() == 0 {
 			if fast.write(w, status, reflect.ValueOf(value)) {
-				return
+				return nil
 			}
 			// Retry oversized or invalid records with the standard encoder.
 			// It preserves detailed errors and avoids repeated buffer growth.
 			cooldown.Store(smallResponses)
 		}
 		if direct {
-			err = writeJSON(w, status, value, &cooldown)
-		} else {
-			result := value
-			err = writeJSON(w, status, &result, &cooldown)
+			return writeJSON(w, status, value, &cooldown)
 		}
-		if err != nil {
-			fail(w, r, err)
-		}
+		result := value
+		return writeJSON(w, status, &result, &cooldown)
 	}
 }
 
@@ -122,10 +130,16 @@ func Write(w http.ResponseWriter, status int, media string, body []byte) {
 	if bw, ok := w.(bufferedWriter); ok && bw.WriteBuffered(status, MediaType(media), body) {
 		return
 	}
-	// One allocation per response. Limit capacity so appending to either
-	// header cannot overwrite the other.
+	new(Fields).Commit(w, status, media, body)
+}
+
+// Fields backs a single buffered response. It must live as long as the
+// header map and must never be pooled with a temporary response writer.
+type Fields [2]string
+
+func (values *Fields) Commit(w http.ResponseWriter, status int, media string, body []byte) {
 	h := w.Header()
-	values := [2]string{media, "nosniff"}
+	*values = Fields{media, "nosniff"}
 	h["Content-Type"] = values[:1:1]
 	h["X-Content-Type-Options"] = values[1:]
 	w.WriteHeader(status)

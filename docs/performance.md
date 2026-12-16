@@ -4,8 +4,34 @@ Measure the smallest realistic operation before changing a hot path. Check
 correctness, time and allocations together. Inspect distributions across
 multiple runs before attributing changes to a specific optimization.
 
+Run `make perf-network-io` to measure [HTTP/1.1 writes and latency](benchmarks/network-io.md)
+for buffered responses. Use `make perf-network-trace` to inspect syscall
+entries separately on a supported Unix toolchain.
+
+Run `make perf-profile-http` to collect [CPU and allocation profiles](benchmarks/profile-http.md)
+for a monitored JSON handler and a loopback HTTP server.
+
+Run `make perf-unified` for [typed JSON lookups](benchmarks/unified.md)
+through the default server, including cold connections, warm throughput,
+p99 latency and a separate handler allocation check.
+
+Run `make perf-adaptive` to compare the default HTTP server with and
+without adaptive handler admission. The [measurements](benchmarks/adaptive.md)
+include a small JSON route and a separate simulation of changing capacity.
+
 See the [RC2 public HTML measurements](benchmarks/site-rc2.md) for
 first-render costs and concurrent response times with `view.StaticHTML`.
+The [follow-up measurements](benchmarks/site-assets.md) cover syntax
+highlighting, static file revalidation and memory per transfer over
+HTTP/1.1 and HTTP/2.
+
+The [PublicMux measurements and Fiber source review](benchmarks/public-routes.md)
+cover the experimental public JSON path, a shared in-memory replay and
+cold and warm TCP results at four client counts.
+The [HTTP/1.1 pipeline benchmark](benchmarks/pipeline.md) compares direct
+and batched writes at 1, 32 and 128 clients. Run `make perf-pipeline`
+with the standard library or `make perf-pipeline-fiber` to include Fiber
+in a disposable comparison module.
 
 ## Run a load test
 
@@ -27,11 +53,11 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-soak` | Track missed arrivals, tail latency, heap and GC on a fixed schedule | `soak.json` |
 | `make perf-tail` | Compare persistent TCP p99 and p99.9 for small and mixed responses | `tail.txt` |
 | `make perf-phases` | Trace connection, handler and response latency on one clock | Console |
-| `make perf-stability` | Compare Read revisions at 1, 8, 32 and 128 clients | `read-stability.json` |
+| `make perf-stability` | Compare loopback server revisions at 1, 8, 32 and 128 clients | `read-stability.json` |
 | `make perf-transfer` | Measure fixed-size response transfers and allocations over TCP | Console |
 | `make perf-lifecycle` | Replay typed JSON requests with four context usage patterns | Console |
 | `make perf-parser` | Measure request scanning and creation of handler-owned requests | Console |
-| `make perf-fiber` | Compare Shanraq, Read and Fiber in separate processes | `fiber.json`, `fiber-modules.txt` |
+| `make perf-fiber` | Compare both Shanraq server configurations and Fiber in separate processes | `fiber.json`, `fiber-modules.txt` |
 | `make perf-production` | Measure cold and warm TCP requests with the host policy and monitor enabled | Console |
 | `make perf-routing` | Compare two revisions with the same generated routes and HTTP middleware | `routing.json` |
 | `make perf-scale` | Compare two revisions at 1, 8, 32 and 128 concurrent HTTP clients | `scale.json` |
@@ -42,6 +68,9 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-postgres-scale` | Measure fresh pool connections, concurrent reads and committed writes | `postgres-scale.json` |
 | `make perf-postgres` | Exercise generated HTTP handlers against a temporary PostgreSQL database | `postgres.json` |
 | `make perf-profile` | Profile the four server handlers in isolation | CPU and memory profiles, binary and text summaries |
+| `make perf-network-io` | Count connection operations and time 16 and 64 KiB responses | Console |
+| `make perf-network-trace` | Count server read and write syscall entries in Go traces | `network-trace/` and console |
+| `make perf-profile-http` | Separate monitored lookup costs from TCP server stacks | `http-profile/` profiles and summaries |
 
 Use the same workload settings for local baseline and candidate runs.
 
@@ -173,7 +202,7 @@ the 15 December archive remain separate.
 | Server | /items/42 min | Median | Max | /items min | Median | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Fiber-v3.7.0 | 89,594 | 118,264 | 121,324 | 103,003 | 115,727 | 119,231 |
-| Shanraq-Read | 57,735 | 117,432 | 119,532 | 98,105 | 116,837 | 120,476 |
+| `readhttp.Server` | 57,735 | 117,432 | 119,532 | 98,105 | 116,837 | 120,476 |
 | Shanraq | 95,073 | 103,452 | 105,163 | 74,740 | 100,932 | 103,755 |
 | Echo-v5.5.0 | 89,122 | 101,650 | 104,357 | 85,359 | 96,090 | 98,766 |
 | net-http | 90,767 | 101,287 | 103,164 | 77,094 | 96,419 | 99,576 |
@@ -194,7 +223,7 @@ the 15 December archive remain separate.
 | Fiber-v3.7.0 | 290.96 | 360.88 | 740.96 | 299.33 | 333.75 | 509.12 |
 | Goravel-Gin-v1.18.1 | 364.08 | 410.08 | 589.29 | 361.08 | 425.62 | 500.67 |
 | Laravel-Go-v0.3.0 | 325.33 | 355.75 | 456.00 | 335.08 | 374.46 | 748.58 |
-| Shanraq-Read | 297.38 | 321.33 | 421.88 | 278.46 | 317.83 | 555.75 |
+| `readhttp.Server` | 297.38 | 321.33 | 421.88 | 278.46 | 317.83 | 555.75 |
 
 
 [Browse the 15 December archive](https://shanraq.com/benchmarks?sample=peak)
@@ -238,7 +267,7 @@ the same two routes, pinned dependencies and measurement protocol.
 | Fiber-v3.7.0 | 119,814 | 77,164 | 1.2 | 117,742 | 73,731 | 1.2 |
 | Goravel-Gin-v1.18.1 | 95,253 | 60,227 | 2.2 | 92,132 | 58,287 | 1.1 |
 | Laravel-Go-v0.3.0 | 84,204 | 49,572 | 1.1 | 80,504 | 46,065 | 2.7 |
-| Shanraq-Read | 118,839 | 75,041 | 1.7 | 117,940 | 75,748 | 2.4 |
+| `readhttp.Server` | 118,839 | 75,041 | 1.7 | 117,940 | 75,748 | 2.4 |
 
 All eight-worker peaks in this table came from runs 1–2. Runs 3–6 did
 not repeat the six-figure rates. For `GET /items/42` with eight workers
@@ -269,22 +298,22 @@ microseconds. Latency and allocation columns use eight warm clients.
 | Route | Server | Cold µs | 1 client req/s | 8 clients req/s | vs Fiber (8) | p95 µs | p99 µs | B/req | allocs/req |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | /items/42 | Shanraq | 323.71 | 25,181 | 103,740 | -11.08% | 172.75 | 295.58 | 2,274 | 20 |
-| /items/42 | Shanraq-Read | 318.08 | 29,817 | 116,928 | +0.22% | 154.88 | 283.17 | 1,057 | 8 |
+| /items/42 | `readhttp.Server` | 318.08 | 29,817 | 116,928 | +0.22% | 154.88 | 283.17 | 1,057 | 8 |
 | /items/42 | Fiber | 364.54 | 29,957 | 116,670 | baseline | 149.75 | 281.88 | 49 | 3 |
 | /items | Shanraq | 309.46 | 25,084 | 100,904 | -11.32% | 173.25 | 296.92 | 2,258 | 19 |
-| /items | Shanraq-Read | 327.50 | 28,996 | 115,845 | +1.81% | 154.04 | 278.04 | 1,033 | 7 |
+| /items | `readhttp.Server` | 327.50 | 28,996 | 115,845 | +1.81% | 154.04 | 278.04 | 1,033 | 7 |
 | /items | Fiber | 347.67 | 27,812 | 113,779 | baseline | 155.88 | 284.46 | 289 | 3 |
 
-[Run 1](../cmd/site/static/benchmarks-m2-first.json) put Shanraq-Read
+[Run 1](../cmd/site/static/benchmarks-m2-first.json) put `readhttp.Server`
 0.03% behind Fiber on the lookup and 14.25% ahead on the list. Fiber list
 throughput ranged from 59,524 to 117,742 requests/s. That spread prompted
 a full repeat on the same revision. Run 2 shows a gap below 2% on each
 route. The ranges overlap and the order changes between rounds. Treat
 these as similar throughput for this workload. Percentages use unrounded
-medians. Standard Shanraq remained over 11% behind on both routes in Run 2.
+medians. The default server remained over 11% behind on both routes in Run 2.
 
 Compared with the [previous M2 sample](benchmarks/88dea14-macos.json),
-Shanraq-Read went from 11 to 8 allocations per lookup and 10 to 7 per
+`readhttp.Server` went from 11 to 8 allocations per lookup and 10 to 7 per
 list in both new runs. Allocated bytes fell from 1,073 to 1,057 and from
 1,057 to 1,033 respectively. Fiber still uses substantially less memory
 per request. These numbers include HTTP handling without monitoring.
@@ -297,8 +326,8 @@ use `jsontext.AppendQuote`. To isolate the handler from network costs, run
 
 ### Experimental readhttp server
 
-The **Shanraq** row uses Go's standard HTTP server. **Shanraq-Read** uses
-[readhttp.Server](../readhttp/server.go) with the same Shanraq Mux, typed
+The **Shanraq** row uses Go's standard HTTP server. The
+[readhttp.Server](../readhttp/server.go) row uses the same Shanraq Mux, typed
 handlers and encoder. Both serialize the result on every call. Neither
 configuration caches responses or route matches.
 The second configuration trades HTTP features for less work per request.
@@ -456,10 +485,10 @@ application middleware, TLS and the reverse proxy.
 | Route | Server | First response (µs, median) | 1 worker | 8 workers | Allocations/req |
 | --- | --- | ---: | ---: | ---: | ---: |
 | `/items/42` | Shanraq | 369.0 | 15,944 / 17,684 | 69,834 / 79,605 | 20.01 |
-| `/items/42` | Shanraq-Read | 414.2 | 20,450 / 21,496 | 78,980 / 89,945 | 7.00 |
+| `/items/42` | `readhttp.Server` | 414.2 | 20,450 / 21,496 | 78,980 / 89,945 | 7.00 |
 | `/items/42` | Fiber-v3.7.0 | 520.5 | 20,295 / 21,346 | 86,629 / 89,493 | 3.00 |
 | `/items` | Shanraq | 383.4 | 15,855 / 17,385 | 69,886 / 76,982 | 19.01 |
-| `/items` | Shanraq-Read | 393.2 | 19,102 / 21,060 | 83,184 / 89,479 | 6.00 |
+| `/items` | `readhttp.Server` | 393.2 | 19,102 / 21,060 | 83,184 / 89,479 | 6.00 |
 | `/items` | Fiber-v3.7.0 | 417.6 | 18,827 / 19,524 | 78,623 / 88,845 | 3.00 |
 
 At eight workers Read led Fiber by 5.8% on the list and trailed by 8.8%
@@ -476,9 +505,13 @@ cancellable child. Once observed, its channel stays the same. Returning
 from the handler or unwinding a panic cancels outstanding work. Forced
 closure still cancels the connection and its children.
 
-A connection allocates eight single-use scopes together. Holding an old
-scope cannot expose a later request. The scopes contain no request bodies,
-header maps or socket buffers. If a handler observes `Done`, the next seven
+A connection now allocates 32 single-use scopes together. Each starts
+with a pointer to the connection's shared state. The first caller of
+`Done` to publish a child wins. Other callers discard their temporary
+children and use the same channel. If the handler finishes first, later
+callers see an already canceled context. Holding an old scope cannot
+expose a later request. No scope contains a request body, header map
+or socket buffer. If a handler observes `Done`, the next seven
 requests on that connection use `context.WithCancel` directly before Read
 tries delayed initialization again. This limits the overhead for workloads
 that consistently wait on cancellation. Idle connections release response
@@ -490,6 +523,9 @@ response. The benchmark includes parsing, admission, routing, a typed JSON
 handler, cancellation and response framing. It excludes application
 middleware, network calls and HTTP client allocations. Each sample uses
 a single connection. Use `make perf-production` for the separate TCP test.
+
+See [request allocation and lifetime](benchmarks/request-lifetime.md)
+for the follow-up measurements, including the cost of observing `Done`.
 
 ### Lifecycle measurements
 
@@ -545,10 +581,10 @@ use eight workers and include a small amount of control traffic.
 | Route | Server | First response (µs, median) | 1 worker | 8 workers | B/req | Allocations/req |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `/items/42` | Shanraq | 445.3 | 15,577 / 17,977 | 55,439 / 78,757 | 2,274.2 | 20.01 |
-| `/items/42` | Shanraq-Read | 446.2 | 17,984 / 22,032 | 59,833 / 90,800 | 976.7 | 5.13 |
+| `/items/42` | `readhttp.Server` | 446.2 | 17,984 / 22,032 | 59,833 / 90,800 | 976.7 | 5.13 |
 | `/items/42` | Fiber-v3.7.0 | 535.4 | 18,579 / 21,426 | 81,189 / 91,698 | 48.8 | 3.00 |
 | `/items` | Shanraq | 435.6 | 14,800 / 17,854 | 61,498 / 77,260 | 2,258.0 | 19.01 |
-| `/items` | Shanraq-Read | 432.3 | 17,629 / 21,385 | 72,604 / 90,918 | 952.7 | 4.13 |
+| `/items` | `readhttp.Server` | 432.3 | 17,629 / 21,385 | 72,604 / 90,918 | 952.7 | 4.13 |
 | `/items` | Fiber-v3.7.0 | 543.8 | 16,657 / 19,809 | 65,454 / 88,816 | 289.1 | 3.00 |
 
 The eight-worker medians varied across runs. Each cell below covers
@@ -557,10 +593,10 @@ seven batches. The pooled medians above use all 21 raw samples.
 | Route | Server | Run 1 (req/s) | Run 2 (req/s) | Run 3 (req/s) |
 | --- | --- | ---: | ---: | ---: |
 | `/items/42` | Shanraq | 71,885 | 45,948 | 55,439 |
-| `/items/42` | Shanraq-Read | 89,085 | 48,032 | 56,280 |
+| `/items/42` | `readhttp.Server` | 89,085 | 48,032 | 56,280 |
 | `/items/42` | Fiber-v3.7.0 | 87,098 | 77,640 | 78,716 |
 | `/items` | Shanraq | 71,580 | 45,290 | 46,458 |
-| `/items` | Shanraq-Read | 88,333 | 57,007 | 65,919 |
+| `/items` | `readhttp.Server` | 88,333 | 57,007 | 65,919 |
 | `/items` | Fiber-v3.7.0 | 83,025 | 48,083 | 50,838 |
 
 At eight workers the pooled median for Read was 10.9% higher than
@@ -872,13 +908,41 @@ The last command summarizes an existing report offline. Use a different
 `-out` for each series. A successful run replaces the output atomically.
 By default the harness starts its own experimental Read child on a temporary IPv4
 loopback port. Make sets GOMAXPROCS=2 for both processes. In this mode there is no
-external target, proxy, TLS or database. Only the text workload runs
-the request monitor.
+external target, proxy, TLS or database. Only requests for the 32 KiB
+text response run the request monitor.
+
+### Memory after a traffic burst
+
+Use `-burst` to warm every connection with 32 KiB responses, then request
+128-byte bodies on the same sockets. This exposes per-connection storage
+that a steady stream of identical responses can hide. Compare with and
+without a soft Go memory limit on the local server.
+
+```sh
+make perf-soak PERF_ARGS="-burst -workers 256 -windows 4 -server-procs 4 -out bin/perf/burst.json"
+make perf-soak PERF_ARGS="-burst -workers 256 -windows 4 -server-procs 4 -server-memory-mib 20 -out bin/perf/pressure.json"
+```
+
+`-server-memory-mib` sets `GOMEMLIMIT` only in the local server process.
+Zero inherits the environment. The generator keeps its own memory policy.
+The 20 MiB setting deliberately creates pressure in this test. A soft limit
+does not cap process RSS. Compare the warmup live heap with measured samples,
+GC cycles, cumulative pauses, missed starts and p99 together. A smaller live
+heap can also cause more frequent collections at the default GC target.
+
+The experimental Read server releases connection buffers larger than 8 KiB
+after 32 consecutive responses with both body length and wire buffer usage
+at most 4 KiB. Larger responses restart the count. This lets alternating
+workloads reuse their buffers. The check runs at response completion, so
+fully idle sockets do not advance the count. The existing 64 KiB retention
+limit and bounded shared cache for large responses still apply.
+See the [local burst measurements](benchmarks/gc-burst.md) for the live
+heap, GC pauses and latency with and without a soft memory limit.
 
 ### Reading a soak report
 
 - **FirstUS** measures the first verified response (128 B by default,
-  32 KiB with `-text`, a small item record with `-json`) after TCP connect
+  32 KiB with `-text` or `-burst`, a small item record with `-json`) after TCP connect
   in a fresh server process. Each connection gets one such preflight.
   Window 0 is a five-second warmup. Both are separate from `Windows`.
 - **Rate** defaults to 20,000 scheduled starts per second over 128
@@ -891,7 +955,7 @@ the request monitor.
   scheduled slot in each full group of 16 requests a 256 KiB body.
   With `-text`, every request returns a monitored 32 KiB string.
   With `-json`, the client alternates item IDs and checks the media type as well.
-  Choose at most one of `-json`, `-text` and `-mixed`.
+  Choose at most one of `-json`, `-text`, `-mixed` and `-burst`.
   Any I/O or validation error aborts the run. There are no retries.
 - **Missed** counts starts at least 10 ms late. The client skips those
   slots and preserves future deadlines. Every window must satisfy
@@ -2127,6 +2191,9 @@ The monitor resets and pools its temporary response recorder after the
 handler and logging finish. The request ID and its mutable response header
 slot share an allocation. Changing that slot leaves the context ID intact.
 The independent server comparison runs without this middleware.
+The [current handler budgets](benchmarks/profile-http.md) include storage
+for response headers and adjacent security policy fields alongside the
+metadata for a monitored lookup.
 
 Run `make perf-allocations` to check handler allocation budgets, zero heap
 allocations in the buffered scanner and a maximum of four for the complete
@@ -2134,10 +2201,17 @@ repeated-header read with a simple path and query. CI includes this
 target in `make perf-ci` without race or coverage instrumentation. The
 parser tests use 1,000 calls after warmup. The lifecycle test averages
 ten batches of 1,024 requests to include fractional costs. Its limits
-are 5.25 allocations per JSON or `Err` request and 8.25 with `Done`.
+are 5.10 allocations per JSON or `Err` request and 8.25 with `Done`.
 The monitored string test checks for zero allocations per write after
 warmup for a 32 KiB GET and a 1 MiB HEAD representation. It isolates
 the handler and response writer from request parsing and network I/O.
+
+The same target checks a warmed `view.StaticHTML` response (two allocations)
+and a 64 KiB bounded copy through `Monitor.Measure` (three allocations).
+The monitor delegates to the transport's `io.ReaderFrom` when available.
+Otherwise it reuses a cleared 32 KiB scratch buffer for streamed copies,
+except for bounded reads of 1 KiB or less. The pool can be emptied by
+garbage collection. Allow for one buffer per concurrent fallback copy.
 
 For a differential check of request parsing and stream boundaries, run
 `go test -run '^$' -fuzz=FuzzRequestParity -fuzztime=30s ./readhttp`.
@@ -2869,6 +2943,10 @@ per call, down from 4,096 bytes in two. See the
 [placeholder benchmark samples](benchmarks/postgres-values-macos.txt).
 
 ## CPU and memory profiles
+
+Use `make perf-profile-http` for [the default HTTP path](benchmarks/profile-http.md).
+The summaries separate the in-memory handler and HTTP/1.1 connection stacks.
+The following commands profile the wider set of standalone handlers.
 
 ```sh
 make perf-profile

@@ -92,7 +92,10 @@ logs for all requests. Server failures are logged in either mode.
   requests need no ID or access log.
 - `m.HTTP(next)` adds a new server-generated `X-Request-ID` to the response
   and request context. It replaces any client-supplied ID for correlation.
-  Incoming headers remain available to application code.
+  Incoming headers remain available to application code. The monitor
+  reads random bytes in batches of 32 IDs and copies each ID into its
+  own string. Treat IDs as log references only. Never use one to grant
+  access or to authenticate a caller.
 - `AccessLog: true` enables a completion event for every request in HTTP
   mode. Choose an appropriate slog level and destination. Log writes are
   synchronous. See [benchmark results](performance.md) for measured costs.

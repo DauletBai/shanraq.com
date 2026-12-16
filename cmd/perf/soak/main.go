@@ -17,6 +17,9 @@ import (
 )
 
 type config struct {
+	BufferedJSON           bool          `json:",omitempty"`
+	Burst                  bool          `json:",omitempty"`
+	ServerMemoryMiB        int           `json:",omitempty"`
 	Nanosleep              bool          `json:",omitempty"`
 	Lead                   time.Duration `json:",omitempty"`
 	Protocol               string        `json:",omitempty"`
@@ -34,6 +37,15 @@ func (cfg config) sockets() int {
 }
 
 func (cfg config) validate() error {
+	if cfg.ServerMemoryMiB < 0 || cfg.ServerMemoryMiB > 1<<20 || cfg.ServerMemoryMiB != 0 && cfg.Protocol != "" {
+		return errors.New("-server-memory-mib requires a local server and a value from 0 to 1048576")
+	}
+	if cfg.BufferedJSON && (cfg.Burst || cfg.Text || cfg.Mixed || cfg.JSON || cfg.Protocol != "") {
+		return errors.New("-buffered-json requires the local server and no other workload")
+	}
+	if cfg.Burst && (cfg.Text || cfg.Mixed || cfg.JSON) {
+		return errors.New("-burst requires the default small response workload")
+	}
 	if cfg.Nanosleep && (cfg.Lead != 0 || cfg.Workers > 32) {
 		return errors.New("-nanosleep requires -lead 0 and at most 32 workers")
 	}
@@ -86,13 +98,15 @@ func revision() string {
 }
 
 func run() error {
-	if len(os.Args) == 2 && os.Args[1] == "serve" {
-		return serve()
+	if len(os.Args) == 2 && (os.Args[1] == "serve" || os.Args[1] == "serve-buffered") {
+		return serve(os.Args[1] == "serve-buffered")
 	}
 	if len(os.Args) > 1 && os.Args[1] == "edge" {
 		return edgeCommand(os.Args[2:])
 	}
 	var cfg config
+	flag.BoolVar(&cfg.Burst, "burst", false, "warm up with 32 KiB text, then measure 128-byte responses on the same connections")
+	flag.IntVar(&cfg.ServerMemoryMiB, "server-memory-mib", 0, "soft Go memory limit for the local server in MiB (0 inherits the environment)")
 	resume := flag.Bool("resume", false, "allow TLS 1.3 session resumption across generator preflights")
 	target := flag.String("connect", "", "private IPv4:port of a soak edge")
 	cert := flag.String("cert", "", "trusted benchmark certificate for -connect")
@@ -103,6 +117,7 @@ func run() error {
 	flag.IntVar(&cfg.Rate, "rate", 20000, "scheduled requests per second")
 	flag.IntVar(&cfg.Workers, "workers", 128, "concurrent request workers")
 	flag.IntVar(&cfg.Windows, "windows", 60, "measured five-second windows after one warmup window")
+	flag.BoolVar(&cfg.BufferedJSON, "buffered-json", false, "serve a 64 KiB JSON string through the monitored local net/http server")
 	flag.BoolVar(&cfg.JSON, "json", false, "alternate small typed JSON responses on a parameterized route")
 	flag.BoolVar(&cfg.Text, "text", false, "send 32 KiB strings through observe.Measure")
 	flag.BoolVar(&cfg.Mixed, "mixed", false, "schedule a 256 KiB response in every group of 16")
@@ -130,6 +145,9 @@ func run() error {
 		Procs: runtime.GOMAXPROCS(0), StartedUTC: time.Now().UTC().Format(time.RFC3339),
 	}
 	r.Revision = revision()
+	if cfg.BufferedJSON && *target != "" {
+		return errors.New("-buffered-json requires the local server")
+	}
 	if cfg.Protocol != "" && *target == "" {
 		return errors.New("-protocol requires -connect and -cert")
 	}
@@ -147,7 +165,7 @@ func run() error {
 	if *target != "" {
 		err = cfg.network(ctx, *target, *cert, *resume, &r)
 	} else {
-		err = child(ctx, *serverProcs, func(addr string, sample func() (snapshot, error)) error {
+		err = child(ctx, *serverProcs, cfg.ServerMemoryMiB, cfg.BufferedJSON, func(addr string, sample func() (snapshot, error)) error {
 			return cfg.measure(ctx, addr, sample, &r)
 		})
 	}

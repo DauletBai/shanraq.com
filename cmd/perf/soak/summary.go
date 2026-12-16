@@ -81,6 +81,8 @@ func (r report) summary(out io.Writer) {
 	var truncated bool
 	var tcp tcpStats
 	var dials, allocated, objects uint64
+	var cycles int64
+	var maxLive uint64
 	var peakConn int64
 	samples := 0
 	for i, w := range r.Windows {
@@ -106,6 +108,8 @@ func (r report) summary(out io.Writer) {
 		slow += int64(w.Slow)
 		hits += int64(w.SlowWithGCEnd)
 		pause += w.PauseUS
+		cycles += w.GC
+		maxLive = max(maxLive, w.LiveBytes)
 		truncated = truncated || w.HistoryTruncated
 		if w.Verified > 0 {
 			p99 = append(p99, w.Total.P99)
@@ -157,7 +161,16 @@ func (r report) summary(out io.Writer) {
 			fmt.Fprintf(out, "TCP dial %.1f µs, TLS handshake %.1f µs\n", r.TCPUS, r.TLSUS)
 		}
 	}
-	fmt.Fprintf(out, "%s at %d scheduled req/s, connections=%d, workers=%d, mixed=%t, text=%t, json=%t\n", time.Duration(len(r.Windows))*interval, r.Config.Rate, r.Config.sockets(), r.Config.Workers, r.Config.Mixed, r.Config.Text, r.Config.JSON)
+	if r.Config.BufferedJSON {
+		fmt.Fprintln(out, "Monitored 64 KiB JSON response over HTTP/1.1")
+	}
+	fmt.Fprintf(out, "%s at %d scheduled req/s, connections=%d, workers=%d, mixed=%t, text=%t, json=%t\n", time.Duration(len(r.Windows))*interval, r.Config.Rate, r.Config.sockets(), r.Config.Workers, r.Config.Mixed, r.Config.Text, r.Config.JSON || r.Config.BufferedJSON)
+	if r.Config.Burst {
+		fmt.Fprintf(out, "Warmup 32 KiB → measured 128 B on the same connections, warmup live heap %.2f MiB\n", float64(r.Warmup.LiveBytes)/(1<<20))
+	}
+	if r.Config.ServerMemoryMiB != 0 {
+		fmt.Fprintf(out, "Local server GOMEMLIMIT %d MiB\n", r.Config.ServerMemoryMiB)
+	}
 	fmt.Fprintf(out, "%d verified, %d missed (%.3f%%)\n", verified, missed, 100*float64(missed)/float64(verified+missed))
 	if len(p99) > 0 {
 		fmt.Fprintf(out, "Across %d nonempty windows, median scheduled p99 %.1f µs, p99.9 %.1f µs, RTT p99 %.1f µs\n", len(p99), median(p99), median(p999), median(rtt))
@@ -183,6 +196,7 @@ func (r report) summary(out io.Writer) {
 		fmt.Fprintf(out, "Server allocations per verified request %.1f bytes, %.2f objects\n", float64(allocated)/float64(verified), float64(objects)/float64(verified))
 	}
 	fmt.Fprintf(out, "Server live heap %.2f → %.2f MiB from first to last sample, GC pauses %.2f ms\n", float64(r.Windows[0].LiveBytes)/(1<<20), float64(r.Windows[len(r.Windows)-1].LiveBytes)/(1<<20), pause/1000)
+	fmt.Fprintf(out, "Largest sampled live heap %.2f MiB, %d completed GC cycles\n", float64(maxLive)/(1<<20), cycles)
 	if r.ServerProcs > 0 {
 		var boundary, slots, client, server int64
 		var analysis []float64

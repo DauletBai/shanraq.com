@@ -1,7 +1,9 @@
 package security_test
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/assets"
 	"shanraq.com/cache"
 	"shanraq.com/observe"
 	"shanraq.com/security"
@@ -148,6 +151,59 @@ func TestStatic(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "sandbox") {
 		t.Fatal(w)
 	}
+	if w.Header().Get("ETag") != "" {
+		t.Fatal("mutable files must not get permanent validators")
+	}
+	files["logo.svg"].Data = []byte("<svg>new</svg>")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/logo.svg", nil))
+	if w.Body.String() != "<svg>new</svg>" {
+		t.Fatal("stale mutable asset")
+	}
+}
+
+func TestEmbeddedAssetValidators(t *testing.T) {
+	h := security.Protect(security.Static(assets.Public))
+	data, err := assets.Public.ReadFile("theme.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tag := fmt.Sprintf("\"%x\"", sha256.Sum256(data))
+	for _, tc := range []struct {
+		name, method, match, ifRange string
+		status                       int
+		body                         string
+	}{
+		{"full", "GET", "", "", 200, string(data)},
+		{"unchanged", "GET", tag, "", 304, ""},
+		{"weak", "HEAD", "W/" + tag, "", 304, ""},
+		{"stale", "GET", `"old"`, "", 200, string(data)},
+		{"resume", "GET", "", tag, 206, string(data[:4])},
+		{"restart", "GET", "", `"old"`, 200, string(data)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := httptest.NewRequest(tc.method, "/theme.css?v="+tc.name, nil)
+			if tc.match != "" {
+				r.Header.Set("If-None-Match", tc.match)
+			}
+			if tc.ifRange != "" {
+				r.Header.Set("Range", "bytes=0-3")
+				r.Header.Set("If-Range", tc.ifRange)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != tc.status || w.Body.String() != tc.body || w.Header().Get("ETag") != tag {
+				t.Fatalf("status %d, bytes %d, headers %v", w.Code, w.Body.Len(), w.Header())
+			}
+		})
+	}
+	w := httptest.NewRecorder()
+	w.Header().Set("ETag", `"custom"`)
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/theme.css", nil))
+	if w.Header().Get("ETag") != `"custom"` {
+		t.Fatal("overwrote caller's validator")
+	}
 }
 
 func TestCacheAndPanic(t *testing.T) {
@@ -222,5 +278,51 @@ func TestTLS(t *testing.T) {
 		if response.StatusCode != want || response.Header.Get("Strict-Transport-Security") != "max-age=3600" {
 			t.Fatal(response.StatusCode, response.Header)
 		}
+	}
+}
+
+func TestMonitoredPolicy(t *testing.T) {
+	policy := security.Policy{AllowedHosts: []string{"app.test"}, HSTSMaxAge: time.Minute}
+	m := observe.New(observe.Options{})
+	protected := policy.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+	for _, tc := range []struct {
+		name string
+		h    http.Handler
+	}{
+		{"adjacent", m.HTTP(protected)},
+		{"wrapped", m.HTTP(http.HandlerFunc(protected.ServeHTTP))},
+		{"metrics", m.Measure(protected)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var previous http.Header
+			for _, test := range []struct {
+				host, method string
+				status       int
+			}{
+				{"app.test", "GET", 204}, {"app.test", "POST", 403}, {"other.test", "GET", 421},
+			} {
+				w := httptest.NewRecorder()
+				r := httptest.NewRequest(test.method, "https://"+test.host+"/", nil)
+				r.Header.Set("Sec-Fetch-Site", "cross-site")
+				tc.h.ServeHTTP(w, r)
+				h := w.Header()
+				if w.Code != test.status || (test.host == "app.test" && h.Get("Strict-Transport-Security") != "max-age=60") {
+					t.Fatal(w.Code, h)
+				}
+				checkHeaders(t, h)
+				if previous != nil && previous.Get("X-Frame-Options") != "changed" {
+					t.Fatal("reused previous response headers")
+				}
+				h["X-Frame-Options"][0] = "changed"
+				previous = h
+			}
+			w := httptest.NewRecorder()
+			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+			w.Header().Set("Referrer-Policy", "")
+			tc.h.ServeHTTP(w, httptest.NewRequest("GET", "https://app.test/", nil))
+			if w.Header().Get("X-Frame-Options") != "SAMEORIGIN" || w.Header().Get("Referrer-Policy") != "no-referrer" {
+				t.Fatal("upstream policy lost or empty field retained", w.Header())
+			}
+		})
 	}
 }

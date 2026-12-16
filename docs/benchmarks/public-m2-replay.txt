@@ -1,0 +1,15 @@
+BenchmarkRequestLifecycle/JSON-8         	  820868	       472.3 ns/op	     920 B/op	       5 allocs/op
+BenchmarkRequestLifecycle/JSON-8         	  889272	       471.5 ns/op	     920 B/op	       5 allocs/op
+BenchmarkRequestLifecycle/JSON-8         	  909754	       472.1 ns/op	     920 B/op	       5 allocs/op
+BenchmarkRequestLifecycle/JSON-8         	  877452	       472.8 ns/op	     920 B/op	       5 allocs/op
+BenchmarkRequestLifecycle/JSON-8         	  877933	       473.9 ns/op	     920 B/op	       5 allocs/op
+BenchmarkPublicLifecycle-8   	 1616260	       236.0 ns/op	      10 B/op	       1 allocs/op
+BenchmarkPublicLifecycle-8   	 1790847	       240.1 ns/op	      10 B/op	       1 allocs/op
+BenchmarkPublicLifecycle-8   	 1784089	       234.4 ns/op	      10 B/op	       1 allocs/op
+BenchmarkPublicLifecycle-8   	 1780244	       249.8 ns/op	      10 B/op	       1 allocs/op
+BenchmarkPublicLifecycle-8   	 1774515	       249.7 ns/op	      10 B/op	       1 allocs/op
+BenchmarkFiberReplay-8   	  682864	       582.9 ns/op	      48 B/op	       3 allocs/op
+BenchmarkFiberReplay-8   	  732190	       575.9 ns/op	      48 B/op	       3 allocs/op
+BenchmarkFiberReplay-8   	  717902	       575.1 ns/op	      48 B/op	       3 allocs/op
+BenchmarkFiberReplay-8   	  732951	       575.3 ns/op	      48 B/op	       3 allocs/op
+BenchmarkFiberReplay-8   	  736077	       574.8 ns/op	      48 B/op	       3 allocs/op

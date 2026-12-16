@@ -1,8 +1,11 @@
 package shanraq
 
 import (
+	"context"
 	"net/http"
 	"slices"
+
+	"shanraq.com/internal/respond"
 )
 
 // Registrar is the part of a ServeMux used by Shanraq route packages.
@@ -33,4 +36,14 @@ func (m *Mux) Patterns() []string {
 	patterns := slices.Clone(m.patterns)
 	slices.Sort(patterns)
 	return patterns
+}
+
+// GetJSON registers a typed GET and HEAD lookup with a 200 JSON response.
+// Use a clean literal path ("/" matches only the root) or one final
+// wildcard such as "/items/{id}". The callback receives the request
+// context and the decoded segment, or an empty string for a literal.
+// Use JSON directly for handlers that need the full request or another status.
+func GetJSON[T any](m Registrar, path string, fn func(context.Context, string) (T, error)) {
+	route := respond.NewLookup(path, fn, WriteError)
+	m.Handle(route.Pattern, route)
 }

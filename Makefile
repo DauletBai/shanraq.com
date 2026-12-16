@@ -95,6 +95,11 @@ perf-transport:
 perf-scheduler:
 	bash scripts/perf/scheduler.sh
 
+.PHONY: perf-tail-stability
+perf-tail-stability:
+	mkdir -p bin/perf
+	GOMAXPROCS=4 go run ./cmd/perf/soak -out bin/perf/tail-stability.json -buffered-json -windows 3 -rate 4000 -workers 32 -server-procs 4 $(PERF_ARGS)
+
 perf-soak:
 	mkdir -p bin/perf
 	go build -o bin/perf/soak ./cmd/perf/soak
@@ -122,13 +127,46 @@ perf-snapshot:
 	SHANRAQ_PUBLISH_REPORT="$(abspath $(REPORT))" SHANRAQ_PUBLISH_SHA256="$(SHA256)" go test -count=1 -run '^TestBenchmarkSnapshot$$' ./cmd/site
 	go test -count=1 -run '^TestBenchmarkSnapshot$$' ./cmd/site
 
-.PHONY: perf-parser perf-fiber
+.PHONY: perf-network-io perf-network-trace
+perf-network-io:
+	go test -run '^TestNetworkIO$$' -v -count=1 -cpu=4 ./cmd/perf
+	go test -run '^$$' -bench '^BenchmarkNetworkIO$$' -cpu=4 -benchtime=4096x -count=6 ./cmd/perf
+
+perf-network-trace:
+	bash scripts/perf/network-trace.sh
+
+.PHONY: perf-unified
+perf-unified:
+	go test -run '^$$' -bench '^BenchmarkUnifiedHandler$$' -benchmem -cpu=4 -benchtime=300ms -count=6 ./cmd/perf
+	go test -run '^$$' -bench '^BenchmarkUnifiedHTTP$$' -cpu=4 -benchtime=16384x -count=6 ./cmd/perf
+
+.PHONY: perf-adaptive
+perf-adaptive:
+	@for round in 1 2 3 4 5; do \
+		go test -run '^$$' -bench '^BenchmarkAdaptiveHTTP$$' -cpu=4 -benchtime=16384x ./cmd/perf && \
+		go test -run '^$$' -bench '^BenchmarkAdaptiveCapacity$$' -cpu=4 -benchtime=2048x ./cmd/perf || exit 1; \
+	done
+
+.PHONY: perf-parser perf-fiber perf-public perf-pipeline perf-pipeline-fiber
+perf-pipeline:
+	@for round in 0 1 2 3 4 5; do \
+		PIPELINE_ROUND=$$round go test -run '^$$' -bench '^BenchmarkPipelineTCP$$' -cpu=4 -benchtime=65536x ./cmd/perf || exit 1; \
+	done
+
+perf-pipeline-fiber:
+	mkdir -p bin/perf
+	bash scripts/perf/frameworks.sh --pipeline
+
 perf-parser:
 	go test -run '^$$' -bench '^Benchmark(RequestHeaders|Scan)$$' -benchmem -benchtime=300ms -count=7 -cpu=4 ./readhttp
 
 perf-fiber:
 	mkdir -p bin/perf
 	bash scripts/perf/frameworks.sh --fiber bin/perf/fiber.json
+
+perf-public:
+	mkdir -p bin/perf
+	bash scripts/perf/frameworks.sh --public -scale bin/perf/public-scale.json
 
 perf-independent:
 	mkdir -p bin/perf
@@ -144,6 +182,10 @@ perf-postgres-scale: build
 perf-postgres: build
 	mkdir -p bin/perf
 	bash scripts/perf/postgres.sh -out bin/perf/postgres.json $(PERF_ARGS)
+
+.PHONY: perf-profile-http
+perf-profile-http:
+	bash scripts/perf/profile-http.sh
 
 perf-profile:
 	mkdir -p bin/perf
