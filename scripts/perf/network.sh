@@ -39,11 +39,6 @@ for backend in standard read direct; do
     resumed=7
     if [[ "$protocol" == h2 ]]; then
       args+=(-connections 2)
-      if [[ "$backend" == direct ]]; then
-        args+=(-lead 250us)
-      elif [[ "$backend" == read && "$(uname -s)" == Linux ]]; then
-        args+=(-nanosleep)
-      fi
       path="bin/perf/network-$backend-h2.json"
       expected="HTTP/2"
       resumed=1
@@ -57,17 +52,30 @@ for backend in standard read direct; do
     grep -Fq "$resumed resumed" "$tmp/replay.txt"
     grep -Fq "Server allocations per verified request" "$tmp/replay.txt"
     grep -Fq "by largest component" "$tmp/replay.txt"
-    if [[ "$backend" == direct && "$protocol" == h2 ]]; then
-      grep -Fq "Generator lead 250µs" "$tmp/replay.txt"
-    elif [[ "$backend" == read && "$protocol" == h2 && "$(uname -s)" == Linux ]]; then
-      grep -Fq "Generator timer Linux nanosleep" "$tmp/replay.txt"
-    fi
+    grep -Fq "≥2 ms or missed" "$tmp/replay.txt"
     if [[ "$backend" == direct ]]; then
       grep -Fq "TLS 1.3 direct backend" "$tmp/replay.txt"
     else
       grep -Fq "Upstream keep-alive" "$tmp/replay.txt"
     fi
   done
+  # Keep the six archived comparisons on the same timer. Exercise
+  # alternative generator timers separately on the direct listener.
+  if [[ "$backend" == direct ]]; then
+    for timer in lead nanosleep; do
+      args=(-lead 250us)
+      expected="Generator lead 250µs"
+      if [[ "$timer" == nanosleep ]]; then
+        [[ "$(uname -s)" == Linux ]] || continue
+        args=(-nanosleep)
+        expected="Generator timer Linux nanosleep"
+      fi
+      "$tmp/soak" -connect "$addr" -cert "$tmp/cert.pem" -protocol h2 -connections 2 \
+        -json -rate 1000 -workers 8 -windows 1 "${args[@]}" -out "$tmp/$timer.json"
+      "$tmp/soak" -report "$tmp/$timer.json" > "$tmp/replay.txt"
+      grep -Fq "$expected" "$tmp/replay.txt"
+    done
+  fi
   kill "$pid"
   wait "$pid"
   pid=

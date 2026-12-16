@@ -1799,9 +1799,8 @@ separately because their ranks can refer to different requests.
 
 Starts at least 10 ms late remain missed and never enter the percentiles
 or the three verified counts. `Tail.MissedBusy` counts the subset whose
-worker was still occupied at the cutoff. To count all scheduled requests
-that failed to finish in under 2 ms, add the three verified counts and
-all missed starts once.
+worker was still occupied at the cutoff. The `≥2 ms or missed` line in
+`soak -report` adds the three verified counts and all missed starts once.
 
 ### Reproduce the scheduling comparison
 
@@ -1831,8 +1830,8 @@ This uses a blocking system call and recomputes the remaining time after
 an interruption. Each sleeping worker can occupy an OS thread, so the
 option accepts at most 32 workers. The default Go timer has no such
 thread cost. Reports from Linux can be replayed on any supported OS.
-The network smoke test exercises different timers to check correctness.
-Use identical timer settings when comparing server implementations.
+The network smoke test checks alternative timers separately. All six
+archived server comparisons use the default timer.
 
 ### Linux measurements on 16 December 2026
 
@@ -1893,6 +1892,50 @@ normal comparisons.
 | [9](benchmarks/a96fb3a-pacing-linux-09.json) | 250 µs | 4.741 | 0.446 | 59,967 | 33 | 4.006 | 10.448 | 5.278 | 9.478 | 1.052 |
 
 </details>
+
+#### Go timers and Linux nanosleep
+
+Revision `f595047`. We started a fresh pair of guests, kept the lead
+at zero and varied only the generator timer. Each pair has one default
+Go run and one Linux `-nanosleep` run. The second pair reverses the order.
+Compare within this series because host scheduling varies between sessions.
+
+| Timer | Verified | Missed | p99 ms | p99.9 ms | Lag p99.9 ms | RTT p99.9 ms | CPU | B/req |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Go | 179,894 | 106 | 1.782 | 2.041 | 1.568 | 0.873 | 0.292 | 4,340 |
+| Linux | 179,642 | 358 | 0.468 | 6.808 | 3.819 | 3.940 | 0.383 | 4,340 |
+
+| Timer | Busy | Dispatch | RTT | Busy at cutoff | ≥2 ms or missed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Go | 164 | 268 | 137 | 65 | 0.375% |
+| Linux | 424 | 55 | 836 | 342 | 0.929% |
+
+Linux nanosleep reduced the median window p99 by 74% and increased
+generator CPU by 31%. Server bytes per verified request were essentially
+unchanged. The final Linux run alone accounted for 287 of 358 misses.
+Across all six measured windows per setting, nanosleep had a higher
+median p99.9 and a higher fraction missing the 2 ms target. Keep the
+Go timer as the default. Use nanosleep to test sensitivity to dispatch
+timing and check the worst windows before drawing conclusions.
+
+<details>
+<summary>All six runs in order, cold timings and raw reports</summary>
+
+| Run | Timer | Connect ms | First ms | Verified | Missed | p99 ms | p99.9 ms | Lag p99.9 ms | RTT p99.9 ms | CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/f595047-timer-linux-01.json) | Go | 8.367 | 1.096 | 60,000 | 0 | 1.782 | 2.035 | 1.568 | 0.853 | 0.292 |
+| [2](benchmarks/f595047-timer-linux-02.json) | Linux | 8.383 | 1.174 | 59,949 | 51 | 0.421 | 9.218 | 3.802 | 6.493 | 0.383 |
+| [3](benchmarks/f595047-timer-linux-03.json) | Linux | 8.040 | 1.161 | 59,980 | 20 | 0.517 | 6.747 | 4.063 | 3.890 | 0.379 |
+| [4](benchmarks/f595047-timer-linux-04.json) | Go | 8.220 | 1.074 | 59,939 | 61 | 1.805 | 8.315 | 4.734 | 6.575 | 0.293 |
+| [5](benchmarks/f595047-timer-linux-05.json) | Go | 7.728 | 0.871 | 59,955 | 45 | 1.807 | 8.619 | 4.236 | 4.139 | 0.291 |
+| [6](benchmarks/f595047-timer-linux-06.json) | Linux | 6.387 | 1.094 | 59,713 | 287 | 6.759 | 12.685 | 4.890 | 10.466 | 0.388 |
+
+</details>
+
+These short tests measure scheduled traffic on one shared host. They
+cannot establish peak throughput or a production server speedup. Repeat
+on separate hosts with longer windows of observation before setting a
+latency budget.
 
 ## Memory and allocation engineering
 

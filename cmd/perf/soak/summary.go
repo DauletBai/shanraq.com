@@ -163,6 +163,8 @@ func (r report) summary(out io.Writer) {
 			fmt.Fprintln(out, "Generator timer Linux nanosleep")
 		}
 		fmt.Fprintf(out, "Generator lead %s, verified ≥2 ms by largest component: worker busy %d, dispatch %d, RTT %d, busy at cutoff %d of %d missed\n", r.Config.Lead, tail.Busy, tail.Dispatch, tail.RTT, tail.MissedBusy, missed)
+		late := int64(tail.Busy+tail.Dispatch+tail.RTT) + missed
+		fmt.Fprintf(out, "≥2 ms or missed %d of %d scheduled (%.3f%%)\n", late, verified+missed, 100*float64(late)/float64(verified+missed))
 		if len(lag999) > 0 {
 			fmt.Fprintf(out, "Median window lag p99.9 %.1f µs, RTT p99.9 %.1f µs\n", median(lag999), median(rtt999))
 		}

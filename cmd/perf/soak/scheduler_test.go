@@ -95,7 +95,7 @@ func TestTailReplay(t *testing.T) {
 	}
 	var out strings.Builder
 	if err := replay(path, &out); err != nil || !strings.Contains(out.String(), "worker busy 1, dispatch 1, RTT 2") ||
-		!strings.Contains(out.String(), "Generator CPU 1.500") {
+		!strings.Contains(out.String(), "Generator CPU 1.500") || !strings.Contains(out.String(), "≥2 ms or missed 5 of 5 scheduled (100.000%)") {
 		t.Fatalf("%v %s", err, out.String())
 	}
 	for _, invalid := range []*tailStats{nil, {RTT: 5}, {Dispatch: -1}, {MissedBusy: 2}} {
