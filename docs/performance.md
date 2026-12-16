@@ -1937,6 +1937,130 @@ cannot establish peak throughput or a production server speedup. Repeat
 on separate hosts with longer windows of observation before setting a
 latency budget.
 
+## Stage XXIII HTTP/2 stream contention and server-side profiling
+
+How much does a small response wait when it shares an HTTP/2 connection
+with a 256 KiB transfer? Compare the small-response RTT with handler
+occupancy and write-side blocking. An overlap means the new handler
+entered while another was active on the same socket. It does not
+establish lock contention.
+
+### Repeat on two private hosts
+
+Follow the [private network setup](#two-private-hosts) and use a fresh
+edge process per run. Start the client about two seconds later.
+
+```sh
+# Server
+GOMAXPROCS=2 ./soak edge -listen 10.44.0.1:9443 -peer 10.44.0.2   -cert cert.pem -key key.pem -backend direct -ttl 20s   -stream-stats -max-streams 256
+
+# Generator
+GOMAXPROCS=2 ./soak -connect 10.44.0.1:9443 -cert cert.pem   -protocol h2 -connections 1 -mixed -workers 32 -rate 3000   -windows 2 -out streams-01.json
+./soak -report streams-01.json
+```
+
+The edge advertises a per-connection stream limit from 1 to 256
+(default 256). Vary `-max-streams` on the edge or `-connections` on
+the generator. The existing client keeps its connection count fixed.
+The limit applies to open streams. The observed handler peak can be
+lower, as handler completion can precede the final HTTP/2 write.
+
+Optional `-stream-stats` measures elapsed time around the data handler,
+including synchronous writes. Control requests are excluded. Server
+durations exclude queueing before entry and any work after return.
+Each completed handler increments a single bin in `Handlers.Solo` or
+`Handlers.Overlap` according to concurrency at entry. The inclusive
+upper bounds in microseconds are 5, 10, 25, 50, 100, 250, 500, 1000,
+2000, 5000 and 10000, followed by an overflow bin. The summaries show
+the upper bound of the nearest-rank p99 bin, or >10000 for overflow.
+Independent counter swaps count each completion once. Completions near
+sample boundaries can land in a different window from the client slot.
+Linux and macOS report server process CPU seconds per scheduled second.
+
+### Mixed transfers on 16 December 2026
+
+Revision `6a091f4`, Go 1.27.5, CGO disabled, `-trimpath`. Two Alpine
+Linux arm64 guests (6.12.115-0-virt) on one Apple M2 each had two vCPUs,
+512 MiB and a private virtio link. Direct TLS 1.3, no resumption, Go
+timers, zero lead. Each run measured the first connection and first
+response separately, warmed up for five seconds and then scheduled
+30,000 starts in two five-second windows. Each group of 16 included
+one 256 KiB response and fifteen 128-byte responses.
+
+Rows combine two unprofiled runs in reversed order. Client times are
+medians of four window percentiles in ms. Scheduled p99 and p99.9 include
+start delay. Small and large are RTT p99 from dispatch. Misses at 10 ms
+or more of lag are excluded from percentiles. Peak counts simultaneous
+handlers on one connection. The overlap share uses all sampled handler
+completions. Solo and shared p99 are pooled histogram bounds in µs.
+CPU is server CPU seconds divided by scheduled seconds.
+
+| Sockets | Limit | Verified | Missed | p99 | p99.9 | Small | Large | Peak | Overlap | Share | Solo ≤ | Shared ≤ | CPU |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 256 | 59,935 | 65 | 1.766 | 10.999 | 0.683 | 0.997 | 3 | 6,474 | 10.80% | 500 | 500 | 0.186 |
+| 1 | 4 | 59,816 | 184 | 2.071 | 19.394 | 1.043 | 1.396 | 3 | 6,172 | 10.32% | 500 | 500 | 0.189 |
+| 4 | 256 | 59,972 | 28 | 1.591 | 9.913 | 0.502 | 0.872 | 3 | 63 | 0.11% | 500 | 10000 | 0.179 |
+
+With a limit of 256, four sockets reduced overlap from 10.80% to 0.11%.
+Small-response RTT p99 fell from 0.683 to 0.502 ms. The shared p99
+bound for four sockets reflects just 63 observations and depends on
+the slowest one. With one socket, lowering the stream limit to four
+did not improve the measured tail. There were only two runs per setting
+on a shared host. There is no change to application defaults.
+
+<details>
+<summary>All eight runs in order with raw reports, including two profiling runs</summary>
+
+Connect and first refer to the first data socket. Times are in ms.
+Rows 7 and 8 are diagnostic only.
+
+| Run | Sockets | Limit | Connect | First | Verified | Missed | p99 | p99.9 | Small | Large |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/6a091f4-streams-linux-01.json) | 1 | 256 | 8.165 | 0.854 | 29,950 | 50 | 1.767 | 11.860 | 0.683 | 1.011 |
+| [2](benchmarks/6a091f4-streams-linux-02.json) | 1 | 4 | 8.379 | 1.065 | 29,845 | 155 | 2.004 | 35.586 | 0.922 | 1.242 |
+| [3](benchmarks/6a091f4-streams-linux-03.json) | 4 | 256 | 5.527 | 1.067 | 29,991 | 9 | 2.737 | 9.913 | 0.808 | 1.673 |
+| [4](benchmarks/6a091f4-streams-linux-04.json) | 4 | 256 | 7.586 | 1.278 | 29,981 | 19 | 1.587 | 10.803 | 0.483 | 0.801 |
+| [5](benchmarks/6a091f4-streams-linux-05.json) | 1 | 4 | 8.386 | 1.116 | 29,971 | 29 | 2.600 | 19.269 | 1.783 | 2.166 |
+| [6](benchmarks/6a091f4-streams-linux-06.json) | 1 | 256 | 7.839 | 1.446 | 29,985 | 15 | 1.733 | 8.194 | 0.664 | 0.953 |
+| [7](benchmarks/6a091f4-streams-linux-07.json) | 1 | 256 | 7.759 | 1.111 | 29,998 | 2 | 1.782 | 8.326 | 0.683 | 1.069 |
+| [8](benchmarks/6a091f4-streams-linux-08.json) | 4 | 256 | 2.694 | 0.435 | 29,956 | 44 | 1.729 | 12.511 | 0.639 | 1.317 |
+
+</details>
+
+### Local profiles
+
+Add `-profile-dir profiles-01` to the edge command for a separate
+diagnostic run. Use a new directory on the server. After shutdown,
+inspect the files locally with the matching binary.
+
+```sh
+go tool pprof -top ./soak profiles-01/cpu.pprof
+go tool pprof -top -cum -unit=ms ./soak profiles-01/block.pprof
+go tool pprof -top -unit=ms ./soak profiles-01/mutex.pprof
+```
+
+If the toolchain omits the pprof executable, build it with
+`go build -o pprof cmd/pprof` and substitute `./pprof` for `go tool pprof`.
+The benchmark opens no profiling endpoint. Keep raw profiles private.
+The samples cover the edge lifetime including setup, warmup, measurement
+and shutdown. Mutex profiling samples one in ten events. The block
+sampling rate is 1,000,000 ns. Delays accumulate across goroutines
+and include idle waits. Never add nested stack totals or treat them
+as per-request latency.
+
+| Sample | One socket (run 7) | Four sockets (run 8) |
+| --- | ---: | ---: |
+| CPU time sampled | 2.67 s | 2.59 s |
+| Flat CPU in Linux Syscall6 | 28.84% | 38.61% |
+| Cumulative block time under HTTP/2 writeChunk | 1,585 ms | 873 ms |
+| Cumulative block time under writeDataFromHandler | 1,064 ms | 596 ms |
+| Sampled mutex delay | 10.83 ms | 3.78 ms |
+
+The HTTP/2 write path accounted for less cumulative blocking in run 8,
+but its scheduled p99.9 was higher. These single profiles suggest testing
+response-size isolation next. They cannot identify the cause of an
+individual slow request.
+
 ## Memory and allocation engineering
 
 The [handler results](benchmarks/a6b0323-allocations.txt) isolate the
