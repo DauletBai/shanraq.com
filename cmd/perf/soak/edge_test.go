@@ -88,8 +88,11 @@ func testPair(t *testing.T) (tls.Certificate, *tls.Config) {
 }
 
 func TestEdge(t *testing.T) {
-	for _, backend := range []string{"read", "standard"} {
+	for _, backend := range []string{"read", "standard", "direct"} {
 		for _, noReuse := range []bool{false, true} {
+			if backend == "direct" && noReuse {
+				continue
+			}
 			t.Run(fmt.Sprintf("%s/noReuse=%t", backend, noReuse), func(t *testing.T) {
 				ln, err := net.Listen("tcp4", "127.0.0.1:0")
 				if err != nil {
@@ -101,7 +104,7 @@ func TestEdge(t *testing.T) {
 				defer cancel()
 				done := make(chan error, 1)
 				go func() {
-					done <- serveEdge(ctx, peerListener{ln, netip.MustParseAddr("127.0.0.1")}, pair, edgeOptions{backend: backend, pooled: true, noReuse: noReuse})
+					done <- serveEdge(ctx, peerListener{ln, netip.MustParseAddr("127.0.0.1")}, pair, edgeOptions{backend: backend, pooled: backend != "direct", noReuse: noReuse})
 				}()
 				c, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp4", ln.Addr().String(), tc)
 				if err != nil {
@@ -125,10 +128,14 @@ func TestEdge(t *testing.T) {
 				var v reading
 				err = json.NewDecoder(res.Body).Decode(&v)
 				res.Body.Close()
-				if err != nil || v.Edge.Backend != backend || !v.Edge.Pooled || v.Stats.Procs < 1 || len(v.Stats.Ends) > 0 {
+				if err != nil || v.Edge.Backend != backend || v.Edge.Pooled != (backend != "direct") || v.Stats.Procs < 1 || len(v.Stats.Ends) > 0 {
 					t.Fatal(v, err)
 				}
-				if n := v.Stats.UpstreamDials; n == 0 || (noReuse && n != 6) || (!noReuse && n >= 6) {
+				if n := v.Stats.UpstreamDials; backend == "direct" {
+					if n != 0 || v.Edge.Upstream != "" {
+						t.Fatal("direct endpoint used a proxy")
+					}
+				} else if n == 0 || (noReuse && n != 6) || (!noReuse && n >= 6) {
 					t.Fatalf("unexpected upstream dial count %d", n)
 				}
 				cancel()
@@ -137,5 +144,28 @@ func TestEdge(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestDirectFlags(t *testing.T) {
+	for _, flag := range []string{"-unpooled", "-no-reuse"} {
+		err := edgeCommand([]string{"-listen", "127.0.0.1:0", "-peer", "127.0.0.1", "-backend", "direct", flag})
+		if err == nil || !strings.Contains(err.Error(), "no upstream") {
+			t.Fatalf("unexpected result for %s: %v", flag, err)
+		}
+	}
+}
+
+func TestDirectAllocationSummary(t *testing.T) {
+	r := report{
+		Config:  config{Protocol: "h2", Workers: 4},
+		Edge:    &edgeInfo{Backend: "direct"},
+		Warmup:  window{AllocatedBytes: 1000, AllocatedObjects: 8},
+		Windows: []window{{Verified: 1, AllocatedBytes: 120, AllocatedObjects: 4}, {Verified: 3, AllocatedBytes: 280, AllocatedObjects: 6}},
+	}
+	var out strings.Builder
+	r.summary(&out)
+	if strings.Contains(out.String(), "proxy") || !strings.Contains(out.String(), "100.0 bytes, 2.50 objects") {
+		t.Fatal(out.String())
 	}
 }

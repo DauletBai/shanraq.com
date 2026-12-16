@@ -35,6 +35,7 @@ type snapshot struct {
 	Procs                 int
 	At                    int64
 	Heap, Live, Allocated uint64
+	Objects               uint64 `json:",omitempty"`
 	Goroutines            int
 	Cycles                int64
 	Pause                 time.Duration
@@ -59,7 +60,7 @@ func workload(edge bool) http.Handler {
 	text := string(payload[:textSize])
 	monitored := observe.New(observe.Options{}).Measure(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, text) }))
 	items := itemHandler()
-	// Give both proxy backends identical framing for larger transfers.
+	// Give all TLS backends identical framing for larger transfers.
 	textLen, largeLen := strconv.Itoa(textSize), strconv.Itoa(largeSize)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/text" {
@@ -109,6 +110,7 @@ func sampler() func() snapshot {
 		{Name: "/memory/classes/heap/objects:bytes"},
 		{Name: "/gc/heap/live:bytes"},
 		{Name: "/gc/heap/allocs:bytes"},
+		{Name: "/gc/heap/allocs:objects"},
 	}
 	var gc debug.GCStats
 	var probe observe.SchedulerProbe
@@ -118,7 +120,8 @@ func sampler() func() snapshot {
 		v := snapshot{
 			Scheduler: probe.Sample(), Procs: runtime.GOMAXPROCS(0),
 			At: time.Now().UnixNano(), Heap: samples[0].Value.Uint64(),
-			Live: samples[1].Value.Uint64(), Allocated: samples[2].Value.Uint64(),
+			Objects: samples[3].Value.Uint64(),
+			Live:    samples[1].Value.Uint64(), Allocated: samples[2].Value.Uint64(),
 			Goroutines: runtime.NumGoroutine(), Cycles: gc.NumGC, Pause: gc.PauseTotal,
 		}
 		// Keep the full recent history so a boundary GC can be matched

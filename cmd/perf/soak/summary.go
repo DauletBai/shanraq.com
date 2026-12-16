@@ -55,12 +55,14 @@ func (r report) summary(out io.Writer) {
 	var p99, p999, rtt []float64
 	var truncated bool
 	var tcp tcpStats
-	var dials uint64
+	var dials, allocated, objects uint64
 	var peakConn int64
 	samples := 0
 	for i, w := range r.Windows {
 		peakConn = max(peakConn, w.PeakPerConn)
 		dials += w.UpstreamDials
+		allocated += w.AllocatedBytes
+		objects += w.AllocatedObjects
 		if w.TCP != nil {
 			samples++
 			tcp.OutSegs += w.TCP.OutSegs
@@ -89,7 +91,11 @@ func (r report) summary(out io.Writer) {
 		if r.Config.Protocol == "h2" {
 			protocol = "HTTP/2"
 		}
-		fmt.Fprintf(out, "%s via TLS 1.3 proxy (pooled=%t), %s backend on %s %s, %s %s\n", protocol, r.Edge.Pooled, r.Edge.Backend, r.Edge.Platform, r.Edge.Kernel, r.Edge.Go, r.Edge.Revision)
+		fmt.Fprintf(out, "%s via TLS 1.3", protocol)
+		if r.Edge.Backend != "direct" {
+			fmt.Fprintf(out, " proxy (pooled=%t),", r.Edge.Pooled)
+		}
+		fmt.Fprintf(out, " %s backend on %s %s, %s %s\n", r.Edge.Backend, r.Edge.Platform, r.Edge.Kernel, r.Edge.Go, r.Edge.Revision)
 		if peakConn > 0 {
 			fmt.Fprintf(out, "Peak concurrent handlers on one connection: %d\n", peakConn)
 		}
@@ -122,6 +128,9 @@ func (r report) summary(out io.Writer) {
 		w := r.Windows[peak-1]
 		fmt.Fprintf(out, "Worst scheduled p99 %.1f µs in window %d (lag p99 %.1f µs, RTT p99 %.1f µs, %d missed)\n", w.Total.P99, peak, w.Lag.P99, w.RTT.P99, w.Missed)
 		fmt.Fprintf(out, "Slowest RTT %.1f µs in window %d\n", maxRTT, worst)
+	}
+	if verified > 0 && objects > 0 {
+		fmt.Fprintf(out, "Server allocations per verified request %.1f bytes, %.2f objects\n", float64(allocated)/float64(verified), float64(objects)/float64(verified))
 	}
 	fmt.Fprintf(out, "Server live heap %.2f → %.2f MiB from first to last sample, GC pauses %.2f ms\n", float64(r.Windows[0].LiveBytes)/(1<<20), float64(r.Windows[len(r.Windows)-1].LiveBytes)/(1<<20), pause/1000)
 	if r.ServerProcs > 0 {

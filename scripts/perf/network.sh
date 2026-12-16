@@ -20,7 +20,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
   -subj /CN=shanraq-soak.test -addext subjectAltName=DNS:shanraq-soak.test \
   -keyout "$tmp/key.pem" -out "$tmp/cert.pem"
 
-for backend in standard read; do
+for backend in standard read direct; do
   "$tmp/soak" edge -listen 127.0.0.1:0 -peer 127.0.0.1 -backend "$backend" -ttl 2m \
     -cert "$tmp/cert.pem" -key "$tmp/key.pem" > "$tmp/$backend.log" &
   pid=$!
@@ -50,7 +50,12 @@ for backend in standard read; do
     grep -Fq "$backend backend" "$tmp/replay.txt"
     grep -Fq "TLS handshake" "$tmp/replay.txt"
     grep -Fq "$resumed resumed" "$tmp/replay.txt"
-    grep -Fq "Upstream keep-alive" "$tmp/replay.txt"
+    grep -Fq "Server allocations per verified request" "$tmp/replay.txt"
+    if [[ "$backend" == direct ]]; then
+      grep -Fq "TLS 1.3 direct backend" "$tmp/replay.txt"
+    else
+      grep -Fq "Upstream keep-alive" "$tmp/replay.txt"
+    fi
   done
   kill "$pid"
   wait "$pid"

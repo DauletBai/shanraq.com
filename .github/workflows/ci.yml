@@ -45,7 +45,7 @@ jobs:
         env:
           GOPROXY: "off"
           GOTOOLCHAIN: local
-      - name: Check HTTP/1.1 and HTTP/2 on both Linux proxy backends
+      - name: Check HTTP/1.1 and HTTP/2 on Linux with direct TLS and both proxy backends
         if: matrix.target == 'perf-ci'
         run: make perf-network
         env:

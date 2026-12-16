@@ -80,11 +80,11 @@ func (l peerListener) Accept() (net.Conn, error) {
 
 func edgeCommand(args []string) error {
 	f := flag.NewFlagSet("edge", flag.ContinueOnError)
-	addr := f.String("listen", "", "private IPv4:port for the TLS proxy")
+	addr := f.String("listen", "", "private IPv4:port for the TLS listener")
 	peer := f.String("peer", "", "only accept this generator IPv4 address")
 	cert := f.String("cert", "", "benchmark TLS certificate")
 	key := f.String("key", "", "benchmark TLS private key")
-	backend := f.String("backend", "read", "loopback backend (read or standard)")
+	backend := f.String("backend", "read", "direct TLS handler or loopback proxy backend (direct, read or standard)")
 	noReuse := f.Bool("no-reuse", false, "open a new upstream connection per request for a control run")
 	unpooled := f.Bool("unpooled", false, "disable reuse of proxy copy buffers for a control run")
 	ttl := f.Duration("ttl", 10*time.Minute, "maximum lifetime (up to 2 hours)")
@@ -96,8 +96,11 @@ func edgeCommand(args []string) error {
 		return err
 	}
 	ip, err := netip.ParseAddr(*peer)
-	if err != nil || !private(ip) || f.NArg() != 0 || *ttl <= 0 || *ttl > 2*time.Hour || (*backend != "read" && *backend != "standard") {
-		return errors.New("edge requires a private or loopback -peer, read or standard backend and a positive -ttl up to 2h")
+	if err != nil || !private(ip) || f.NArg() != 0 || *ttl <= 0 || *ttl > 2*time.Hour || !validBackend(*backend) {
+		return errors.New("edge requires a private or loopback -peer, direct, read or standard backend and a positive -ttl up to 2h")
+	}
+	if *backend == "direct" && (*unpooled || *noReuse) {
+		return errors.New("direct TLS has no upstream, remove -unpooled and -no-reuse")
 	}
 	pair, err := tls.LoadX509KeyPair(*cert, *key)
 	if err != nil {
@@ -112,18 +115,27 @@ func edgeCommand(args []string) error {
 		return err
 	}
 	defer ln.Close()
-	return serveEdge(ctx, peerListener{ln, ip}, pair, edgeOptions{backend: *backend, pooled: !*unpooled, noReuse: *noReuse})
+	return serveEdge(ctx, peerListener{ln, ip}, pair, edgeOptions{backend: *backend, pooled: *backend != "direct" && !*unpooled, noReuse: *noReuse})
 }
 
-// Both backends receive the same production middleware and proxy traffic.
-// The experimental server never binds to the benchmark network.
+func validBackend(name string) bool {
+	return name == "standard" || name == "read" || name == "direct"
+}
+
+// Direct and proxied requests use the same application and TLS listener.
+// The experimental Read server always stays on loopback.
 func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, opts edgeOptions) error {
+	h := shanraq.Handler(settings.HTTP{Production: true, AllowedHosts: []string{"test"}}, workload(true))
+	var dials atomic.Uint64
+	if opts.backend == "direct" {
+		return serveFrontend(ctx, ln, pair, opts, h, &dials)
+	}
 	local, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
 	defer local.Close()
-	h := shanraq.Handler(settings.HTTP{Production: true, AllowedHosts: []string{"test"}}, workload(true))
+
 	var app interface {
 		Serve(net.Listener) error
 		Close() error
@@ -132,7 +144,7 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, opts 
 		app = &http.Server{Handler: h, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 15 * time.Second}
 	}
 	defer app.Close()
-	var dials atomic.Uint64
+
 	var dialer net.Dialer
 	transport := &http.Transport{
 		DisableKeepAlives: opts.noReuse,
@@ -156,9 +168,31 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, opts 
 	if opts.pooled {
 		rp.BufferPool = make(proxy.Buffers, 64)
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		err := app.Serve(local)
+		done <- err
+		cancel()
+	}()
+	err = serveFrontend(ctx, ln, pair, opts, rp, &dials)
+	select {
+	case appErr := <-done:
+		return appErr
+	default:
+		return err
+	}
+}
+
+func serveFrontend(ctx context.Context, ln net.Listener, pair tls.Certificate, opts edgeOptions, handler http.Handler, dials *atomic.Uint64) error {
+	upstream := ""
+	if opts.backend != "direct" {
+		upstream = "keep-alive"
+	}
 	kernel, _ := os.ReadFile("/proc/sys/kernel/osrelease")
 	info := edgeInfo{
-		Upstream: "keep-alive", Pooled: opts.pooled, Backend: opts.backend, Platform: runtime.GOOS + "/" + runtime.GOARCH,
+		Upstream: upstream, Pooled: opts.pooled, Backend: opts.backend, Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		Go: runtime.Version(), Revision: revision(), Kernel: strings.TrimSpace(string(kernel)),
 	}
 	if opts.noReuse {
@@ -180,29 +214,23 @@ func serveEdge(ctx context.Context, ln net.Listener, pair tls.Certificate, opts 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(reading{info, v})
 	})
-	mux.Handle("GET /", probe.wrap(rp))
+	mux.Handle("GET /", probe.wrap(handler))
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetHTTP2(true)
-	srv := &http.Server{
-		ConnContext: probe.connection, Protocols: protocols, HTTP2: &http.HTTP2Config{MaxConcurrentStreams: 256},
-		Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second,
-		IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16 << 10,
-		TLSConfig: &tls.Config{
-			MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair},
-		},
+	srv := shanraq.NewServer(mux)
+	srv.ConnContext = probe.connection
+	srv.Protocols = protocols
+	srv.HTTP2 = &http.HTTP2Config{MaxConcurrentStreams: 256}
+	srv.ReadTimeout = 0
+	srv.WriteTimeout = 10 * time.Second
+	srv.IdleTimeout = 15 * time.Second
+	srv.MaxHeaderBytes = 16 << 10
+	srv.TLSConfig = &tls.Config{
+		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair},
 	}
-	defer srv.Close()
-	done := make(chan error, 2)
-	go func() { done <- app.Serve(local) }()
-	go func() { done <- srv.ServeTLS(ln, "", "") }()
 	fmt.Printf("Benchmark edge ready at %s (%s)\n", ln.Addr(), opts.backend)
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		return nil
-	}
+	return shanraq.ServeTLS(ctx, ln, srv, "", "", 3*time.Second)
 }
 
 func clientTLS(pem []byte) (*tls.Config, error) {
@@ -282,7 +310,7 @@ func (cfg config) network(ctx context.Context, addr, cert string, resume bool, r
 		defer res.Body.Close()
 		var v reading
 		raw, err := io.ReadAll(io.LimitReader(res.Body, 65537))
-		if err != nil || res.StatusCode != 200 || len(raw) > 65536 || json.Unmarshal(raw, &v) != nil || v.Stats.Procs < 1 || (v.Edge.Backend != "read" && v.Edge.Backend != "standard") {
+		if err != nil || res.StatusCode != 200 || len(raw) > 65536 || json.Unmarshal(raw, &v) != nil || v.Stats.Procs < 1 || !validBackend(v.Edge.Backend) {
 			return snapshot{}, errors.New("invalid benchmark edge sample")
 		}
 		if r.Edge != nil && (*r.Edge != v.Edge || v.Stats.Procs != r.ServerProcs) {

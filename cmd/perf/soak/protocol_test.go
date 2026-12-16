@@ -112,43 +112,45 @@ func TestMultiplexAndCancel(t *testing.T) {
 }
 
 func TestProtocolWorkloads(t *testing.T) {
-	for _, protocol := range []string{"h1", "h2"} {
-		t.Run(protocol, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
-			defer cancel()
-			ln, err := net.Listen("tcp4", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer ln.Close()
-			pair, tc := testPair(t)
-			done := make(chan error, 1)
-			go func() { done <- serveEdge(ctx, ln, pair, edgeOptions{backend: "read", pooled: true}) }()
-			addr := ln.Addr().String()
-			cfg := config{Protocol: protocol, Workers: 1}
-			tc.NextProtos = []string{cfg.alpn()}
-			c, err := cfg.opener(addr, func(ctx context.Context) (net.Conn, error) {
-				d := tls.Dialer{Config: tc}
-				return d.DialContext(ctx, "tcp4", addr)
-			})(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer c.close()
-			c.buf = make([]byte, largeSize)
-			for _, mode := range []config{{JSON: true}, {Text: true}, {Mixed: true}} {
-				mode.Protocol = protocol
-				mode.Workers = 1
-				for i := range 2 {
-					if err := mode.request(ctx, c, i); err != nil {
-						t.Fatal(err)
+	for _, backend := range []string{"read", "direct"} {
+		for _, protocol := range []string{"h1", "h2"} {
+			t.Run(backend+"/"+protocol, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+				defer cancel()
+				ln, err := net.Listen("tcp4", "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer ln.Close()
+				pair, tc := testPair(t)
+				done := make(chan error, 1)
+				go func() { done <- serveEdge(ctx, ln, pair, edgeOptions{backend: backend, pooled: backend != "direct"}) }()
+				addr := ln.Addr().String()
+				cfg := config{Protocol: protocol, Workers: 1}
+				tc.NextProtos = []string{cfg.alpn()}
+				c, err := cfg.opener(addr, func(ctx context.Context) (net.Conn, error) {
+					d := tls.Dialer{Config: tc}
+					return d.DialContext(ctx, "tcp4", addr)
+				})(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer c.close()
+				c.buf = make([]byte, largeSize)
+				for _, mode := range []config{{JSON: true}, {Text: true}, {Mixed: true}} {
+					mode.Protocol = protocol
+					mode.Workers = 1
+					for i := range 2 {
+						if err := mode.request(ctx, c, i); err != nil {
+							t.Fatal(err)
+						}
 					}
 				}
-			}
-			cancel()
-			if err := <-done; err != nil {
-				t.Fatal(err)
-			}
-		})
+				cancel()
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
 	}
 }

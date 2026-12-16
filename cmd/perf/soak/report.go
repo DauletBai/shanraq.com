@@ -44,6 +44,7 @@ type window struct {
 	MaxRTTStartUS                        float64
 	MaxRTTWithGCEnd                      bool
 	HeapBytes, LiveBytes, AllocatedBytes uint64
+	AllocatedObjects                     uint64 `json:",omitempty"`
 	Goroutines                           int
 	GC                                   int64
 	PauseUS                              float64
@@ -118,9 +119,10 @@ func selectBuckets(data []time.Duration, ranks *[4]int) []time.Duration {
 
 func (cfg config) summarize(b *batch, before, after snapshot) window {
 	result := window{
-		PeakPerConn:   after.PeakPerConn,
-		UpstreamDials: after.UpstreamDials - before.UpstreamDials,
-		HeapBytes:     after.Heap, LiveBytes: after.Live, AllocatedBytes: after.Allocated - before.Allocated,
+		PeakPerConn:      after.PeakPerConn,
+		UpstreamDials:    after.UpstreamDials - before.UpstreamDials,
+		AllocatedObjects: after.Objects - before.Objects,
+		HeapBytes:        after.Heap, LiveBytes: after.Live, AllocatedBytes: after.Allocated - before.Allocated,
 		Goroutines: after.Goroutines, GC: after.Cycles - before.Cycles, PauseUS: micros(after.Pause - before.Pause),
 		TCP: delta(before.TCP, after.TCP),
 	}
