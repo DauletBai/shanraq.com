@@ -220,6 +220,15 @@ func run(check, list, spec bool) error {
 			return err
 		}
 	}
+	if stats != nil {
+		stats.production = cfg.Production
+		if file := os.Getenv("SITE_COUNTRY_DB"); file != "" {
+			stats.countries, err = readCountries(file)
+			if err != nil {
+				return fmt.Errorf("SITE_COUNTRY_DB: %w", err)
+			}
+		}
+	}
 	if dir := os.Getenv("SITE_KIT_DIR"); dir != "" {
 		if stats == nil {
 			return fmt.Errorf("SITE_KIT_DIR requires SITE_STATS_DIR")

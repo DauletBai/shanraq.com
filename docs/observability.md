@@ -180,6 +180,18 @@ version 1 counted raw GETs. Keep an operator copy of v1 before migrating.
   identifier, query, referrer or registration goes into these buckets.
   Blocked cookies, multiple devices, automation and disabled JavaScript
   affect the estimate. A saturated bitmap returns -1 (unavailable).
+- Daily totals follow Kazakhstan time (UTC+05:00) and expire after 366
+  calendar days. They contain no browser bitmaps. A browser active on
+  two days contributes two visitor-days. Missing dates have no samples.
+  Page views have separate counts by browser family, OS, device category
+  and approximate country. Counts before this change remain unclassified.
+- Set `SITE_COUNTRY_DB` to a local gzip-compressed [DB-IP Country Lite CSV](https://db-ip.com/db/download/ip-to-country-lite).
+  Download a fresh file monthly, check the published checksum of the
+  decompressed CSV, run the site configuration check and restart. Without
+  this file countries are unknown. The site consults only the local data,
+  trusts the last forwarded address only behind the loopback production
+  proxy, and attributes [IP Geolocation by DB-IP](https://db-ip.com/)
+  under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - HTTP status totals cover all requests since process start for diagnostics.
   Handler latency covers eligible page requests in buckets up to 1, 2, 4,
   8, 16, 32, 64 and 128 ms plus overflow. Waitlist totals count active

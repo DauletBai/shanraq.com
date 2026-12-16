@@ -20,6 +20,7 @@ import (
 // referrer, client address or registration in the exported file.
 type hour struct {
 	Start      int64
+	Dimensions map[string]int `json:",omitempty"`
 	Pages      map[string]int
 	Demos      map[string]int
 	Latency    [9]int
@@ -27,6 +28,7 @@ type hour struct {
 	Free, Paid int
 }
 type trafficReport struct {
+	Days                         []dailyTotal
 	Version                      int
 	Revision                     string
 	Started, Updated             time.Time
@@ -38,13 +40,16 @@ type trafficReport struct {
 	Platforms, Uses              map[string]int
 }
 type traffic struct {
-	mu       sync.Mutex
-	hours    [168]hour
-	file     string
-	started  time.Time
-	revision string
-	kits     string
-	pending  map[string]*receipt
+	days       []dailyTotal
+	countries  countries
+	production bool
+	mu         sync.Mutex
+	hours      [168]hour
+	file       string
+	started    time.Time
+	revision   string
+	kits       string
+	pending    map[string]*receipt
 }
 
 func openTraffic(dir string) (*traffic, error) {
@@ -78,6 +83,7 @@ func openTraffic(dir string) (*traffic, error) {
 	if saved.Version == 1 {
 		return t, nil
 	}
+	t.days = saved.Days
 	for _, h := range saved.Hours {
 		if len(h.Browsers) != 0 && len(h.Browsers) != bitmapSize {
 			return nil, errors.New("invalid audience bitmap")
@@ -166,11 +172,14 @@ func (t *traffic) flush(m *observe.Monitor, list *waitlist) error {
 		if age := now.Unix()/3600 - h.Start; age >= 0 && age < 168 {
 			h.Browsers = slices.Clone(h.Browsers)
 			h.Pages = maps.Clone(h.Pages)
+			h.Dimensions = maps.Clone(h.Dimensions)
 			h.Demos = maps.Clone(h.Demos)
 			s.Hours = append(s.Hours, h)
 		}
 	}
 	t.mu.Unlock()
+	t.days = dailyHistory(t.days, s.Hours, now.Unix()/3600)
+	s.Days = t.days
 	s.Visitors24 = audience(s.Hours, now.Unix()/3600, 24)
 	s.Visitors168 = audience(s.Hours, now.Unix()/3600, 168)
 	data, err := json.Marshal(s)

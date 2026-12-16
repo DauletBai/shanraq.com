@@ -73,8 +73,15 @@ func (t *traffic) view(w http.ResponseWriter, r *http.Request) {
 			slot = int(binary.BigEndian.Uint16(b[:])) % size
 			preference(w, bucketCookie, strconv.Itoa(slot), 7*86400)
 		}
+		groups := t.dimensions(r)
 		t.mu.Lock()
 		h := t.current()
+		if h.Dimensions == nil {
+			h.Dimensions = make(map[string]int)
+		}
+		for _, key := range groups {
+			h.Dimensions[key]++
+		}
 		h.Pages[path]++
 		if len(h.Browsers) == 0 {
 			h.Browsers = make([]byte, bitmapSize)

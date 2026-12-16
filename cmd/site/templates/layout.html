@@ -80,6 +80,8 @@
     <p>Shanraq estimates the number of browsers using a random, shared counting bucket stored in a first-party cookie for seven days. We respect Do Not Track and Global Privacy Control.</p>
     <form method="post" id="exclude" action="/privacy?exclude"><button class="btn primary">Exclude this browser</button></form>
     {{end}}
+    <p>For visible pages we count browser families, operating systems, device types and approximate countries separately. A local IP lookup estimates the network country. We keep hourly counts for seven days and daily totals for up to 366 days. The traffic report stores no IP addresses or raw browser headers.</p>
+    <p><a href="https://db-ip.com/" rel="noreferrer">IP Geolocation by DB-IP</a> · Country Lite</p>
     <p>The exclusion uses a first-party cookie. Set it in each browser you use for work. Service health totals still include all requests. Registration and GitHub are separate.</p>
   </section>
   {{else if eq .Section "missing"}}
