@@ -1,4 +1,9 @@
-// Package shanraq provides composable adapters for net/http applications.
+// Package shanraq provides typed JSON handlers, bounded request decoding
+// and HTML rendering for Go's net/http servers.
+//
+// Register a [JSON] handler on an existing [http.ServeMux]. Use [Decode]
+// for strict JSON input and return a [Problem] for an explicit client error.
+// The shnrq command is optional.
 package shanraq
 
 import (

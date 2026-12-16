@@ -20,7 +20,28 @@ The framework and CLI use only the Go standard library.
 [v0.1.0-rc.1](docs/releases/v0.1.0-rc.1.md) is for evaluation with disposable data.
 Maintainers can [rehearse the candidate locally](docs/releases.md#rehearse-a-release-candidate).
 
-[Quick start](#quick-start) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md)
+[Quick start](#quick-start) · [Go API](https://pkg.go.dev/shanraq.com) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md) · [Contributing](CONTRIBUTING.md)
+
+## Try one route in an existing Go app
+
+Run `go get shanraq.com@v0.1.0-rc.1` in a Go 1.27.5 module. Import
+`net/http` and `shanraq.com`, then register a handler on your existing
+`*http.ServeMux`.
+
+```go
+type item struct {
+    ID string `json:"id"`
+}
+mux.Handle("GET /items/{id}", shanraq.JSON(http.StatusOK, func(r *http.Request) (item, error) {
+    return item{ID: r.PathValue("id")}, nil
+}))
+```
+
+`GET /items/42` returns `{"id":"42"}`. To try it without starting a server,
+run [two executable examples](example_test.go) from this checkout with
+`go test -v -run '^Example(JSON|Decode)$' .`. They also show how to reject
+unexpected JSON fields.
+[Tell us where you got stuck](https://github.com/DauletBai/shanraq.com/issues/new?template=first-run.md).
 
 ## Install the release candidate
 
@@ -300,6 +321,9 @@ for the cost of sharing sockets and [direct TLS measurements](docs/performance.m
 for allocations and tail latency. The [HTTP/2 scheduling experiment](docs/performance.md#stage-xxii-http2-tail-latency-and-scheduling)
 separates worker backlog, dispatch delay and HTTP round trips. Compare
 missed starts and generator CPU before choosing an early wakeup time.
+The [stream contention study](docs/performance.md#stage-xxiii-http2-stream-contention-and-server-side-profiling)
+shows how to measure handler overlap and inspect local server profiles
+when short responses share a connection with large transfers.
 Use [RunTLS or ServeTLS](docs/production.md#https-and-http2)
 to serve HTTPS directly. Follow the [two-host Linux guide](docs/performance.md#stage-xviii-linux-network-and-production-benchmarking)
 to move the load generator onto a separate private machine and compare
