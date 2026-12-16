@@ -45,6 +45,7 @@ func TestHandlerAllocationBudget(t *testing.T) {
 		{"Metrics", "/items/42", m.Measure(mux), 2},
 		{"Monitor", "/items/42", m.HTTP(mux), 4},
 		{"ProtectedMonitor", "/items/42", m.HTTP(security.Protect(mux)), 4},
+		{"JSON64K", "/data", shanraq.JSON(200, func(*http.Request) (string, error) { return body[:len(body)-2], nil }), 1},
 		{"StaticHTML", "/", page, 2},
 		{"StreamCopy", "/file", stream, 3},
 	} {

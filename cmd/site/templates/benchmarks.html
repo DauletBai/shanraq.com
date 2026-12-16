@@ -45,6 +45,25 @@
   </div>
 
   <div class="bench-meta" id="bench-meta"></div>
+  <section class="bench-panel network-results" id="tail-stability" aria-labelledby="tail-title">
+    <h2 id="tail-title">Tail latency under steady load</h2>
+    <p>16 December 2026 · Apple M2 · HTTP/1.1 loopback · 32 connections · 4,000 scheduled requests/s</p>
+    <p>Shanraq now quotes JSON strings directly into a reusable buffer. For a 64 KiB response, the median window p99 round trip fell by <strong>23.5%</strong>. This test compares two Shanraq builds on a single machine.</p>
+    <div class="network-table" tabindex="0" role="region" aria-label="JSON string latency and server memory">
+      <table>
+        <thead><tr><th scope="col">Metric</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">First response after connect (µs)</th><td>422</td><td>355</td></tr>
+          <tr><th scope="row">Warm p99 (µs)</th><td>332</td><td>254</td></tr>
+          <tr><th scope="row">Warm p99.9 (ms)</th><td>18.82</td><td>5.23</td></tr>
+          <tr><th scope="row">Allocated bytes per verified response</th><td>72,098</td><td>4,165</td></tr>
+          <tr><th scope="row">Missed starts out of 180,000</th><td>587</td><td>240</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Cold values are medians of three starts per build. Warm values are medians of nine five-second windows. Missed starts are totals and are excluded from latency. The new build still reached 16.89 ms at p99.9 in its worst window.</p>
+    <p><a class="more" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/benchmarks/tail-stability.md">Method, ranges and raw samples ↗</a></p>
+  </section>
   <section class="bench-panel network-results" id="html-rc2" aria-labelledby="html-title">
     <h2 id="html-title">Public HTML in RC2</h2>
     <p>16 December 2026 · Apple M2 · HTTP/1.1 loopback · 16 clients · Five runs per build</p>

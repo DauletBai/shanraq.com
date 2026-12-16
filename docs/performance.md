@@ -4,6 +4,10 @@ Measure the smallest realistic operation before changing a hot path. Check
 correctness, time and allocations together. Inspect distributions across
 multiple runs before attributing changes to a specific optimization.
 
+Run `make perf-tail-stability` to measure [tail latency and garbage collection](benchmarks/tail-stability.md)
+for a 64 KiB JSON string on the monitored default server. Inspect missed
+starts and scheduled latency alongside round-trip times.
+
 Run `make perf-network-io` to measure [HTTP/1.1 writes and latency](benchmarks/network-io.md)
 for buffered responses. Use `make perf-network-trace` to inspect syscall
 entries separately on a supported Unix toolchain.

@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 )
@@ -36,11 +37,27 @@ func JSON[T any](status int, fn func(*http.Request) (T, error), fail func(http.R
 // JSONWriter selects an encoder once for both request and value handlers.
 func JSONWriter[T any](status int) func(http.ResponseWriter, T) error {
 	if status != http.StatusNoContent {
+		// Match only the built-in string. Named types may define custom encoders.
+		if encode, ok := any(encodeString).(func([]byte, T) ([]byte, error)); ok {
+			return generatedWriter(status, encode)
+		}
 		if encode := generated[T](); encode != nil {
 			return generatedWriter(status, encode)
 		}
 	}
 	return standardWriter[T](status)
+}
+
+// Quote directly into the response scratch space. The two delimiters
+// count towards the pool limit. Keep json/v2 errors for invalid UTF-8.
+func encodeString(dst []byte, value string) ([]byte, error) {
+	if len(value) <= maxBufferCap-2 {
+		body, err := quoteField(slices.Grow(dst, len(value)+2), value)
+		if err == nil {
+			return body, nil
+		}
+	}
+	return json.Marshal(value)
 }
 
 func adapt[T any](fn func(*http.Request) (T, error), fail func(http.ResponseWriter, *http.Request, error), write func(http.ResponseWriter, T) error) http.HandlerFunc {
