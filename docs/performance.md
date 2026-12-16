@@ -18,7 +18,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-check` | Measure the working tree and compare to that reference | `current.json` |
 | `make perf-ci` | Compare with the first parent commit on the same machine | `reference.json`, `candidate.json` |
 | `make perf-scheduler` | Alternate server GOMAXPROCS at a fixed arrival rate | `scheduler.*/` |
-| `make perf-network` | Check HTTP/1.1 and HTTP/2 through a TLS proxy to both backends on loopback | `network-*.json` |
+| `make perf-network` | Check HTTP/1.1 and HTTP/2 on loopback with direct TLS and two proxy backends | `network-*.json` |
 | `make perf-small` | Compare short JSON request cost and 256 B TCP latency | `small.txt` |
 | `make perf-transport` | Compare verified GET, monitored string and HEAD transfers over TCP | `transport.txt` |
 | `make perf-soak` | Track missed arrivals, tail latency, heap and GC on a fixed schedule | `soak.json` |
@@ -1284,7 +1284,7 @@ Run `make perf-network` with Go, Bash and OpenSSL 3 for a local smoke
 test. This is also the Linux CI check. It starts fresh processes for
 each backend, generates a one-day test certificate, verifies the JSON
 responses, replays the reports and deletes the temporary keys. CI
-archives four loopback reports. Timing on a shared runner is
+archives six loopback reports. Timing on a shared runner is
 diagnostic and does not gate releases.
 
 ### Two private hosts
@@ -1629,6 +1629,151 @@ with 32 HTTP/2 sockets accounted for all 541 misses in that pair.
 These short fixed-rate runs measure a single workload on a shared
 host. They cannot establish maximum throughput or a universal pool
 size. Repeat with your own latency, payloads and traffic mix.
+
+## Stage XXI direct TLS and memory
+
+This experiment isolates the cost of forwarding requests to a loopback
+backend. Use [the same two private hosts](#two-private-hosts), a dedicated
+test certificate and the same binary on both. Select one server path per
+process. The default remains `read`.
+
+| Server option | Request path |
+| --- | --- |
+| `-backend direct` | TLS listener → Shanraq handler |
+| `-backend standard` | TLS listener → reverse proxy → loopback HTTP/1.1 → Go server → Shanraq handler |
+| `-backend read` | TLS listener → reverse proxy → loopback HTTP/1.1 → Read server → Shanraq handler |
+
+All three use `shanraq.ServeTLS`, the same connection probe, production
+host policy, response headers, request IDs, monitoring and alternating
+JSON item lookups. Direct mode has no upstream sockets or proxy buffers.
+It rejects `-unpooled` and `-no-reuse`. The [application guide](production.md#https-and-http2)
+also shows how to start a direct HTTPS application with `RunTLS`.
+
+On the server, replace `direct` with the backend under test.
+
+```sh
+GOMAXPROCS=2 ./soak edge -listen 10.44.0.1:9443 -peer 10.44.0.2 \
+  -cert cert.pem -key key.pem -backend direct -ttl 20s
+```
+
+On the generator, start about two seconds later and use a unique report
+name for each run. For the direct HTTP/1.1 control replace
+`-protocol h2 -connections 4` with `-protocol h1` (32 data sockets).
+
+```sh
+GOMAXPROCS=2 ./soak -connect 10.44.0.1:9443 -cert cert.pem \
+  -json -workers 32 -rate 6000 -windows 2 -protocol h2 -connections 4 \
+  -out direct-01.json
+./soak -report direct-01.json
+```
+
+### Linux runs on 16 December 2026
+
+Revision `edee6e7`, Go 1.27.5, CGO disabled, `-trimpath -ldflags="-s -w"`.
+The two Alpine Linux arm64 guests (6.12.115-0-virt) each had two vCPUs,
+512 MiB RAM and virtio RNG. They shared an Apple M2 host and a private
+virtio link with MTU 1500. Every run started new processes. Connect
+includes the first TCP dial and full TLS 1.3 handshake. First measures
+the subsequent request through response verification. Session resumption
+was disabled.
+
+After five seconds of warmup each run scheduled 60,000 requests over
+two five-second windows. p99 and p99.9 include client scheduling delay.
+RTT starts at dispatch. Reported percentiles are medians of window
+percentiles over verified responses. Starts at least 10 ms late count
+as missed and are excluded from latency samples.
+
+B/req and objects/req divide the changes in Go's heap allocation
+counters by the total verified count. They include the server, any
+proxy work and the separate sampling endpoint. GC counts completed
+cycles. Live MiB is the median sampled live heap after the last GC.
+The client runs separately. These metrics measure the Go heap.
+Measure RSS separately to size a deployment.
+
+### Direct and proxied requests
+
+Each row combines three runs (180,000 scheduled starts). All HTTP/2
+runs used four connections and 32 workers. The HTTP/1.1 control used
+32 connections, one per worker. The proxy cases used keep-alive and
+pooled copy buffers.
+
+| Path | Verified | Missed | p99 ms | p99.9 ms | RTT p99 ms | B/req | Objects/req | GC | Live MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Read proxy | 179,787 | 213 | 1.519 | 6.031 | 0.557 | 12,278 | 158.41 | 1,133 | 1.76 |
+| Direct H2 | 179,718 | 282 | 1.804 | 6.388 | 0.632 | 4,340 | 59.05 | 297 | 1.10 |
+| Standard proxy | 179,920 | 80 | 1.388 | 1.973 | 0.519 | 13,611 | 168.33 | 1,228 | 1.74 |
+| Direct H1 | 179,746 | 254 | 1.721 | 8.150 | 0.428 | 2,946 | 27.01 | 221 | 1.38 |
+
+For these JSON responses, direct HTTP/2 reduced allocated bytes per
+verified request by 64.65% versus the Read proxy and 68.11% versus
+the standard proxy. The change removes an entire forwarding step.
+It does not measure a change to Go's HTTP/2 implementation.
+
+The memory saving did not translate into lower p99. Direct HTTP/2
+showed a higher median p99 and missed more starts than either proxy.
+Direct HTTP/1.1 allocated the fewest bytes per request. The standard
+proxy recorded the fewest misses. The individual runs below show
+substantial p99.9 variation even within one configuration.
+
+<details>
+<summary>All twelve runs in execution order, including cold timings and raw reports</summary>
+
+| Run | Path | Connect ms | First ms | Verified | Missed | p99 ms | p99.9 ms | RTT p99 ms | B/req | Objects/req | GC | Live MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/edee6e7-direct-linux-01.json) | Read proxy | 8.952 | 2.982 | 59,973 | 27 | 1.503 | 8.378 | 0.549 | 12,281 | 158.42 | 381 | 1.76 |
+| [2](benchmarks/edee6e7-direct-linux-02.json) | Direct H2 | 7.817 | 1.095 | 59,869 | 131 | 2.357 | 12.446 | 0.748 | 4,340 | 59.05 | 99 | 1.10 |
+| [3](benchmarks/edee6e7-direct-linux-03.json) | Standard proxy | 7.722 | 1.969 | 60,000 | 0 | 1.296 | 1.901 | 0.484 | 13,612 | 168.33 | 421 | 1.87 |
+| [4](benchmarks/edee6e7-direct-linux-04.json) | Direct H1 | 7.972 | 0.648 | 59,828 | 172 | 4.184 | 9.951 | 0.757 | 2,947 | 27.02 | 74 | 1.38 |
+| [5](benchmarks/edee6e7-direct-linux-05.json) | Direct H1 | 8.002 | 0.687 | 60,000 | 0 | 1.720 | 1.898 | 0.326 | 2,947 | 27.01 | 74 | 1.38 |
+| [6](benchmarks/edee6e7-direct-linux-06.json) | Standard proxy | 8.507 | 2.015 | 59,953 | 47 | 1.483 | 9.052 | 0.606 | 13,609 | 168.29 | 386 | 1.68 |
+| [7](benchmarks/edee6e7-direct-linux-07.json) | Direct H2 | 8.352 | 1.253 | 59,849 | 151 | 1.836 | 18.622 | 0.696 | 4,342 | 59.05 | 99 | 1.09 |
+| [8](benchmarks/edee6e7-direct-linux-08.json) | Read proxy | 4.604 | 1.197 | 59,892 | 108 | 1.685 | 15.322 | 0.726 | 12,275 | 158.40 | 380 | 1.77 |
+| [9](benchmarks/edee6e7-direct-linux-09.json) | Standard proxy | 8.418 | 2.183 | 59,967 | 33 | 1.468 | 6.263 | 0.568 | 13,611 | 168.36 | 421 | 1.74 |
+| [10](benchmarks/edee6e7-direct-linux-10.json) | Read proxy | 8.358 | 1.779 | 59,922 | 78 | 1.578 | 6.018 | 0.606 | 12,277 | 158.40 | 372 | 1.75 |
+| [11](benchmarks/edee6e7-direct-linux-11.json) | Direct H1 | 7.940 | 0.710 | 59,918 | 82 | 1.727 | 14.689 | 0.460 | 2,946 | 27.00 | 73 | 1.38 |
+| [12](benchmarks/edee6e7-direct-linux-12.json) | Direct H2 | 8.226 | 0.988 | 60,000 | 0 | 1.773 | 1.996 | 0.571 | 4,339 | 59.06 | 99 | 1.10 |
+
+</details>
+
+### Direct HTTP/2 connection counts
+
+We started a fresh VM pair and kept the same server, generator,
+workload and rate. Only the generator's `-connections` setting varied.
+Each configuration had two runs (120,000 scheduled starts). The order
+reversed on the second pass. This series stands alone because host load
+can change between sessions.
+
+| Path | Verified | Missed | p99 ms | p99.9 ms | RTT p99 ms | B/req | Objects/req | GC | Live MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 socket | 119,989 | 11 | 1.781 | 2.015 | 0.594 | 4,321 | 58.61 | 192 | 1.02 |
+| 4 sockets | 119,672 | 328 | 1.857 | 13.536 | 0.672 | 4,341 | 59.05 | 198 | 1.09 |
+| 8 sockets | 120,000 | 0 | 1.783 | 2.046 | 0.609 | 4,339 | 59.04 | 206 | 1.21 |
+
+Eight sockets completed both schedules. One socket had a similar p99,
+the lowest sampled live heap and 11 missed starts. Four sockets had
+the largest timing swings. Eight sockets ran back-to-back in the
+middle of the sequence. Two runs per setting on a shared host cannot
+separate the effect of connection count from changes in host load.
+
+<details>
+<summary>All six direct HTTP/2 runs, including cold timings and raw reports</summary>
+
+| Run | Path | Connect ms | First ms | Verified | Missed | p99 ms | p99.9 ms | RTT p99 ms | B/req | Objects/req | GC | Live MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](benchmarks/edee6e7-sockets-linux-01.json) | 1 socket | 8.551 | 1.400 | 59,989 | 11 | 1.844 | 6.798 | 0.693 | 4,322 | 58.58 | 96 | 1.03 |
+| [2](benchmarks/edee6e7-sockets-linux-02.json) | 4 sockets | 7.717 | 1.358 | 59,943 | 57 | 1.830 | 7.472 | 0.612 | 4,340 | 59.05 | 99 | 1.10 |
+| [3](benchmarks/edee6e7-sockets-linux-03.json) | 8 sockets | 8.253 | 1.041 | 60,000 | 0 | 1.811 | 2.102 | 0.620 | 4,339 | 59.03 | 103 | 1.21 |
+| [4](benchmarks/edee6e7-sockets-linux-04.json) | 8 sockets | 8.240 | 1.078 | 60,000 | 0 | 1.755 | 2.001 | 0.586 | 4,340 | 59.04 | 103 | 1.21 |
+| [5](benchmarks/edee6e7-sockets-linux-05.json) | 4 sockets | 8.400 | 1.026 | 59,729 | 271 | 1.873 | 17.314 | 0.713 | 4,342 | 59.05 | 99 | 1.09 |
+| [6](benchmarks/edee6e7-sockets-linux-06.json) | 1 socket | 7.889 | 1.044 | 60,000 | 0 | 1.781 | 1.985 | 0.589 | 4,320 | 58.64 | 96 | 1.02 |
+
+</details>
+
+These are short fixed-rate experiments. They measure neither peak
+throughput nor production traffic. Choose the TLS path according to
+your deployment requirements, then repeat with representative traffic,
+more windows and a randomized order. The benchmark controls the client
+pool. The application does not impose that socket count on callers.
 
 ## Memory and allocation engineering
 

@@ -46,8 +46,35 @@ curl -fsS -H 'Host: app.example.com' http://127.0.0.1:8090/readyz
 
 ## HTTPS and HTTP/2
 
-If the application terminates TLS, pass a TCP listener and your normal
-handler (including middleware) to the standard Shanraq server.
+When the application owns the HTTPS endpoint, `RunTLS` applies the same
+host checks, response headers, request monitoring, drain delay and
+shutdown timeout as `Run`. Pass your routes directly. Set `HTTP_ADDR` to
+the listening address and include any non-default port in the host list.
+
+```go
+func runHTTPS(ctx context.Context, routes http.Handler) error {
+    cfg, err := config.LoadHTTP()
+    if err != nil {
+        return err
+    }
+    pair, err := tls.LoadX509KeyPair("cert.pem", "key.pem")
+    if err != nil {
+        return err
+    }
+    return shanraq.RunTLS(ctx, cfg, routes, &tls.Config{
+        Certificates: []tls.Certificate{pair},
+    })
+}
+```
+
+Import `context`, `crypto/tls`, `net/http`, `shanraq.com` and
+`shanraq.com/config`. A missing TLS configuration or certificate
+source returns an error before listening. For certificate rotation
+use `GetCertificate` or `GetConfigForClient`. Keep certificates and
+keys immutable while in use.
+
+For a pre-bound listener or custom stream limits, pass the complete
+handler (for example, `shanraq.Handler(cfg, routes)`) to `NewServer`.
 
 ```go
 func serveHTTPS(ctx context.Context, ln net.Listener, h http.Handler) error {
@@ -67,7 +94,9 @@ requests on cancellation up to the grace period.
 
 When a reverse proxy terminates TLS, it can multiplex client requests
 and forward them over HTTP/1.1 to the loopback Read backend. See the
-[Linux measurements](performance.md#stage-xx-http2-and-multiplexing).
+[Linux comparison](performance.md#stage-xxi-direct-tls-and-memory).
+Keep an existing proxy if you depend on its certificate management,
+traffic routing or access policies.
 
 ## Read-only HTTP backend
 

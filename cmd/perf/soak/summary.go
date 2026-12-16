@@ -29,12 +29,19 @@ func replay(path string, out io.Writer) error {
 	if r.Config.Protocol != "" && (r.Edge == nil || r.Handshakes == nil) {
 		return errors.New("missing TLS connection metadata")
 	}
+	direct := r.Edge != nil && r.Edge.Backend == "direct"
+	if direct && (r.Edge.Pooled || r.Edge.Upstream != "" || r.Warmup.UpstreamDials != 0) {
+		return errors.New("direct TLS report contains proxy metadata")
+	}
 	if h := r.Handshakes; h != nil {
 		if r.Edge == nil || h.Full < 0 || h.Full >= r.Config.sockets() || h.Resumed != r.Config.sockets()-1-h.Full || (!h.Cache && h.Resumed != 0) {
 			return errors.New("TLS preflight count mismatch")
 		}
 	}
 	for _, w := range r.Windows {
+		if direct && w.UpstreamDials != 0 {
+			return errors.New("direct TLS report contains upstream connections")
+		}
 		if w.Missed < 0 || w.Verified < 0 || w.Verified != r.Config.Rate*int(interval/time.Second)-w.Missed {
 			return errors.New("scheduled request count mismatch")
 		}

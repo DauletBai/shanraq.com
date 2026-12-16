@@ -70,9 +70,12 @@ func TestWindowAttribution(t *testing.T) {
 		{0, 100 * time.Microsecond},
 		{0, 150 * time.Microsecond},
 	}}
-	after := snapshot{Cycles: 4, Allocated: 90, Pause: time.Millisecond, At: b.start.Add(interval).UnixNano(),
+	after := snapshot{Cycles: 4, Allocated: 90, Objects: 14, Pause: time.Millisecond, At: b.start.Add(interval).UnixNano(),
 		Ends: []int64{b.start.Add(5 * time.Millisecond).UnixNano(), b.start.Add(2 * time.Millisecond).UnixNano(), b.start.Add(-time.Second).UnixNano()}}
-	w := cfg.summarize(b, snapshot{Cycles: 2, Allocated: 20}, after)
+	w := cfg.summarize(b, snapshot{Cycles: 2, Allocated: 20, Objects: 5}, after)
+	if w.AllocatedObjects != 9 {
+		t.Fatalf("unexpected object delta %d", w.AllocatedObjects)
+	}
 	if w.Verified != 3 || w.Missed != 1 || w.Large != 1 || w.Total.Max != 4000 || w.Lag.Max != 1000 || w.WorstLagUS != 10000 ||
 		w.RTT.P50 != 150 || w.SmallRTT.Max != 150 || w.LargeRTT.Max != 3000 || w.Slow != 1 || w.SlowWithGCEnd != 1 || w.WithGCEnd != 2 ||
 		!w.MaxRTTWithGCEnd || w.MaxRTTStartUS != 1000 || w.GC != 2 || w.PauseUS != 1000 || w.AllocatedBytes != 70 || w.HistoryTruncated {
@@ -254,5 +257,14 @@ func TestMultiplexedReplay(t *testing.T) {
 	}
 	if err := replay(path, &out); err == nil {
 		t.Fatal("accepted a handshake for each worker sharing a socket")
+	}
+	r.Handshakes.Resumed = 1
+	r.Edge.Backend = "direct"
+	r.Windows[0].UpstreamDials = 1
+	if err := save(path, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := replay(path, &out); err == nil {
+		t.Fatal("accepted an upstream dial on a direct connection")
 	}
 }
