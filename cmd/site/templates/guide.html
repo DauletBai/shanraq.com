@@ -29,7 +29,7 @@
   <section id="start">
     <h2>Getting started</h2>
     <p>Install Go 1.27.5 or later. Add your Go binary directory to PATH. Try the candidate in an empty directory with sample data.</p>
-    <pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.1
+    <pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.2
 shnrq new shop example.com/shop
 cd shop
 shnrq page about
@@ -45,7 +45,7 @@ shnrq dev</code></pre>
     </div>
     {{end}}
     <h3 id="source">Build the current source</h3>
-    <p>The RC1 downloads are pinned to the release candidate. To use generated JSON encoders, deployment commands, PostgreSQL primary discovery and cluster reports, build from <code>main</code> and generate your app with that CLI.</p>
+    <p>RC2 includes generated JSON encoders, deployment commands, PostgreSQL primary discovery and cluster reports. For development, build the CLI and framework from the same checkout.</p>
     <pre><code>git clone https://github.com/DauletBai/shanraq.com.git
 cd shanraq.com
 make build
@@ -134,6 +134,7 @@ return monitor.HTTP(policy.Wrap(mux))`}}</pre>
     <pre><code class="syntax">{{"{{"}}<span class="kw">define</span> <span class="str">"title"</span>{{"}}"}}About us{{"{{"}}<span class="kw">end</span>{{"}}"}}
 <span class="fn">&lt;h1&gt;</span>About our team<span class="fn">&lt;/h1&gt;</span></code></pre>
     <p>Change shared markup in <code>views/layouts/base.html</code>, reusable fragments in <code>views/partials/</code> and styles in <code>public/app.css</code>. Restart to rebuild embedded files. Pages outside the public directory need an explicit handler.</p>
+    <p>For a public page that looks the same for every visitor, register <code>mux.Handle("GET /about", view.StaticHTML(t, "layout", data))</code>. The first request renders the template once. Later requests reuse the HTML and can revalidate it with an ETag. Replace the handler to refresh it. Keep session data, form tokens and live prices in request-specific handlers such as <code>shanraq.HTML</code>.</p>
   </section>
   <section id="data">
     <h2>PostgreSQL</h2>
@@ -145,7 +146,7 @@ shnrq migrate &gt; migrate.sql
 shnrq seed &gt; seed.sql</code></pre>
     <p>Review the scripts before running them in PostgreSQL. The application starts with in-memory data. To persist records, supply a PostgreSQL driver and connection pool, then use <code>registerPostgres(mux, db, service)</code> with authorization in place of the entire development-only block.</p>
     <p>Use <code>postgres.PoolConfig</code> to set a connection budget and <code>observe.PoolMetrics(db)</code> to monitor waits on a protected listener. Generated repositories provide <code>Page</code> for cursor pagination and <code>InsertBatch</code> for up to 256 rows per statement.</p>
-    <p>On the main branch, <code>GetMany</code> reads up to 256 IDs in one query. It preserves their order and skips missing rows. Use <code>postgres.NewGate</code> to limit active work and queue time on busy routes. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md">PostgreSQL guide</a>.</p>
+    <p>In RC2, <code>GetMany</code> reads up to 256 IDs in one query. It preserves their order and skips missing rows. Use <code>postgres.NewGate</code> to limit active work and queue time on busy routes. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md">PostgreSQL guide</a>.</p>
     <h3>Primary failover</h3>
     <p>Give <code>postgres.NewCluster</code> a pool for each server. Use <code>cluster.Check</code> for readiness and <code>cluster.Transaction</code> for writes. After your database service promotes a standby, Shanraq can find the new primary without restarting the application.</p>
     <p>Use <code>distributed.OnceOnCluster</code> for commands with an operation key. If a commit loses its acknowledgment, verify the result before retrying. See <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md#primary-discovery">primary discovery and recovery</a>.</p>
@@ -265,7 +266,7 @@ handler := monitor.HTTP(mux)`}}</pre>
   </section>
   <section id="cluster">
     <h2>Cluster monitoring</h2>
-    <p>Use the <a href="#source">source build</a> to see why a node stopped receiving requests. Give each process its own file in a private directory outside the web root. Set <code>-cluster-file</code> before the application path or server list in <a href="/cli#recovery">supervise</a> and <a href="/cli#failover">failover</a>.</p>
+    <p>Use <a href="#start">RC2</a> to see why a node stopped receiving requests. Give each process its own file in a private directory outside the web root. Set <code>-cluster-file</code> before the application path or server list in <a href="/cli#recovery">supervise</a> and <a href="/cli#failover">failover</a>.</p>
     <p>For PostgreSQL, register <code>cluster.Check</code> with readiness and start the exporter in your server function. It reads the last discovery result and pool counters without running extra SQL.</p>
     <pre>{{template "go" `stop, err := observe.StartClusterExport(
     "/var/lib/myapp/metrics/postgres.json", cluster.Snapshot,
@@ -350,7 +351,7 @@ bin/server</code></pre>
 </aside>
 <article>
 <h1>CLI reference</h1>
-<p>Install <code>shnrq</code> using the <a href="/docs#start">installation guide</a>. Run project commands from the application root. Use the <a href="/docs#source">current source build</a> for deployment commands. Run <code>version</code>, <code>ready</code>, <code>rollout</code>, <code>supervise</code> and <code>failover</code> from any directory. Use absolute paths for binaries and reports.</p>
+<p>Install <code>shnrq</code> using the <a href="/docs#start">installation guide</a>. Run project commands from the application root. Deployment commands require RC2 or newer. Run <code>version</code>, <code>ready</code>, <code>rollout</code>, <code>supervise</code> and <code>failover</code> from any directory. Use absolute paths for binaries and reports.</p>
 <section id="version"><h2>version</h2>
 <p>Check the version, source revision, Go toolchain and target platform from any directory. Use JSON in build scripts. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/releases.md">release guide</a> for offline kits and checksum verification.</p>
 <pre><code>shnrq version
@@ -375,7 +376,7 @@ APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com shnrq routes</code></pre><
 <p>Run diagnostics, check formatting, run go vet and execute the test suite. The command exits with a nonzero status if a check fails.</p>
 <pre><code>shnrq check</code></pre></section>
 <section id="ready"><h2>ready</h2>
-<p>Build the CLI from the current checkout. Check each new instance before sending it traffic. By default, both <code>/healthz</code> and <code>/readyz</code> must pass twice in a row within 30 seconds.</p>
+<p>Check each new instance before sending it traffic. By default, both <code>/healthz</code> and <code>/readyz</code> must pass twice in a row within 30 seconds.</p>
 <pre><code>shnrq ready https://app.example.com
 shnrq ready -host app.example.com \
   -release build-42 -json \
@@ -445,10 +446,10 @@ shnrq supervise -release v1 \
   name:string price_tiyn:int64 \
   active:bool</code></pre></section>
 <section id="json"><h2>json</h2>
-<p>New resources in the current checkout include a typed JSON encoder for records, lists and versioned pages. To update an existing resource, run these commands from your application root.</p>
+<p>New resources in RC2 include a typed JSON encoder for records, lists and versioned pages. To update an existing resource, run these commands from your application root.</p>
 <pre><code>shnrq json products
 go test ./...</code></pre>
-<p>Build the CLI and framework from the same checkout. This command is newer than v0.1.0-rc.1. It updates only <code>internal/products/json_gen.go</code>. If a field or tag changes, the compiler catches stale code. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/cli.md#generate-a-json-encoder">supported model shapes</a>.</p></section>
+<p>Use matching CLI and framework versions starting with RC2. It updates only <code>internal/products/json_gen.go</code>. If a field or tag changes, the compiler catches stale code. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/cli.md#generate-a-json-encoder">supported model shapes</a>.</p></section>
 <section id="notification"><h2>notification</h2><p>Generate a typed Go package with editable English, Kazakh and Russian HTML and text templates, plus a rendering test. The command leaves existing packages untouched.</p><pre><code>shnrq notification report_ready</code></pre></section>
 <section id="wire"><h2>wire</h2><p>Rebuild constructor calls in routes_gen.go after changing the set of resources.</p><pre><code>shnrq wire</code></pre></section>
 <section id="migrate"><h2>migrate</h2><p>Print a transactional PostgreSQL script. Applied files are skipped and checksums guard against edits.</p><pre><code>shnrq migrate &gt; migrate.sql</code></pre></section>

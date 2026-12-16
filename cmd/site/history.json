@@ -1,0 +1,42 @@
+{
+  "/": {
+    "date": "2026-12-16",
+    "sha256": "3445684c33f4d09c06e302e182ef552c981d0578b8dd8bd4b4862ba27d09723c"
+  },
+  "/benchmarks": {
+    "date": "2026-12-16",
+    "sha256": "1f097a2b742ca42d4218310ca47b1368d3f16d8c2aaddda6779517847fd7e3dd"
+  },
+  "/cli": {
+    "date": "2026-12-16",
+    "sha256": "9edae6bf5f49f0a23fff795712be017c3f351d82a4e1edf89efd704f90254752"
+  },
+  "/docs": {
+    "date": "2026-12-16",
+    "sha256": "6383d4abe66dd2e931dfb5c394afb36dc1db73d0b53f476d8131f789fa337a5a"
+  },
+  "/examples": {
+    "date": "2026-12-16",
+    "sha256": "cebd93f3e7b6decd0b89ee62f4be661abdc93ee5e61f9894b14a965311509e0f"
+  },
+  "/examples/catalog": {
+    "date": "2026-12-16",
+    "sha256": "0b26517ade634671325a668dcd2d60f7108d7327e88821cc985d7d6e712b05a3"
+  },
+  "/studio": {
+    "date": "2026-12-16",
+    "sha256": "b84413a55862493f70667fd3c0cbdb878b96f568ee841e178cb0a85a6151bd71"
+  },
+  "/studio/admin": {
+    "date": "2026-12-16",
+    "sha256": "a3498934a8f538176f1da111ed2476f12069bff599316c7bb71cb9fcc18d7a1e"
+  },
+  "/studio/desktop": {
+    "date": "2026-12-16",
+    "sha256": "1a965c3cc70e2936d9995b4e7c8a6226afd97a31c6f77afd0eaa7e00f4ac896e"
+  },
+  "/studio/waitlist": {
+    "date": "2026-12-16",
+    "sha256": "6f043799983cb2e9382d57a098a58d3e2389c46cf3f4cab868cbc42b5ec9e49a"
+  }
+}

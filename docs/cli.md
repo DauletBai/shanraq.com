@@ -1,6 +1,6 @@
 # shnrq CLI reference
 
-Install the candidate from any directory with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.1`.
+Install the candidate from any directory with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.2`.
 Put the Go binary directory on PATH. New applications pin the installed version
 in go.mod and record its checksums in go.sum. Keep the local module cache
 available. After moving an app to a new machine, run `go mod download` once
@@ -99,8 +99,7 @@ Use `go test -race ./...` for an additional concurrency check.
 
 ### Deployment check
 
-Build `shnrq` from the current checkout. The published v0.1.0-rc.1 kit
-predates this command. Run it from any directory against a running instance.
+Use `shnrq` from RC2 or a matching source checkout. Run it from any directory against a running instance.
 
 ```sh
 shnrq ready https://app.example.com
@@ -356,8 +355,7 @@ to overwrite an existing resource. Add a new migration for schema changes.
 
 ## Generate a JSON encoder
 
-Build both the CLI and the application against the current framework
-checkout. The published `v0.1.0-rc.1` predates this feature. Follow
+Use matching CLI and framework versions starting with RC2. Follow
 [Create an application](../README.md#create-an-application) for a local build.
 
 New resources include `internal/<name>/json_gen.go`. Commit this file

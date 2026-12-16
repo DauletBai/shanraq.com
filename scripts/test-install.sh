@@ -6,11 +6,11 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/shanraq-install.XXXXXXXX")
 trap 'chmod -R u+w "$work"; rm -rf -- "$work"' EXIT
 export GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$work/cache" GOBIN="$work/bin"
 export GOPROXY="file://$work/proxy" GOSUMDB=off
-v=v0.1.0-rc.1
+v=v0.1.0-rc.2
 proxy="$work/proxy/shanraq.com/@v"
 mkdir -p "$proxy"
 echo "$v" > "$proxy/list"
-printf '{"Version":"%s","Time":"2026-12-15T00:00:00Z"}\n' "$v" > "$proxy/$v.info"
+printf '{"Version":"%s","Time":"2026-12-16T00:00:00Z"}\n' "$v" > "$proxy/$v.info"
 cp go.mod "$proxy/$v.mod"
 git archive --format=zip --prefix="shanraq.com@$v/" HEAD > "$proxy/$v.zip"
 cd "$work"

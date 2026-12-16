@@ -18,7 +18,7 @@ commands in a directory containing only the selected files.
 
 ```sh
 for file in SHA256SUMS manifest.json *.zip; do
-  gh attestation verify "$file" --repo DauletBai/shanraq.com --source-ref refs/tags/v0.1.0-rc.1 || exit 1
+  gh attestation verify "$file" --repo DauletBai/shanraq.com --source-ref refs/tags/v0.1.0-rc.2 || exit 1
 done
 ```
 
@@ -80,12 +80,12 @@ the first set. In a generated application, `make release` builds the
 ## Rehearse a release candidate
 
 Start from a clean, reviewed commit with notes at
-`docs/releases/<version>.md`. See the [first candidate notes](releases/v0.1.0-rc.1.md).
+`docs/releases/<version>.md`. See the [second candidate notes](releases/v0.1.0-rc.2.md).
 Run this on a supported macOS or Linux host with Bash, Git, Go, unzip and
 either shasum or sha256sum. Allow space for six Go build caches.
 
 ```sh
-make candidate CANDIDATE=v0.1.0-rc.1
+make candidate CANDIDATE=v0.1.0-rc.2
 ```
 
 The script creates a temporary clone and tags the selected commit only
@@ -108,9 +108,9 @@ before publication.
 1. Review the tested commit, migration and upgrade instructions, API changes
    and supported Go version. Keep the module path at `shanraq.com` for major
    versions zero and one. A later major version requires a module path review.
-2. Choose a new tag such as `v0.1.0` or `v0.1.0-rc.1`. The builder accepts
+2. Choose a new tag such as `v0.1.0` or `v0.1.0-rc.2`. The builder accepts
    `alpha.N`, `beta.N` and `rc.N` with positive sequence numbers. To rehearse
-   a tag that already points to HEAD, run `RELEASE_VERSION=v0.1.0-rc.1 make release`.
+   a tag that already points to HEAD, run `RELEASE_VERSION=v0.1.0-rc.2 make release`.
 3. A push of a version tag runs [CI](../.github/workflows/ci.yml). Once
    the checks pass, a separate job builds the kits, verifies the ZIPs and
    checksums, and prepares a GitHub draft using `docs/releases/<version>.md`

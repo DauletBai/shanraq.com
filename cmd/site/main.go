@@ -141,9 +141,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 			}
 			indexable = append(indexable, path)
 		}
-		mux.Handle("GET "+p.url, shanraq.HTML(pages, "layout", func(*http.Request) (pageData, error) {
-			return pageData{p.section, p.title, samples, !production}, nil
-		}))
+		mux.Handle("GET "+p.url, view.StaticHTML(pages, "layout", pageData{p.section, p.title, samples, !production}))
 	}
 	mux.Handle("GET /static/", security.Static(site))
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", security.Static(assets.Public)))
@@ -160,6 +158,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Language", "en")
 		if (r.Method == "GET" || r.Method == "HEAD") && r.URL.Query().Get("go-get") == "1" {
+			w.Header().Set("X-Robots-Tag", "noindex")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			fmt.Fprint(w, `<!doctype html><html><head><meta name="go-import" content="shanraq.com git https://github.com/DauletBai/shanraq.com"></head></html>`)
 			return

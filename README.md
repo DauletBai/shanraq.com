@@ -17,14 +17,14 @@ The framework and CLI use only the Go standard library.
 
 **Release candidate · Go 1.27.5** · [MIT License](LICENSE)
 
-[v0.1.0-rc.1](docs/releases/v0.1.0-rc.1.md) is for evaluation with disposable data.
+[v0.1.0-rc.2](docs/releases/v0.1.0-rc.2.md) is for evaluation with disposable data.
 Maintainers can [rehearse the candidate locally](docs/releases.md#rehearse-a-release-candidate).
 
 [Quick start](#quick-start) · [Go API](https://pkg.go.dev/shanraq.com) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md) · [Contributing](CONTRIBUTING.md)
 
 ## Try one route in an existing Go app
 
-Run `go get shanraq.com@v0.1.0-rc.1` in a Go 1.27.5 module. Import
+Run `go get shanraq.com@v0.1.0-rc.2` in a Go 1.27.5 module. Import
 `net/http` and `shanraq.com`, then register a handler on your existing
 `*http.ServeMux`.
 
@@ -49,7 +49,7 @@ Use Go 1.27.5 or later. Add the Go binary directory (`go env GOBIN`, or
 `$(go env GOPATH)/bin` when unset) to PATH. Run in an empty working directory.
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.1
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.2
 shnrq new shop example.com/shop
 cd shop
 shnrq check

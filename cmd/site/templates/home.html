@@ -2,7 +2,7 @@
 <div class="showcase">
   <section class="hero">
     <div class="intro">
-      <div class="version"><i></i> v0.1.0-rc.1 <span></span> Go 1.27.5</div>
+      <div class="version"><i></i> v0.1.0-rc.2 <span></span> Go 1.27.5</div>
       <div class="brand-pulse" aria-hidden="true"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt=""></div>
       <h1>A web framework<br>built in <em>pure Go.</em></h1>
       <p>Build APIs, real-time services and server-rendered apps.<br class="wide"> Shanraq uses only the Go standard library.</p>
@@ -101,7 +101,7 @@
     </div>
     <div class="terminal">
       <div class="editor-head"><span>{{template "icon-cli"}}Terminal</span>{{template "copy"}}</div>
-      <pre tabindex="0"><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.1
+      <pre tabindex="0"><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.2
 shnrq new shop example.com/shop
 cd shop
 shnrq resource products name:string
@@ -114,7 +114,7 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
 <section class="wrap split operations" aria-labelledby="operations">
   <div>
     <h2 id="operations">Run in production<em>.</em></h2>
-    <p>From the <a href="/docs#source">current source</a>, test a release on a small share of traffic, roll it back if checks fail and replace unhealthy replicas. <a href="/docs#cluster">Cluster reports</a> show which nodes can serve requests and which PostgreSQL pool accepts writes.</p>
+    <p>With <a href="/docs#start">RC2</a>, test a release on a small share of traffic, roll it back if checks fail and replace unhealthy replicas. <a href="/docs#cluster">Cluster reports</a> show which nodes can serve requests and which PostgreSQL pool accepts writes.</p>
     <p>On 16 December 2026, we ran 21 rounds of <code>GET /items/42</code> on Apple M2 with eight workers over loopback. Shanraq handled 95,073–105,163 requests/s (median 103,452). Experimental Read handled 57,735–119,532 (median 117,432). <a href="/benchmarks">Compare nine server configurations</a>.</p>
     <p>On Linux we also measured small responses sharing HTTP/2 connections with large transfers. See how the range of p99 latency changed across four windows. <a href="/benchmarks#linux-http2">Explore the Linux results</a>.</p>
     <a class="more" href="/docs#production">Deployment guide {{template "arrow"}}</a>

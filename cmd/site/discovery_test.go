@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"encoding/xml"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -22,6 +24,18 @@ func TestProductionDiscovery(t *testing.T) {
 		return w
 	}
 	robots := get("/robots.txt")
+	card := get("/static/shanraq-card.png")
+	cfg, err := png.DecodeConfig(card.Body)
+	if err != nil || cfg.Width != 1200 || cfg.Height != 630 || card.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("invalid social card: %v %v", cfg, err)
+	}
+	guide := get("/llms.txt")
+	if guide.Code != 200 || !strings.HasPrefix(guide.Header().Get("Content-Type"), "text/plain") || !strings.Contains(guide.Body.String(), origin+"/docs") {
+		t.Fatal("missing plain text guide")
+	}
+	if get("/docs?go-get=1").Header().Get("X-Robots-Tag") != "noindex" || !strings.Contains(get("/privacy").Body.String(), `name="robots" content="noindex"`) {
+		t.Fatal("indexable utility page")
+	}
 	if robots.Code != http.StatusOK || !strings.Contains(robots.Body.String(), "Sitemap: https://shanraq.com/sitemap.xml") {
 		t.Fatalf("bad robots response: %d %s", robots.Code, robots.Body)
 	}
@@ -45,6 +59,18 @@ func TestProductionDiscovery(t *testing.T) {
 		}
 		delete(want, u.Path)
 		body := get(u.Path + "?utm_source=test").Body.String()
+		m := regexp.MustCompile(`<script type="application/ld\+json">([^<]+)</script>`).FindStringSubmatch(body)
+		var schema struct {
+			Context               string `json:"@context"`
+			URL, Name, InLanguage string
+			MainEntity            struct{ ProgrammingLanguage string }
+		}
+		if len(m) != 2 || json.Unmarshal([]byte(m[1]), &schema) != nil || schema.Context != "https://schema.org" || schema.URL != loc || schema.InLanguage != "en" || !strings.Contains(body, "<title>"+schema.Name+"</title>") || (u.Path == "/" && schema.MainEntity.ProgrammingLanguage != "Go") {
+			t.Errorf("invalid JSON-LD on %s", loc)
+		}
+		if !strings.Contains(body, `property="og:image" content="https://shanraq.com/static/shanraq-card.png"`) || !strings.Contains(body, `name="twitter:card" content="summary_large_image"`) {
+			t.Errorf("missing social card on %s", loc)
+		}
 		if strings.Count(body, `rel="canonical"`) != 1 || !strings.Contains(body, `rel="canonical" href="`+loc+`"`) || !strings.Contains(body, `property="og:url" content="`+loc+`"`) {
 			t.Errorf("invalid canonical URL on %s", loc)
 		}

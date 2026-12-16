@@ -4,6 +4,9 @@ Measure the smallest realistic operation before changing a hot path. Check
 correctness, time and allocations together. Inspect distributions across
 multiple runs before attributing changes to a specific optimization.
 
+See the [RC2 public HTML measurements](benchmarks/site-rc2.md) for
+first-render costs and concurrent response times with `view.StaticHTML`.
+
 ## Run a load test
 
 From the checkout, run `make perf`. Open the [performance report viewer](http://localhost:8080/docs#performance)

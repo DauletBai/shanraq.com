@@ -39,3 +39,17 @@ For performance work, use the [measurement guide](docs/performance.md).
 Report the same workload before and after. Include cold starts, warm
 windows, tail latency and errors or missed starts. Indicate whether
 the client, application or both changed.
+
+## Update the public website
+
+After editing public content, run `go generate ./cmd/site` and review
+`cmd/site/history.json`. The generator hashes each anonymous production
+page with the standard kit and waitlist settings. Only changed HTML gets
+a new UTC date. Commit the history with the page. CI checks the hashes.
+The live store can change independently, so its sitemap entry omits a date.
+
+Keep titles, descriptions, structured data and the visible text consistent.
+Check `/sitemap.xml`, `/robots.txt`, `/llms.txt` and the social preview image
+on the deployed host. The reader guide is optional plain text for tools
+and people. Public pages must also work without JavaScript. Never include
+operator reports, private URLs or customer records in discovery files.

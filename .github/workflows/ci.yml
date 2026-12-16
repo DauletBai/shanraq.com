@@ -196,4 +196,5 @@ jobs:
           check_dir=$(mktemp -d)
           gh release download "$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --dir "$check_dir"
           for asset in *.zip manifest.json SHA256SUMS; do cmp "$asset" "$check_dir/$asset"; done
-          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+          cat manifest.json
+          tee -a "$GITHUB_STEP_SUMMARY" < SHA256SUMS

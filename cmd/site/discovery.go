@@ -1,9 +1,12 @@
 package main
 
 import (
+	_ "embed"
+	"encoding/json"
 	"encoding/xml"
 	"io"
 	"net/http"
+	"strings"
 
 	"shanraq.com"
 )
@@ -25,28 +28,95 @@ var publicPages = map[string]*pageMetadata{
 	"waitlist":   {waitPath, "Join the free Shanraq Studio Desktop waitlist for launch pricing and supported platforms. Try the sandbox before signing up."},
 }
 
+const origin = "https://shanraq.com"
+
+// Schema uses only publisher-controlled metadata. html/template encodes it as JSON.
+func (p pageMetadata) Schema(title string) map[string]any {
+	site := map[string]any{"@type": "WebSite", "@id": origin + "/#site", "name": "Shanraq", "url": origin + "/"}
+	page := map[string]any{
+		"@context": "https://schema.org", "@type": "WebPage", "name": title,
+		"url": origin + p.Path, "description": p.Description, "inLanguage": "en", "isPartOf": site,
+		"image": origin + "/static/shanraq-card.png",
+	}
+	if p.Path == "/" {
+		page["mainEntity"] = map[string]any{
+			"@type": "SoftwareSourceCode", "name": "Shanraq", "programmingLanguage": "Go",
+			"codeRepository": "https://github.com/DauletBai/shanraq.com",
+			"license":        "https://github.com/DauletBai/shanraq.com/blob/main/LICENSE",
+		}
+	}
+	return page
+}
+
+//go:generate go test -count=1 -run ^TestPageHistory$ -update-history
+//go:embed history.json
+var historyJSON []byte
+
+type pageRevision struct {
+	Date   string `json:"date"`
+	Digest string `json:"sha256"`
+}
+
+func pageHistory() map[string]pageRevision {
+	var records map[string]pageRevision
+	if err := json.Unmarshal(historyJSON, &records); err != nil {
+		panic(err)
+	}
+	return records
+}
+
 func registerDiscovery(mux *shanraq.Mux, paths []string) {
-	const origin = "https://shanraq.com"
 	type entry struct {
 		Location string `xml:"loc"`
+		Modified string `xml:"lastmod,omitempty"`
 	}
 	sitemap := struct {
 		XMLName xml.Name `xml:"http://www.sitemaps.org/schemas/sitemap/0.9 urlset"`
 		URLs    []entry  `xml:"url"`
 	}{}
+	history := pageHistory()
 	for _, path := range paths {
-		sitemap.URLs = append(sitemap.URLs, entry{Location: origin + path})
+		date := history[path].Date
+		// Operators can change the live catalog independently of a release.
+		if path == "/store" {
+			date = ""
+		}
+		sitemap.URLs = append(sitemap.URLs, entry{origin + path, date})
 	}
 	body, err := xml.MarshalIndent(sitemap, "", "  ")
 	if err != nil {
 		panic(err)
 	}
-	mux.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-		_, _ = io.WriteString(w, xml.Header+string(body)+"\n")
-	})
-	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = io.WriteString(w, "User-agent: *\nAllow: /\nSitemap: "+origin+"/sitemap.xml\n")
-	})
+	serve := func(path, kind, text string) {
+		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", kind+"; charset=utf-8")
+			_, _ = io.WriteString(w, text)
+		})
+	}
+	serve("/sitemap.xml", "application/xml", xml.Header+string(body)+"\n")
+	serve("/robots.txt", "text/plain", "User-agent: *\nAllow: /\nSitemap: "+origin+"/sitemap.xml\n")
+	serve("/llms.txt", "text/plain", readerGuide())
+}
+
+func readerGuide() string {
+	var text strings.Builder
+	text.WriteString(`# Shanraq
+
+> Shanraq is an MIT-licensed Go web framework built on the standard library. The module is shanraq.com and the CLI is shnrq. Studio Desktop and Admin are separate commercial products.
+
+## Framework
+
+`)
+	for _, key := range []string{"docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
+		p := publicPages[key]
+		text.WriteString("- [" + p.Path + "](" + origin + p.Path + "): " + p.Description + "\n")
+	}
+	text.WriteString(`
+## Source and evaluation
+
+- [Source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
+- [Releases](https://github.com/DauletBai/shanraq.com/releases): Match the CLI and framework versions.
+- [Benchmark methodology](https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md): Compare the same route, host and workload. Keep cold and warm samples separate.
+`)
+	return text.String()
 }
