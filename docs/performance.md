@@ -73,7 +73,7 @@ settings consistent. Compare runs from the same machine and settings.
 ## Cold and warm HTTP benchmarks
 
 [Explore the charts](https://shanraq.com/benchmarks) or download
-[all six Apple M2 runs](../cmd/site/static/benchmarks-peak.json).
+[the three current Apple M2 runs](../cmd/site/static/benchmarks-current.json).
 Shanraq maintains the harness. Each run uses a single binary for all nine
 configurations. The [Linux CI report](benchmarks/current.md) identifies the
 measured commit, GitHub Actions run and digest of the [CI JSON](../cmd/site/static/benchmarks.json).
@@ -152,7 +152,52 @@ Use the [Linux CI medians](benchmarks/current.md) and inspect each range
 before drawing conclusions. For a capacity estimate test your own workload
 with TLS, authentication and database access.
 
-### Apple M2 peaks and medians
+### Apple M2 ranges on 16 December 2026
+
+[Measured commit 5cc7979](https://github.com/DauletBai/shanraq.com/tree/5cc797960d97eeda5a23edc1172df0edfea60119) · Go 1.27.5 · darwin/arm64 · GOMAXPROCS=2 per process.
+[Three full runs](../cmd/site/static/benchmarks-current.json) · SHA-256 `0a535fc2312ef7c185e7deef42ad15c9beeeb3c6a9ff9095f885dd064dacb2cc`
+
+All nine servers ran seven rounds per run on each route. This covers
+378 cold starts and 7,560,000 timed warm requests across both worker
+counts. The tables use eight workers. The median is the 11th of 21
+observations. Each observation covers 10,000 verified requests after
+500 warmups. The extremes show variability on this machine. They do
+not estimate sustained production capacity. The Linux CI report and
+the 15 December archive remain separate.
+
+**Warm throughput in requests per second** ranked by median for one item.
+
+| Server | /items/42 min | Median | Max | /items min | Median | Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fiber-v3.7.0 | 89,594 | 118,264 | 121,324 | 103,003 | 115,727 | 119,231 |
+| Shanraq-Read | 57,735 | 117,432 | 119,532 | 98,105 | 116,837 | 120,476 |
+| Shanraq | 95,073 | 103,452 | 105,163 | 74,740 | 100,932 | 103,755 |
+| Echo-v5.5.0 | 89,122 | 101,650 | 104,357 | 85,359 | 96,090 | 98,766 |
+| net-http | 90,767 | 101,287 | 103,164 | 77,094 | 96,419 | 99,576 |
+| Gin-v1.12.0 | 77,313 | 100,343 | 103,557 | 66,777 | 95,619 | 97,473 |
+| Chi-v5.5.0 | 75,686 | 98,905 | 101,342 | 80,872 | 95,401 | 98,706 |
+| Goravel-Gin-v1.18.1 | 88,676 | 93,636 | 95,970 | 83,511 | 90,050 | 93,593 |
+| Laravel-Go-v0.3.0 | 72,219 | 82,652 | 84,660 | 63,669 | 78,535 | 81,375 |
+
+**Cold first request in microseconds** including connection and validation.
+
+| Server | /items/42 min | Median | Max | /items min | Median | Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shanraq | 240.21 | 317.42 | 967.96 | 240.17 | 308.33 | 421.79 |
+| net-http | 285.79 | 344.38 | 680.25 | 290.79 | 333.67 | 389.42 |
+| Chi-v5.5.0 | 302.42 | 360.79 | 442.92 | 280.92 | 347.33 | 372.25 |
+| Gin-v1.12.0 | 329.67 | 357.29 | 570.50 | 342.54 | 361.71 | 597.88 |
+| Echo-v5.5.0 | 315.88 | 368.00 | 536.71 | 324.00 | 356.21 | 727.92 |
+| Fiber-v3.7.0 | 290.96 | 360.88 | 740.96 | 299.33 | 333.75 | 509.12 |
+| Goravel-Gin-v1.18.1 | 364.08 | 410.08 | 589.29 | 361.08 | 425.62 | 500.67 |
+| Laravel-Go-v0.3.0 | 325.33 | 355.75 | 456.00 | 335.08 | 374.46 | 748.58 |
+| Shanraq-Read | 297.38 | 321.33 | 421.88 | 278.46 | 317.83 | 555.75 |
+
+
+[Browse the 15 December archive](https://shanraq.com/benchmarks?sample=peak)
+or [download all six earlier runs](../cmd/site/static/benchmarks-peak.json).
+
+peaks and medians
 
 15 December 2026 · Apple M2 · darwin/arm64 · Go 1.27.5 · eight logical CPUs ·
 `GOMAXPROCS=2` per process. The table covers warm loopback HTTP with eight

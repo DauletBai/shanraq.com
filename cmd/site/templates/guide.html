@@ -260,7 +260,7 @@ bin/server</code></pre>
   </section>
   <section id="performance">
     <h2>Performance</h2>
-    <p><a href="/benchmarks">Compare cold and warm HTTP benchmarks</a> for nine server configurations. On 15 December 2026 we measured two JSON routes on Apple M2 with one and eight workers. The chart shows the fastest batch and median over 42 rounds. Expand any row to inspect every round, or view the <a href="/benchmarks?sample=ci">Linux CI report</a> separately.</p>
+    <p><a href="/benchmarks">Compare cold and warm HTTP benchmarks</a> for nine server configurations. On 16 December 2026 we measured two JSON routes on Apple M2 with one and eight workers. The chart shows the minimum, median and maximum across 21 rounds. Expand any row to inspect every round, or view the <a href="/benchmarks?sample=ci">Linux CI report</a> separately.</p>
     <p>Use <code>make perf-independent</code> in a clean checkout to repeat one seven-round run. The Shanraq row uses the standard HTTP server. Shanraq · Read uses the experimental loopback server. The benchmark identifies the source commit for each run. The downloadable release candidate may differ.</p>
     <p>Run <code>make perf-parser</code> to measure scanning and request creation separately. Use <code>make perf-lifecycle</code> to measure how checking a request’s status, waiting for cancellation or creating a child context affects allocations.</p>
     <p>Use <code>make perf-stability</code> to compare Read against the previous revision at 1, 8, 32 and 128 clients. Check the throughput range and worst p99 alongside the median. Run <code>make perf-transfer</code> to measure how response size affects transfer speed and allocations.</p>

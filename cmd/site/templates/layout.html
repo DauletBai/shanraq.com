@@ -7,7 +7,7 @@
   {{$guide := eq .Section "desktop" "admin"}}
   {{$studio := or $guide (eq .Section "studio" "waitlist")}}
   {{if eq .Section "benchmarks"}}
-  <meta name="description" content="Compare Go HTTP servers across 42 rounds on Apple M2. Explore cold connections, missed starts and tail latency for HTTP/1.1 and HTTP/2 on Linux.">
+  <meta name="description" content="Compare Go HTTP servers across 21 rounds on Apple M2. Explore cold connections, missed starts and tail latency for HTTP/1.1 and HTTP/2 on Linux.">
   {{else if eq .Section "store"}}
   <meta name="description" content="Explore Shanraq Studio Desktop, Shanraq Admin, the free Go framework and forthcoming books.">
   {{else if eq .Section "waitlist"}}
@@ -26,8 +26,8 @@
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/static/site.css">
   {{if eq .Section "benchmarks"}}
-  <link rel="stylesheet" href="/static/benchmarks.css?v=h2">
-  <script defer src="/static/benchmarks.js?v={{benchRevision}}-h2"></script>
+  <link rel="stylesheet" href="/static/benchmarks.css?v=range">
+  <script defer src="/static/benchmarks.js?v={{benchRevision}}-range"></script>
   {{end}}
   {{if eq .Section "store"}}<link rel="stylesheet" href="/static/store.css">{{end}}
   {{if or $studio (eq .Section "store")}}<link rel="stylesheet" href="/static/studio.css">{{end}}

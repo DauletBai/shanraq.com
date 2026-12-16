@@ -3,11 +3,11 @@
   <div class="bench-intro">
     <div>
       <h1 id="bench-title">HTTP benchmarks<span>.</span></h1>
-      <p><span id="bench-source">Nine server configurations · 42 rounds per scenario</span> · Two JSON routes</p>
+      <p><span id="bench-source">Nine server configurations · 21 rounds per scenario</span> · Two JSON routes</p>
     </div>
     <div class="bench-files">
       <label class="btn" id="local-label" hidden>Open local JSON<input type="file" accept=".json" id="local-report"></label>
-      <a class="btn" id="bench-download" href="/static/benchmarks-peak.json" download>
+      <a class="btn" id="bench-download" href="/static/benchmarks-current.json" download>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
         Download JSON
       </a>
@@ -15,7 +15,11 @@
     </div>
   </div>
 
-  <p class="bench-reports"><a href="#linux-http2">Linux · HTTP/2 results ↓</a> · <a href="/benchmarks" id="bench-peak">Apple M2 · All six runs</a> · <a href="/benchmarks?sample=latest" id="bench-latest">M2 · Runs 3–6</a> · <a href="/benchmarks?sample=ci" id="bench-ci">Linux CI</a> · <a href="/benchmarks?sample=m2-first" id="bench-m2-first">M2 · Run 1</a> · <a href="/benchmarks?sample=m2" id="bench-m2">M2 · Run 2</a></p>
+  <p class="bench-reports"><a href="/benchmarks" id="bench-current">Apple M2 · 16 Dec</a> · <a href="/benchmarks?sample=ci" id="bench-ci">Linux CI</a> · <a href="#linux-http2">Linux · HTTP/2 ↓</a></p>
+  <details class="bench-archive"><summary>15 December archive · 42 rounds</summary>
+    <p class="bench-reports"><a href="/benchmarks?sample=peak" id="bench-peak">All six runs</a> · <a href="/benchmarks?sample=latest" id="bench-latest">Runs 3–6</a> · <a href="/benchmarks?sample=m2-first" id="bench-m2-first">Run 1</a> · <a href="/benchmarks?sample=m2" id="bench-m2">Run 2</a></p>
+    <p>On 15 December with eight workers on <code>GET /items/42</code>, Shanraq peaked at 106,370 requests/s (median 61,774) and Read at 118,839 (median 75,041).</p>
+  </details>
   <p id="bench-file-status" role="status"></p>
   <div class="bench-panel">
     <div id="bench-controls" hidden>
@@ -34,14 +38,33 @@
       <label>Metric<select id="metric"></select></label>
     </div>
     <p role="status" id="bench-status">The full results are available in the JSON download. Enable JavaScript for interactive charts.</p>
-    <noscript><p>On Apple M2, Shanraq peaked at 106,370 requests/s with a median of 61,774 across 42 rounds. The experimental Read server peaked at 118,839 with a median of 75,041. Measured on 15 December 2026 with eight workers on <code>GET /items/42</code>.</p></noscript>
+    <noscript><p>On 16 December 2026, we ran 21 rounds of <code>GET /items/42</code> on Apple M2 with eight workers over loopback. Shanraq handled 95,073–105,163 requests/s (median 103,452). Experimental Read handled 57,735–119,532 (median 117,432).</p></noscript>
     <div id="bench-chart"></div>
     <p id="bench-note"></p>
   </div>
 
   <div class="bench-meta" id="bench-meta"></div>
   <section class="bench-panel network-results" id="linux-http2" aria-labelledby="linux-title">
-    <h2 id="linux-title">HTTP/2 multiplexing on Linux</h2>
+    <h2 id="linux-title">HTTP/2 stream contention on Linux</h2>
+    <p>16 December 2026 · Direct TLS 1.3 · 32 workers · 3,000 scheduled requests/s</p>
+    <p>Each group of 16 responses included fifteen 128-byte transfers and one 256 KiB transfer. At the same stream limit, four connections reduced median small-response p99 from <strong>0.683 to 0.502 ms</strong>. The highest observed small-response p99 also rose from 0.740 to 1.131 ms.</p>
+    <div class="network-table" tabindex="0" role="region" aria-label="HTTP/2 small-response RTT p99 across four windows">
+      <table>
+        <thead>
+          <tr><th scope="col">Sockets</th><th scope="col">Stream limit</th><th scope="col">Min (ms)</th><th scope="col">Median (ms)</th><th scope="col">Max (ms)</th><th scope="col">Missed starts</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">1</th><td>256</td><td>0.587</td><td>0.683</td><td>0.740</td><td>65</td></tr>
+          <tr><th scope="row">1</th><td>4</td><td>0.690</td><td>1.043</td><td>2.633</td><td>184</td></tr>
+          <tr><th scope="row">4</th><td>256</td><td>0.445</td><td>0.502</td><td>1.131</td><td>28</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Each row covers four five-second windows over two runs after warmup. The range describes small-response RTT p99 from dispatch. Misses include both sizes across 60,000 scheduled starts per row. Two Linux guests shared one M2 host. The two additional profiling runs are excluded.</p>
+    <p><a class="more" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#stage-xxiii-http2-stream-contention-and-server-side-profiling">All eight runs and server profiles {{template "arrow"}}</a></p>
+    <p>Related experiments · <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#stage-xxi-direct-tls-and-memory"><u>Direct TLS and memory</u></a> · <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#stage-xxii-http2-tail-latency-and-scheduling"><u>Scheduling and tail latency</u></a></p>
+    <details class="bench-archive">
+    <summary>15 December · HTTP/1.1 and HTTP/2 through a proxy</summary>
     <p>15 December 2026 · Go 1.27.5 · 32 workers · TLS 1.3 · 8 runs</p>
     <p>Four HTTP/2 connections handled all <strong>120,000 scheduled requests</strong> in two runs. HTTP/1.1 had the lowest p99 latency and allocated fewer bytes per request. The generator targeted 6,000 requests/s, so these runs measure how well each setup kept pace.</p>
     <div class="network-table" tabindex="0" role="region" aria-label="Warm results by protocol and connection count">
@@ -61,6 +84,7 @@
     <p><strong>Cold.</strong> The first TCP connection and TLS handshake took 7.145–8.766 ms. The first verified response took another 1.316–2.470 ms. Each run started fresh processes with TLS resumption disabled.</p>
     <p>Two Linux arm64 VMs shared one Apple M2 host. A TLS proxy forwarded JSON requests to Shanraq Read over HTTP/1.1 on loopback. These measurements are independent of the interactive framework comparison above.</p>
     <a class="more" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#stage-xx-http2-and-multiplexing">All eight runs, raw JSON and setup {{template "arrow"}}</a>
+    </details>
   </section>
   <div class="bench-guide">
     <div>
@@ -69,8 +93,8 @@
       <p><strong>Warm.</strong> After 500 warmup requests, one or eight workers complete 10,000 requests in total over persistent connections. Each worker waits for a response before sending the next request.</p>
       <p id="bench-read" hidden><strong>Shanraq · Read.</strong> This experimental HTTP/1.1 server accepts bounded GET and HEAD requests on loopback. The Shanraq row uses the default Go server. Both run the same handlers. This workload repeats public headers, so Read can reuse their layout. Requests with cookies or authorization use the full parser. The benchmark excludes the reverse proxy.</p>
       <p id="bench-others"><strong>Laravel Go and Goravel.</strong> The current test measures Laravel Go with its own HTTP kernel and router, Goravel with its Gin driver, and Gin directly. Older seven-server reports omit Laravel Go.</p>
-      <p><strong>Peaks and medians.</strong> The combined M2 reports rank each server by its fastest 10,000-request batch for the selected route and worker count. Peaks can come from different rounds. They describe short bursts, not sustained capacity. The median uses every round, averaging the middle pair for even counts. Single runs, cold starts, latency and allocations always use medians.</p>
-      <p id="bench-history"><strong>Source.</strong> On 15 December 2026 we ran two series at <code>a6b0323</code> and four at <code>13786a9</code>. Only the website and documentation changed between these revisions. The benchmark and server code stayed the same. At eight workers, all peaks above 100,000 requests/s came from runs 1–2. The four later runs did not reach that level. The <a href="/static/benchmarks.json" download><u>Linux CI data</u></a> are separate.</p>
+      <p><strong>Reading the spread.</strong> Each row shows the median and the lowest and highest observed values for that metric. We rank by median, averaging the middle pair for even counts. Different servers can reach their extremes in different rounds. A fast batch describes a short burst. Use longer tests to size a deployment.</p>
+      <p id="bench-history"><strong>Sources.</strong> The 16 December M2 comparison includes all three runs at <code>5cc7979</code>. The <a href="/static/benchmarks-peak.json" download><u>15 December archive</u></a> covers <a href="https://github.com/DauletBai/shanraq.com/tree/a6b0323cb264ce41e5a161ce3a125ec885e7b049"><u>a6b0323</u></a> and <a href="https://github.com/DauletBai/shanraq.com/tree/13786a9e4002813e677154af1b56f695abf4f509"><u>13786a9</u></a>. The <a href="/static/benchmarks.json" download><u>Linux CI data</u></a> are separate. Select a report to see its reproduction command.</p>
     </div>
     <div>
       <h2>Reproduce the loopback test</h2>
@@ -81,12 +105,8 @@
         <div class="editor-head"><span>{{template "icon-cli"}}Terminal</span>{{template "copy"}}</div>
         <pre tabindex="0"><code id="bench-command">git clone https://github.com/DauletBai/shanraq.com
 cd shanraq.com
-git checkout a6b0323cb264ce41e5a161ce3a125ec885e7b049
-for i in 1 2; do
-  make perf-independent &amp;&amp; cp bin/perf/independent.json bin/perf/run-$i.json
-done
-git checkout 13786a9e4002813e677154af1b56f695abf4f509
-for i in 3 4 5 6; do
+git checkout 5cc797960d97eeda5a23edc1172df0edfea60119
+for i in 1 2 3; do
   make perf-independent &amp;&amp; cp bin/perf/independent.json bin/perf/run-$i.json
 done</code></pre>
       </div>

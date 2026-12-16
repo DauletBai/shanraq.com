@@ -271,8 +271,8 @@ See the [observability guide](docs/observability.md) and
 ## Test performance
 
 [Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks) on
-Apple M2. The [15 December 2026 report](docs/performance.md#apple-m2-peaks-and-medians)
-shows both the fastest 10,000-request batch and the median of 42 rounds
+Apple M2. The [16 December 2026 report](docs/performance.md#apple-m2-ranges-on-16-december-2026)
+shows the minimum, median and maximum of 21 rounds
 per configuration. To measure Shanraq (default and experimental
 [readhttp](docs/performance.md#experimental-readhttp-server)), net/http, Chi, Gin, Echo, Fiber,
 Goravel and Laravel Go together, run `make perf-independent`

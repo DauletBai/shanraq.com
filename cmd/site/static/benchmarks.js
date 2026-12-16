@@ -23,14 +23,15 @@
     }
   };
   const params = new URLSearchParams(location.search);
-  const samples = ['peak', 'latest', 'ci', 'm2-first', 'm2'];
-  const sample = samples.find(id => id === params.get('sample')) || 'peak';
+  const samples = ['current', 'peak', 'latest', 'ci', 'm2-first', 'm2'];
+  const sample = samples.find(id => id === params.get('sample')) || 'current';
   const reportURL = sample === 'ci' ? '/static/benchmarks.json'
     : '/static/benchmarks-' + (sample === 'latest' ? 'peak' : sample) + '.json';
   const download = document.querySelector('#bench-download');
   download.href = reportURL;
   if (sample === 'latest') download.lastChild.textContent = 'Download all six runs';
   document.querySelector('#bench-' + sample).setAttribute('aria-current', 'page');
+  if (['peak', 'latest', 'm2-first', 'm2'].includes(sample)) document.querySelector('.bench-archive').open = true;
   let mode = params.get('mode') === 'cold' ? 'cold' : 'warm';
   const restore = document.querySelector('#restore-report');
   const fileStatus = document.querySelector('#bench-file-status');
@@ -57,7 +58,6 @@
     const [title, unit, explanation] = metrics[mode][key];
     const cold = mode === 'cold';
     const higher = key === 'rps';
-    const peak = higher && report.series;
     const count = report.cold[0].first_us.length;
     const format = new Intl.NumberFormat('en-US', {maximumFractionDigits: higher ? 0 : 2}).format;
     const rows = (cold ? report.cold : report.groups)
@@ -68,13 +68,13 @@
         const mid = Math.floor(sorted.length / 2);
         const median = (sorted[mid] + sorted[sorted.length - 1 - mid]) / 2;
         const high = sorted.at(-1);
-        return {server: g.server, values, median, low: sorted[0], high, score: peak ? high : median};
+        return {server: g.server, values, median, low: sorted[0], high, score: median};
       });
     rows.sort((a, b) => higher ? b.score - a.score : a.score - b.score);
     const max = Math.max(...rows.map(row => row.score));
     const heading = el('div', undefined, 'bench-grid bench-heading');
-    heading.append(el('span', 'Server'), el('span', title), el('span', (peak ? 'Peak · ' : 'Median · ') + unit),
-      el('span', peak ? 'Median · ' + unit : 'Min – max'));
+    heading.append(el('span', 'Server'), el('span', title), el('span', 'Median · ' + unit),
+      el('span', 'Min – max'));
     chart.replaceChildren(heading);
     for (const {server, score, median, low, high, values} of rows) {
       const [base, version] = server.split('-v');
@@ -87,23 +87,22 @@
       bar.setAttribute('aria-hidden', 'true');
       bar.max = max;
       bar.value = score;
-      const range = el('span', peak ? format(median) : format(low) + ' – ' + format(high), 'bench-range');
-      if (peak) range.prepend(el('span', 'Median · ', 'bench-mobile'));
+      const range = el('span', format(low) + ' – ' + format(high), 'bench-range');
+      range.prepend(el('span', 'Min – max · ', 'bench-mobile'));
       summary.append(label, bar, el('strong', format(score)), range);
       const runs = el('ol');
       values.forEach((v, i) => {
         const li = el('li');
         const run = report.series ? 'Run ' + (report.start + Math.floor(i / 7)) + ' · ' : '';
-        const best = peak && v === high;
-        li.append(el('small', run + 'Round ' + (i % 7 + 1)), el(best ? 'strong' : 'span', format(v) + ' ' + unit + (best ? ' ★' : '')));
+        const edge = low === high ? '' : v === low ? ' · min' : v === high ? ' · max' : '';
+        li.append(el('small', run + 'Round ' + (i % 7 + 1)), el(edge ? 'strong' : 'span', format(v) + ' ' + unit + edge));
         runs.append(li);
       });
       details.append(summary, runs);
       chart.append(details);
     }
-    status.textContent = peak
-      ? 'Peak = fastest of ' + count + ' rounds per server. The median shows typical throughput. Expand a row to find the peak (★).'
-      : (higher ? 'Higher' : 'Lower') + ' is better · ' + explanation;
+    status.textContent = (higher ? 'Higher' : 'Lower') + ' is better · ' + explanation +
+      ' Ranked by median. Expand a row to inspect every round.';
     note.textContent = count + (cold ? ' fresh processes per server and route · 1 first request per process' :
       ' rounds per server · 500 warmup requests + 10,000 timed requests per round');
     params.set('mode', mode);
@@ -112,7 +111,7 @@
     params.set('metric', key);
     const settings = new URLSearchParams(params);
     for (const id of samples) {
-      if (id === 'peak') settings.delete('sample');
+      if (id === 'current') settings.delete('sample');
       else settings.set('sample', id);
       document.querySelector('#bench-' + id).href = '/benchmarks?' + settings;
     }
@@ -157,7 +156,7 @@
       validate(raw);
       return raw;
     }
-    if (![4, 6].includes(raw.length)) throw Error();
+    if (![3, 4, 6].includes(raw.length)) throw Error();
     const first = raw[0];
     const revisions = new Set(raw.map(r => r.revision));
     const equivalent = ['a6b0323cb264ce41e5a161ce3a125ec885e7b049', '13786a9e4002813e677154af1b56f695abf4f509'];

@@ -131,6 +131,17 @@
   margin: 20px 0;
 }
 
+.bench-archive summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.bench-archive summary:hover {
+  color: var(--accent);
+}
+
 .bench-grid {
   display: grid;
   align-items: center;

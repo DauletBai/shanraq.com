@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	currentM2 = "5cc797960d97eeda5a23edc1172df0edfea60119"
 	earlierM2 = "a6b0323cb264ce41e5a161ce3a125ec885e7b049"
 	latestM2  = "13786a9e4002813e677154af1b56f695abf4f509"
 )
@@ -32,6 +33,42 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/benchmarks")
+	t.Run("stream ranges", func(t *testing.T) {
+		for _, pair := range [][2]int{{1, 6}, {2, 5}, {3, 4}} {
+			var values []float64
+			var sockets, limit, missed int
+			for _, n := range pair {
+				var run struct {
+					Config struct{ Connections int }
+					Edge   struct {
+						MaxStreams int
+						Profiled   bool
+					}
+					Windows []struct {
+						Missed   int
+						SmallRTT struct{ P99 float64 }
+					}
+				}
+				raw, err := os.ReadFile(fmt.Sprintf("../../docs/benchmarks/6a091f4-streams-linux-%02d.json", n))
+				if err != nil || json.Unmarshal(raw, &run) != nil || run.Edge.Profiled || len(run.Windows) != 2 {
+					t.Fatalf("invalid unprofiled stream trial %d", n)
+				}
+				if sockets != 0 && (sockets != run.Config.Connections || limit != run.Edge.MaxStreams) {
+					t.Fatal("incompatible stream trials")
+				}
+				sockets, limit = run.Config.Connections, run.Edge.MaxStreams
+				for _, window := range run.Windows {
+					missed += window.Missed
+					values = append(values, window.SmallRTT.P99/1000)
+				}
+			}
+			slices.Sort(values)
+			row := fmt.Sprintf(`<th scope="row">%d</th><td>%d</td><td>%.3f</td><td>%.3f</td><td>%.3f</td><td>%d</td>`, sockets, limit, values[0], (values[1]+values[2])/2, values[3], missed)
+			if !strings.Contains(page, row) {
+				t.Error("missing small-response p99 range", row)
+			}
+		}
+	})
 	t.Run("linux multiplexing", func(t *testing.T) {
 		if !strings.Contains(get("/"), `href="/benchmarks#linux-http2"`) || !strings.Contains(page, `id="linux-http2"`) {
 			t.Fatal("missing Linux benchmark link or target")
@@ -95,6 +132,47 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		raw = b
 	}
 	checkHTTPReport(t, raw, source, "")
+	t.Run("current ranges", func(t *testing.T) {
+		raw := []byte(get("/static/benchmarks-current.json"))
+		var runs []jsontext.Value
+		if err := json.Unmarshal(raw, &runs); err != nil || len(runs) != 3 {
+			t.Fatal("expected three new reports", err)
+		}
+		doc, err := os.ReadFile("../../docs/performance.md")
+		if err != nil || !strings.Contains(string(doc), fmt.Sprintf("%x", sha256.Sum256(raw))) {
+			t.Fatal("snapshot digest mismatch")
+		}
+		var previous time.Time
+		rates := map[string][]float64{}
+		for _, run := range runs {
+			r := checkHTTPReport(t, run, "", currentM2)
+			if !r.Date.After(previous) || r.Go != "go1.27.5" || r.CPUs != 8 {
+				t.Fatal("unexpected run metadata")
+			}
+			previous = r.Date
+			for _, g := range r.Groups {
+				if g.Workers == 8 && g.Route == "/items/42" {
+					for _, v := range g.Runs {
+						rates[g.Server] = append(rates[g.Server], v["rps"])
+					}
+				}
+			}
+		}
+		for name, values := range rates {
+			slices.Sort(values)
+			line := fmt.Sprintf("| %s | %.0f | %.0f | %.0f |", name, values[0], values[10], values[20])
+			if !strings.Contains(strings.ReplaceAll(string(doc), ",", ""), line) {
+				t.Errorf("missing range %s", line)
+			}
+			if name == "Shanraq" || name == "Shanraq-Read" {
+				for _, value := range []float64{values[0], values[10], values[20]} {
+					if !strings.Contains(strings.ReplaceAll(get("/"), ",", ""), fmt.Sprintf("%.0f", value)) {
+						t.Errorf("homepage missing %s rate %.0f", name, value)
+					}
+				}
+			}
+		}
+	})
 	t.Run("peaks", func(t *testing.T) {
 		for _, section := range []string{"/static/benchmarks-peak.json", "?sample=latest", "?sample=ci", "42 rounds", earlierM2, latestM2} {
 			if !strings.Contains(page, section) {
@@ -147,7 +225,7 @@ func TestBenchmarkSnapshot(t *testing.T) {
 				t.Errorf("missing combined total %s", total)
 			}
 		}
-		home := strings.ReplaceAll(get("/"), ",", "")
+		archive := strings.ReplaceAll(page, ",", "")
 		for key, samples := range rates {
 			peak := slices.Max(samples)
 			index := slices.Index(samples, peak)
@@ -156,8 +234,8 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			server, path, _ := strings.Cut(key, "/items")
 			if path == "/42" && (server == "Shanraq" || server == "Shanraq-Read") {
 				for _, value := range []float64{peak, median} {
-					if !strings.Contains(home, fmt.Sprintf("%.0f", value)) {
-						t.Errorf("homepage missing %s rate %.0f", key, value)
+					if !strings.Contains(archive, fmt.Sprintf("%.0f", value)) {
+						t.Errorf("archive missing %s rate %.0f", key, value)
 					}
 				}
 			}
@@ -203,7 +281,11 @@ func checkHTTPReport(t *testing.T, raw []byte, source, revision string) httpRepo
 		t.Fatal(err)
 	}
 	if sample {
-		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != revision || r.Date.UTC().Format("2006-01-02") != "2026-12-15" {
+		day := "2026-12-15"
+		if revision == currentM2 {
+			day = "2026-12-16"
+		}
+		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != revision || r.Date.UTC().Format("2006-01-02") != day {
 			t.Fatal("unexpected local sample provenance")
 		}
 	} else if (source == "" && benchmarkRevision() != r.Revision) || !regexp.MustCompile("^[0-9]+$").MatchString(r.Run) {
@@ -269,7 +351,7 @@ func checkHTTPReport(t *testing.T, raw []byte, source, revision string) httpRepo
 	fmt.Fprintf(&summary, "# %s-server HTTP comparison\n\n[Shanraq %s](https://github.com/DauletBai/shanraq.com/tree/%s) · [CI run %s](https://github.com/DauletBai/shanraq.com/actions/runs/%s) · %s UTC\n\n", title, r.Framework[:8], r.Framework, r.Run, r.Run, r.Date.UTC().Format("2006-01-02"))
 	fmt.Fprintf(&summary, "%s · %s · %s · %d logical CPUs · GOMAXPROCS=%d\n\n", r.Go, r.Platform, r.CPU, r.CPUs, r.Procs)
 	fmt.Fprintf(&summary, "[All samples](../../cmd/site/static/benchmarks.json) · [Methodology](../performance.md#cold-and-warm-http-benchmarks)\n\nSHA-256 `%x`\n\n", sha256.Sum256(raw))
-	summary.WriteString("Medians over seven rounds. Cold measures the first response. Warm columns use eight workers.\n")
+	summary.WriteString("Each cell shows the minimum, median and maximum across seven rounds. Cold measures the first response. Warm columns use eight workers.\n")
 	for _, route := range []string{"/items/42", "/items"} {
 		fmt.Fprintf(&summary, "\n## GET %s\n\n| Server | Cold (µs) | Warm requests/s | Warm p95 (µs) |\n| --- | ---: | ---: | ---: |\n", route)
 		for _, g := range r.Groups {
@@ -289,7 +371,8 @@ func checkHTTPReport(t *testing.T, raw []byte, source, revision string) httpRepo
 			slices.Sort(cold)
 			slices.Sort(rps)
 			slices.Sort(p95)
-			fmt.Fprintf(&summary, "| %s | %.2f | %.0f | %.2f |\n", g.Server, cold[3], rps[3], p95[3])
+			fmt.Fprintf(&summary, "| %s | %.2f / %.2f / %.2f | %.0f / %.0f / %.0f | %.2f / %.2f / %.2f |\n",
+				g.Server, cold[0], cold[3], cold[6], rps[0], rps[3], rps[6], p95[0], p95[3], p95[6])
 		}
 	}
 	const doc = "../../docs/benchmarks/current.md"
