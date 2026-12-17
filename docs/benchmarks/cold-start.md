@@ -85,7 +85,7 @@ process. The tests exercise different amounts of work.
 
 ## Check against fixed references
 
-The [chart reference](../../cmd/site/static/benchmarks-current.json) for
+The [chart reference](../../cmd/site/static/benchmarks-dec16.json) for
 this experiment was `5cc7979`. We rebuilt that revision and the
 `bfc0024-dirty` working tree with the same benchmark driver on the
 same machine. Server and route order rotate. Each route has 192 fresh

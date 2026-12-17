@@ -36,9 +36,9 @@ reference and candidate medians in that order.
 
 | Server | Route | Allocations/req | B/req | Requests/s | Change | p99 µs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Default | `/items/42` | 22.01 → 21.05 | 2,883 → 2,879 | 69,274 → 69,361 | +0.12% | 400.7 → 386.4 |
+| Default | `/items/42` | 22.01 → 21.05 | 2,883 → 2,879 | 69,274 → 69,361 | +0.12% | 400.6 → 386.4 |
 | Default | `/items` | 21.01 → 20.05 | 2,867 → 2,863 | 68,695 → 68,485 | −0.31% | 395.3 → 396.9 |
-| Loopback read | `/items/42` | 8.04 → 6.07 | 1,465 → 1,141 | 80,897 → 81,575 | +0.84% | 365.3 → 348.4 |
+| Loopback read | `/items/42` | 8.04 → 6.07 | 1,465 → 1,141 | 80,897 → 81,575 | +0.84% | 365.2 → 348.4 |
 | Loopback read | `/items` | 7.04 → 5.07 | 1,441 → 1,117 | 81,875 → 80,692 | −1.45% | 358.1 → 363.0 |
 
 The allocation reduction is consistent across both workloads. Throughput

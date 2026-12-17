@@ -15,7 +15,7 @@
     </div>
   </div>
 
-  <p class="bench-reports"><a href="/benchmarks" id="bench-current">Apple M2 · 16 Dec</a> · <a href="/benchmarks?sample=ci" id="bench-ci">Linux CI</a> · <a href="#html-rc2">RC2 · HTML ↓</a> · <a href="#linux-http2">Linux · HTTP/2 ↓</a></p>
+  <p class="bench-reports"><a href="/benchmarks" id="bench-current">Apple M2 · 17 Dec</a> · <a href="/benchmarks?sample=dec16" id="bench-dec16">16 Dec</a> · <a href="/benchmarks?sample=ci" id="bench-ci">Linux CI</a> · <a href="#production-transport">Monitored HTTP ↓</a> · <a href="#html-rc2">RC2 · HTML ↓</a> · <a href="#linux-http2">Linux · HTTP/2 ↓</a></p>
   <details class="bench-archive"><summary>15 December archive · 42 rounds</summary>
     <p class="bench-reports"><a href="/benchmarks?sample=peak" id="bench-peak">All six runs</a> · <a href="/benchmarks?sample=latest" id="bench-latest">Runs 3–6</a> · <a href="/benchmarks?sample=m2-first" id="bench-m2-first">Run 1</a> · <a href="/benchmarks?sample=m2" id="bench-m2">Run 2</a></p>
     <p>On 15 December with eight workers on <code>GET /items/42</code>, Shanraq peaked at 106,370 requests/s (median 61,774) with the default server and 118,839 (median 75,041) with the experimental loopback server.</p>
@@ -39,14 +39,36 @@
       <label class="bench-backend" hidden><input type="checkbox" id="bench-loopback">Use the experimental loopback server for Shanraq (GET and HEAD only)</label>
     </div>
     <p role="status" id="bench-status">The full results are available in the JSON download. Enable JavaScript for interactive charts.</p>
-    <noscript><p>On 16 December 2026, we ran 21 rounds of <code>GET /items/42</code> on Apple M2 with eight workers over loopback. Shanraq handled 95,073–105,163 requests/s (median 103,452) on the default server and 57,735–119,532 (median 117,432) on the experimental loopback server.</p></noscript>
+    <noscript><p>{{template "current-ranges"}}</p></noscript>
     <div id="bench-chart"></div>
     <p id="bench-note"></p>
   </div>
 
   <div class="bench-meta" id="bench-meta"></div>
+  <section class="bench-panel network-results" id="production-transport" aria-labelledby="transport-title">
+    <h2 id="transport-title">HTTP with monitoring enabled</h2>
+    <p>17 December 2026 · Apple M2 · Eight clients · Eight rounds per route</p>
+    <p>How much memory does a request use with host checks, security headers, metrics and a fresh request ID? We compared <code>bfc0024</code> with the development build on the same machine. Each cell shows the median before and after the change.</p>
+    <div class="network-table" tabindex="0" role="region" aria-label="Server allocations and latency with monitoring">
+      <table>
+        <thead><tr><th scope="col">Server</th><th scope="col">Route</th><th scope="col">Allocations/req</th><th scope="col">Bytes/req</th><th scope="col">p99 (µs)</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Default</th><td>/items/42</td><td>22.01 → 21.05</td><td>2,883 → 2,879</td><td>400.6 → 386.4</td></tr>
+          <tr><th scope="row">Default</th><td>/items</td><td>21.01 → 20.05</td><td>2,867 → 2,863</td><td>395.3 → 396.9</td></tr>
+          <tr><th scope="row">Loopback</th><td>/items/42</td><td>8.04 → 6.07</td><td>1,465 → 1,141</td><td>365.2 → 348.4</td></tr>
+          <tr><th scope="row">Loopback</th><td>/items</td><td>7.04 → 5.07</td><td>1,441 → 1,117</td><td>358.1 → 363.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Both servers allocated fewer objects. Throughput changed by −1.45% to +0.84% across these cases. The experimental loopback backend handles bounded GET and HEAD requests behind a trusted local proxy. Use the default server for public listeners.</p>
+    <p><a class="more" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/benchmarks/production-transport.md">Read the comparison and inspect the raw data ↗</a></p>
+  </section>
   <section class="bench-panel network-results" id="tail-stability" aria-labelledby="tail-title">
     <h2 id="tail-title">Tail latency under steady load</h2>
+    <p>17 December 2026 · Apple M2 · 64 KiB JSON · 4,000 scheduled requests/s</p>
+    <p>Scanning long strings in larger blocks reduced server CPU time from <strong>47.24 to 33.07 seconds</strong> over 75 seconds of measured load. Median window p99.99 fell from 0.532 to 0.309 ms, but one run accounted for all 98 missed starts on the new build.</p>
+    <p><a class="more" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/benchmarks/extreme-tail.md">Inspect all windows and outliers ↗</a></p>
+    <details class="bench-archive"><summary>16 December · Earlier JSON buffer experiment</summary>
     <p>16 December 2026 · Apple M2 · HTTP/1.1 loopback · 32 connections · 4,000 scheduled requests/s</p>
     <p>Shanraq now quotes JSON strings directly into a reusable buffer. For a 64 KiB response, the median window p99 round trip fell by <strong>23.5%</strong>. This test compares two Shanraq builds on a single machine.</p>
     <div class="network-table" tabindex="0" role="region" aria-label="JSON string latency and server memory">
@@ -63,6 +85,7 @@
     </div>
     <p>Cold values are medians of three starts per build. Warm values are medians of nine five-second windows. Missed starts are totals and are excluded from latency. The new build still reached 16.89 ms at p99.9 in its worst window.</p>
     <p><a class="more" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/benchmarks/tail-stability.md">Method, ranges and raw samples ↗</a></p>
+    </details>
   </section>
   <section class="bench-panel network-results" id="html-rc2" aria-labelledby="html-title">
     <h2 id="html-title">Public HTML in RC2</h2>
@@ -134,19 +157,19 @@
       <p id="bench-read" hidden><strong>Shanraq.</strong> The chart uses Go’s standard HTTP server by default. Select the experimental server to see the same handlers on a loopback HTTP/1.1 connection. It supports bounded GET and HEAD requests and reuses the layout of repeated public headers. Cookies and authorization require the full parser. The benchmark excludes the reverse proxy.</p>
       <p id="bench-others"><strong>Laravel Go and Goravel.</strong> The current test measures Laravel Go with its own HTTP kernel and router, Goravel with its Gin driver, and Gin directly. Older seven-server reports omit Laravel Go.</p>
       <p><strong>Reading the spread.</strong> Each row shows the median and the lowest and highest observed values for that metric. We rank by median, averaging the middle pair for even counts. Different servers can reach their extremes in different rounds. A fast batch describes a short burst. Use longer tests to size a deployment.</p>
-      <p id="bench-history"><strong>Sources.</strong> The 16 December M2 comparison includes all three runs at <code>5cc7979</code>. The <a href="/static/benchmarks-peak.json" download><u>15 December archive</u></a> covers <a href="https://github.com/DauletBai/shanraq.com/tree/a6b0323cb264ce41e5a161ce3a125ec885e7b049"><u>a6b0323</u></a> and <a href="https://github.com/DauletBai/shanraq.com/tree/13786a9e4002813e677154af1b56f695abf4f509"><u>13786a9</u></a>. The <a href="/static/benchmarks.json" download><u>Linux CI data</u></a> are separate. Select a report to see its reproduction command.</p>
+      <p id="bench-history"><strong>Sources.</strong> The 17 December M2 comparison includes three runs at <code>3dd1c3f</code>. The <a href="/static/benchmarks-dec16.json" download><u>16 December data</u></a> cover <code>5cc7979</code>. The <a href="/static/benchmarks-peak.json" download><u>15 December archive</u></a> covers <a href="https://github.com/DauletBai/shanraq.com/tree/a6b0323cb264ce41e5a161ce3a125ec885e7b049"><u>a6b0323</u></a> and <a href="https://github.com/DauletBai/shanraq.com/tree/13786a9e4002813e677154af1b56f695abf4f509"><u>13786a9</u></a>. The <a href="/static/benchmarks.json" download><u>Linux CI data</u></a> are separate. Select a report to see its reproduction command.</p>
     </div>
     <div>
       <h2>Reproduce the loopback test</h2>
       <p>Run the command in a clean checkout with the selected revision available. The client and server use separate processes on one machine. Results cover loopback HTTP without TLS, database access or application middleware.</p>
-      <p>The Apple M2 series predates the deployment commands. The <a href="/benchmarks?sample=ci"><u>Linux CI comparison</u></a> covers seven rounds on the build that introduced cluster reports. Neither measures failover. To test recovery, run <code>make test-production</code> and <code>make test-postgres-failover</code> with PostgreSQL 16 tools.</p>
+      <p>The <a href="/benchmarks?sample=ci"><u>Linux CI comparison</u></a> covers seven rounds on the build that introduced cluster reports. The loopback tests exclude failover. To test recovery, run <code>make test-production</code> and <code>make test-postgres-failover</code> with PostgreSQL 16 tools.</p>
       <p>These charts measure the Shanraq commit shown above. Separate tests cover <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#performance-optimization-ii"><u>record encoding</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#generated-json-benchmarks"><u>generated JSON</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#http-routing-and-memory"><u>HTTP routing and memory</u></a>, <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#concurrency-and-scalability"><u>scaling to 128 clients</u></a> and <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#database-and-high-load-engineering"><u>PostgreSQL under load</u></a>.</p>
       <p>Use Go 1.27.5 on Linux or macOS. The comparison runs in a temporary Go module. Open <code>bin/perf/independent.json</code> for the full comparison or <code>bin/perf/fiber.json</code> from <code>make perf-fiber</code> for both Shanraq server configurations and Fiber. Choose <strong>Open local JSON</strong> to inspect it in your browser. The file stays on your computer.</p>
       <div class="terminal">
         <div class="editor-head"><span>{{template "icon-cli"}}Terminal</span>{{template "copy"}}</div>
         <pre tabindex="0"><code id="bench-command">git clone https://github.com/DauletBai/shanraq.com
 cd shanraq.com
-git checkout 5cc797960d97eeda5a23edc1172df0edfea60119
+git checkout 3dd1c3f9d25bfba86e8f9ac85d4768164cfd0fc1
 for i in 1 2 3; do
   make perf-independent &amp;&amp; cp bin/perf/independent.json bin/perf/run-$i.json
 done</code></pre>
@@ -156,3 +179,5 @@ done</code></pre>
   </div>
 </section>
 {{end}}
+
+{{define "current-ranges"}}On 17 December 2026, we tested <code>GET /items/42</code> over loopback on Apple M2 with eight workers. Across 21 rounds, the default server handled 43,298–67,433 requests/s (median 61,935). The experimental GET/HEAD backend handled 30,374–78,294 requests/s (median 74,809).{{end}}

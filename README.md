@@ -10,9 +10,10 @@
   <a href="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml"><img src="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml/badge.svg?branch=main" alt="Shanraq CI on main"></a>
 </p>
 
-Build JSON APIs, real-time applications and server-rendered websites in Go. Shanraq uses
-`net/http` for routing and `html/template` for pages. Its `shnrq` CLI
-generates Go packages, tests and PostgreSQL scripts you can read and edit.
+Build JSON APIs, live dashboards and server-rendered websites in Go.
+Start with a typed handler on your existing `net/http` mux or use `shnrq`
+to generate a service with tests and PostgreSQL migrations. Add sessions,
+background jobs, health checks and request metrics as you need them.
 The framework and CLI use only the Go standard library.
 
 **Release candidate · Go 1.27.5** · [MIT License](LICENSE)
@@ -309,7 +310,7 @@ middleware. All three configurations belong to the same Go module.
 ## Test performance
 
 [Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks) on
-Apple M2. The [16 December 2026 report](docs/performance.md#apple-m2-ranges-on-16-december-2026)
+Apple M2. The [17 December 2026 report](docs/performance.md#apple-m2-ranges-on-17-december-2026)
 shows the minimum, median and maximum of 21 rounds
 per configuration. To measure Shanraq (default and experimental
 [readhttp](docs/performance.md#experimental-readhttp-server)), net/http, Chi, Gin, Echo, Fiber,
@@ -317,6 +318,16 @@ Goravel and Laravel Go together, run `make perf-independent`
 for the [nine-server test](docs/performance.md#cold-and-warm-http-benchmarks)
 in a temporary Go module. It builds Shanraq from your clean checkout and
 pins the comparison servers. See the [separate Linux CI results and source revision](docs/benchmarks/current.md).
+
+Choose a measurement based on what you want to learn.
+
+| Question | Command | What to inspect |
+| --- | --- | --- |
+| How long until the first response? | `make perf-cold` | [Process startup, TCP setup, first byte and validation](docs/benchmarks/cold-start.md) |
+| How much does a monitored request allocate? | `PERF_BASE=bfc0024 make perf-production-pair` | [Server allocations, bytes and p99 with host checks and request IDs](docs/benchmarks/production-transport.md) |
+| What happens to the slowest requests? | `make perf-extreme` | [p99.99, server CPU and missed starts under scheduled load](docs/benchmarks/extreme-tail.md) |
+
+These commands use the development branch. The RC2 download is unchanged.
 
 Use [`shanraq.RunReadOnly`](docs/production.md#read-only-http-backend) for
 a dedicated GET/HEAD backend behind a trusted local reverse proxy.

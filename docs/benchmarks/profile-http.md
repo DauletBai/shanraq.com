@@ -7,6 +7,10 @@ ID, metrics, panic recovery, browser policy and a typed JSON response.
 The largest improvement was in the handler. End-to-end throughput changed
 much less, and latency did not improve consistently.
 
+This report describes the 16 December implementation. The
+[17 December transport measurements](production-transport.md) cover
+the subsequent changes to ID storage and request contexts.
+
 ## What changed
 
 - The monitor reads 832 bytes from `crypto/rand` per batch of 32 request

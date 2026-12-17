@@ -24,7 +24,7 @@
     }
   };
   const params = new URLSearchParams(location.search);
-  const samples = ['current', 'peak', 'latest', 'ci', 'm2-first', 'm2'];
+  const samples = ['current', 'dec16', 'peak', 'latest', 'ci', 'm2-first', 'm2'];
   const sample = samples.find(id => id === params.get('sample')) || 'current';
   const reportURL = sample === 'ci' ? '/static/benchmarks.json'
     : '/static/benchmarks-' + (sample === 'latest' ? 'peak' : sample) + '.json';

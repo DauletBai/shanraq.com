@@ -93,8 +93,10 @@ logs for all requests. Server failures are logged in either mode.
 - `m.HTTP(next)` adds a new server-generated `X-Request-ID` to the response
   and request context. It replaces any client-supplied ID for correlation.
   Incoming headers remain available to application code. The monitor
-  reads random bytes in batches of 32 IDs and copies each ID into its
-  own string. Treat IDs as log references only. Never use one to grant
+  encodes 32 IDs at a time. Each ID uses a distinct 26-character slice
+  of an immutable string. Keeping one ID can retain 832 bytes. See the
+  [monitored transport measurements](benchmarks/production-transport.md).
+  Treat IDs as log references only. Never use one to grant
   access or to authenticate a caller.
 - `AccessLog: true` enables a completion event for every request in HTTP
   mode. Choose an appropriate slog level and destination. Log writes are

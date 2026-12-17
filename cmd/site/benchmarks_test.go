@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	currentM2 = "5cc797960d97eeda5a23edc1172df0edfea60119"
+	currentM2 = "3dd1c3f9d25bfba86e8f9ac85d4768164cfd0fc1"
 	earlierM2 = "a6b0323cb264ce41e5a161ce3a125ec885e7b049"
 	latestM2  = "13786a9e4002813e677154af1b56f695abf4f509"
 )
@@ -148,6 +148,13 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		raw = b
 	}
 	checkHTTPReport(t, raw, source, "")
+	t.Run("16 December archive", func(t *testing.T) {
+		raw := []byte(get("/static/benchmarks-dec16.json"))
+		if fmt.Sprintf("%x", sha256.Sum256(raw)) != "0a535fc2312ef7c185e7deef42ad15c9beeeb3c6a9ff9095f885dd064dacb2cc" ||
+			!strings.Contains(page, `href="/benchmarks?sample=dec16"`) {
+			t.Fatal("missing or modified 16 December report")
+		}
+	})
 	t.Run("current ranges", func(t *testing.T) {
 		raw := []byte(get("/static/benchmarks-current.json"))
 		var runs []jsontext.Value
@@ -299,7 +306,7 @@ func checkHTTPReport(t *testing.T, raw []byte, source, revision string) httpRepo
 	if sample {
 		day := "2026-12-15"
 		if revision == currentM2 {
-			day = "2026-12-16"
+			day = "2026-12-17"
 		}
 		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != revision || r.Date.UTC().Format("2006-01-02") != day {
 			t.Fatal("unexpected local sample provenance")
@@ -412,6 +419,49 @@ func TestJSONCommandReference(t *testing.T) {
 	for _, part := range []string{`href="#json"`, `<section id="json">`, "shnrq json products", "internal/products/json_gen.go"} {
 		if !strings.Contains(w.Body.String(), part) {
 			t.Errorf("missing CLI reference %s", part)
+		}
+	}
+}
+
+// Check the monitored comparison independently of the plain chart data.
+func TestProductionTransportTable(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/benchmarks/production-transport-m2.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report httpReport
+	if err := json.Unmarshal(raw, &report); err != nil {
+		t.Fatal(err)
+	}
+	median := func(server, route, metric string) float64 {
+		t.Helper()
+		for _, g := range report.Groups {
+			if g.Server != server || g.Route != route || g.Workers != 8 || len(g.Runs) != 8 {
+				continue
+			}
+			var values []float64
+			for _, run := range g.Runs {
+				values = append(values, run[metric])
+			}
+			slices.Sort(values)
+			return (values[3] + values[4]) / 2
+		}
+		t.Fatalf("missing %s %s", server, route)
+		return 0
+	}
+	w := httptest.NewRecorder()
+	routes(t.Context(), new(shanraq.Mux)).ServeHTTP(w, httptest.NewRequest("GET", "/benchmarks", nil))
+	page := strings.ReplaceAll(w.Body.String(), ",", "")
+	for suffix, label := range map[string]string{"": "Default", "-read": "Loopback"} {
+		for _, route := range []string{"/items/42", "/items"} {
+			row := fmt.Sprintf(`<th scope="row">%s</th><td>%s</td>`, label, route)
+			for i, key := range []string{"allocs", "bytes", "p99_us"} {
+				digits := []int{2, 0, 1}[i]
+				row += fmt.Sprintf("<td>%.*f → %.*f</td>", digits, median("reference"+suffix, route, key), digits, median("candidate"+suffix, route, key))
+			}
+			if !strings.Contains(page, row) {
+				t.Errorf("incorrect production measurements, expected %s", row)
+			}
 		}
 	}
 }
