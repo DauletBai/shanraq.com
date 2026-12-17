@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/config"
+	"shanraq.com/observe"
 	"shanraq.com/readhttp"
 )
 
@@ -100,6 +102,79 @@ func TestPersistentConnection(t *testing.T) {
 		if ctx := <-contexts; ctx.Err() != context.Canceled {
 			t.Error("request context remains active")
 		}
+	}
+}
+
+func TestMonitoredLookupKeepAlive(t *testing.T) {
+	var mux shanraq.Mux
+	contexts := make(chan context.Context, 8)
+	ordinary := make(chan *http.Request, 2)
+	shanraq.GetJSON(&mux, "/items/{id}", func(ctx context.Context, id string) (string, error) {
+		contexts <- ctx
+		if id == "missing" {
+			return "", &shanraq.Problem{Status: 404, Code: "missing"}
+		}
+		return id, nil
+	})
+	mux.HandleFunc("GET /items/inspect", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, r.Header.Get("Accept")+" "+r.Header.Get("Cookie"))
+		r.Header.Set("Accept", "changed")
+		ordinary <- r
+	})
+	h := shanraq.Handler(config.HTTP{Production: true, AllowedHosts: []string{"local"}}, &mux)
+	_, dial := start(t, h)
+	c := dial()
+	br := bufio.NewReader(c)
+	ids := make(map[string]bool)
+	var retained []*http.Request
+	for _, tc := range []struct {
+		method, target, host, extra string
+		status                      int
+		body                        string
+	}{
+		{"GET", "first", "local", "", 200, `"first"`},
+		{"HEAD", "next?private=1", "local", "", 200, ""},
+		{"GET", "missing", "local", "", 404, `{"error":"missing"}`},
+		{"GET", "wrong", "other", "", 421, `{"error":"invalid_host"}`},
+		{"GET", "inspect?keep=1", "local", "", 200, "text/plain "},
+		{"GET", "later", "local", "", 200, `"later"`},
+		{"GET", "inspect", "local", "Cookie: user=guest\r\n", 200, "text/plain user=guest"},
+		{"GET", "final", "local", "", 200, `"final"`},
+	} {
+		wire := tc.method + " /items/" + tc.target + " HTTP/1.1\r\nHost: " + tc.host + "\r\nAccept: text/plain\r\n" + tc.extra + "\r\n"
+		if _, err := io.WriteString(c, wire); err != nil {
+			t.Fatal(err)
+		}
+		resp, body := receive(t, br, tc.method)
+		id := resp.Header.Get("X-Request-Id")
+		if resp.StatusCode != tc.status || body != tc.body || id == "" || ids[id] || resp.Header.Get("X-Frame-Options") != "DENY" {
+			t.Fatalf("%s: %d %q %v", tc.target, resp.StatusCode, body, resp.Header)
+		}
+		ids[id] = true
+		if tc.status == 421 {
+			continue
+		}
+		if strings.HasPrefix(tc.target, "inspect") {
+			if len(ordinary) != 1 {
+				t.Fatal("expected one ordinary handler call")
+			}
+			r := <-ordinary
+			if r.RequestURI != "/items/"+tc.target || observe.RequestID(r.Context()) != id {
+				t.Fatal("wrong fallback request")
+			}
+			retained = append(retained, r)
+		} else {
+			if len(contexts) != 1 {
+				t.Fatal("expected one lookup")
+			}
+			if ctx := <-contexts; ctx.Err() != context.Canceled || observe.RequestID(ctx) != id {
+				t.Fatal("wrong lookup context")
+			}
+		}
+	}
+	if len(contexts) != 0 || retained[0] == retained[1] || retained[0].URL.RawQuery != "keep=1" ||
+		retained[0].Header.Get("Accept") != "changed" || retained[0].Header.Get("Cookie") != "" {
+		t.Fatal("a callback ran twice or a later request changed retained data")
 	}
 }
 

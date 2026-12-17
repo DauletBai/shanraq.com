@@ -34,6 +34,9 @@ func TestConcurrentTransfers(t *testing.T) {
 	t.Run("mixed", func(t *testing.T) {
 		runTransfers(t, 16, 512, transferCase{size: 128, mixed: true})
 	})
+	t.Run("shared medium bodies", func(t *testing.T) {
+		runTransfers(t, 32, 512, transferCase{size: 24 << 10})
+	})
 	t.Run("monitored text", func(t *testing.T) {
 		runTransfers(t, 8, 128, transferCase{size: 32 << 10, text: true})
 	})
@@ -56,6 +59,7 @@ func BenchmarkHTTPTransport(b *testing.B) {
 	}{
 		{"GET-256", transferCase{size: 256}},
 		{"GET-8K", transferCase{size: 8 << 10}},
+		{"GET-24K", transferCase{size: 24 << 10}},
 		{"GET-32K", transferCase{size: 32 << 10}},
 		{"GET-60K", transferCase{size: 60 << 10}},
 		{"GET-256K", transferCase{size: 256 << 10}},

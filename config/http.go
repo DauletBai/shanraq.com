@@ -13,10 +13,15 @@ import (
 
 // HTTP holds a validated snapshot of the server environment.
 type HTTP struct {
-	Production      bool
-	Addr            string
-	AllowedHosts    []string
-	AccessLog       bool
+	Production   bool
+	Addr         string
+	AllowedHosts []string
+	AccessLog    bool
+	// NativeHTTP opts every GetJSON route into bounded loopback reads.
+	// Leave both switches unset for automatic per-route selection.
+	// StandardHTTP disables even explicitly marked bounded reads.
+	StandardHTTP    bool
+	NativeHTTP      bool
 	DrainDelay      time.Duration
 	ShutdownTimeout time.Duration
 }
@@ -63,6 +68,18 @@ func loadHTTP(lookup func(string) (string, bool)) (HTTP, error) {
 	if err != nil {
 		return HTTP{}, errors.New("HTTP_ACCESS_LOG: expected a boolean")
 	}
+	if setting, set := lookup("HTTP_NATIVE"); set {
+		cfg.NativeHTTP, err = strconv.ParseBool(setting)
+		if err != nil {
+			return HTTP{}, errors.New("HTTP_NATIVE: expected a boolean")
+		}
+		cfg.StandardHTTP = !cfg.NativeHTTP
+	}
+	if cfg.NativeHTTP {
+		if err := cfg.ValidateNativeHTTP(); err != nil {
+			return HTTP{}, err
+		}
+	}
 	cfg.DrainDelay, err = time.ParseDuration(get("HTTP_DRAIN_DELAY", "0s"))
 	if err != nil || cfg.DrainDelay < 0 {
 		return HTTP{}, errors.New("HTTP_DRAIN_DELAY: expected a nonnegative duration")
@@ -72,6 +89,15 @@ func loadHTTP(lookup func(string) (string, bool)) (HTTP, error) {
 		return HTTP{}, errors.New("HTTP_SHUTDOWN_TIMEOUT: expected a positive duration")
 	}
 	return cfg, nil
+}
+
+// ValidateNativeHTTP also checks configurations constructed directly in Go.
+func (cfg HTTP) ValidateNativeHTTP() error {
+	addr, err := netip.ParseAddrPort(cfg.Addr)
+	if err != nil || !addr.Addr().IsLoopback() || addr.Addr().Zone() != "" {
+		return errors.New("HTTP_NATIVE: HTTP_ADDR must be a numeric loopback address and port")
+	}
+	return nil
 }
 
 func validPort(port string) bool {

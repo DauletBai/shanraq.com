@@ -134,7 +134,8 @@ perf-snapshot:
 
 .PHONY: perf-network-io perf-network-trace
 perf-network-io:
-	go test -run '^TestNetworkIO$$' -v -count=1 -cpu=4 ./cmd/perf
+	go test -run '^Test(NetworkIO|NetworkTransport)$$' -v -count=1 -cpu=4 ./cmd/perf
+	go test -run '^$$' -bench '^BenchmarkNetworkTransfer$$' -benchmem -cpu=4 -benchtime=2048x -count=6 ./cmd/perf
 	go test -run '^$$' -bench '^BenchmarkNetworkIO$$' -cpu=4 -benchtime=4096x -count=6 ./cmd/perf
 
 perf-network-trace:
@@ -152,7 +153,7 @@ perf-adaptive:
 		go test -run '^$$' -bench '^BenchmarkAdaptiveCapacity$$' -cpu=4 -benchtime=2048x ./cmd/perf || exit 1; \
 	done
 
-.PHONY: perf-parser perf-fiber perf-public perf-pipeline perf-pipeline-fiber
+.PHONY: perf-parser perf-fiber perf-native perf-native-check perf-public perf-pipeline perf-pipeline-fiber
 perf-pipeline:
 	@for round in 0 1 2 3 4 5; do \
 		PIPELINE_ROUND=$$round go test -run '^$$' -bench '^BenchmarkPipelineTCP$$' -cpu=4 -benchtime=65536x ./cmd/perf || exit 1; \
@@ -166,7 +167,7 @@ perf-parser:
 	go test -run '^$$' -bench '^Benchmark(RequestHeaders|Scan)$$' -benchmem -benchtime=300ms -count=7 -cpu=4 ./readhttp
 
 .PHONY: perf-power
-perf-independent perf-fiber perf-cold perf-pair perf-production-pair: perf-power
+perf-independent perf-fiber perf-cold perf-pair perf-production-pair perf-lookup-pair perf-mixed-pair: perf-power
 perf-power:
 	@if command -v pmset >/dev/null 2>&1; then \
 		pmset -g batt | awk 'NR == 1 { print; if (/Battery Power/) print "Warning: running on battery. Check Low Power Mode before comparing with AC results." }' >&2; \
@@ -181,6 +182,13 @@ perf-cold:
 perf-fiber:
 	mkdir -p bin/perf
 	bash scripts/perf/frameworks.sh --fiber bin/perf/fiber.json
+
+perf-native-check:
+	bash scripts/perf/frameworks.sh --native-check
+
+perf-native: perf-power
+	mkdir -p bin/perf
+	bash scripts/perf/frameworks.sh --native
 
 perf-public:
 	mkdir -p bin/perf
@@ -235,7 +243,13 @@ test-realtime:
 bench-realtime:
 	go test -run '^$$' -bench '^BenchmarkBroadcast$$' -benchmem ./realtime
 
-.PHONY: perf-production perf-production-pair
+.PHONY: perf-production perf-production-pair perf-lookup-pair perf-mixed-pair
+perf-mixed-pair:
+	bash scripts/perf/pair.sh --mixed
+
+perf-lookup-pair:
+	bash scripts/perf/pair.sh --lookup
+
 perf-production-pair:
 	bash scripts/perf/pair.sh --production
 

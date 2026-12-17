@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -106,6 +107,85 @@ func TestReadEngineLifetime(t *testing.T) {
 			case <-finished:
 			case <-time.After(time.Second):
 				t.Fatal("handler did not exit")
+			}
+		})
+	}
+}
+
+func TestTypedLookupTransports(t *testing.T) {
+	for _, read := range []bool{false, true} {
+		t.Run(map[bool]string{false: "default", true: "read"}[read], func(t *testing.T) {
+			ln, err := net.Listen("tcp4", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ln.Close()
+			var mux Mux
+			GetJSON(&mux, "/items/{id}", func(ctx context.Context, id string) (string, error) {
+				if id == "missing" {
+					return "", &Problem{Status: 404, Code: "missing"}
+				}
+				return id + "/" + observe.RequestID(ctx), nil
+			})
+			mux.HandleFunc("GET /items/latest", func(w http.ResponseWriter, r *http.Request) {
+				h := w.Header()
+				h["X-Item"] = []string{"first", "second"}
+				w.WriteHeader(http.StatusNoContent)
+				h["X-Item"][0] = "changed"
+				h.Set("X-Late", "changed")
+			})
+			cfg := config.HTTP{Production: true, AllowedHosts: []string{"example.test"}}
+			srv, err := (runOptions{readOnly: read}).server(cfg, &mux)
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- srv.Serve(ln) }()
+			defer func() {
+				srv.Close()
+				if err := <-done; err != nil && !errors.Is(err, http.ErrServerClosed) {
+					t.Error(err)
+				}
+			}()
+			client := &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{}}
+			defer client.CloseIdleConnections()
+			for _, tc := range []struct {
+				method, id string
+				status     int
+				body       string
+			}{
+				{"GET", "42", 200, ""},
+				{"GET", "latest", 204, ""},
+				{"GET", "missing", 404, `{"error":"missing"}`},
+				{"HEAD", "73", 200, ""},
+				{"GET", "73", 200, ""},
+			} {
+				req, err := http.NewRequestWithContext(t.Context(), tc.method, "http://"+ln.Addr().String()+"/items/"+tc.id, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Host = "example.test"
+				res, err := client.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, err := io.ReadAll(res.Body)
+				res.Body.Close()
+				id := res.Header.Get("X-Request-Id")
+				var values []string
+				if tc.id == "latest" {
+					values = []string{"first", "second"}
+				}
+				if !slices.Equal(res.Header.Values("X-Item"), values) || res.Header.Get("X-Late") != "" {
+					t.Fatalf("%s %s: unexpected committed headers %v", tc.method, tc.id, res.Header)
+				}
+				want := tc.body
+				if tc.status == 200 && tc.method == "GET" {
+					want = `"` + tc.id + "/" + id + `"`
+				}
+				if err != nil || id == "" || res.Header.Get("X-Frame-Options") != "DENY" || res.StatusCode != tc.status || string(body) != want {
+					t.Fatalf("%s %s: status %d, body %q, headers %v, err %v", tc.method, tc.id, res.StatusCode, body, res.Header, err)
+				}
 			}
 		})
 	}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/internal/respond"
 )
 
 // StaticHTML renders a public, request-independent template once on first use.
@@ -42,24 +43,33 @@ func StaticHTML(t *template.Template, name string, data any) http.HandlerFunc {
 			shanraq.WriteError(w, r, err)
 			return
 		}
-		// Each response owns its header values. Limit the capacity of each
-		// slice so Header.Add cannot overwrite a neighbouring field.
 		h := w.Header()
-		fields := [3]string{"text/html; charset=utf-8", p.etag, "nosniff"}
-		h["Content-Type"] = fields[:1:1]
-		h["Etag"] = fields[1:2:2]
-		h["X-Content-Type-Options"] = fields[2:]
-		// Let net/http evaluate byte ranges and validators. A plain GET
-		// can write the immutable slice directly without a copy buffer.
+		if respond.MatchesImmutable(r, p.etag) {
+			fields := [2]string{p.etag, "nosniff"}
+			h["Etag"] = fields[:1:1]
+			h["X-Content-Type-Options"] = fields[1:]
+			respond.NotModified(w)
+			return
+		}
+		// Reserve transfer headers only on a plain GET. Each response owns
+		// one backing array with capacity-limited slices for Header.Add.
+		const media = "text/html; charset=utf-8"
 		if r.Method == http.MethodHead || r.Header.Get("Range") != "" ||
 			r.Header.Get("If-Match") != "" || r.Header.Get("If-None-Match") != "" {
+			fields := [3]string{media, p.etag, "nosniff"}
+			h["Content-Type"] = fields[:1:1]
+			h["Etag"] = fields[1:2:2]
+			h["X-Content-Type-Options"] = fields[2:]
 			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(p.body))
 			return
 		}
-		transfer := [2]string{"bytes", p.size}
-		h["Accept-Ranges"] = transfer[:1:1]
+		fields := [5]string{media, p.etag, "nosniff", "bytes", p.size}
+		h["Content-Type"] = fields[:1:1]
+		h["Etag"] = fields[1:2:2]
+		h["X-Content-Type-Options"] = fields[2:3:3]
+		h["Accept-Ranges"] = fields[3:4:4]
 		if h.Get("Content-Encoding") == "" {
-			h["Content-Length"] = transfer[1:]
+			h["Content-Length"] = fields[4:]
 		}
 		_, _ = w.Write(p.body[:len(p.body):len(p.body)])
 	}

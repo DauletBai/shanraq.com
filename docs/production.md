@@ -428,6 +428,68 @@ and forward them over HTTP/1.1 to the loopback Read backend. See the
 Keep an existing proxy if you depend on its certificate management,
 traffic routing or access policies.
 
+## Mixed HTTP backend
+
+Use one `shanraq.Run` or `shanraq.RunWithMonitor` with a direct
+`*shanraq.Mux` for all routes. Behind a trusted HTTP/1.1 reverse proxy,
+mark individual short, side-effect-free reads with `GetBoundedJSON`.
+The callback signature and error handling match `GetJSON`.
+
+```go
+var mux shanraq.Mux
+shanraq.GetBoundedJSON(&mux, "/catalog/{id}", func(ctx context.Context, id string) (Item, error) {
+    ctx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+    defer cancel()
+    return catalog.Find(ctx, id)
+})
+shanraq.GetJSON(&mux, "/orders/{id}", loadOrder)
+mux.HandleFunc("POST /orders", createOrder)
+return shanraq.Run(ctx, cfg, &mux)
+```
+
+Load `cfg` with `config.LoadHTTP()`. Match the host forwarded by your proxy.
+
+```sh
+export APP_ENV=production
+export HTTP_ADDR=127.0.0.1:8080
+export HTTP_ALLOWED_HOSTS=example.com
+unset HTTP_NATIVE
+```
+
+| Setting | Effect |
+| --- | --- |
+| Unset | Only marked reads on a numeric loopback listener with an explicit host allowlist qualify. An unmarked route hands the connection to Go. |
+| `HTTP_NATIVE=0` | Force `net/http` for the entire application. In Go set `StandardHTTP: true`. |
+| `HTTP_NATIVE=1` | Compatibility mode for applications where **all** typed lookups meet the bounded contract. Requires numeric loopback. In Go set `NativeHTTP: true`. |
+
+The startup field `native=true` means the listener accepts eligible reads.
+Public listeners, a wrapped router and direct TLS or HTTP/2 retain Go's
+server in automatic mode. An existing application with ordinary `GetJSON`
+routes keeps its current behavior. Host checks, security headers, request
+IDs and metrics run on both paths.
+
+* Use bounded dispatch only for side-effect-free callbacks that finish quickly and
+  always return at most 1 MiB of encoded data, including on HEAD. An
+  oversized response can close the socket. Shanraq never retries a callback.
+  Bound downstream work explicitly. Native socket deadlines are about
+  15 seconds, and a peer disconnect does not cancel an active callback.
+* Keep TLS termination, request framing validation and access control at
+  the trusted boundary. Native requests require a complete buffered HTTP/1.1
+  GET or HEAD with a simple path and no body. Only Host, User-Agent,
+  Accept, Accept-Encoding and Accept-Language qualify. The header block
+  must match byte for byte after the first request. Keep any headers
+  your application relies on, including authentication and proxy metadata.
+* A partial header, a changed field, a cookie, a write or an ordinary
+  handler transfers the socket to `net/http` before dispatch. Subsequent
+  requests on that socket stay there. Both paths apply the same host
+  checks, request IDs and metrics. They share a limit of 512 open sockets.
+* Test with the headers your proxy actually sends. Check first-response
+  latency, memory per request and sustained throughput separately. Set
+  `HTTP_NATIVE=0` and restart to return to the standard transport.
+
+See the [transport benchmarks](performance.md#mixed-http-transport) and
+[request ownership rules](architecture.md#typed-get-routes).
+
 ## Read-only HTTP backend
 
 Keep `shanraq.Run` as the default for general HTTP traffic. For a separate
@@ -552,6 +614,7 @@ are read. Restart with updated settings to apply changes.
 | HTTP_ADDR | 127.0.0.1:8080 | Listen address with a numeric port. Port 0 requests an available port |
 | HTTP_ALLOWED_HOSTS | Unset | Comma-separated literal hosts, including any explicit ports. Required in production |
 | HTTP_ACCESS_LOG | 0 | Enable JSON request logs with 1 or true |
+| HTTP_NATIVE | 0 | Enable experimental [mixed HTTP dispatch](#mixed-http-backend) on a numeric loopback address |
 | HTTP_DRAIN_DELAY | 0s | Time to keep serving traffic after readiness fails. Set this to cover upstream probe propagation |
 | HTTP_SHUTDOWN_TIMEOUT | 10s | Positive deadline for active HTTP connections after the drain delay |
 

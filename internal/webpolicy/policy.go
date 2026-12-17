@@ -4,8 +4,11 @@ package webpolicy
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
+
+	"shanraq.com/internal/respond"
 )
 
 const CSP = "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
@@ -20,11 +23,16 @@ var defaults = [...]struct{ key, value string }{
 }
 
 // Handler accepts response-owned storage when the monitor wraps the
-// policy directly. It runs the same checks for every caller.
-type Handler func(http.ResponseWriter, *http.Request, *Fields)
+// policy directly. Nil fields mean the transport already holds the defaults.
+// Return the next handler only after all checks pass.
+// The request is transport-owned during these checks. Do not modify it,
+// retain it or pass it to application code.
+type Handler func(http.ResponseWriter, *http.Request, *Fields) http.Handler
 
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	h(w, r, new(Fields))
+	if next := h(w, r, new(Fields)); next != nil {
+		next.ServeHTTP(w, r)
+	}
 }
 
 type Fields [len(defaults)]string
@@ -83,6 +91,33 @@ var defaultBlock = func() string {
 	return b.String()
 }()
 
+// BufferedHeaders belongs to one response on a trusted transport. An empty
+// RequestID means that the ordinary header map is authoritative.
+type BufferedHeaders struct {
+	RequestID string
+	Media     string
+}
+
+// Materialize hands mutable, response-owned fields to a handler. The map
+// can then be edited freely, including deleting defaults.
+func (p *BufferedHeaders) Materialize(h http.Header) {
+	values := new(struct {
+		Fields
+		id, media [1]string
+	})
+	values.Apply(h)
+	values.id[0] = p.RequestID
+	h["X-Request-Id"] = values.id[:]
+	if p.Media != "" {
+		values.media[0] = p.Media
+		h["Content-Type"] = values.media[:]
+	}
+	*p = BufferedHeaders{}
+}
+
+// Block is the immutable HTTP/1.1 representation of the default policy.
+func (BufferedHeaders) Block() string { return defaultBlock }
+
 // DefaultBlock returns the HTTP/1.1 fields only if all defaults are intact
 // and the caller has accounted for every additional header.
 func DefaultBlock(h http.Header, extra int) string {
@@ -97,10 +132,32 @@ func DefaultBlock(h http.Header, extra int) string {
 	return defaultBlock
 }
 
+// Identity holds immutable metadata for a single request. A context
+// can outlive dispatch, so the slot is never returned to a pool.
+type Identity struct {
+	ID     string
+	Logger *slog.Logger
+}
+type IdentityKey struct{}
+
+// TransportRequest is valid only during one synchronous call from a transport
+// that owns the request. Reuse requires proof that user code never saw the
+// request or its mutable fields. Only the context may escape.
+type TransportRequest struct {
+	// Stream is private to the monitor. Only the serial owner of the
+	// connection can pass it on to the next synchronous call.
+	Stream   any
+	Context  context.Context
+	Reusable bool
+	Headers  *BufferedHeaders
+	// The native transport checks precedence before committing to a route.
+	// Valid only for this request on this exact router.
+	Match    respond.LookupMatch
+	Identity *Identity // optional single-use slot owned by Context
+}
+
 // Monitored is the exact outer monitor installed by the framework.
-// Only a transport dispatching a fresh, exclusively owned request may
-// supply the initial context. Wrappers may retain their input.
-type Monitored func(w http.ResponseWriter, r *http.Request, initial context.Context)
+type Monitored func(w http.ResponseWriter, r *http.Request, initial *TransportRequest)
 
 func (h Monitored) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h(w, r, nil)

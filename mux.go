@@ -19,10 +19,16 @@ type Registrar interface {
 type Mux struct {
 	http.ServeMux
 	patterns []string
+	lookups  respond.LookupIndex
+	bounded  bool
 }
 
 func (m *Mux) Handle(pattern string, h http.Handler) {
 	m.ServeMux.Handle(pattern, h)
+	if route, ok := h.(*respond.Lookup); ok && route != nil && route.Pattern == pattern {
+		m.lookups.Add(route)
+		m.bounded = m.bounded || route.Bounded
+	}
 	m.patterns = append(m.patterns, pattern)
 }
 
@@ -45,5 +51,16 @@ func (m *Mux) Patterns() []string {
 // Use JSON directly for handlers that need the full request or another status.
 func GetJSON[T any](m Registrar, path string, fn func(context.Context, string) (T, error)) {
 	route := respond.NewLookup(path, fn, WriteError)
+	m.Handle(route.Pattern, route)
+}
+
+// GetBoundedJSON registers a side-effect-free GetJSON route that can also
+// run behind a trusted local HTTP/1.1 proxy. Bound downstream work and
+// encoded responses (1 MiB maximum). On the local fast path a peer
+// disconnect does not cancel a running callback. Public listeners, TLS,
+// middleware and requests with credentials retain standard HTTP dispatch.
+func GetBoundedJSON[T any](m Registrar, path string, fn func(context.Context, string) (T, error)) {
+	route := respond.NewLookup(path, fn, WriteError)
+	route.Bounded = true
 	m.Handle(route.Pattern, route)
 }

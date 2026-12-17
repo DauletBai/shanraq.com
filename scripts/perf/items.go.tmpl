@@ -15,13 +15,15 @@ func items() []item {
 
 func benchmarkServer(name string) target { return adapter(name, items()) }
 
+var extraItemCases []workload
+
 func benchmarkCases() ([]workload, workload, error) {
 	data, err := json.Marshal(items())
 	if err != nil {
 		return nil, workload{}, err
 	}
 	index := workload{"list", "/items", "", "application/json", string(data)}
-	tests := []workload{lookup, index}
+	tests := append([]workload{lookup, index}, extraItemCases...)
 	// A second ID catches handlers that return a constant response.
 	probe := lookup
 	probe.path, probe.want = "/items/73", `{"id":"73"}`

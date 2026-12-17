@@ -1,6 +1,6 @@
 // Package readhttp provides an experimental, buffered HTTP/1.1 backend
-// for trusted local reverse proxies. Mount only bounded GET/HEAD handlers.
-// Use net/http.Server for public listeners, streams, upgrades and uploads.
+// for trusted local reverse proxies. The default serves bounded GET/HEAD
+// handlers. NewNative can transfer other traffic to a standard server.
 package readhttp
 
 import (
@@ -32,6 +32,8 @@ type Server struct {
 	// Zero uses 512. Excess connections are closed before parsing.
 	MaxConnections int
 
+	native   *fallback
+	open     int // includes sockets transferred to the standard server
 	bodies   bodyCache
 	mu       sync.Mutex
 	ln       net.Listener
@@ -46,7 +48,7 @@ type connection struct {
 	busy   atomic.Bool
 }
 
-func (s *Server) Serve(ln net.Listener) error {
+func (s *Server) Serve(ln net.Listener) (serveErr error) {
 	addr, ok := ln.Addr().(*net.TCPAddr)
 	if !ok || !addr.IP.IsLoopback() || s.Handler == nil {
 		return errors.New("readhttp: expected a loopback TCP listener and a handler")
@@ -71,6 +73,22 @@ func (s *Server) Serve(ln net.Listener) error {
 	s.ln = ln
 	s.active = make(map[*connection]struct{})
 	s.mu.Unlock()
+	if f := s.native; f != nil {
+		f.addr = addr
+		done := make(chan error, 1)
+		go func() {
+			done <- f.server.Serve(f)
+			// A stopped fallback must also unblock the outer accept loop.
+			if !s.stopping.Load() {
+				ln.Close()
+			}
+		}()
+		defer func() {
+			if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+				serveErr = err
+			}
+		}()
+	}
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -84,7 +102,7 @@ func (s *Server) Serve(ln net.Listener) error {
 			return err
 		}
 		s.mu.Lock()
-		if s.stopping.Load() || len(s.active) >= limit {
+		if s.stopping.Load() || s.open >= limit {
 			s.mu.Unlock()
 			conn.Close()
 			continue
@@ -92,6 +110,8 @@ func (s *Server) Serve(ln net.Listener) error {
 		ctx, cancel := context.WithCancel(context.Background())
 		c := &connection{Conn: conn, cancel: cancel}
 		s.active[c] = struct{}{}
+		s.open++
+		s.bodies.setConnections(len(s.active))
 		s.mu.Unlock()
 		go s.serveConn(ctx, c)
 	}
@@ -102,6 +122,11 @@ func (s *Server) Serve(ln net.Listener) error {
 // Close to cancel remaining work or Shutdown again to keep waiting.
 func (s *Server) Shutdown(ctx context.Context) error {
 	done := s.stop(false)
+	if s.native != nil {
+		if err := s.native.server.Shutdown(ctx); err != nil {
+			return err
+		}
+	}
 	select {
 	case <-done:
 		return nil
@@ -114,6 +139,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 // It does not wait for application code to return.
 func (s *Server) Close() error {
 	s.stop(true)
+	if s.native != nil {
+		return s.native.server.Close()
+	}
 	return nil
 }
 
@@ -155,11 +183,18 @@ func (s *Server) finishDrain() {
 }
 
 func (s *Server) serveConn(ctx context.Context, c *connection) {
+	transferred := false
 	defer func() {
 		c.cancel()
-		c.Close()
+		if !transferred {
+			c.Close()
+		}
 		s.mu.Lock()
+		if _, tracked := s.active[c]; tracked && !transferred {
+			s.open--
+		}
 		delete(s.active, c)
+		s.bodies.setConnections(len(s.active))
 		if s.drained != nil && len(s.active) == 0 {
 			s.finishDrain()
 		}
@@ -174,9 +209,11 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 		reader: bufio.NewReader(&limited),
 		scopes: newRequestScopes(ctx),
 	}
-	w := response{header: make(http.Header), cache: &s.bodies}
+	w := response{cache: &s.bodies}
 	// Exact type only. Never unwrap middleware, including embedded muxes.
-	stream.public, _ = s.Handler.(*PublicMux)
+	if s.native == nil {
+		stream.public, _ = s.Handler.(*PublicMux)
+	}
 	var refreshed int64
 	for !s.stopping.Load() {
 		// Count bytes already read ahead for the next request against its limit.
@@ -199,7 +236,17 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 			route, value = stream.public.match(m)
 		}
 		var r *http.Request
-		if route == nil {
+		if s.native != nil {
+			r, size, err = s.native.lookup(&stream, m, size)
+			if err != nil {
+				return
+			}
+			if r == nil {
+				c.busy.Store(true)
+				transferred = s.transfer(c, stream.reader)
+				return
+			}
+		} else if route == nil {
 			r, err = stream.headers.consume(stream.reader, m, size)
 			if err != nil {
 				if err == errUnsupported && !s.stopping.Load() {
@@ -223,7 +270,10 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 			r.RemoteAddr = stream.remote
 			w.head = r.Method == http.MethodHead
 			closeAfter = r.Close
-			stream.scopes.serve(s.Handler, &w, r)
+			unexposed := stream.scopes.serve(s.Handler, &w, r)
+			if unexposed && size != 0 && m.pathEnd >= 0 {
+				stream.headers.release(r)
+			}
 		}
 		if route != nil && stream.public.BatchWrites && stream.reader.Buffered() > 0 {
 			if !stream.sendBatch(s, c.Conn, &w) {

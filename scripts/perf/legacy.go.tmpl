@@ -1,0 +1,16 @@
+package main
+
+// Construct just the selected server in each benchmark child.
+var serverNames = []string{"Shanraq", "net-http", "Chi-v5.5.0", "Gin-v1.12.0", "Echo-v5.5.0", "Fiber-v3.7.0", "Goravel-Gin-v1.18.1", "Laravel-Go-v0.3.0", "Shanraq-Read"}
+
+func targets() []target {
+	var all []target
+	for _, name := range serverNames {
+		all = append(all, adapter(name, nil))
+	}
+	return all
+}
+
+func adapter(name string, list []item) target {
+	return frameworkAdapter(name, list, false, false)
+}

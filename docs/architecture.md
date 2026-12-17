@@ -83,6 +83,69 @@ return HTTP 200. Errors go to `shanraq.WriteError`. For headers, query
 parameters, multiple segments or a different success status, register
 `shanraq.JSON` with `mux.Handle` on the same router.
 
+`Handler` and `Run` inspect the supplied router once at startup. A direct
+`*shanraq.Mux` with typed routes gives both transports the same dispatch
+plan. The plan keeps middleware intact and allows the monitor to pass its
+context straight to a successful `GetJSON` lookup. The read server owns
+the request and cancels its scope after dispatch.
+
+The path index checks literal routes first on both typed and mixed routers.
+A miss goes straight to ordinary dispatch, avoiding duplicate construction
+of error or redirect handlers. A single wildcard uses a direct prefix
+comparison. A second wildcard moves both prefixes into a map at startup.
+Both transports require the same handler and pattern from Go's ServeMux.
+A more specific path, host or HEAD route still takes precedence. The
+monitor calls the application only after the security checks succeed.
+Ordinary handlers, intervening middleware and paths with an explicit
+`URL.RawPath` retain normal request dispatch. See the
+[paired measurements](benchmarks/typed-lookup.md#mixed-routers) and
+[request ownership rules](performance.md#monitored-lookup-allocations).
+
+`GetBoundedJSON` adds eligibility to one typed registration. `Run` checks
+the bind address, host policy and router at startup. The transport checks
+the actual winning route before consuming any bytes. A mixture of marked
+and unmarked routes is safe to serve on one port under the
+[bounded callback contract](production.md#mixed-http-backend).
+
+For [mixed loopback traffic](production.md#mixed-http-backend), the transport
+first checks the buffered request against the same ServeMux. The resulting
+match holds the router, typed handler and immutable wildcard value. The
+monitor reuses it only for the same router after the host and origin checks.
+A bare ServeMux may dispatch the verified typed handler directly when
+it is the exact mux that selected the route.
+Wrappers and other muxes always receive the request. The result expires
+at the end of the request.
+
+A connection can keep one literal path from route registration. An exact
+byte match lets the next request borrow that immutable string. A query
+string or a wildcard value always gets its own target storage. Every
+eligible request still goes through route selection and policy checks.
+Only an unexposed request can be reused on that connection. A miss passes
+the original socket and all buffered bytes to Go's HTTP server through an
+in-process listener. No extra port or proxy request is needed. Dispatch
+commits to one transport even if the callback fails.
+
+Independent connections run concurrently. One goroutine processes the
+requests on each native HTTP/1.1 connection in order. Its monitor reuses
+the response recorder after clearing it and selects a metrics shard once
+per connection. The shard uses atomic counters because other connections
+can share it.
+
+The standard server's pooled recorders and the native server's serial
+streams reserve random request IDs in the same way. Each starts with one
+ID, then takes up to eight and finally up to 32 per refill. Each reservation
+has one owner. A pooled recorder can retain unissued IDs and the decimal
+response length, and clears all request and writer references before
+reuse. Eligible requests store identity and cancellation in a single
+one-use context slot. The slot keeps its ID after cancellation. A retained
+context never points back to the reusable recorder.
+
+For a single typed 200 response up to 4 KiB, the loopback writer copies
+the encoder output directly into the outgoing HTTP/1.1 frame. It waits
+until the handler returns before sending. Further writes or a late close
+rebuild the framing with the final length. HEAD keeps its separate
+length accounting. An incomplete write closes the connection.
+
 Both `shanraq.GetJSON` and the experimental `readhttp.GetJSON` use the
 [same route and encoder](../internal/respond/lookup.go). The latter
 retains its configurable error policy. Only a deliberately mounted
@@ -96,7 +159,7 @@ The starter registers on [shanraq.Mux](../mux.go), which embeds the standard
 ServeMux and records explicit patterns at startup. The [development
 commands](cli.md#development-commands) run the application in separate
 processes. File watching, the browser refresh script and development error
-pages live in the CLI. Production request dispatch stays in net/http.
+pages live in the CLI. Production request dispatch defaults to net/http.
 
 ## Generation boundaries
 

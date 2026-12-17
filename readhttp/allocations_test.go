@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"shanraq.com/internal/respond"
 	"shanraq.com/observe"
+	"shanraq.com/security"
 )
 
 // Isolate writes after the monitor pool and response buffers warm up.
@@ -140,5 +142,90 @@ func TestMonitoredLifecycleAllocationBudget(t *testing.T) {
 	t.Logf("%.3f allocations per monitored request", got)
 	if got > 6.15 {
 		t.Fatalf("got %.3f allocations per monitored request, budget 6.15", got)
+	}
+}
+
+func TestMonitoredLookupAllocationBudget(t *testing.T) {
+	const requests = 1024
+	h, _ := monitoredLookup()
+	got := testing.AllocsPerRun(10, func() { replay(t, h, requests) }) / requests
+	t.Logf("%.3f allocations per monitored lookup", got)
+	if got > 3.15 {
+		t.Fatalf("got %.3f allocations per monitored lookup, budget 3.15", got)
+	}
+}
+
+func TestNativeLookupAllocationBudget(t *testing.T) {
+	const requests = 1024
+	h, mux := monitoredLookup()
+	s := NewNative(&http.Server{Handler: h}, mux)
+	s.native.Close()
+	got := testing.AllocsPerRun(10, func() { replayServer(t, s, requests) }) / requests
+	t.Logf("%.3f allocations per native lookup", got)
+	if got > 2.14 {
+		t.Fatalf("got %.3f allocations per native lookup, budget 2.14", got)
+	}
+}
+
+func TestNativeBareLookupAllocationBudget(t *testing.T) {
+	const requests = 1024
+	_, mux := monitoredLookup()
+	s := NewNative(&http.Server{Handler: mux}, mux)
+	s.native.Close()
+	got := testing.AllocsPerRun(10, func() { replayServer(t, s, requests) }) / requests
+	t.Logf("%.3f allocations per bare native lookup", got)
+	if got > 2.15 {
+		t.Fatalf("got %.3f allocations per bare native lookup, budget 2.15", got)
+	}
+}
+
+// A literal endpoint still runs its callback for every request. The route
+// string belongs to the router, so its bytes can outlive any input buffer.
+type catalogConn struct{ replayConn }
+
+func (c *catalogConn) Read(p []byte) (int, error) {
+	if c.left == 0 {
+		return 0, io.EOF
+	}
+	c.left--
+	return copy(p, "GET /catalog HTTP/1.1\r\nHost: example.test\r\n\r\n"), nil
+}
+
+func TestNativeLiteralAllocationBudget(t *testing.T) {
+	const requests = 1024
+	calls := 0
+	type item struct {
+		ID string `json:"id"`
+	}
+	route := respond.NewLookup("/catalog", func(ctx context.Context, id string) (item, error) {
+		calls++
+		if id != "" || observe.RequestID(ctx) == "" {
+			t.Fatal("invalid literal dispatch")
+		}
+		if calls%2 == 0 {
+			return item{"42"}, nil
+		}
+		return item{"73"}, nil
+	}, nil)
+	mux := http.NewServeMux()
+	mux.Handle(route.Pattern, route)
+	var index respond.LookupIndex
+	index.Add(route)
+	policy := security.Policy{AllowedHosts: []string{"example.test"}}
+	h := observe.New(observe.Options{}).HTTP(policy.Wrap(respond.LookupMux{ServeMux: mux, Index: &index}))
+	s := NewNative(&http.Server{Handler: h}, mux)
+	s.native.Close()
+	got := testing.AllocsPerRun(10, func() {
+		calls = 0
+		wire := &catalogConn{replayConn{left: requests}}
+		ctx, cancel := context.WithCancel(context.Background())
+		s.serveConn(ctx, &connection{Conn: wire, cancel: cancel})
+		if wire.bad || wire.replies != requests || calls != requests {
+			t.Fatal("invalid catalog replay")
+		}
+	}) / requests
+	t.Logf("%.3f allocations per literal lookup", got)
+	if got > 0.13 {
+		t.Fatalf("got %.3f allocations per literal lookup, budget 0.13", got)
 	}
 }

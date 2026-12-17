@@ -20,19 +20,75 @@ func lookupMux() *shanraq.Mux {
 	return m
 }
 
+func mixedMux() *shanraq.Mux {
+	m := lookupMux()
+	m.HandleFunc("POST /items", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(201) })
+	m.Handle("GET /other/{id}", lookupHandler())
+	return m
+}
+
 // Exercise the same application middleware as Run, including the request ID.
 func BenchmarkUnifiedHandler(b *testing.B) {
+	ordinary := new(shanraq.Mux)
+	ordinary.Handle("GET /items/{id}", lookupHandler())
+	ordinary.HandleFunc("POST /items", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(201) })
+	ordinary.Handle("GET /other/{id}", lookupHandler())
+	multi := mixedMux()
+	for _, pattern := range []string{"/items/new", "/users/{id}", "/orders/{id}"} {
+		shanraq.GetJSON(multi, pattern, func(_ context.Context, id string) (item, error) {
+			return item{id}, nil
+		})
+	}
 	for _, tc := range []struct {
 		name string
 		m    *shanraq.Mux
-	}{{"JSON", shanraqRoutes(nil)}, {"GetJSON", lookupMux()}} {
+		path string
+	}{
+		{"JSON", shanraqRoutes(nil), lookup.path},
+		{"GetJSON", lookupMux(), lookup.path},
+		{"OrdinaryJSON", ordinary, "/other/42"},
+		{"MixedLookup", mixedMux(), lookup.path},
+		{"MixedJSON", mixedMux(), "/other/42"},
+		{"MultiLookup", multi, lookup.path},
+		{"MultiJSON", multi, "/other/42"},
+	} {
 		b.Run(tc.name, func(b *testing.B) {
 			h := shanraq.Handler(config.HTTP{Production: true, AllowedHosts: []string{"example.com"}}, tc.m)
-			base := httptest.NewRequest("GET", lookup.path, nil)
+			base := httptest.NewRequest("GET", tc.path, nil)
 			check := httptest.NewRecorder()
 			h.ServeHTTP(check, base.Clone(b.Context()))
 			if check.Code != 200 || check.Body.String() != lookup.want || check.Header().Get("X-Request-Id") == "" {
 				b.Fatal("unexpected lookup response")
+			}
+			w := &sink{make(http.Header)}
+			r := new(http.Request)
+			b.ReportAllocs()
+			for b.Loop() {
+				*r = *base
+				clear(w.header)
+				h.ServeHTTP(w, r)
+			}
+		})
+	}
+}
+
+// Misses and redirects should not require two full ServeMux lookups.
+func BenchmarkLookupFallback(b *testing.B) {
+	h := shanraq.Handler(config.HTTP{Production: true, AllowedHosts: []string{"example.com"}}, lookupMux())
+	for _, tc := range []struct {
+		name, path string
+		status     int
+	}{
+		{"Unknown", "/missing/42", 404},
+		{"TrailingSlash", "/items/42/", 404},
+		{"Redirect", "/items//42", 307},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			base := httptest.NewRequest("GET", tc.path, nil)
+			check := httptest.NewRecorder()
+			h.ServeHTTP(check, base.Clone(b.Context()))
+			if check.Code != tc.status || check.Header().Get("X-Request-Id") == "" {
+				b.Fatalf("unexpected response: %d", check.Code)
 			}
 			w := &sink{make(http.Header)}
 			r := new(http.Request)

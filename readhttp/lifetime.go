@@ -29,6 +29,20 @@ type requestScope struct {
 	state atomic.Pointer[scopeState]
 }
 
+// Keep identity and cancellation in one single-use slot. Callers holding
+// a context can retain only this bounded group, never connection buffers.
+type monitoredScope struct {
+	requestScope
+	identity webpolicy.Identity
+}
+
+func (s *monitoredScope) Value(key any) any {
+	if _, ok := key.(webpolicy.IdentityKey); ok && s.identity.ID != "" {
+		return &s.identity
+	}
+	return s.requestScope.Value(key)
+}
+
 func (s *requestScope) current() context.Context {
 	if state := s.state.Load(); state != nil {
 		return state.ctx
@@ -73,25 +87,44 @@ const scopeSampleInterval = 8
 const scopeSlots = 32
 
 type requestScopes struct {
-	parent *scopeState
-	unused []requestScope
-	eager  int
+	parent    *scopeState
+	unused    []requestScope
+	monitored []monitoredScope
+	eager     int
+	input     webpolicy.TransportRequest
 }
 
 func newRequestScopes(parent context.Context) requestScopes {
 	return requestScopes{parent: &scopeState{ctx: parent}}
 }
 
-func (b *requestScopes) serve(h http.Handler, w http.ResponseWriter, r *http.Request) {
+func (b *requestScopes) serve(h http.Handler, w http.ResponseWriter, r *http.Request) (unexposed bool) {
+	// Never unwrap user middleware, even if it embeds a monitor.
+	monitor, monitored := h.(webpolicy.Monitored)
+	if native, ok := w.(*response); monitored && ok && native.status == 0 && len(native.header) == 0 {
+		b.input.Headers = &native.policy
+	}
 	ctx, cancel := b.begin()
 	defer b.end(ctx, cancel)
-	// The transport never reads r again. Never unwrap user middleware.
-	if monitor, ok := h.(webpolicy.Monitored); ok {
-		monitor(w, r, ctx)
-		return
+	if monitored {
+		b.input.Context = ctx
+		monitor(w, r, &b.input)
+		unexposed = b.input.Reusable
+		b.input = webpolicy.TransportRequest{Stream: b.input.Stream}
+		return unexposed
+	}
+	// A bare ServeMux already picked the winner during the native probe.
+	// A wrapper or a different mux must still see the original request.
+	if match := b.input.Match; match.Route != nil {
+		b.input = webpolicy.TransportRequest{}
+		if mux, ok := h.(*http.ServeMux); ok && mux == match.Mux {
+			match.Route.SendContext(w, r, ctx, match.Value)
+			return true
+		}
 	}
 	*r = *r.WithContext(ctx)
 	h.ServeHTTP(w, r)
+	return false
 }
 
 func (b *requestScopes) begin() (context.Context, context.CancelFunc) {
@@ -99,6 +132,16 @@ func (b *requestScopes) begin() (context.Context, context.CancelFunc) {
 	if b.eager > 0 {
 		b.eager--
 		return context.WithCancel(b.parent.ctx)
+	}
+	if b.input.Match.Route != nil && b.input.Headers != nil {
+		if len(b.monitored) == 0 {
+			b.monitored = make([]monitoredScope, scopeSlots)
+		}
+		s := &b.monitored[0]
+		b.monitored = b.monitored[1:]
+		s.state.Store(b.parent)
+		b.input.Identity = &s.identity
+		return s, nil
 	}
 	if len(b.unused) == 0 {
 		b.unused = make([]requestScope, scopeSlots)
@@ -112,7 +155,7 @@ func (b *requestScopes) begin() (context.Context, context.CancelFunc) {
 func (b *requestScopes) end(ctx context.Context, cancel context.CancelFunc) {
 	if cancel != nil {
 		cancel()
-	} else if ctx.(*requestScope).finish(b.parent) {
+	} else if ctx.(interface{ finish(*scopeState) bool }).finish(b.parent) {
 		b.eager = scopeSampleInterval - 1
 	}
 }

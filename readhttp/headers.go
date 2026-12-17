@@ -13,13 +13,19 @@ import (
 // remember targets, cookies, authorization, custom headers or framing.
 // The next request must match every header byte, including the final CRLF.
 type headerBlock struct {
-	wire   string
-	host   string
-	fields [4]struct{ key, value string }
-	n      int
+	wire    string
+	host    string
+	literal string // last registered exact path, without query or wildcard values
+	fields  [4]struct{ key, value string }
+	n       int
+	spare   *http.Request
 }
 
 func (h *headerBlock) learn(r *http.Request) {
+	h.learnWire(r, nil)
+}
+
+func (h *headerBlock) learnWire(r *http.Request, raw []byte) {
 	if h.wire != "" || r.Close || len(r.Header) > len(h.fields) {
 		return
 	}
@@ -38,16 +44,23 @@ func (h *headerBlock) learn(r *http.Request) {
 	if size > 1024 {
 		return
 	}
-	var b strings.Builder
-	b.Grow(size + 32)
-	b.WriteString("Host: ")
-	b.WriteString(r.Host)
-	b.WriteString("\r\n")
-	if err := r.Header.Write(&b); err != nil {
-		return
+	if raw != nil {
+		if !canonicalFields(raw, r) {
+			return
+		}
+		h.wire = string(raw)
+	} else {
+		var b strings.Builder
+		b.Grow(size + 32)
+		b.WriteString("Host: ")
+		b.WriteString(r.Host)
+		b.WriteString("\r\n")
+		if err := r.Header.Write(&b); err != nil {
+			return
+		}
+		b.WriteString("\r\n")
+		h.wire = b.String()
 	}
-	b.WriteString("\r\n")
-	h.wire = b.String()
 	h.host = r.Host
 	for key, values := range r.Header {
 		h.fields[h.n].key = key
@@ -171,10 +184,23 @@ func requestStorage[T any](n int) (*T, []string) {
 	}
 }
 
+// Keep at most one unexposed request for this exact public header block.
+// Drop every reference to the target before waiting for more input.
+func (h *headerBlock) release(r *http.Request) {
+	r.RequestURI = ""
+	*r.URL = url.URL{}
+	h.spare = r
+}
+
 // Copy the target once. Simple paths share that immutable string with
 // RequestURI and keep their URL in the request's own allocation.
 func (h *headerBlock) request(m requestMatch) *http.Request {
-	uri := string(m.target)
+	// A complete byte match may borrow the registered string. This is
+	// only a storage shortcut. ServeMux still checks every request.
+	uri := h.literal
+	if uri == "" || uri != string(m.target) {
+		uri = string(m.target)
+	}
 	var req *http.Request
 	var values []string
 	if m.pathEnd < 0 {
@@ -185,16 +211,23 @@ func (h *headerBlock) request(m requestMatch) *http.Request {
 		req, values = requestStorage[http.Request](h.n)
 		req.URL = u
 	} else {
-		full, slots := requestStorage[simpleRequest](h.n)
-		req, values = &full.Request, slots
-		req.URL = &full.u
-		full.u.Path = uri[:m.pathEnd]
+		if h.spare != nil {
+			req, h.spare = h.spare, nil
+		} else {
+			full, slots := requestStorage[simpleRequest](h.n)
+			req, values = &full.Request, slots
+			req.URL = &full.u
+		}
+		req.URL.Path = uri[:m.pathEnd]
 		if m.pathEnd < len(uri) {
-			full.u.RawQuery = uri[m.pathEnd+1:]
-			full.u.ForceQuery = full.u.RawQuery == ""
+			req.URL.RawQuery = uri[m.pathEnd+1:]
+			req.URL.ForceQuery = req.URL.RawQuery == ""
 		}
 	}
 	req.Method, req.RequestURI, req.Host = m.method, uri, h.host
+	if req.Header != nil {
+		return req
+	}
 	req.Proto, req.ProtoMajor, req.ProtoMinor = "HTTP/1.1", 1, 1
 	req.Body = http.NoBody
 	req.Header = make(http.Header, h.n)

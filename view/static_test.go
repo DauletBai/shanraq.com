@@ -98,3 +98,32 @@ func TestStaticHTML(t *testing.T) {
 		t.Fatal("expected private error")
 	}
 }
+
+func TestStaticConditionalPrecedence(t *testing.T) {
+	h := view.StaticHTML(template.Must(template.New("page").Parse("page")), "page", nil)
+	first := httptest.NewRecorder()
+	h(first, httptest.NewRequest("GET", "/", nil))
+	tag := first.Header().Get("ETag")
+	for _, method := range []string{"GET", "HEAD"} {
+		r := httptest.NewRequest(method, "/", nil)
+		r.Header.Set("If-None-Match", tag)
+		r.Header.Set("Range", "bytes=0-1")
+		w := httptest.NewRecorder()
+		for _, key := range []string{"Content-Type", "Content-Length", "Content-Encoding", "Last-Modified"} {
+			w.Header().Set(key, "old")
+		}
+		w.Header().Set("Vary", "Accept-Encoding")
+		h(w, r)
+		headers := w.Result().Header
+		if w.Code != 304 || w.Body.Len() != 0 || headers.Get("ETag") != tag ||
+			headers.Get("Vary") != "Accept-Encoding" || headers.Get("X-Content-Type-Options") != "nosniff" || len(headers) != 3 {
+			t.Fatalf("%s: %d %v", method, w.Code, headers)
+		}
+		r.Header.Set("If-Match", `"stale"`)
+		w = httptest.NewRecorder()
+		h(w, r)
+		if w.Code != 412 {
+			t.Errorf("%s: ignored If-Match, got %d", method, w.Code)
+		}
+	}
+}

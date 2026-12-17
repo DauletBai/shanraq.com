@@ -14,9 +14,10 @@ import (
 	"time"
 )
 
-// Set only at startup by the production comparison driver. The URL
-// still points to the local listener. Host is checked by the server.
+// The response check never receives a server name. Every target within
+// a workload must meet the same contract.
 var productionHost string
+var checkResponse func(*http.Response, []byte, string) error
 
 // A case can only connect to a listener created by the benchmark.
 type activeCase struct {
@@ -77,9 +78,17 @@ func (c activeCase) request(ctx context.Context, client *http.Client) error {
 	if len(data) > maxBody {
 		return fmt.Errorf("response exceeds %d bytes", maxBody)
 	}
-	if productionHost != "" && (len(resp.Header.Get("X-Request-Id")) != 26 ||
-		resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Content-Security-Policy") == "") {
-		return fmt.Errorf("missing production response headers")
+	if checkResponse != nil {
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("unexpected HTTP %d", resp.StatusCode)
+		}
+		return checkResponse(resp, data, c.test.want)
+	}
+	if productionHost != "" {
+		if resp.Header.Get("X-Content-Type-Options") != "nosniff" ||
+			len(resp.Header.Get("X-Request-Id")) != 26 || resp.Header.Get("Content-Security-Policy") == "" {
+			return fmt.Errorf("missing production response headers")
+		}
 	}
 	media, _, _ := strings.Cut(resp.Header.Get("Content-Type"), ";")
 	if resp.StatusCode != 200 || media != c.test.media || string(bytes.TrimSpace(data)) != c.test.want {

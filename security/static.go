@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"shanraq.com/internal/respond"
 	"shanraq.com/internal/webpolicy"
 )
 
@@ -32,6 +33,22 @@ func Static(files fs.FS) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		h := w.Header()
+		useTag := immutable && h.Get("ETag") == "" && h.Get("Content-Encoding") == ""
+		var tag string
+		if useTag {
+			// Only validated regular files from this exact embed.FS have
+			// cached tags. An exact revalidation needs no file handle.
+			if cached, ok := tags.Load(name); ok {
+				tag = cached.(string)
+				if respond.MatchesImmutable(r, tag) {
+					h.Set("ETag", tag)
+					protectSVG(h, name)
+					respond.NotModified(w)
+					return
+				}
+			}
+		}
 		f, err := files.Open(name)
 		if err != nil {
 			http.NotFound(w, r)
@@ -44,29 +61,32 @@ func Static(files fs.FS) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		if immutable && w.Header().Get("ETag") == "" && w.Header().Get("Content-Encoding") == "" {
-			tag, err := embeddedTag(&tags, name, content)
-			if err != nil {
-				http.Error(w, "cannot read asset", http.StatusInternalServerError)
-				return
+		if useTag {
+			if tag == "" {
+				tag, err = embeddedTag(&tags, name, content)
+				if err != nil {
+					http.Error(w, "cannot read asset", http.StatusInternalServerError)
+					return
+				}
 			}
-			w.Header().Set("ETag", tag)
+			h.Set("ETag", tag)
 		}
-		// Animated SVGs need embedded styles. Keep their scripts and all
-		// external resources disabled, without relaxing HTML pages.
-		if strings.EqualFold(path.Ext(name), ".svg") && w.Header().Get("Content-Security-Policy") == webpolicy.CSP {
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; sandbox")
-		}
+		protectSVG(h, name)
 		http.ServeContent(w, r, name, info.ModTime(), content)
 	})
+}
+
+// Animated SVGs need embedded styles. Keep scripts and external resources
+// disabled on both full and revalidated responses.
+func protectSVG(h http.Header, name string) {
+	if strings.EqualFold(path.Ext(name), ".svg") && h.Get("Content-Security-Policy") == webpolicy.CSP {
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; sandbox")
+	}
 }
 
 // Only existing embedded files reach this cache. Retain neither the original
 // request URL nor a second copy of the asset.
 func embeddedTag(tags *sync.Map, name string, content io.ReadSeeker) (string, error) {
-	if tag, ok := tags.Load(name); ok {
-		return tag.(string), nil
-	}
 	h := sha256.New()
 	if _, err := io.Copy(h, content); err != nil {
 		return "", err

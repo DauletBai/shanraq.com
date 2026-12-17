@@ -16,6 +16,7 @@ const (
 	bodyLimit       = 1 << 20
 	retainedLimit   = 64 << 10
 	smallLimit      = 4 << 10
+	localBodyLimit  = 2 * smallLimit
 	trimAfter       = 32
 	vectorThreshold = 32 << 10
 	sniffLimit      = 512 // http.DetectContentType examines at most this many bytes.
@@ -25,13 +26,16 @@ const (
 // ourselves so a handler cannot leave a stale length on the connection.
 type response struct {
 	header                     http.Header
+	policy                     webpolicy.BufferedHeaders
 	second                     int64
 	okPrefix                   []byte
 	wire                       bytes.Buffer
 	body                       []byte
+	prefix                     []byte // reserved space immediately before body for a joined write
 	parts                      net.Buffers
 	cache                      *bodyCache
 	status, length             int
+	framed                     int // end of headers before an inline Content-Length and body
 	smallRun                   uint8
 	failed, sniff, close, head bool
 }
@@ -39,8 +43,7 @@ type response struct {
 // Release oversized buffers only after a sustained change in response size.
 // Alternating payloads can still reuse the connection's storage.
 func (w *response) trim() {
-	const keep = 2 * smallLimit
-	if max(cap(w.body), w.wire.Cap()) <= keep || max(w.length, w.wire.Len()) > smallLimit {
+	if max(cap(w.body), w.wire.Cap()) <= localBodyLimit || max(w.length, w.wire.Len()) > smallLimit {
 		w.smallRun = 0
 		return
 	}
@@ -49,10 +52,10 @@ func (w *response) trim() {
 		return
 	}
 	w.smallRun = 0
-	if cap(w.body) > keep {
+	if cap(w.body) > localBodyLimit {
 		w.body = nil
 	}
-	if w.wire.Cap() > keep {
+	if w.wire.Cap() > localBodyLimit {
 		w.wire = bytes.Buffer{}
 	}
 }
@@ -65,18 +68,28 @@ func (w *response) reset() {
 	} else {
 		clear(w.header)
 	}
-	w.status, w.length = 0, 0
+	w.status, w.length, w.framed = 0, 0, 0
+	w.policy = webpolicy.BufferedHeaders{}
 	w.failed, w.sniff, w.close, w.head = false, false, false, false
 	w.wire.Reset()
 	w.body = w.body[:0]
+	w.prefix = nil
 }
 
-func (w *response) Header() http.Header { return w.header }
+func (w *response) Header() http.Header {
+	if w.header == nil {
+		w.header = make(http.Header)
+	}
+	if w.policy.RequestID != "" {
+		w.policy.Materialize(w.header)
+	}
+	return w.header
+}
 
 // WriteBuffered takes the short path only before any middleware has set
 // headers. The encoder owns body and may reuse its storage on return.
 func (w *response) WriteBuffered(status int, media respond.MediaType, body []byte) bool {
-	if w.status != 0 || len(w.header) != 0 || (media != "application/json" && media != "text/html; charset=utf-8") {
+	if w.status != 0 || w.policy.RequestID != "" || len(w.header) != 0 || !media.Direct() {
 		return false
 	}
 	w.WriteHeader(status)
@@ -86,7 +99,9 @@ func (w *response) WriteBuffered(status int, media respond.MediaType, body []byt
 	} else {
 		w.wire.WriteString("Content-Type: text/html; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\n")
 	}
-	_, _ = w.Write(body)
+	if !w.frame(body) {
+		_, _ = w.Write(body)
+	}
 	return true
 }
 
@@ -102,7 +117,11 @@ func (w *response) WriteHeader(status int) {
 	// Leave room for the usual headers and a small JSON body on the
 	// first response, before appending into AvailableBuffer.
 	if w.wire.Cap() == 0 {
-		w.wire.Grow(256)
+		if w.policy.Media != "" {
+			w.wire.Grow(512)
+		} else {
+			w.wire.Grow(256)
+		}
 	}
 	const okLine = "HTTP/1.1 200 OK\r\n"
 	_, customDate := w.header["Date"]
@@ -132,6 +151,13 @@ func (w *response) WriteHeader(status int) {
 		b = append(b, prefix...)
 	}
 	w.wire.Write(b)
+	if w.policy.RequestID != "" {
+		if w.policy.Media != "" {
+			w.appendPolicy(w.policy.Block(), w.policy.Media, w.policy.RequestID)
+			return
+		}
+		w.Header()
+	}
 	if len(w.header) == 0 {
 		w.sniff = true
 		return
@@ -163,7 +189,7 @@ func (w *response) WriteHeader(status int) {
 func (w *response) writePolicyHeaders() bool {
 	h := w.header
 	media, id := h["Content-Type"], h["X-Request-Id"]
-	if len(media) != 1 || (media[0] != "application/json" && media[0] != "text/html; charset=utf-8") ||
+	if len(media) != 1 || !respond.MediaType(media[0]).Direct() ||
 		len(id) != 1 || len(id[0]) == 0 || len(id[0]) > 64 {
 		return false
 	}
@@ -177,16 +203,46 @@ func (w *response) writePolicyHeaders() bool {
 	if block == "" {
 		return false
 	}
-	w.wire.WriteString(block)
-	w.wire.WriteString("Content-Type: ")
-	w.wire.WriteString(media[0])
-	w.wire.WriteString("\r\nX-Request-Id: ")
-	w.wire.WriteString(id[0])
-	w.wire.WriteString("\r\n")
+	w.appendPolicy(block, media[0], id[0])
 	return true
 }
 
+func (w *response) appendPolicy(block, media, id string) {
+	b := append(w.wire.AvailableBuffer(), block...)
+	b = append(b, "Content-Type: "...)
+	b = append(b, media...)
+	b = append(b, "\r\nX-Request-Id: "...)
+	b = append(b, id...)
+	w.wire.Write(append(b, "\r\n"...))
+}
+
+// A typed response normally arrives in one write. Copy it straight into
+// the outgoing frame while the encoder still owns the source. Only send
+// after the handler returns, when the connection state is known.
+func (w *response) frame(p []byte) bool {
+	if w.status != 200 || w.head || w.failed || w.length != 0 || len(p) == 0 || len(p) > smallLimit {
+		return false
+	}
+	w.framed, w.length = w.wire.Len(), len(p)
+	w.wire.Grow(24 + len(p))
+	b := append(w.wire.AvailableBuffer(), "Content-Length: "...)
+	b = strconv.AppendInt(b, int64(len(p)), 10)
+	b = append(b, "\r\n\r\n"...)
+	w.wire.Write(append(b, p...))
+	return true
+}
+
+// A second write or a late close needs the ordinary framing path.
+func (w *response) unframe() {
+	w.body = append(w.body[:0], w.wire.Bytes()[w.wire.Len()-w.length:]...)
+	w.wire.Truncate(w.framed)
+	w.framed = 0
+}
+
 func (w *response) Write(p []byte) (int, error) {
+	if w.policy.Media != "" && w.frame(p) {
+		return len(p), nil
+	}
 	keep, err := w.prepare(len(p))
 	if err != nil {
 		return 0, err
@@ -207,6 +263,9 @@ func (w *response) WriteString(s string) (int, error) {
 
 // Count the full representation even when HEAD only needs a sniffing prefix.
 func (w *response) prepare(n int) (int, error) {
+	if w.framed != 0 {
+		w.unframe()
+	}
 	if w.status == 0 {
 		w.WriteHeader(200)
 	}
@@ -224,12 +283,33 @@ func (w *response) prepare(n int) (int, error) {
 		}
 		return min(n, sniffLimit-len(w.body)), nil
 	}
-	if w.length > retainedLimit && w.length > cap(w.body) && w.cache != nil {
+	// Keep the header and body in sync even if other connections close
+	// between writes and the server switches back to local storage.
+	if w.length > cap(w.body) && w.cache != nil && (w.prefix != nil || w.cache.share(w.length)) {
+		w.growBody()
+	}
+	return n, nil
+}
+
+func (w *response) growBody() {
+	// Growth may move the body. A prefix is valid only in the same array.
+	w.prefix = nil
+	if w.length >= vectorThreshold {
 		if buf := w.cache.take(w.length); buf != nil {
 			w.body = append(buf, w.body...)
 		}
+		return
 	}
-	return n, nil
+	// Leave room for Content-Type, Content-Length and Connection. If the
+	// final headers need more space, send falls back to the ordinary join.
+	room := w.wire.Len() + 128
+	buf := w.cache.take(room + w.length)
+	if buf == nil {
+		size := min(vectorThreshold, max(w.length, 2*cap(w.body)))
+		buf = make([]byte, 0, room+size)
+	}
+	w.prefix = buf[:room]
+	w.body = append(buf[room:room], w.body...)
 }
 
 func (w *response) send(c io.Writer, closeAfter bool) bool {
@@ -239,6 +319,13 @@ func (w *response) send(c io.Writer, closeAfter bool) bool {
 	if w.failed {
 		c.Write([]byte("HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"))
 		return false
+	}
+	if w.framed != 0 {
+		if !closeAfter && !w.close {
+			n, err := c.Write(w.wire.Bytes())
+			return err == nil && n == w.wire.Len()
+		}
+		w.unframe()
 	}
 	b := w.wire.AvailableBuffer()
 	if w.sniff && len(w.body) > 0 {
@@ -270,6 +357,12 @@ func (w *response) send(c io.Writer, closeAfter bool) bool {
 		clear(parts)
 		w.parts = parts[:0]
 		ok = err == nil && n == int64(want)
+	} else if w.prefix != nil && len(w.prefix) >= w.wire.Len() {
+		// Only expose bytes filled by this response, even on a cache hit.
+		packet := w.prefix[len(w.prefix)-w.wire.Len() : len(w.prefix)+len(w.body)]
+		copy(packet, w.wire.Bytes())
+		n, err := c.Write(packet)
+		ok = err == nil && n == len(packet)
 	} else {
 		if !w.head {
 			w.wire.Write(w.body)
@@ -280,10 +373,23 @@ func (w *response) send(c io.Writer, closeAfter bool) bool {
 	if w.wire.Cap() > retainedLimit {
 		w.wire = bytes.Buffer{}
 	}
-	if cap(w.body) > retainedLimit {
-		if ok && w.cache != nil {
-			w.cache.put(w.body)
+	// A prefixed packet always returns as a whole, even if the number of
+	// connections dropped while the handler was writing.
+	if w.cache != nil && (w.prefix != nil || w.cache.share(cap(w.body))) {
+		// A response buffered before the policy changed may have left
+		// a second, joined copy on this connection.
+		if w.wire.Cap() > localBodyLimit {
+			w.wire = bytes.Buffer{}
 		}
+		storage := w.body
+		if w.prefix != nil {
+			storage = w.prefix
+		}
+		w.prefix, w.body = nil, nil
+		if ok {
+			w.cache.put(storage)
+		}
+	} else if cap(w.body) > retainedLimit {
 		w.body = nil
 	}
 	return ok && !w.close && !closeAfter

@@ -1,0 +1,110 @@
+diff --git a/src/net/http/http1_writer_test.go b/src/net/http/http1_writer_test.go
+new file mode 100644
+index 0000000..2c4a0f4
+--- /dev/null
++++ b/src/net/http/http1_writer_test.go
+@@ -0,0 +1,66 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package http_test
++
++import (
++	"io"
++	"net/http"
++	"strconv"
++	"testing"
++	"testing/synctest"
++)
++
++func TestHTTP1WriterLifecycle(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		st := newHTTP1ServerTest(t, func(w http.ResponseWriter, r *http.Request) {
++			if r.URL.Path == "/take" {
++				c, rw, err := w.(http.Hijacker).Hijack()
++				if err != nil {
++					t.Error(err)
++					return
++				}
++				defer c.Close()
++				if _, err := rw.WriteString("taken"); err != nil {
++					t.Error(err)
++				}
++				if err := rw.Flush(); err != nil {
++					t.Error(err)
++				}
++				return
++			}
++			if _, err := io.Copy(io.Discard, r.Body); err != nil {
++				t.Error(err)
++				return
++			}
++			w.Header().Set("Content-Length", strconv.Itoa(len(r.URL.Path)))
++			io.WriteString(w, r.URL.Path)
++		})
++		tc := st.dial()
++		reply := func(body string) {
++			t.Helper()
++			tc.wantResponse("HTTP/1.1 200 OK", http.Header{"Content-Length": {strconv.Itoa(len(body))}})
++			tc.wantBytes([]byte(body))
++		}
++		tc.writeMessage("GET /first HTTP/1.1", "Host: test", "", "GET /second HTTP/1.1", "Host: test", "")
++		reply("/first")
++		reply("/second")
++		tc.wantIdle()
++		tc.writeMessage("POST /next HTTP/1.1", "Host: test", "Expect: 100-continue", "Content-Length: 3", "")
++		tc.wantResponse("HTTP/1.1 100 Continue", nil)
++		tc.writeMessage("x")
++		reply("/next")
++		tc.wantIdle()
++		tc.writeMessage("GET /take HTTP/1.1", "Host: test", "")
++		tc.wantBytes([]byte("taken"))
++		tc.wantClosed()
++		tc = st.dial()
++		tc.writeMessage("GET /ready HTTP/1.1", "Host: test", "")
++		reply("/ready")
++		tc.wantIdle()
++		tc.writeMessage("GET /bad HTTP/1.1", "Host: test", "Expect: unsupported", "")
++		tc.wantResponse("HTTP/1.1 417 Expectation Failed", nil)
++		tc.wantClosed()
++	})
++}
+diff --git a/src/net/http/server.go b/src/net/http/server.go
+index 5e9da9d..0900f5a 100644
+--- a/src/net/http/server.go
++++ b/src/net/http/server.go
+@@ -2057,7 +2057,6 @@ func (c *conn) serve(ctx context.Context) {
+ 
+ 	c.r = &connReader{conn: c, rwc: c.rwc}
+ 	c.bufr = newBufioReader(c.r)
+-	c.bufw = newBufioWriterSize(checkConnErrorWriter{c}, 4<<10)
+ 
+ 	if d := c.server.readHeaderTimeout(); d > 0 {
+ 		c.rwc.SetReadDeadline(time.Now().Add(d))
+@@ -2125,6 +2124,12 @@ func (c *conn) serve(ctx context.Context) {
+ 			}
+ 		}
+ 
++		// Parse errors are written directly to rwc. Only a valid HTTP/1
++		// request needs a writer, including for an expectation failure.
++		if c.bufw == nil {
++			c.bufw = newBufioWriterSize(checkConnErrorWriter{c}, 4<<10)
++		}
++
+ 		// Expect 100 Continue support
+ 		req := w.req
+ 		if req.expectsContinue() {
+@@ -2173,6 +2178,12 @@ func (c *conn) serve(ctx context.Context) {
+ 			}
+ 			return
+ 		}
++		// finishRequest has flushed the response. Keep the writer for
++		// pipelined input, but release it before a potentially blocking Peek.
++		if c.bufr.Buffered() < 4 {
++			putBufioWriter(c.bufw)
++			c.bufw = nil
++		}
+ 		c.setState(c.rwc, StateIdle, runHooks)
+ 		c.curReq.Store(nil)
+ 

@@ -295,17 +295,23 @@ See the [observability guide](docs/observability.md) and
 
 ## Choose an HTTP server
 
-Start with `shanraq.Run` or `shanraq.RunTLS` for an application. Both
-use Go’s `net/http` server with the framework’s host checks and monitoring.
-In this checkout, [`shanraq.GetJSON`](docs/architecture.md#typed-get-routes)
-registers a lookup with either `shanraq.Mux` or `http.ServeMux`. Existing
-`shanraq.JSON` routes work alongside it.
+Use `shanraq.Run` with one `shanraq.Mux` for reads and writes. Register
+[`shanraq.GetJSON`](docs/architecture.md#typed-get-routes) for ordinary
+lookups. For fast, side-effect-free reads behind a trusted local proxy,
+[`shanraq.GetBoundedJSON`](docs/production.md#mixed-http-backend) opts
+individual routes into bounded HTTP/1.1 dispatch. The callback must bound
+its work and keep encoded responses within 1 MiB.
+
+Automatic selection requires a numeric loopback address, an explicit host
+allowlist and a directly mounted mux. Public listeners, direct TLS, ordinary
+handlers and requests carrying credentials use Go's `net/http`. Set
+`HTTP_NATIVE=0` to force the standard transport for comparison.
 
 For a bounded GET/HEAD backend behind a trusted local proxy,
 `shanraq.RunReadOnly` uses the experimental `readhttp.Server` with the
 same middleware. The optional `readhttp.PublicMux` router is designed
 for public JSON lookups. Its fast path requires a direct mount without
-middleware. All three configurations belong to the same Go module.
+middleware. All configurations belong to the same Go module.
 
 ## Test performance
 
@@ -328,6 +334,8 @@ Choose a measurement based on what you want to learn.
 | Question | Command | What to inspect |
 | --- | --- | --- |
 | How long until the first response? | `make perf-cold` | [Process startup, TCP setup, first byte and validation](docs/benchmarks/cold-start.md) |
+| How does mixed HTTP dispatch scale? | `make perf-native` | [Nine configurations at 1, 8, 32 and 128 clients in two matched GET profiles](docs/performance.md#mixed-http-transport) |
+| Can a typed lookup avoid a request copy? | `PERF_BASE=60c8bd8 make perf-lookup-pair` | [Monitored GetJSON routes, cold and warm](docs/benchmarks/typed-lookup.md) |
 | How much does a monitored request allocate? | `PERF_BASE=bfc0024 make perf-production-pair` | [Server allocations, bytes and p99 with host checks and request IDs](docs/benchmarks/production-transport.md) |
 | What happens to the slowest requests? | `make perf-extreme` | [p99.99, server CPU and missed starts under scheduled load](docs/benchmarks/extreme-tail.md) |
 

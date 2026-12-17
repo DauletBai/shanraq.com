@@ -52,7 +52,11 @@ type cold struct {
 	Launch []float64 `json:"launch_us"`
 }
 
+var profile, contract string
+
 type report struct {
+	Contract  string  `json:"contract,omitempty"`
+	Profile   string  `json:"profile,omitempty"`
 	Cold      []cold  `json:"cold"`
 	Date      string  `json:"date"`
 	Revision  string  `json:"revision"`
@@ -168,7 +172,7 @@ func round(ctx context.Context, groups []group, offset int, test, probe workload
 		first.First = append(first.First, float64(end.Sub(start))/1e3)
 		first.Launch = append(first.Launch, float64(end.Sub(launch))/1e3)
 	}
-	if err := (activeCase{"probe", "http://" + addr + probe.path, probe}).request(ctx, client); err != nil {
+	if err := (activeCase{first.Server, "http://" + addr + probe.path, probe}).request(ctx, client); err != nil {
 		return err
 	}
 	for i := range groups {
@@ -186,16 +190,41 @@ func round(ctx context.Context, groups []group, offset int, test, probe workload
 	return nil
 }
 
-func run(path string, scale, diagnostic bool) error {
+func trialOrder(n, pair, servers, routes, levels int, scale bool) (server, route int) {
+	i, j := pair/routes, pair%routes
+	if scale {
+		// Keep comparisons adjacent. Move the starting server again
+		// after each rotation of the client counts.
+		i, j = pair%servers+n/levels, pair/servers
+	}
+	return (i + n) % servers, (j + n) % routes
+}
+
+func trialPlan(scale bool) ([]int, int) {
 	workers := []int{1, 8}
 	if scale {
 		workers = append(workers, 32, 128)
+	}
+	count := rounds
+	if profile != "" {
+		// Balance every position against each of the four worker orders.
+		count = len(serverNames) * len(workers)
+	}
+	return workers, count
+}
+
+func run(path string, scale, diagnostic bool) error {
+	workers, count := trialPlan(scale)
+	if profile != "" {
+		fmt.Println("Matched HTTP profile", profile)
 	}
 	tests, probe, err := benchmarkCases()
 	if err != nil {
 		return err
 	}
 	report := report{
+		Contract:  contract,
+		Profile:   profile,
 		Framework: os.Getenv("BENCH_FRAMEWORK"),
 		Date:      time.Now().UTC().Format(time.RFC3339), Revision: os.Getenv("BENCH_REVISION"), Reference: os.Getenv("BENCH_REFERENCE"), Run: os.Getenv("GITHUB_RUN_ID"),
 		Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, CPU: os.Getenv("BENCH_CPU"),
@@ -209,16 +238,9 @@ func run(path string, scale, diagnostic bool) error {
 			}
 		}
 	}
-	for n := range rounds {
+	for n := range count {
 		for pair := range len(serverNames) * len(tests) {
-			i, j := pair/len(tests), pair%len(tests)
-			if scale {
-				// Keep comparisons adjacent and reverse the server order on
-				// the second pass through each rotation of the client counts.
-				i, j = pair%len(serverNames)+n/len(workers), pair/len(serverNames)
-			}
-			server := (i + n) % len(serverNames)
-			k := (j + n) % len(tests)
+			server, k := trialOrder(n, pair, len(serverNames), len(tests), len(workers), scale)
 			fmt.Fprintf(os.Stderr, "Round %d: %s %s\n", n+1, serverNames[server], tests[k].path)
 			slot := server*len(tests) + k
 			start := slot * len(workers)
@@ -238,6 +260,18 @@ func run(path string, scale, diagnostic bool) error {
 				if err := round(context.Background(), batches, n, tests[k], probe, &report.Cold[slot], false); err != nil {
 					return err
 				}
+			}
+		}
+	}
+	if profile != "" {
+		for _, c := range report.Cold {
+			if len(c.First) != count*coldStarts || len(c.Launch) != count*coldStarts {
+				return fmt.Errorf("incomplete cold sample for %s %s", c.Server, c.Route)
+			}
+		}
+		for _, g := range report.Groups {
+			if len(g.Runs) != count {
+				return fmt.Errorf("incomplete warm sample for %s %s at %d workers", g.Server, g.Route, g.Workers)
 			}
 		}
 	}

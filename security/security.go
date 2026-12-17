@@ -43,21 +43,24 @@ func (p Policy) Wrap(next http.Handler) http.Handler {
 		}
 	}
 	hsts := "max-age=" + strconv.FormatInt(int64(p.HSTSMaxAge/time.Second), 10)
-	return webpolicy.Handler(func(w http.ResponseWriter, r *http.Request, fields *webpolicy.Fields) {
-		h := w.Header()
-		fields.Apply(h)
+	return webpolicy.Handler(func(w http.ResponseWriter, r *http.Request, fields *webpolicy.Fields) http.Handler {
+		if fields != nil {
+			fields.Apply(w.Header())
+		}
 		if len(hosts) > 0 && !slices.ContainsFunc(hosts, func(host string) bool { return strings.EqualFold(host, r.Host) }) {
 			reject(w, http.StatusMisdirectedRequest, `{"error":"invalid_host"}`)
-			return
+			return nil
 		}
-		if p.HSTSMaxAge > 0 && r.TLS != nil && h.Get("Strict-Transport-Security") == "" {
-			h.Set("Strict-Transport-Security", hsts)
+		if p.HSTSMaxAge > 0 && r.TLS != nil {
+			if h := w.Header(); h.Get("Strict-Transport-Security") == "" {
+				h.Set("Strict-Transport-Security", hsts)
+			}
 		}
 		if !webpolicy.Allowed(r) {
 			reject(w, http.StatusForbidden, `{"error":"forbidden"}`)
-			return
+			return nil
 		}
-		next.ServeHTTP(w, r)
+		return next
 	})
 }
 

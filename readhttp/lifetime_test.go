@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"shanraq.com/internal/respond"
 	"shanraq.com/observe"
+	"shanraq.com/security"
 )
 
 func TestRetainedScopesAcrossBatches(t *testing.T) {
@@ -258,6 +260,41 @@ func TestMonitoredRequestOwnership(t *testing.T) {
 				t.Fatalf("retained request %d changed (wrapped=%v)", i, wrapped)
 			}
 		}
+	}
+}
+
+func TestMonitoredLookupErrorOwnsClone(t *testing.T) {
+	var kept *http.Request
+	wantErr := errors.New("missing")
+	route := respond.NewLookup("/items/{id}", func(context.Context, string) (string, error) {
+		return "", wantErr
+	}, func(w http.ResponseWriter, r *http.Request, err error) {
+		if err != wantErr || r.PathValue("id") != "404" || r.URL.RawQuery != "q=one" {
+			t.Error("incomplete error request")
+		}
+		kept = r
+		r.Header["Accept"][0] = "private"
+		r.URL.Path = "/changed"
+		w.WriteHeader(404)
+	})
+	mux := http.NewServeMux()
+	mux.Handle(route.Pattern, route)
+	var index respond.LookupIndex
+	index.Add(route)
+	handler := observe.New(observe.Options{}).HTTP(security.Protect(respond.LookupMux{ServeMux: mux, Index: &index}))
+	headers := learned(t)
+	match, _ := headers.scan([]byte("GET /items/404?q=one HTTP/1.1\r\n" + publicHeaders))
+	r := headers.request(match)
+	w := response{header: make(http.Header)}
+	scopes := newRequestScopes(t.Context())
+	if !scopes.serve(handler, &w, r) || kept == nil || kept == r || w.status != 404 ||
+		r.Header.Get("Accept") != "application/json" || r.URL.Path != "/items/404" {
+		t.Fatal("error handler saw transport-owned state")
+	}
+	headers.release(r)
+	if kept.URL.Path != "/changed" || kept.URL.RawQuery != "q=one" || kept.Context().Err() != context.Canceled ||
+		observe.RequestID(kept.Context()) == "" || kept.Pattern != route.Pattern {
+		t.Fatal("releasing the request changed the error handler's copy")
 	}
 }
 

@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json/v2"
 	"log/slog"
 	"net/http"
 	"os"
@@ -18,27 +19,19 @@ import (
 	"go.laravel.com/web"
 )
 
-// Construct just the selected server in each benchmark child.
-var serverNames = []string{"Shanraq", "net-http", "Chi-v5.5.0", "Gin-v1.12.0", "Echo-v5.5.0", "Fiber-v3.7.0", "Goravel-Gin-v1.18.1", "Laravel-Go-v0.3.0", "Shanraq-Read"}
-
-func targets() []target {
-	var all []target
-	for _, name := range serverNames {
-		all = append(all, adapter(name, nil))
-	}
-	return all
-}
-
-func adapter(name string, list []item) target {
+// The historical comparison keeps its original encoder defaults. The
+// matched suite requires compact JSON and exactly one nosniff field.
+// The host policy supplies that field in the monitored profile.
+func frameworkAdapter(name string, list []item, matched, monitored bool) target {
 	const route = "/items/{id}"
 	const param = "/items/:id"
 	const path = "/items"
-	index := func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, list) }
+	index := func(w http.ResponseWriter, _ *http.Request) { sendJSON(w, list, !monitored) }
 	switch name {
 	case "net-http":
 		standard := http.NewServeMux()
 		standard.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
-			writeItem(w, r.PathValue("id"))
+			sendJSON(w, item{r.PathValue("id")}, !monitored)
 		})
 		if list != nil {
 			standard.HandleFunc("GET /items", index)
@@ -46,7 +39,7 @@ func adapter(name string, list []item) target {
 		return jsonTarget(name, standard)
 	case "Chi-v5.5.0":
 		ch := chi.NewRouter()
-		ch.Get(route, func(w http.ResponseWriter, r *http.Request) { writeItem(w, chi.URLParam(r, "id")) })
+		ch.Get(route, func(w http.ResponseWriter, r *http.Request) { sendJSON(w, item{chi.URLParam(r, "id")}, !monitored) })
 
 		if list != nil {
 			ch.Get(path, index)
@@ -55,39 +48,66 @@ func adapter(name string, list []item) target {
 	case "Gin-v1.12.0":
 		gin.SetMode(gin.ReleaseMode)
 		g := gin.New()
+		headers := func(c *gin.Context) {
+			if matched {
+				c.Header("Content-Type", "application/json")
+			}
+			if !monitored {
+				c.Header("X-Content-Type-Options", "nosniff")
+			}
+		}
 		g.GET(param, func(c *gin.Context) {
-			c.Header("X-Content-Type-Options", "nosniff")
+			headers(c)
 			c.JSON(200, item{c.Param("id")})
 		})
 		if list != nil {
 			g.GET(path, func(c *gin.Context) {
-				c.Header("X-Content-Type-Options", "nosniff")
+				headers(c)
 				c.JSON(200, list)
 			})
 		}
 		return jsonTarget(name, g)
 	case "Echo-v5.5.0":
 		e := echo.New()
+		send := func(c *echo.Context, value any) error {
+			if !monitored {
+				c.Response().Header().Set("X-Content-Type-Options", "nosniff")
+			}
+			if !matched {
+				return c.JSON(200, value)
+			}
+			// Echo's streaming JSON encoder appends a newline.
+			b, err := json.Marshal(value)
+			if err != nil {
+				return err
+			}
+			return c.JSONBlob(200, b)
+		}
 		e.GET(param, func(c *echo.Context) error {
-			c.Response().Header().Set("X-Content-Type-Options", "nosniff")
-			return c.JSON(200, item{c.Param("id")})
+			return send(c, item{c.Param("id")})
 		})
 		if list != nil {
 			e.GET(path, func(c *echo.Context) error {
-				c.Response().Header().Set("X-Content-Type-Options", "nosniff")
-				return c.JSON(200, list)
+				return send(c, list)
 			})
 		}
 		return jsonTarget(name, e)
 	case "Laravel-Go-v0.3.0":
 		// Use Laravel Go's HTTP kernel and router without application services.
 		router := routing.New()
+		send := func(value any) *web.Response {
+			res := web.JSON(value)
+			if !monitored {
+				res.WithHeader("X-Content-Type-Options", "nosniff")
+			}
+			return res
+		}
 		router.Get(route, func(r *web.Request) *web.Response {
-			return web.JSON(item{r.PathValue("id")}).WithHeader("X-Content-Type-Options", "nosniff")
+			return send(item{r.PathValue("id")})
 		})
 		if list != nil {
 			router.Get(path, func(*web.Request) *web.Response {
-				return web.JSON(list).WithHeader("X-Content-Type-Options", "nosniff")
+				return send(list)
 			})
 		}
 		handler, err := router.Handler()
@@ -96,7 +116,16 @@ func adapter(name string, list []item) target {
 		}
 		cfg := laravelconfig.Default()
 		cfg.App.Env = laravelconfig.Production
-		return jsonTarget(name, &web.Kernel{Config: cfg, Handler: handler, Logger: slog.New(slog.DiscardHandler)})
+		kernel := &web.Kernel{Config: cfg, Handler: handler, Logger: slog.New(slog.DiscardHandler)}
+		if matched {
+			// Kernel always issues an ID. Forward the ID just generated
+			// by the common policy so it does not create a second one.
+			return jsonTarget(name, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				r.Header.Set(web.RequestIDHeader, w.Header().Get(web.RequestIDHeader))
+				kernel.ServeHTTP(w, r)
+			}))
+		}
+		return jsonTarget(name, kernel)
 	case "Goravel-Gin-v1.18.1":
 		gin.SetMode(gin.ReleaseMode)
 		// Use Goravel's HTTP pipeline without application-specific services.
@@ -112,12 +141,22 @@ func adapter(name string, list []item) target {
 			panic(err)
 		}
 		gr.SetGlobalMiddleware(nil)
+		headers := func(c gh.Context) gh.ContextResponse {
+			res := c.Response()
+			if matched {
+				res.Header("Content-Type", "application/json")
+			}
+			if !monitored {
+				res.Header("X-Content-Type-Options", "nosniff")
+			}
+			return res
+		}
 		gr.Get(route, func(c gh.Context) gh.Response {
-			return c.Response().Header("X-Content-Type-Options", "nosniff").Json(200, item{c.Request().Route("id")})
+			return headers(c).Json(200, item{c.Request().Route("id")})
 		})
 		if list != nil {
 			gr.Get(path, func(c gh.Context) gh.Response {
-				return c.Response().Header("X-Content-Type-Options", "nosniff").Json(200, list)
+				return headers(c).Json(200, list)
 			})
 		}
 		return jsonTarget(name, gr)

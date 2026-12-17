@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"shanraq.com/internal/respond"
+	"shanraq.com/internal/webpolicy"
 )
 
 // Writers are valid only until ServeHTTP returns. Neither requests nor
@@ -19,18 +20,29 @@ var responsePool = sync.Pool{New: func() any { return new(response) }}
 // Used only when the transport cannot read directly from the source.
 var copyBuffers = sync.Pool{New: func() any { return new([32 << 10]byte) }}
 
+func (w *response) reset() {
+	// Retain only the decimal length and unissued random IDs. Both are
+	// immutable and independent of request, writer and application data.
+	*w = response{lastSize: w.lastSize, lastLength: w.lastLength, batch: w.batch, unusedIDs: w.unusedIDs}
+}
+
 func (w *response) release() {
-	*w = response{}
+	w.reset()
 	responsePool.Put(w)
 }
 
 type response struct {
 	http.ResponseWriter
-	meta     *requestMeta
-	status   int
-	bytes    int64
-	hijacked bool
-	http11   bool
+	meta       *requestMeta
+	policy     *webpolicy.BufferedHeaders
+	status     int
+	bytes      int64
+	lastSize   int
+	lastLength string
+	batch      idReserve
+	unusedIDs  string
+	hijacked   bool
+	http11     bool
 }
 
 func (w *response) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -38,32 +50,46 @@ func (w *response) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // Commit through the recorder so status and byte counts reflect what
 // the transport accepted. Later writes must not mutate committed headers.
 func (w *response) WriteBuffered(status int, media respond.MediaType, body []byte) bool {
-	if w.meta == nil || w.status != 0 || w.hijacked {
+	if w.status != 0 || w.hijacked {
+		return false
+	}
+	if p := w.policy; p != nil && p.RequestID != "" && media.Direct() {
+		p.Media = string(media)
+		w.WriteHeader(status)
+		_, _ = w.Write(body[:len(body):len(body)])
+		return true
+	}
+	if w.meta == nil {
 		return false
 	}
 	meta := w.meta
 	w.meta = nil
-	// At 8 KiB the default HTTP/1.1 writer needs another write to end
-	// a chunked reply. Only frame a complete response on net/http.
-	if len(body) >= 8<<10 && status == http.StatusOK && w.http11 && meta.info.Value(http.ServerContextKey) != nil {
-		setBufferedLength(w.Header(), len(body))
+	// At 8 KiB a chunked HTTP/1.1 reply needs a final write. Limit this
+	// to complete OK, Created and Accepted responses on net/http.
+	var length string
+	if len(body) >= 8<<10 && status >= http.StatusOK && status <= http.StatusAccepted &&
+		w.http11 && meta.info.Value(http.ServerContextKey) != nil && canSetLength(w.Header()) {
+		if w.lastSize != len(body) {
+			w.lastSize, w.lastLength = len(body), strconv.Itoa(len(body))
+		}
+		length = w.lastLength
 	}
-	meta.fields.Commit(w, status, string(media), body)
+	meta.fields.Commit(w, status, string(media), body, length)
 	return true
 }
 
 // Honor middleware framing, including a nil header that suppresses a
 // default. A transforming writer must control the length of its own output.
-func setBufferedLength(h http.Header, size int) {
+func canSetLength(h http.Header) bool {
 	for name := range h {
 		if strings.EqualFold(name, "Content-Length") || strings.EqualFold(name, "Transfer-Encoding") ||
 			strings.EqualFold(name, "Content-Encoding") || strings.EqualFold(name, "Content-Range") ||
 			strings.EqualFold(name, "Trailer") || strings.HasPrefix(name, http.TrailerPrefix) ||
 			strings.EqualFold(name, "Upgrade") {
-			return
+			return false
 		}
 	}
-	h.Set("Content-Length", strconv.Itoa(size))
+	return true
 }
 
 func (w *response) WriteHeader(code int) {

@@ -12,6 +12,7 @@ import (
 
 	"shanraq.com"
 	"shanraq.com/observe"
+	"shanraq.com/security"
 )
 
 func TestBufferedFraming(t *testing.T) {
@@ -25,7 +26,13 @@ func TestBufferedFraming(t *testing.T) {
 	}{
 		{"threshold", "GET", 1, 1, 200, size, "8192"},
 		{"below", "GET", 1, 1, 200, size - 1, ""},
-		{"other status", "GET", 1, 1, 201, size, ""},
+		{"created", "POST", 1, 1, 201, size, "8192"},
+		{"accepted", "POST", 1, 1, 202, size, "8192"},
+		{"created small", "POST", 1, 1, 201, size - 1, ""},
+		{"accepted multiplexed", "POST", 2, 0, 202, size, ""},
+		{"other status", "GET", 1, 1, 203, size, ""},
+		{"partial", "GET", 1, 1, 206, size, ""},
+		{"failed", "GET", 1, 1, 422, size, ""},
 		{"connect", "CONNECT", 1, 1, 200, size, ""},
 		{"old protocol", "GET", 1, 0, 200, size, ""},
 		{"multiplexed", "GET", 2, 0, 200, size, ""},
@@ -61,6 +68,73 @@ func TestBufferedFraming(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
 	if w.Header().Get("Content-Length") != "" {
 		t.Fatal("framed a custom transport")
+	}
+}
+
+func TestBufferedLengthIsolation(t *testing.T) {
+	server := context.WithValue(t.Context(), http.ServerContextKey, new(http.Server))
+	m := observe.New(observe.Options{})
+	var previous http.Header
+	var previousSize string
+	for i, n := range []int{8192, 8192, 16385, 8192, 32768, 32768} {
+		w := httptest.NewRecorder()
+		if i%2 != 0 {
+			w.Header()["X-Content-Type-Options"] = []string{"other", "extra"}
+		}
+		payload := strings.Repeat("a", n-2)
+		h := shanraq.JSON(200+i%3, func(*http.Request) (string, error) { return payload, nil })
+		m.HTTP(security.Protect(h)).ServeHTTP(w, httptest.NewRequestWithContext(server, "GET", "/", nil))
+		actual := w.Header()
+		if w.Body.Len() != n || actual.Get("Content-Length") != strconv.Itoa(n) ||
+			actual.Get("Content-Type") != "application/json" || actual.Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatalf("size %d, headers %v", n, actual)
+		}
+		for _, key := range []string{"Content-Type", "Content-Length", "X-Content-Type-Options"} {
+			if v := actual[key]; len(v) != 1 || cap(v) != 1 {
+				t.Fatalf("unexpected %s storage", key)
+			}
+		}
+		actual["Content-Type"][0] = "changed"
+		actual["X-Content-Type-Options"][0] = "changed"
+		if actual.Get("Content-Length") != strconv.Itoa(n) ||
+			previous != nil && previous.Get("Content-Length") != previousSize {
+			t.Fatal("header values overlap")
+		}
+		previous, previousSize = actual, strconv.Itoa(n)
+	}
+}
+
+func TestBufferedPostKeepAlive(t *testing.T) {
+	payload := strings.Repeat("К", 8192)
+	want := `"` + payload + `"`
+	mux := http.NewServeMux()
+	peers := make(chan string, 1)
+	for _, status := range []int{http.StatusCreated, http.StatusAccepted} {
+		mux.Handle("POST /"+strconv.Itoa(status), shanraq.JSON(status, func(r *http.Request) (string, error) {
+			peers <- r.RemoteAddr
+			_, err := io.Copy(io.Discard, r.Body)
+			return payload, err
+		}))
+	}
+	s := httptest.NewServer(observe.New(observe.Options{}).HTTP(mux))
+	defer s.Close()
+	var peer string
+	for _, code := range []int{201, 202, 201} {
+		res, err := s.Client().Post(s.URL+"/"+strconv.Itoa(code), "application/json", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || res.StatusCode != code || string(body) != want || res.Close ||
+			res.ContentLength != int64(len(want)) || len(res.TransferEncoding) != 0 {
+			t.Fatalf("status %d: length %d, transfer %v, read %v", res.StatusCode, res.ContentLength, res.TransferEncoding, err)
+		}
+		addr := <-peers
+		if peer != "" && peer != addr {
+			t.Fatalf("POST connection changed from %s to %s", peer, addr)
+		}
+		peer = addr
 	}
 }
 

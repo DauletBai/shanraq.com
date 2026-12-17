@@ -326,3 +326,45 @@ func TestMonitoredPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestStaticRevalidation(t *testing.T) {
+	const url = "/brand/shanraq.svg"
+	h := security.Protect(security.Static(assets.Public))
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, httptest.NewRequest("GET", url, nil))
+	tag := first.Header().Get("ETag")
+	csp := first.Header().Get("Content-Security-Policy")
+	if tag == "" || !strings.Contains(csp, "sandbox") {
+		t.Fatal(first.Header())
+	}
+	for _, tc := range []struct {
+		method, match, encoding, override string
+		status                            int
+	}{
+		{"GET", "", "", "", 304},
+		{"HEAD", "", "", "", 304},
+		{"GET", `"stale"`, "", "", 412},
+		{"GET", "", "gzip", "", 200},
+		{"GET", "", "", `"other"`, 200},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(tc.method, url, nil)
+		r.Header.Set("If-None-Match", tag)
+		if tc.match != "" {
+			r.Header.Set("If-Match", tc.match)
+		}
+		if tc.encoding != "" {
+			w.Header().Set("Content-Encoding", tc.encoding)
+		}
+		if tc.override != "" {
+			w.Header().Set("ETag", tc.override)
+		}
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status || w.Header().Get("Content-Security-Policy") != csp {
+			t.Errorf("%+v: %d %v", tc, w.Code, w.Header())
+		}
+		if w.Code == 304 && (w.Body.Len() != 0 || w.Header().Get("ETag") != tag) {
+			t.Errorf("invalid revalidation response %v", w.Header())
+		}
+	}
+}

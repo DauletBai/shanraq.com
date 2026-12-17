@@ -56,6 +56,32 @@ func TestPublicHeaderIsolation(t *testing.T) {
 	}
 }
 
+func TestSpareRequestDropsTarget(t *testing.T) {
+	h := learned(t)
+	parse := func(target string) *http.Request {
+		t.Helper()
+		r, err := h.read(bufio.NewReader(strings.NewReader("GET " + target + " HTTP/1.1\r\n" + publicHeaders)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	for _, target := range []string{"/first?token=private", "/empty?"} {
+		r := parse(target)
+		h.release(r)
+		if r.RequestURI != "" || r.URL.String() != "" {
+			t.Fatal("idle connection kept a request target")
+		}
+		if escaped := parse("/a%2Fb"); escaped == r || escaped.URL.Path != "/a/b" {
+			t.Fatal("escaped request skipped normal decoding")
+		}
+		next := parse("/next")
+		if next != r || h.spare != nil || next.URL.String() != "/next" || next.RequestURI != "/next" {
+			t.Fatal("unexpected target or ownership on reuse")
+		}
+	}
+}
+
 func TestSkipPrivateOrAmbiguousHeaders(t *testing.T) {
 	for _, extra := range []string{"Cookie: id=123", "Authorization: Bearer test", "X-Tenant: test", "Accept: one\r\nAccept: two", "Connection: close", "Accept: " + strings.Repeat("x", 1025)} {
 		var h headerBlock

@@ -7,6 +7,25 @@ multiple runs before attributing changes to a specific optimization.
 Run `PERF_BASE=<commit> make perf-production-pair` to compare
 [server allocations and latency with the production middleware](benchmarks/production-transport.md).
 The default server and the loopback-only read backend are measured separately.
+Use `PERF_BASE=<commit> make perf-lookup-pair` for the same checks on
+[typed GetJSON endpoints](benchmarks/typed-lookup.md) in both builds.
+Use `PERF_BASE=<commit> make perf-mixed-pair` for a
+[mixed router](benchmarks/typed-lookup.md#mixed-routers). Compare the two
+typed endpoints and an ordinary `GET /other/42` separately on each server.
+The POST route is registered but receives no traffic.
+
+Use the [mixed HTTP transport benchmark](#mixed-http-transport) for a local
+comparison with cold connections, keep-alive and cookie-bearing requests. For
+isolated standard library experiments, see the
+[Go standard library drafts](../contrib/go/README.md).
+The [request memory experiment](../contrib/go/README.md#request-memory)
+measures allocations during parsing and live heap on idle connections separately.
+The [response header comparison](../contrib/go/README.md#http1-response-header-snapshots)
+keeps the Shanraq code identical and measures server allocations separately.
+
+For public HTML and embedded assets, see [conditional responses](benchmarks/response-pipeline.md).
+Run `go test -run '^$' -bench '^BenchmarkSiteHandler$' -benchmem -cpu=2 ./cmd/site`
+to measure the monitored handler with and without an ETag match.
 
 Run `make perf-cold` to separate [route setup, first response and warm throughput](benchmarks/cold-start.md).
 The diagnostic adds fresh processes for connection and first-byte timing.
@@ -22,8 +41,10 @@ for a 64 KiB JSON string on the monitored default server. Inspect missed
 starts and scheduled latency alongside round-trip times.
 
 Run `make perf-network-io` to measure [HTTP/1.1 writes and latency](benchmarks/network-io.md)
-for buffered responses. Use `make perf-network-trace` to inspect syscall
-entries separately on a supported Unix toolchain.
+for buffered responses, including 201 and 202. Use `make perf-network-trace`
+to separate reads, writes and vectored writes on unwrapped TCP connections
+for both transports. The optional [Go experiment](../contrib/go/README.md#http1-vectored-writes)
+uses a temporary overlay.
 
 Run `make perf-profile-http` to collect [CPU and allocation profiles](benchmarks/profile-http.md)
 for a monitored JSON handler and a loopback HTTP server.
@@ -49,6 +70,112 @@ The [HTTP/1.1 pipeline benchmark](benchmarks/pipeline.md) compares direct
 and batched writes at 1, 32 and 128 clients. Run `make perf-pipeline`
 with the standard library or `make perf-pipeline-fiber` to include Fiber
 in a disposable comparison module.
+
+## Mixed HTTP transport
+
+Run `make perf-native-check` for untimed HTTP contract tests. Run
+`make perf-native` for the checks and both measured profiles over loopback
+TCP. The matched suite has nine entries in one binary. Echo, Gin, Fiber,
+Chi, Goravel with Gin, Laravel Go, net/http, **Shanraq (net/http)** and
+**Shanraq** each serve the same single item and the same 20-item list.
+The two Shanraq rows run identical `GetBoundedJSON` handlers. The first
+is a control with `StandardHTTP` forced. The second uses automatic route
+selection on a numeric loopback listener with a host allowlist. The
+[route contract](production.md#mixed-http-backend) matters when comparing
+these results with public listeners. The preflight checks initial dispatch
+and verifies that changing the host transfers the connection to Go.
+
+| Profile | Work on each server | Local report |
+| --- | --- | --- |
+| Basic | Route the GET, serialize JSON, set `nosniff` and generate a fresh request ID | `bin/perf/matched-basic.json` |
+| Monitored | Also check the host allowlist, send the full six-field browser policy and record application metrics | `bin/perf/matched-monitored.json` |
+
+Compare rows within one profile, route and worker count. The
+[adapters](../scripts/perf/frameworks.go.tmpl) use the pinned routers and
+encode every response on demand. Echo sends JSON v2 bytes with `JSONBlob`
+to avoid a trailing newline. Gin and Goravel specify the JSON media type
+explicitly. Laravel Go's kernel always supplies a request ID. The adapter
+forwards the fresh ID from the shared generator to the kernel so it can
+reuse it. The basic profile has no application metrics or host policy.
+
+The monitored net/http handlers share Shanraq's production policy and
+monitor. Fiber uses [native middleware](../scripts/perf/native.go.tmpl)
+with the same ID generator, duration histogram, status, byte and in-flight
+counters through the `shanraq_perf` build tag. Every basic adapter takes one
+ID at a time from the shared generator. All monitored adapters, including
+Fiber, reserve IDs in the same sequence of up to 1, 8 and 32 per refill.
+Every request receives one fresh ID. All use the same read,
+write and idle timeout settings where supported. The bounded path
+uses its own connection deadline. Internal parsing, router, kernel and
+serialization costs are part of each result. The checks cover these GETs
+only. They do not certify equivalent handling of writes, TLS or other inputs.
+
+The [preflight](../scripts/perf/native_test.go.tmpl) checks the full roster,
+transport selection, two item IDs, the list, allowed and rejected hosts,
+ID rotation and every monitored server's totals. The same client validates
+each measured response for HTTP/1.1, status, persistence, exact JSON bytes,
+content length, media type, ID format and header set. A mismatch stops the
+run. On macOS the script checks AC power and Low Power Mode at profile
+boundaries. It replaces the local reports only after both profiles finish.
+
+A client and a single server run in separate processes with
+`GOMAXPROCS=2` each. Each route gets 36 fresh starts per server per
+profile. Cold timings cover the first response with and without process
+startup. After a second ID probe, each warm batch shares 500 warmup and
+10,000 timed requests across 1, 8, 32 or 128 workers. For each route,
+every server occupies each position once with each worker count first.
+Compare the median across **all 36 rounds**, alongside minimum, maximum,
+median absolute deviation, p50, p95, p99 and server memory per request.
+Client scheduling and validation contribute to elapsed time.
+
+The JSON identifies this contract as `matched-get-id-v3` and includes
+each round and a `-dirty` revision for a modified checkout. Inspect
+`bin/perf/matched-modules.txt` for versions. Keep local diagnostics
+separate from published results. Earlier three-server `native-basic.json`
+omitted IDs. The older `native.json` mixed monitored Shanraq with basic
+Fiber. Neither is a baseline for ranking the nine configurations.
+
+Compare the same typed lookup, host checks, request IDs and metrics across
+Go's standard server, the read-only server and the experimental
+[mixed backend](production.md#mixed-http-backend). The benchmark calls these
+configurations `Standard`, `Read` and `Native`. The TCP numbers include
+client work, including validation of the response body and headers.
+
+```sh
+go test -run '^$' -bench '^BenchmarkTypedProductionHTTP$/.*/^Cold$' -benchtime=100x -count=5 -cpu=4 -benchmem ./cmd/perf
+go test -run '^$' -bench '^BenchmarkTypedProductionHTTP$/.*/^Warm' -benchtime=800ms -count=5 -cpu=4 -benchmem ./cmd/perf
+go test -run '^$' -bench '^Benchmark(Monitored|Native)LookupLifecycle$' -benchmem ./readhttp
+go test -run '^$' -bench '^BenchmarkNativeConcurrent$' -benchmem -cpu=2,4,8 -count=5 ./readhttp
+go test -run '^$' -bench '^BenchmarkResponseDelivery$' -benchmem -count=5 ./readhttp
+make perf-allocations
+```
+
+* `Cold` creates the routes, listener, server and client connection, checks
+  one response and closes the server in each iteration.
+* `Warm` reuses a connection per worker with a stable public header block.
+  `WarmCookie` sends a cookie on every request. On the mixed backend this
+  exercises the handoff on each connection's first request and standard
+  HTTP processing thereafter.
+* The lifecycle benchmarks replay alternating IDs through the server loop
+  without TCP or a client. The allocation check includes the first request
+  in each group of 1,024. The average budgets are 2.14 allocations per
+  monitored native wildcard lookup and 2.15 for a bare ServeMux without
+  middleware. A separate monitored `/catalog` test allows 0.13 allocations
+  per request. It alternates the returned values on the same path and
+  checks every response. These budgets describe allocations in the replay,
+  not bytes on the wire or TCP throughput.
+  The bare memory fixture has no ID layer and differs from the TCP basic profile.
+* `BenchmarkResponseDelivery` times HTTP framing and transfer to an
+  in-memory sink at 11 bytes, 232 bytes and 4 KiB. It excludes JSON
+  encoding, sockets and the HTTP client.
+* `BenchmarkNativeConcurrent` replays one independent connection per
+  worker against a shared router and monitor. It checks each reply in
+  memory. Compare its cost per operation separately from TCP throughput,
+  which also depends on client capacity and socket scheduling.
+
+Run on an otherwise idle machine. Compare the median and spread of all
+samples per scenario. Check actual traffic with your proxy before rollout,
+since a single additional header can change the transport for a connection.
 
 ## Run a load test
 
@@ -77,6 +204,8 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-fiber` | Compare both Shanraq server configurations and Fiber in separate processes | `fiber.json`, `fiber-modules.txt` |
 | `make perf-cold` | Measure JSON route construction and trace fresh HTTP connections separately | `cold.json`, `fiber-modules.txt` |
 | `make perf-production` | Measure cold and warm TCP requests with the host policy and monitor enabled | Console |
+| `make perf-lookup-pair` | Compare monitored GetJSON routes on both transports | `lookup-pair.json` |
+| `make perf-mixed-pair` | Compare typed and ordinary GETs on mixed routers | `mixed-pair.json` |
 | `make perf-production-pair` | Compare two revisions on both monitored transports in separate processes | `production-pair.json` |
 | `make perf-routing` | Compare two revisions with the same generated routes and HTTP middleware | `routing.json` |
 | `make perf-scale` | Compare two revisions at 1, 8, 32 and 128 concurrent HTTP clients | `scale.json` |
@@ -87,8 +216,8 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-postgres-scale` | Measure fresh pool connections, concurrent reads and committed writes | `postgres-scale.json` |
 | `make perf-postgres` | Exercise generated HTTP handlers against a temporary PostgreSQL database | `postgres.json` |
 | `make perf-profile` | Profile the four server handlers in isolation | CPU and memory profiles, binary and text summaries |
-| `make perf-network-io` | Count connection operations and time 16 and 64 KiB responses | Console |
-| `make perf-network-trace` | Count server read and write syscall entries in Go traces | `network-trace/` and console |
+| `make perf-network-io` | Check TCP responses, then time first and warm exchanges at 16 KiB and concurrent transfers at 16 and 64 KiB | Console |
+| `make perf-network-trace` | Count server read, write and writev entries in unwrapped TCP traces | `network-trace/` and console |
 | `make perf-profile-http` | Separate monitored lookup costs from TCP server stacks | `http-profile/` profiles and summaries |
 
 Use the same workload settings for local baseline and candidate runs.
@@ -463,10 +592,11 @@ question mark separates the raw query. A trailing empty query preserves
 `ForceQuery`. Other paths, including percent escapes and Unicode, still go
 through `url.ParseRequestURI`.
 
-Handlers own their request, URL, header map and value slices. The server
-never pools these objects across requests. Changed, incomplete, authenticated
-or cookie-bearing requests go through the standard parser. Measure these
-workloads separately.
+Handlers own every request, URL, header map and value slice they receive.
+The [monitored lookup](#monitored-lookup-allocations) path can reuse internal
+storage only when none of these objects reached user code. Changed, incomplete,
+authenticated or cookie-bearing requests go through the standard parser.
+Measure these workloads separately.
 
 Use this experimental server only on a trusted host behind a local proxy
 that terminates TLS, validates HTTP framing, strips hop-by-hop headers and
@@ -497,6 +627,97 @@ and connection close. Requests outside the supported protocol receive a
 400 or a closed connection. Use `net/http.Server` for uploads, streams,
 upgrades, trailers, HTTP/2 and public listeners.
 
+### Monitored lookup allocations
+
+Both servers use the typed route index to skip speculative ServeMux
+lookups for missing paths. Go still confirms each candidate, including
+host-specific routes, explicit HEAD routes and more specific patterns.
+Redirects, 404s and method errors stay with ServeMux.
+
+On the experimental loopback server, a direct Shanraq monitor may return
+one internal request to the same connection after a `GetJSON` lookup.
+This trades one retained request per eligible connection for fewer
+allocations on repeated requests. The URL and request target are cleared
+before the idle wait. Each request still gets a new ID and cancellation scope.
+Only simple paths with an exact match to the learned public headers qualify.
+The callback receives the context and an immutable string. An error handler
+receives a separate clone. Ordinary handlers and outer middleware keep
+ownership of the requests they saw, even after returning.
+
+Run the allocation checks and the two local benchmarks from the repository root.
+The first benchmark replays alternating IDs through the connection loop without
+socket calls. The second isolates routing and middleware on the default path.
+
+```sh
+make perf-allocations
+go test -run '^$' -bench '^BenchmarkMonitoredLookupLifecycle$' -benchmem -cpu=2 -count=8 -benchtime=200ms ./readhttp
+go test -run '^$' -bench '^Benchmark(UnifiedHandler|LookupFallback)$' -benchmem -cpu=2 -count=8 -benchtime=125ms ./cmd/perf
+```
+
+Request reuse check, before deferred headers, 17 December 2026, Go 1.27.5, darwin/arm64,
+Apple M2, `GOMAXPROCS=2`. The paired TCP harness compared the working
+tree before and after these changes. Each build ran eight rounds with
+rotating order, separate client and server processes, 500 warmup requests
+and 10,000 measured requests per round. The table reports median server
+allocations with eight clients. Retained heap and process RSS are separate
+measurements.
+
+| Server | GET route | Bytes per request, before → after | Allocations per request, before → after |
+| --- | --- | ---: | ---: |
+| Default | `/items/42` | 2,559 → 2,559 | 20.04 → 20.05 |
+| Default | `/items` | 2,543 → 2,543 | 19.05 → 19.05 |
+| Default | `/other/42` | 2,879 → 2,879 | 21.05 → 21.05 |
+| Experimental | `/items/42` | 1,141 → 261 | 6.07 → 3.07 |
+| Experimental | `/items` | 1,117 → 237 | 5.07 → 2.06 |
+| Experimental | `/other/42` | 1,141 → 1,141 | 6.07 → 6.07 |
+
+The ordinary `/other/42` handler receives the full request. The two typed
+routes each saved about 880 bytes per warm request on the loopback server.
+The first request on a connection still uses the full parser. One list
+round had a p99 spike. A separate 16-pair list run did not reproduce it
+and measured 1,117 → 237 bytes and 5.07 → 2.07 allocations per request.
+Run
+`PERF_BASE=<baseline-commit> make perf-mixed-pair` for a committed baseline.
+
+In the separate handler benchmark with only `GET /items/{id}` registered,
+the default server's missing-path case fell from 23 to 14 allocations.
+An extra trailing slash fell from 19 to 12 and a redirect from 19 to 13.
+The successful typed handler stayed at two allocations. These counts
+exclude HTTP parsing and the client. Neither test establishes a sustained
+throughput improvement.
+
+### Deferred response headers
+
+The loopback transport stores a fresh request ID and a known media type
+in dedicated response fields. With the built-in monitor and security
+policy directly attached, buffered JSON and HTML can use the prebuilt
+browser policy bytes. The host and origin checks still run for every
+request. The connection clears the fields before reading the next request.
+This path does not cache response bodies or reuse a caller's context.
+
+Calling `Header()` materializes a mutable map on demand, including the
+defaults and ID. Middleware can inspect, replace or delete them. Changes
+after the response commits leave the serialized header block intact.
+Unrecognized media types use the general serializer. The standard server
+continues to use Go's response writer and header map.
+
+In a follow-up with the same mixed router, the loopback server allocated
+about 144 fewer bytes per response. The table shows median server bytes
+per request across eight rounds at eight clients, with 500 warmup and
+10,000 verified requests per round. The client ran in a separate process.
+
+| Route | Before | Deferred headers | Allocations per request after |
+| --- | ---: | ---: | ---: |
+| Typed `GET /items/42` | 261 B | 117 B | 3.06 |
+| Typed `GET /items` | 237 B | 93 B | 2.06 |
+| Ordinary `GET /other/42` | 1,141 B | 997 B | 6.07 |
+
+The alternating-ID replay without sockets fell from 260 to 116 B per
+request. Allocation counts stayed roughly constant. The independent
+framework comparison mounts bare routes and skips the production policy.
+Use `make perf-mixed-pair` for the monitored paths and the
+[framing benchmark](benchmarks/network-io.md) for large responses.
+
 ## Production HTTP engine
 
 Run `make perf-production` from the checkout. Both servers handle
@@ -512,8 +733,8 @@ request ID. It shares the process and CPU budget with the server.
   One request is outstanding per worker. The one-second Go benchmark
   includes initial connection setup amortized over the batch.
   **WarmCookie** adds a cookie to force full parsing on every request.
-- **PolicyHeaders** isolates response header serialization with reusable
-  storage. Read checks every default field, the two supported content types
+- **PolicyHeaders** isolates serialization of an existing mutable header
+  map. Read checks every default field, the two supported content types
   and the request ID before reusing fixed HTTP/1.1 bytes. It writes the
   current ID on every response. Extra, repeated or changed headers fall
   back to Go's standard header writer.
@@ -729,8 +950,8 @@ compare the engines under varying machine load.
 
 Read validates the first request before learning a canonical public header
 block. A byte-for-byte match on the same connection reuses that admission
-decision for those fields. The scanner still checks each request line and
-builds a fresh request. Changed headers, credentials and partial input go
+decision for those fields. The scanner still checks each request line.
+Changed headers, credentials and partial input go
 through the full parser and admission checks. The standard server and
 application middleware are unchanged.
 
@@ -868,13 +1089,13 @@ not establish a sustained throughput lead.
 
 ## Stage XIII high concurrency and tail latency
 
-Read now keeps up to 16 cleared body buffers with a combined idle capacity
-of 4 MiB per server. This applies to buffers larger than 64 KiB and up to
-1 MiB. Active bodies and smaller per-connection buffers are separate.
-The server picks the smallest sufficient buffer. If the lock is busy, it
-skips reuse. No handler can borrow another response's bytes. Completed
-writes release the storage and shutdown drops idle buffers after draining.
-The engine still runs the handler and writes every response.
+Read keeps up to 16 cleared body buffers with a combined idle capacity
+of 4 MiB per server. The measurements below used this cache for buffers
+larger than 64 KiB and up to 1 MiB. The current
+[connection policy](#http1-connection-buffers) also shares medium buffers
+when more than 16 connections are open. Active bodies and local buffers
+are separate. If the cache lock is busy, the server skips reuse. Shutdown
+drops idle buffers after draining. The engine still runs every handler.
 
 The [optional route limit](production.md#limit-expensive-handlers) is off
 in every comparison below. All measurements used Go 1.27.5 on Apple M2,
@@ -1046,14 +1267,68 @@ does not cap process RSS. Compare the warmup live heap with measured samples,
 GC cycles, cumulative pauses, missed starts and p99 together. A smaller live
 heap can also cause more frequent collections at the default GC target.
 
-The experimental Read server releases connection buffers larger than 8 KiB
+The experimental Read server trims remaining local buffers larger than 8 KiB
 after 32 consecutive responses with both body length and wire buffer usage
 at most 4 KiB. Larger responses restart the count. This lets alternating
 workloads reuse their buffers. The check runs at response completion, so
-fully idle sockets do not advance the count. The existing 64 KiB retention
-limit and bounded shared cache for large responses still apply.
+fully idle sockets do not advance the count. The
+[shared cache](#http1-connection-buffers) has separate limits.
 See the [local burst measurements](benchmarks/gc-burst.md) for the live
 heap, GC pauses and latency with and without a soft memory limit.
+
+### HTTP/1 connection buffers
+
+With up to 16 open connections, the experimental `readhttp` server can
+reuse body buffers up to 64 KiB on each connection. Above 16 connections,
+it shares buffers larger than 8 KiB through the same 16-slot cache used for
+large responses. This takes effect as connections write responses. Opening
+another socket does not scan or reclaim buffers on already idle connections.
+
+On a cache hit, the server takes the smallest sufficient buffer up to twice
+the requested capacity. A growing medium body can reserve space for headers
+in the same array to avoid a second body copy. At 32 KiB, direct TCP writes
+can send headers and body separately in one vector. Only complete writes
+return storage to the cache, which clears it before reuse.
+
+Run this diagnostic alone with the installed Go toolchain.
+
+```sh
+SHANRAQ_CONNECTION_BUFFERS=1 go test -v -run '^TestConnectionBuffers$' -cpu=2 -count=8 ./cmd/perf
+```
+
+The test opens 96 loopback sockets, measures the heap before any requests,
+then verifies one first response and 12 warm responses per socket. It measures
+the idle heap and verifies one more response on each connection. Both samples
+follow a 100 ms pause and two forced garbage collections. Values are changes
+in process-wide `HeapAlloc` since before dialing. They include client and
+server allocations and exclude stacks and preallocated payload buffers.
+First-response latency excludes the TCP handshake. Forced collections can
+empty pools, so use a separate sustained-load test for service latency.
+
+To compare two versions of `readhttp`, use the same diagnostic in both
+checkouts. To test just the [Go writer patch](../contrib/go/README.md#http1-connection-buffers),
+use the overlay script in one checkout.
+
+Local memory check on 17 December 2026, Apple M2, darwin/arm64, Go 1.27.5,
+`GOMAXPROCS=2`. The table shows median idle heap deltas across eight paired
+runs with alternating build order. The first three rows compare the previous
+and adaptive `readhttp` policies. The last three compare stock Go with the
+writer overlay on the standard server. The overlay is outside Shanraq builds.
+
+| Server | Response | Before (KiB) | After (KiB) | Change |
+| --- | ---: | ---: | ---: | ---: |
+| Experimental | 128 B | 1,006 | 1,007 | +0.1% |
+| Experimental | 24 KiB | 5,825 | 1,084 | −81.4% |
+| Experimental | 48 KiB | 5,608 | 1,217 | −78.3% |
+| Standard with local Go experiment | 128 B | 1,447 | 1,066 | −26.3% |
+| Standard with local Go experiment | 24 KiB | 1,333 | 939 | −29.6% |
+| Standard with local Go experiment | 48 KiB | 1,329 | 939 | −29.3% |
+
+Before the first request, the writer overlay saved about 4 KiB per socket.
+The experimental server's gains came after serving medium responses. Small
+responses were effectively unchanged. These figures measure retained heap
+in the diagnostic. Throughput varied across runs and the writer overlay
+increased warm p99 for 48 KiB responses in this series.
 
 ### Reading a soak report
 
@@ -2304,8 +2579,10 @@ The socket, HTTP parser and server response framing are outside this test.
 | Monitor with JSON logging | 8 → 6 | 672 → 624 |
 
 The monitor resets and pools its temporary response recorder after the
-handler and logging finish. The request ID and its mutable response header
-slot share an allocation. Changing that slot leaves the context ID intact.
+handler and logging finish. The standard server stores the request ID and
+its mutable response header slot in one allocation. The loopback server
+can [defer the mutable fields](#deferred-response-headers). In both cases
+changing the header leaves the context ID intact.
 The independent server comparison runs without this middleware.
 The [current handler budgets](benchmarks/profile-http.md) include storage
 for response headers and adjacent security policy fields alongside the
@@ -2322,7 +2599,7 @@ The monitored string test checks for zero allocations per write after
 warmup for a 32 KiB GET and a 1 MiB HEAD representation. It isolates
 the handler and response writer from request parsing and network I/O.
 
-The same target checks a warmed `view.StaticHTML` response (two allocations)
+The same target checks a warmed `view.StaticHTML` response (one allocation)
 and a 64 KiB bounded copy through `Monitor.Measure` (three allocations).
 The monitor delegates to the transport's `io.ReaderFrom` when available.
 Otherwise it reuses a cleared 32 KiB scratch buffer for streamed copies,

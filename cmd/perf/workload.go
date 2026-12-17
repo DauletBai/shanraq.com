@@ -59,13 +59,19 @@ func writeItem(w http.ResponseWriter, id string) {
 }
 
 func writeJSON[T any](w http.ResponseWriter, value T) {
+	sendJSON(w, value, true)
+}
+
+func sendJSON[T any](w http.ResponseWriter, value T, nosniff bool) {
 	data, err := json.Marshal(value)
 	if err != nil {
 		panic(err)
 	}
 	h := w.Header()
 	h["Content-Type"] = []string{"application/json"}
-	h["X-Content-Type-Options"] = []string{"nosniff"}
+	if nosniff {
+		h["X-Content-Type-Options"] = []string{"nosniff"}
+	}
 	_, _ = w.Write(data)
 }
 

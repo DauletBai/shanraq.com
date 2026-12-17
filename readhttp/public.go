@@ -1,7 +1,6 @@
 package readhttp
 
 import (
-	"bytes"
 	"context"
 	"net/http"
 
@@ -24,8 +23,8 @@ type PublicMux struct {
 	// The default returns a generic 500 without exposing the error.
 	OnError func(http.ResponseWriter, *http.Request, error)
 
-	mux           http.ServeMux
-	exact, prefix map[string]*publicRoute
+	mux     http.ServeMux
+	lookups respond.LookupIndex
 }
 
 type publicRoute = respond.Lookup
@@ -37,15 +36,7 @@ type publicRoute = respond.Lookup
 func GetJSON[T any](m *PublicMux, pattern string, fn func(context.Context, string) (T, error)) {
 	route := respond.NewLookup(pattern, fn, m.fail)
 	m.mux.Handle(route.Pattern, route)
-	if m.exact == nil {
-		m.exact = make(map[string]*publicRoute)
-		m.prefix = make(map[string]*publicRoute)
-	}
-	if route.Key == "" {
-		m.exact[route.Literal] = route
-	} else {
-		m.prefix[route.Literal] = route
-	}
+	m.lookups.Add(route)
 }
 
 func (m *PublicMux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -67,16 +58,7 @@ func (m *PublicMux) match(req requestMatch) (*publicRoute, string) {
 	if req.pathEnd < 1 {
 		return nil, ""
 	}
-	p := req.target[:req.pathEnd]
-	if r := m.exact[string(p)]; r != nil {
-		return r, ""
-	}
-	i := bytes.LastIndexByte(p, '/') + 1
-	r := m.prefix[string(p[:i])]
-	if r == nil || i == len(p) || string(p[i:]) == "." || string(p[i:]) == ".." {
-		return nil, ""
-	}
-	return r, string(p[i:])
+	return respond.FindLookup(&m.lookups, req.target[:req.pathEnd])
 }
 
 // Keep the input buffered until error handling is finished. A failure
@@ -86,10 +68,7 @@ func (m *PublicMux) dispatch(batch *requestScopes, w *response, route *publicRou
 	defer batch.end(ctx, cancel)
 	if err := route.Send(w, ctx, value); err != nil {
 		r := headers.request(match)
-		r.RemoteAddr, r.Pattern = remote, route.Pattern
-		if route.Key != "" {
-			r.SetPathValue(route.Key, value)
-		}
-		m.fail(w, r.WithContext(ctx), err)
+		r.RemoteAddr = remote
+		route.Fail(w, r.WithContext(ctx), value, err)
 	}
 }

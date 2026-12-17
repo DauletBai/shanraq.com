@@ -116,3 +116,71 @@ func TestLookupTransports(t *testing.T) {
 		}
 	}
 }
+
+func TestMixedLookupDispatch(t *testing.T) {
+	var mux shanraq.Mux
+	calls := 0
+	shanraq.GetJSON(&mux, "/items/{id}", func(ctx context.Context, id string) (string, error) {
+		calls++
+		if observe.RequestID(ctx) == "" {
+			t.Error("missing monitored context")
+		}
+		if id == "missing" {
+			return "", &shanraq.Problem{Status: 404, Code: "missing"}
+		}
+		return id, nil
+	})
+	shanraq.GetJSON(&mux, "/items/new", func(_ context.Context, id string) (string, error) {
+		return "create" + id, nil
+	})
+	mux.HandleFunc("POST /items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("id") != "42" || observe.RequestID(r.Context()) == "" {
+			t.Error("lost request metadata on POST")
+		}
+		w.WriteHeader(201)
+	})
+	// These registrations are invisible to the typed index. They must
+	// still take precedence over a matching wildcard or literal.
+	mux.ServeMux.HandleFunc("GET restricted.test/items/{id}", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(403)
+	})
+	mux.ServeMux.HandleFunc("HEAD /items/new", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("GET /items/admin", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(401)
+	})
+	cfg := config.HTTP{Production: true, AllowedHosts: []string{"example.com", "restricted.test"}}
+	h := shanraq.Handler(cfg, &mux)
+	for _, tc := range []struct {
+		method, path string
+		status       int
+		want         string
+	}{
+		{"GET", "/items/42?q=x", 200, `"42"`},
+		{"GET", "/items/a%2Fb", 200, `"a/b"`},
+		{"GET", "/items/new", 200, `"create"`},
+		{"GET", "/items/missing", 404, `{"error":"missing"}`},
+		{"HEAD", "/items/new", 204, ""},
+		{"GET", "/items/admin", 401, ""},
+		{"GET", "https://restricted.test/items/42", 403, ""},
+		{"GET", "https://restricted.test/items/new", 403, ""},
+		{"GET", "https://other.test/items/42", 421, ""},
+		{"GET", "/items//42", 307, ""},
+		{"POST", "/items/42", 201, ""},
+		{"DELETE", "/items/42", 405, ""},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status || tc.want != "" && w.Body.String() != tc.want || w.Header().Get("X-Request-Id") == "" {
+			t.Errorf("%s %s: got %d %q", tc.method, tc.path, w.Code, w.Body)
+		}
+		if r.Pattern != "" || r.PathValue("id") != "" || observe.RequestID(r.Context()) != "" {
+			t.Errorf("mutated original request for %s", tc.path)
+		}
+	}
+	if calls != 3 {
+		t.Errorf("expected 3 wildcard calls, got %d", calls)
+	}
+}

@@ -46,13 +46,16 @@ func TestDirectTLSHandler(t *testing.T) {
 	roots := fixture.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
 	fixture.Close()
 	cfg := config.HTTP{Production: true, AllowedHosts: []string{"example.test"}}
-	h := Handler(cfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil {
 			t.Error("missing TLS state")
 		}
 		io.WriteString(w, observe.RequestID(r.Context()))
-	}))
-	srv := runOptions{tls: &tls.Config{Certificates: pair}}.engine(h)
+	})
+	srv, err := runOptions{tls: &tls.Config{Certificates: pair}}.server(cfg, h)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -96,5 +99,38 @@ func TestDirectTLSHandler(t *testing.T) {
 	stop()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTypedLookupTLS(t *testing.T) {
+	var mux Mux
+	GetJSON(&mux, "/items/{id}", func(ctx context.Context, id string) (string, error) {
+		return id + "/" + observe.RequestID(ctx), nil
+	})
+	for _, h2 := range []bool{false, true} {
+		s := httptest.NewUnstartedServer(Handler(config.HTTP{}, &mux))
+		s.EnableHTTP2 = h2
+		s.StartTLS()
+		defer s.Close()
+		for _, method := range []string{"GET", "HEAD"} {
+			req, err := http.NewRequestWithContext(t.Context(), method, s.URL+"/items/42", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := s.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(res.Body)
+			res.Body.Close()
+			id := res.Header.Get("X-Request-Id")
+			want := `"42/` + id + `"`
+			if method == "HEAD" {
+				want = ""
+			}
+			if err != nil || res.StatusCode != 200 || (res.ProtoMajor == 2) != h2 || id == "" || string(body) != want {
+				t.Fatalf("%s %s: %s %q %v", method, res.Proto, res.Status, body, err)
+			}
+		}
 	}
 }

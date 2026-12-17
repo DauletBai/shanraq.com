@@ -7,8 +7,18 @@ trap 'rm -rf -- "$work"' EXIT
 export GOWORK=off
 cp "$root"/cmd/perf/{workload,load}.go "$work/"
 suite=frameworks
+module=example.com/compare
+flags=(-mod=mod)
 pipeline=false
 if [[ ${1:-} == --fiber ]]; then suite=fiber_only; fi
+check_only=false
+if [[ ${1:-} == --native-check ]]; then check_only=true; fi
+if [[ ${1:-} == --native || $check_only == true ]]; then
+  suite=native
+  module=shanraq.com/compare
+  flags+=(-tags=shanraq_perf)
+  unset BENCH_MIXED
+fi
 if [[ ${1:-} == --public ]]; then suite=public; fi
 if [[ ${1:-} == --pipeline ]]; then suite=public; pipeline=true; fi
 if [[ ${1:-} == --independent || $suite != frameworks ]]; then
@@ -17,7 +27,7 @@ if [[ ${1:-} == --independent || $suite != frameworks ]]; then
   cp "$root/scripts/perf/items.go.tmpl" "$work/items.go"
   BENCH_REVISION=$(git -C "$root" rev-parse HEAD)
   if [[ -n $(git -C "$root" status --porcelain) ]]; then
-    if [[ $suite != public && ! ( $suite == fiber_only && ${1:-} == -cold ) ]]; then
+    if [[ $suite != public && $suite != native && ! ( $suite == fiber_only && ${1:-} == -cold ) ]]; then
       echo "Commit local changes before recording a reproducible comparison." >&2
       exit 1
     fi
@@ -30,13 +40,20 @@ else
   cp "$root"/cmd/perf/{main,report}.go "$work/"
 fi
 cp "$root/scripts/perf/fiber.go.tmpl" "$work/fiber.go"
-cp "$root/scripts/perf/$suite.go.tmpl" "$work/frameworks.go"
+if [[ $suite == frameworks || $suite == native ]]; then
+  cp "$root/scripts/perf/frameworks.go.tmpl" "$work/routers.go"
+fi
+if [[ $suite == frameworks ]]; then
+  cp "$root/scripts/perf/legacy.go.tmpl" "$work/frameworks.go"
+else
+  cp "$root/scripts/perf/$suite.go.tmpl" "$work/frameworks.go"
+fi
 (
   cd "$work"
-  go mod init example.com/compare
+  go mod init "$module"
   go mod edit -require=shanraq.com@v0.0.0 -replace="shanraq.com=$root"
   pins=(github.com/gofiber/fiber/v3@v3.7.0)
-  if [[ $suite == frameworks ]]; then
+  if [[ $suite == frameworks || $suite == native ]]; then
     pins+=(github.com/gin-gonic/gin@v1.12.0 go.laravel.com@v0.3.0
       github.com/goravel/framework@v1.18.1 github.com/goravel/gin@v1.18.1
       github.com/labstack/echo/v5@v5.5.0 github.com/go-chi/chi/v5@v5.5.0)
@@ -48,10 +65,11 @@ cp "$root/scripts/perf/$suite.go.tmpl" "$work/frameworks.go"
     go mod edit -replace=go.opentelemetry.io/otel/log=go.opentelemetry.io/otel/log@v0.20.0
   fi
   for pin in "${pins[@]}"; do go mod edit -require="$pin"; done
-  go build -mod=mod -p 2 -ldflags="-s -w" -o compare .
+  go build "${flags[@]}" -p 2 -ldflags="-s -w" -o compare .
   if [[ ${BENCH_FRAMEWORK:-} != "" ]]; then
     modules="$root/bin/perf/modules.txt"
     if [[ $suite == fiber_only ]]; then modules="$root/bin/perf/fiber-modules.txt"; fi
+    if [[ $suite == native ]]; then modules="$work/matched-modules.txt"; fi
     if [[ $suite == public ]]; then modules="$root/bin/perf/public-modules.txt"; fi
     if [[ ${pipeline:-} == true ]]; then modules="$root/bin/perf/pipeline-modules.txt"; fi
     go version -m compare > "$modules"
@@ -92,5 +110,49 @@ if [[ $suite == public ]]; then
     cd "$work"
     go test "${replay[@]}" -bench '^BenchmarkFiberReplay$' .
   )
+fi
+if [[ $suite == native ]]; then
+  cp "$root/scripts/perf/native_test.go.tmpl" "$work/native_test.go"
+  (
+    cd "$work"
+    for mode in basic monitored; do
+      echo "Checking matched profile $mode"
+      BENCH_NATIVE_PROFILE=$mode go test "${flags[@]}" -count=1 .
+    done
+  )
+  if [[ $check_only == true ]]; then exit 0; fi
+  power_source=
+  check_power() {
+    if command -v pmset >/dev/null 2>&1; then
+      local source
+      source=$(pmset -g batt | sed -n '1p')
+      echo "$source"
+      case "$source" in
+        *"AC Power"*) ;;
+        *"Battery Power"*)
+          if [[ ${BENCH_ALLOW_BATTERY:-0} != 1 ]]; then
+            echo "Use AC power or explicitly set BENCH_ALLOW_BATTERY=1." >&2
+            exit 1
+          fi ;;
+        *) echo "Unknown power source." >&2; exit 1 ;;
+      esac
+      if [[ -n $power_source && $source != "$power_source" ]]; then
+        echo "Power source changed during the comparison." >&2
+        exit 1
+      fi
+      power_source=$source
+      pmset -g | awk '$1 == "lowpowermode" {enabled = $2} END {exit (enabled != "0")}' || {
+        echo "Disable Low Power Mode before recording a comparison." >&2
+        exit 1
+      }
+    fi
+  }
+  check_power
+  for mode in basic monitored; do
+    BENCH_NATIVE_PROFILE=$mode "$work/compare" -scale "$work/matched-$mode.json"
+    check_power
+  done
+  mv "$work"/matched-{basic.json,monitored.json,modules.txt} "$root/bin/perf/"
+  exit 0
 fi
 "$work/compare" "$@"

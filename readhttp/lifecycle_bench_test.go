@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"shanraq.com/internal/respond"
+	"shanraq.com/observe"
+	"shanraq.com/security"
 )
 
 func replayHandler(observe func(context.Context)) http.Handler {
@@ -23,9 +25,12 @@ func replayHandler(observe func(context.Context)) http.Handler {
 }
 
 func replay(t testing.TB, h http.Handler, count int) {
+	replayServer(t, &Server{Handler: h}, count)
+}
+
+func replayServer(t testing.TB, s *Server, count int) {
 	wire := &replayConn{left: count}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{Handler: h}
 	s.serveConn(ctx, &connection{Conn: wire, cancel: cancel})
 	if wire.bad || wire.replies != count {
 		t.Fatalf("invalid replay: %d of %d responses", wire.replies, count)
@@ -77,4 +82,37 @@ func BenchmarkPublicLifecycle(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	replay(b, m, b.N)
+}
+
+// Exercise the same typed lookup, host check and monitor as shanraq.Handler.
+// The wire alternates IDs so a cached response cannot satisfy this benchmark.
+func monitoredLookup() (http.Handler, *http.ServeMux) {
+	type item struct {
+		ID string `json:"id"`
+	}
+	route := respond.NewLookup("/items/{id}", func(_ context.Context, id string) (item, error) {
+		return item{id}, nil
+	}, nil)
+	mux := http.NewServeMux()
+	mux.Handle(route.Pattern, route)
+	var index respond.LookupIndex
+	index.Add(route)
+	policy := security.Policy{AllowedHosts: []string{"example.test"}}
+	return observe.New(observe.Options{}).HTTP(policy.Wrap(respond.LookupMux{ServeMux: mux, Index: &index})), mux
+}
+
+func BenchmarkMonitoredLookupLifecycle(b *testing.B) {
+	h, _ := monitoredLookup()
+	b.ReportAllocs()
+	b.ResetTimer()
+	replay(b, h, b.N)
+}
+
+func BenchmarkNativeLookupLifecycle(b *testing.B) {
+	h, mux := monitoredLookup()
+	s := NewNative(&http.Server{Handler: h}, mux)
+	s.native.Close() // A transfer during replay must fail the reply count.
+	b.ReportAllocs()
+	b.ResetTimer()
+	replayServer(b, s, b.N)
 }

@@ -15,9 +15,11 @@ func init() {
 	serverNames = []string{"reference", "candidate", "candidate-read", "reference-read"}
 }
 
+var productionRoutes = shanraqRoutes
+
 func adapter(name string, list []item) target {
 	cfg := config.HTTP{Production: true, AllowedHosts: []string{productionHost}}
-	h := shanraq.Handler(cfg, shanraqRoutes(list))
+	h := shanraq.Handler(cfg, productionRoutes(list))
 	if strings.HasSuffix(name, "-read") {
 		return target{name, &readhttp.Server{Handler: h}, []workload{lookup}}
 	}

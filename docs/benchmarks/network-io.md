@@ -1,11 +1,11 @@
 # HTTP/1.1 response framing and socket writes
 
-16 December 2026 · Go 1.27.5 · Apple M2 · darwin/arm64 · four Go processors
+17 December 2026 · Go 1.27.5 · Apple M2 · darwin/arm64 · four Go processors
 
 The default Shanraq application now sets `Content-Length` for a complete
 buffered JSON or HTML response of at least 8 KiB when the full monitor
-receives an uncommitted HTTP 200 on a Go HTTP/1.1 server. In the local
-test this eliminated a final write containing the chunk terminator.
+receives an uncommitted HTTP 200, 201 or 202 on a Go HTTP/1.1 server.
+In the local test this eliminated a final write containing the chunk terminator.
 Smaller replies keep the server's original framing.
 
 ## When the optimization applies
@@ -24,7 +24,58 @@ its encoding before calling the handler. To suppress automatic length
 assignment, set `w.Header()["Content-Length"] = nil` before rendering.
 Use a streaming handler when writing a response in multiple parts.
 
-## Connection and syscall counts
+## Direct TCP traces, 17 December
+
+Each cell counts server write entries for 64 verified responses on one
+connection. The trace uses a synthetic GET to hold the request constant
+across both transports and vary only the response. A separate
+[POST test](../../observe/framing_test.go) checks 201 and 202 with a
+request body, multibyte JSON and reuse of the same connection.
+
+| Status and body | Before, stock Go | Current, stock Go | Current, local Go patch | Experimental read server, stock Go |
+| --- | ---: | ---: | ---: | ---: |
+| 200 · 128 B | 64 | 64 | 64 | 64 |
+| 200 · 4 KiB | 128 | 128 | 128 | 64 |
+| 200 · 8 or 16 KiB, each | 128 | 128 | 64 writev | 64 |
+| 200 · 64 KiB | 128 | 128 | 64 writev | 64 writev |
+| 201 · 16 KiB | 192 | 128 | 64 writev | 64 |
+| 202 · 16 KiB | 192 | 128 | 64 writev | 64 |
+
+Unmarked counts are ordinary writes. The new trace keeps the real TCP
+socket visible to the server. Wrapping it in a counter would disable the
+[vectored write experiment](../../contrib/go/http1-vector.patch).
+The script counts each matching server transition to a syscall once,
+including retries. A single writev can carry both header and body.
+TCP packet counts and end-to-end speed require separate measurements.
+
+Adding a ninth header has a cost. In the original framing check with the
+default browser policy and 16 KiB JSON, the combined client and server
+benchmark for 201 and 202
+went from 49 to 53 allocations per exchange, about 1.1 KiB extra.
+Allocation profiles showed larger header maps and snapshots on the server
+and a smaller transfer reader on the client. All six browser policy
+headers stayed in place. The 200 control stayed at 53 allocations.
+The vector experiment kept the same per-exchange allocation count after
+the first request. Timings varied across runs, so these counts alone
+do not establish a throughput improvement.
+
+### Reusing the length field
+
+For large buffered responses the normal browser policy already supplies
+`nosniff`. Shanraq uses the second response-owned value slot for
+`Content-Length` and keeps the last decimal size on each pooled recorder.
+Only the number and its formatted string survive reuse. A different byte
+count requires formatting again. No header map, value slice or payload is
+shared between requests.
+
+In six alternating pairs of 2,048 warm exchanges with a fixed 16 KiB
+payload, the combined allocation count fell from 53 to 51 for each of
+200, 201 and 202. The allocation profiles attributed the difference to
+the header value slice and decimal formatting. The larger Go header map
+and its snapshot still account for most of the extra bytes. The handler
+budget in `make perf-allocations` excludes the transport and client.
+
+## HTTP 200 connection and syscall counts, 16 December
 
 Each case made 64 sequential requests on a single fresh HTTP/1.1 loopback
 connection. The [test](../../cmd/perf/network_test.go) counts server
@@ -106,15 +157,21 @@ go test -run '^$' -bench '^BenchmarkUnifiedHTTP$' -cpu=4 -benchtime=16384x -coun
 go test -run '^$' -bench '^BenchmarkNetworkIO$/^bytes=65536$/^clients=32$' -cpu=4 -benchtime=16384x -count=6 ./cmd/perf
 ```
 
-The first command runs connection counters followed by uninstrumented
-timings. The optional [trace script](../../scripts/perf/network-trace.sh)
+The first command runs connection counters and direct TCP checks followed
+by untraced timings. `BenchmarkNetworkTransfer` measures the first
+exchange after dialing and then 2,048 sequential warm exchanges, including
+response verification. `BenchmarkNetworkIO` includes dialing in its cold
+measurement and uses a separate warm pool. The optional
+[trace script](../../scripts/perf/network-trace.sh)
 uses the Go 1.27 Unix trace format and saves traces in
 `bin/perf/network-trace/`. Other platforms or Go versions can use
 different syscall symbols. Keep raw traces local. The script stops if it
-cannot find matching read and write stacks.
+cannot find matching read and write stacks. To compare Go builds on the
+current tree, run `TRACE=1 COUNT=1 BENCHTIME=50x bash contrib/go/check-servemux.sh vector`.
+The script applies the patch in a temporary directory.
 
 The commands measure the current checkout. To compare revisions, build
 one binary per snapshot with `go test -c -o http.test ./cmd/perf`.
 Alternate the binaries with the same workload flags, the `-test.` prefix
-and one repetition per process. The [recorded results](network-io-m2.txt)
-include both builds in execution order.
+and one repetition per process. The [16 December results](network-io-m2.txt)
+include both HTTP 200 builds in execution order.

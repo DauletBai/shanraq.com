@@ -23,28 +23,38 @@ func serverPath(string) string { return os.Args[0] }
 
 // Both the full comparison and the focused run use these handlers.
 func fiberAdapter(name string, list []item) target {
-	const param = "/items/:id"
-	const path = "/items"
 	switch name {
 	case "Shanraq":
 		return shanraqTarget(name, list)
 	case "Shanraq-Read":
 		return target{name, &readhttp.Server{Handler: shanraqRoutes(list)}, []workload{lookup}}
 	case "Fiber-v3.7.0":
-		f := fiber.New()
-		f.Get(param, func(c fiber.Ctx) error {
-			c.Set("X-Content-Type-Options", "nosniff")
-			return c.JSON(item{c.Params("id")})
-		})
-
-		if list != nil {
-			f.Get(path, func(c fiber.Ctx) error {
-				c.Set("X-Content-Type-Options", "nosniff")
-				return c.JSON(list)
-			})
-		}
-		return target{name, fiberServer{f}, []workload{lookup}}
+		return fiberJSON(name, list, fiber.Config{}, nil)
 	default:
 		panic("unknown benchmark server")
 	}
+}
+
+// Capture the optional content type once when registering the routes.
+// A variadic literal passed through fiber.Ctx would allocate per request.
+func fiberJSON(name string, list []item, cfg fiber.Config, policy fiber.Handler, media ...string) target {
+	f := fiber.New(cfg)
+	if policy != nil {
+		f.Use(policy)
+	}
+	f.Get("/items/:id", func(c fiber.Ctx) error {
+		if policy == nil {
+			c.Set("X-Content-Type-Options", "nosniff")
+		}
+		return c.JSON(item{c.Params("id")}, media...)
+	})
+	if list != nil {
+		f.Get("/items", func(c fiber.Ctx) error {
+			if policy == nil {
+				c.Set("X-Content-Type-Options", "nosniff")
+			}
+			return c.JSON(list, media...)
+		})
+	}
+	return target{name, fiberServer{f}, []workload{lookup}}
 }

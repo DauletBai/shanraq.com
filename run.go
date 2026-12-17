@@ -7,9 +7,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 
 	"shanraq.com/config"
+	"shanraq.com/internal/respond"
 	"shanraq.com/observe"
 	"shanraq.com/readhttp"
 	"shanraq.com/security"
@@ -23,6 +23,29 @@ func Handler(cfg config.HTTP, routes http.Handler) http.Handler {
 }
 
 func monitoredHandler(cfg config.HTTP, routes http.Handler, monitor *observe.Monitor) http.Handler {
+	return planRoutes(routes).monitored(cfg, monitor)
+}
+
+// Inspect only the exact router passed by the caller. Middleware must
+// remain in the dispatch path even when it embeds a Shanraq Mux.
+type routePlan struct {
+	handler http.Handler
+	typed   *http.ServeMux
+	bounded bool
+}
+
+func planRoutes(routes http.Handler) routePlan {
+	if mux, ok := routes.(*Mux); ok && mux != nil && mux.lookups.Len() != 0 {
+		return routePlan{
+			handler: respond.LookupMux{ServeMux: &mux.ServeMux, Index: &mux.lookups},
+			typed:   &mux.ServeMux,
+			bounded: mux.bounded,
+		}
+	}
+	return routePlan{handler: routes}
+}
+
+func (p routePlan) monitored(cfg config.HTTP, monitor *observe.Monitor) http.Handler {
 	if cfg.Production && len(cfg.AllowedHosts) == 0 {
 		panic("shanraq: production requires allowed hosts")
 	}
@@ -30,12 +53,15 @@ func monitoredHandler(cfg config.HTTP, routes http.Handler, monitor *observe.Mon
 	if monitor == nil {
 		monitor = observe.New(observe.Options{AccessLog: cfg.AccessLog})
 	}
-	return monitor.HTTP(policy.Wrap(routes))
+	return monitor.HTTP(policy.Wrap(p.handler))
 }
 
 // Run serves an application using settings from config.LoadHTTP. Pass the
 // same lifetime context to observe.ReadyUntil. Cancellation starts the drain
 // delay before the server stops accepting connections and waits for handlers.
+// GetBoundedJSON routes can use the local HTTP/1.1 fast path on a numeric
+// loopback address with an explicit host policy. Other requests transfer
+// the connection to the standard server before dispatch.
 func Run(ctx context.Context, cfg config.HTTP, routes http.Handler) error {
 	return RunWithMonitor(ctx, cfg, routes, nil)
 }
@@ -61,8 +87,7 @@ func RunTLS(ctx context.Context, cfg config.HTTP, routes http.Handler, tc *tls.C
 // host policy, monitor and shutdown settings as Run. Use Run for public
 // listeners, request bodies, streaming or upgrades.
 func RunReadOnly(ctx context.Context, cfg config.HTTP, routes http.Handler) error {
-	addr, err := netip.ParseAddrPort(cfg.Addr)
-	if err != nil || !addr.Addr().IsLoopback() || addr.Addr().Zone() != "" {
+	if cfg.ValidateNativeHTTP() != nil {
 		return errors.New("shanraq: readhttp requires a loopback IP and port")
 	}
 	return run(ctx, cfg, routes, runOptions{readOnly: true})
@@ -74,30 +99,51 @@ type runOptions struct {
 	readOnly bool
 }
 
-func (o runOptions) engine(h http.Handler) httpEngine {
+func (o runOptions) server(cfg config.HTTP, routes http.Handler) (httpEngine, error) {
+	plan := planRoutes(routes)
+	return plan.engine(cfg, o, NewServer(plan.monitored(cfg, o.monitor)))
+}
+
+func (p routePlan) engine(cfg config.HTTP, o runOptions, s *http.Server) (httpEngine, error) {
 	if o.readOnly {
-		return &readhttp.Server{Handler: h}
+		return &readhttp.Server{Handler: s.Handler}, nil
 	}
-	s := NewServer(h)
 	if o.tls != nil {
 		s.TLSConfig = o.tls
-		return tlsEngine{Server: s}
+		return tlsEngine{Server: s}, nil
 	}
-	return s
+	if cfg.NativeHTTP && cfg.StandardHTTP {
+		return nil, errors.New("shanraq: conflicting HTTP transport settings")
+	}
+	if cfg.NativeHTTP {
+		if err := cfg.ValidateNativeHTTP(); err != nil {
+			return nil, err
+		}
+		if p.typed != nil {
+			return readhttp.NewNative(s, p.typed), nil
+		}
+	} else if p.bounded && !cfg.StandardHTTP && len(cfg.AllowedHosts) > 0 && cfg.ValidateNativeHTTP() == nil {
+		return readhttp.NewMixed(s, p.typed), nil
+	}
+	return s, nil
 }
 
 func run(ctx context.Context, cfg config.HTTP, routes http.Handler, opts runOptions) error {
 	if cfg.Addr == "" || cfg.ShutdownTimeout <= 0 || cfg.DrainDelay < 0 || cfg.Production && len(cfg.AllowedHosts) == 0 {
 		return errors.New("shanraq: invalid HTTP configuration")
 	}
+	server, err := opts.server(cfg, routes)
+	if err != nil {
+		return err
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	server := opts.engine(monitoredHandler(cfg, routes, opts.monitor))
 	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.Addr)
 	if err != nil {
 		return err
 	}
-	slog.Info("listening", "addr", ln.Addr().String(), "production", cfg.Production, "read_only", opts.readOnly, "tls", opts.tls != nil)
+	_, bounded := server.(*readhttp.Server)
+	slog.Info("listening", "addr", ln.Addr().String(), "production", cfg.Production, "read_only", opts.readOnly, "native", bounded && !opts.readOnly, "tls", opts.tls != nil)
 	return serve(ctx, ln, server, cfg.DrainDelay, cfg.ShutdownTimeout)
 }

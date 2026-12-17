@@ -138,6 +138,12 @@ func writeJSON(w http.ResponseWriter, status int, value any, cooldown *atomic.Ui
 // MediaType keeps the buffered response hook internal to Shanraq.
 type MediaType string
 
+// Direct lists the only media types that can be written as literal HTTP
+// header values without going through the general header serializer.
+func (m MediaType) Direct() bool {
+	return m == "application/json" || m == "text/html; charset=utf-8"
+}
+
 type bufferedWriter interface {
 	WriteBuffered(int, MediaType, []byte) bool
 }
@@ -147,18 +153,29 @@ func Write(w http.ResponseWriter, status int, media string, body []byte) {
 	if bw, ok := w.(bufferedWriter); ok && bw.WriteBuffered(status, MediaType(media), body) {
 		return
 	}
-	new(Fields).Commit(w, status, media, body)
+	new(Fields).Commit(w, status, media, body, "")
 }
 
 // Fields backs a single buffered response. It must live as long as the
 // header map and must never be pooled with a temporary response writer.
 type Fields [2]string
 
-func (values *Fields) Commit(w http.ResponseWriter, status int, media string, body []byte) {
+func (values *Fields) Commit(w http.ResponseWriter, status int, media string, body []byte, length string) {
 	h := w.Header()
-	*values = Fields{media, "nosniff"}
+	values[0] = media
 	h["Content-Type"] = values[:1:1]
-	h["X-Content-Type-Options"] = values[1:]
+	if length == "" {
+		values[1] = "nosniff"
+		h["X-Content-Type-Options"] = values[1:]
+	} else {
+		// The browser policy normally owns nosniff already. Use the second
+		// response slot for the length without growing every small response.
+		values[1] = length
+		h["Content-Length"] = values[1:]
+		if v := h["X-Content-Type-Options"]; len(v) != 1 || cap(v) != 1 || v[0] != "nosniff" {
+			h.Set("X-Content-Type-Options", "nosniff")
+		}
+	}
 	w.WriteHeader(status)
 	_, _ = w.Write(body[:len(body):len(body)])
 }

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"html/template"
 	"io"
 	"net/http"
@@ -12,10 +13,32 @@ import (
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/config"
 	"shanraq.com/observe"
 	"shanraq.com/security"
 	"shanraq.com/view"
 )
+
+// Reuse the sink to isolate the handler. The server owns the map growth
+// and the snapshot it makes at WriteHeader, measured by the TCP benchmark.
+func TestBufferedLengthAllocationBudget(t *testing.T) {
+	ctx := context.WithValue(t.Context(), http.ServerContextKey, new(http.Server))
+	r := httptest.NewRequestWithContext(ctx, "GET", "/", nil)
+	payload := strings.Repeat("a", (16<<10)-2)
+	for _, code := range []int{200, 201, 202} {
+		h := shanraq.Handler(config.HTTP{}, shanraq.JSON(code, func(*http.Request) (string, error) {
+			return payload, nil
+		}))
+		w := &sink{make(http.Header)}
+		got := testing.AllocsPerRun(500, func() {
+			clear(w.header)
+			h.ServeHTTP(w, r)
+		})
+		if got > 2 || w.header.Get("Content-Length") != "16384" {
+			t.Fatalf("status %d: %.2f allocations, budget 2, length %q", code, got, w.header.Get("Content-Length"))
+		}
+	}
+}
 
 // Keep transport costs out of the handler budget. The independent benchmark
 // measures the whole server, including the socket and HTTP parser.
@@ -40,13 +63,18 @@ func TestHandlerAllocationBudget(t *testing.T) {
 			Min: 1, Max: 8, Target: time.Millisecond,
 		}).HTTP(mux), 2},
 		{"GetJSON", "/items/42", lookupMux(), 2},
+		{"MonitoredLookup", "/items/42", shanraq.Handler(config.HTTP{Production: true, AllowedHosts: []string{"example.com"}}, lookupMux()), 2},
+		{"LookupMiss", "/missing/42", shanraq.Handler(config.HTTP{}, lookupMux()), 15},
+		{"LookupRedirect", "/items//42", shanraq.Handler(config.HTTP{}, lookupMux()), 14},
+		{"MixedLookup", "/items/42", shanraq.Handler(config.HTTP{}, mixedMux()), 2},
+		{"MixedJSON", "/other/42", shanraq.Handler(config.HTTP{}, mixedMux()), 3},
 		{"ProtectedGetJSON", "/items/42", m.HTTP(security.Protect(lookupMux())), 3},
 		{"List", "/items", mux, 1},
 		{"Metrics", "/items/42", m.Measure(mux), 2},
 		{"Monitor", "/items/42", m.HTTP(mux), 3},
 		{"ProtectedMonitor", "/items/42", m.HTTP(security.Protect(mux)), 3},
 		{"JSON64K", "/data", shanraq.JSON(200, func(*http.Request) (string, error) { return body[:len(body)-2], nil }), 1},
-		{"StaticHTML", "/", page, 2},
+		{"StaticHTML", "/", page, 1},
 		{"StreamCopy", "/file", stream, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
