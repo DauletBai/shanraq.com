@@ -3,6 +3,7 @@ package readhttp
 import (
 	"bufio"
 	"bytes"
+	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -40,6 +41,7 @@ type fallback struct {
 	server     *http.Server
 	routes     *http.ServeMux
 	markedOnly bool
+	readers    sync.Pool
 	addr       net.Addr
 	queue      chan net.Conn
 	done       chan struct{}
@@ -59,6 +61,29 @@ func (f *fallback) Accept() (net.Conn, error) {
 		return c, nil
 	case <-f.done:
 		return nil, net.ErrClosed
+	}
+}
+
+// Borrow a reader only for the native probe. A successful handoff gives
+// net/http ownership of the backing array through prefixedConn.prefix.
+func (f *fallback) borrowReader(src io.Reader) *bufio.Reader {
+	if f != nil {
+		if br, ok := f.readers.Get().(*bufio.Reader); ok {
+			br.Reset(src)
+			return br
+		}
+	}
+	return bufio.NewReader(src)
+}
+
+func (f *fallback) recycleReader(br *bufio.Reader) {
+	// Drop all socket references and scrub the whole read-ahead buffer.
+	// If bufio ever stops exposing its full capacity, skip reuse.
+	br.Reset(nil)
+	buf, err := br.Peek(0)
+	if err == nil && cap(buf) == br.Size() {
+		clear(buf[:cap(buf)])
+		f.readers.Put(br)
 	}
 }
 

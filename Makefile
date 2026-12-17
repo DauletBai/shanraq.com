@@ -167,7 +167,7 @@ perf-parser:
 	go test -run '^$$' -bench '^Benchmark(RequestHeaders|Scan)$$' -benchmem -benchtime=300ms -count=7 -cpu=4 ./readhttp
 
 .PHONY: perf-power
-perf-independent perf-fiber perf-cold perf-pair perf-production-pair perf-lookup-pair perf-mixed-pair: perf-power
+perf-independent perf-fiber perf-cold perf-pair perf-production-pair perf-lookup-pair perf-mixed-pair perf-bounded-pair: perf-power
 perf-power:
 	@if command -v pmset >/dev/null 2>&1; then \
 		pmset -g batt | awk 'NR == 1 { print; if (/Battery Power/) print "Warning: running on battery. Check Low Power Mode before comparing with AC results." }' >&2; \
@@ -243,7 +243,10 @@ test-realtime:
 bench-realtime:
 	go test -run '^$$' -bench '^BenchmarkBroadcast$$' -benchmem ./realtime
 
-.PHONY: perf-production perf-production-pair perf-lookup-pair perf-mixed-pair
+.PHONY: perf-production perf-production-pair perf-lookup-pair perf-mixed-pair perf-bounded-pair
+perf-bounded-pair:
+	bash scripts/perf/pair.sh --bounded
+
 perf-mixed-pair:
 	bash scripts/perf/pair.sh --mixed
 

@@ -4,7 +4,6 @@
 package readhttp
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -206,13 +205,19 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 	limited := io.LimitedReader{R: c}
 	stream := requestStream{
 		remote: c.RemoteAddr().String(),
-		reader: bufio.NewReader(&limited),
+		reader: s.native.borrowReader(&limited),
 		scopes: newRequestScopes(ctx),
 	}
 	w := response{cache: &s.bodies}
 	// Exact type only. Never unwrap middleware, including embedded muxes.
 	if s.native == nil {
 		stream.public, _ = s.Handler.(*PublicMux)
+	} else {
+		defer func() {
+			if !transferred {
+				s.native.recycleReader(stream.reader)
+			}
+		}()
 	}
 	var refreshed int64
 	for !s.stopping.Load() {

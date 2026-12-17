@@ -1,0 +1,22 @@
+package main
+
+import (
+	"context"
+
+	"shanraq.com"
+	"shanraq.com/config"
+	"shanraq.com/observe"
+)
+
+func init() { productionHost = "example.test" }
+
+func adapter(name string, list []item) target {
+	mux := new(shanraq.Mux)
+	shanraq.GetBoundedJSON(mux, "/items/{id}", func(_ context.Context, id string) (item, error) { return item{ID: id}, nil })
+	shanraq.GetBoundedJSON(mux, "/items", func(context.Context, string) ([]item, error) { return list, nil })
+	s, err := shanraq.BenchmarkServer(config.HTTP{Addr: "127.0.0.1:0", Production: true, AllowedHosts: []string{productionHost}}, mux, observe.New(observe.Options{}), nil)
+	if err != nil {
+		panic(err)
+	}
+	return target{name, s, []workload{lookup}}
+}

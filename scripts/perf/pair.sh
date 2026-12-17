@@ -34,8 +34,12 @@ case ${1:-} in
     export BENCH_MIXED=0
     if [[ $1 == --mixed ]]; then export BENCH_MIXED=1; fi
     set -- "bin/perf/${1#--}-pair.json" ;;
+  --bounded)
+    adapter=bounded
+    export GOFLAGS="${GOFLAGS:-} -tags=shanraq_perf"
+    set -- -scale bin/perf/bounded-pair.json ;;
   --read) adapter=read; set -- -scale bin/perf/read-stability.json ;;
-  *) echo "Expected --production, --lookup, --mixed, --read or no arguments" >&2; exit 2 ;;
+  *) echo "Expected --production, --lookup, --mixed, --bounded, --read or no arguments" >&2; exit 2 ;;
 esac
 cp "scripts/perf/pair_$adapter.go.tmpl" "$work/harness/adapter.go"
 root=$PWD

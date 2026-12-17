@@ -312,7 +312,7 @@ func TestUnifiedConcurrentIsolation(t *testing.T) {
 // cross several metadata groups, including a failure and a HEAD. Keep the
 // contexts alive until the sockets are closed to detect reuse across calls.
 func checkConcurrentIsolation(t *testing.T, native bool) {
-	const clients, requests = 32, 80
+	const clients, requests = 128, 80
 	type saved struct {
 		ctx context.Context
 		id  string
@@ -475,11 +475,15 @@ func TestBoundedTransfer(t *testing.T) {
 	for _, body := range []string{`"local-one"`, `"standard-42"`, `"standard-one"`} {
 		nativeReply(t, r, "GET", 200, body)
 	}
-	_, r = sendNative(t, addr, "GET /preview/two"+nativeHost+"Authorization: Bearer sample\r\n\r\n")
-	nativeReply(t, r, "GET", 200, `"standard-two"`)
+	for _, header := range []string{"Authorization: Bearer sample", "Cookie: session=test"} {
+		_, r = sendNative(t, addr, local+"GET /preview/two"+nativeHost+header+"\r\n\r\n"+local)
+		for _, body := range []string{`"local-one"`, `"standard-two"`, `"standard-one"`} {
+			nativeReply(t, r, "GET", 200, body)
+		}
+	}
 	_, r = sendNative(t, addr, "GET /preview/three HTTP/1.1\r\nHost: other.test\r\n\r\n")
 	nativeReply(t, r, "GET", 421, "")
-	if calls.Load() != 3 {
+	if calls.Load() != 8 {
 		t.Fatal("duplicate dispatch or invalid host reached callback")
 	}
 }

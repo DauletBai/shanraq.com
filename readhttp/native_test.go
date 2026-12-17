@@ -2,14 +2,39 @@ package readhttp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
 	"shanraq.com/internal/respond"
 )
+
+func TestNativeReaderIsolation(t *testing.T) {
+	var f fallback
+	const wire = "GET /items/42 HTTP/1.1\r\nHost: example.test\r\n\r\nread-ahead"
+	br := f.borrowReader(strings.NewReader(wire))
+	raw, err := br.Peek(len(wire))
+	if err != nil || string(raw) != wire {
+		t.Fatal("missing buffered request")
+	}
+	if _, err := br.Discard(7); err != nil {
+		t.Fatal(err)
+	}
+	f.recycleReader(br)
+	// This private pool has no other borrowers. Check both the consumed
+	// prefix and the unread suffix before another connection can reuse it.
+	if !bytes.Equal(raw, make([]byte, len(wire))) {
+		t.Fatal("recycled reader retained request data")
+	}
+	next := f.borrowReader(strings.NewReader("second"))
+	if data, err := io.ReadAll(next); err != nil || string(data) != "second" {
+		t.Fatal("unexpected bytes on next connection")
+	}
+}
 
 func TestNativeProbePreservesInput(t *testing.T) {
 	_, mux := monitoredLookup()
@@ -232,5 +257,24 @@ func TestNativeLiteralStorage(t *testing.T) {
 		if r.RequestURI != "" || r.URL.String() != "" {
 			t.Fatal("reusable request retained a target")
 		}
+	}
+}
+
+// Each operation opens a fresh simulated connection. Include setup and
+// shutdown, verify alternating IDs and report bytes per connection.
+func BenchmarkNativeBurst(b *testing.B) {
+	for _, requests := range []int{1, 4, 128} {
+		b.Run(strconv.Itoa(requests), func(b *testing.B) {
+			h, mux := monitoredLookup()
+			s := NewNative(&http.Server{Handler: h}, mux)
+			s.native.Close()
+			b.ReportAllocs()
+			b.ResetTimer()
+			b.RunParallel(func(pb *testing.PB) {
+				for pb.Next() {
+					replayServer(b, s, requests)
+				}
+			})
+		})
 	}
 }
