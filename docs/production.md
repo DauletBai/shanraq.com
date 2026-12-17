@@ -614,7 +614,7 @@ are read. Restart with updated settings to apply changes.
 | HTTP_ADDR | 127.0.0.1:8080 | Listen address with a numeric port. Port 0 requests an available port |
 | HTTP_ALLOWED_HOSTS | Unset | Comma-separated literal hosts, including any explicit ports. Required in production |
 | HTTP_ACCESS_LOG | 0 | Enable JSON request logs with 1 or true |
-| HTTP_NATIVE | 0 | Enable experimental [mixed HTTP dispatch](#mixed-http-backend) on a numeric loopback address |
+| HTTP_NATIVE | unset | [Automatic dispatch](#mixed-http-backend) for marked reads on allowlisted loopback listeners. Set 0 to force net/http or 1 for all eligible typed reads. |
 | HTTP_DRAIN_DELAY | 0s | Time to keep serving traffic after readiness fails. Set this to cover upstream probe propagation |
 | HTTP_SHUTDOWN_TIMEOUT | 10s | Positive deadline for active HTTP connections after the drain delay |
 

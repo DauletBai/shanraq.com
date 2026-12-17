@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	matchedM2 = "cbdc317cd4ae7eafc531b4ac72aa91c0dcdf3e5d"
 	currentM2 = "3dd1c3f9d25bfba86e8f9ac85d4768164cfd0fc1"
 	earlierM2 = "a6b0323cb264ce41e5a161ce3a125ec885e7b049"
 	latestM2  = "13786a9e4002813e677154af1b56f695abf4f509"
@@ -155,7 +156,42 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			t.Fatal("missing or modified 16 December report")
 		}
 	})
-	t.Run("current ranges", func(t *testing.T) {
+	t.Run("matched profiles", func(t *testing.T) {
+		doc, err := os.ReadFile("../../docs/performance.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		home := strings.ReplaceAll(get("/"), ",", "")
+		if !strings.Contains(page, matchedM2) || !strings.Contains(page, `id="bench-basic"`) || !strings.Contains(page, `href="/static/benchmarks-monitored.json"`) {
+			t.Fatal("missing matched profiles or source")
+		}
+		for _, profile := range []string{"basic", "monitored"} {
+			raw := []byte(get("/static/benchmarks-" + profile + ".json"))
+			r := checkHTTPReport(t, raw, "", matchedM2)
+			if r.Profile != profile || r.Go != "go1.27.5" || r.CPUs != 8 || !strings.Contains(string(doc), fmt.Sprintf("%x", sha256.Sum256(raw))) {
+				t.Fatal("wrong profile, environment or digest", profile)
+			}
+			for _, g := range r.Groups {
+				if g.Workers != 8 || g.Route != "/items/42" {
+					continue
+				}
+				var rates []float64
+				for _, v := range g.Runs {
+					rates = append(rates, v["rps"])
+				}
+				slices.Sort(rates)
+				m := (rates[17] + rates[18]) / 2
+				line := fmt.Sprintf("| %s | %s | %.0f | %.0f | %.0f |", profile, g.Server, rates[0], m, rates[35])
+				if !strings.Contains(strings.ReplaceAll(string(doc), ",", ""), line) {
+					t.Error("missing matched range", line)
+				}
+				if profile == "monitored" && (g.Server == "Shanraq" || g.Server == "Shanraq (net/http)") && !strings.Contains(home, fmt.Sprintf("%.0f", m)) {
+					t.Error("incorrect homepage median", g.Server)
+				}
+			}
+		}
+	})
+	t.Run("archived ranges", func(t *testing.T) {
 		raw := []byte(get("/static/benchmarks-current.json"))
 		var runs []jsontext.Value
 		if err := json.Unmarshal(raw, &runs); err != nil || len(runs) != 6 {
@@ -191,8 +227,8 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			}
 		}
 		plain := strings.ReplaceAll(string(doc), ",", "")
-		home := strings.ReplaceAll(get("/"), ",", "")
-		if !strings.Contains(home, fmt.Sprintf("run %d of 6", best+1)) || !strings.Contains(page, `href="/benchmarks?run=all"`) {
+		archive := strings.ReplaceAll(page, ",", "")
+		if !strings.Contains(archive, fmt.Sprintf("run %d of 6", best+1)) || !strings.Contains(page, `href="/benchmarks?sample=current&amp;run=all"`) {
 			t.Fatal("missing featured run or full results link")
 		}
 		for name, values := range rates {
@@ -203,7 +239,7 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			if !strings.Contains(plain, line) {
 				t.Errorf("missing featured range %s", line)
 			}
-			if name == "Shanraq" && !strings.Contains(home, fmt.Sprintf("%.0f", selected[3])) {
+			if name == "Shanraq" && !strings.Contains(archive, fmt.Sprintf("%.0f", selected[3])) {
 				t.Error("incorrect featured median")
 			}
 			slices.Sort(values)
@@ -218,8 +254,8 @@ func TestBenchmarkSnapshot(t *testing.T) {
 			}
 			if name == "Shanraq" || name == "Shanraq-Read" {
 				for _, value := range []float64{values[0], median, values[41]} {
-					if !strings.Contains(home, fmt.Sprintf("%.0f", value)) {
-						t.Errorf("homepage missing %s rate %.0f", name, value)
+					if !strings.Contains(archive, fmt.Sprintf("%.0f", value)) {
+						t.Errorf("archive missing %s rate %.0f", name, value)
 					}
 				}
 			}
@@ -300,6 +336,8 @@ func TestBenchmarkSnapshot(t *testing.T) {
 }
 
 type httpReport struct {
+	Contract  string    `json:"contract"`
+	Profile   string    `json:"profile"`
 	Date      time.Time `json:"date"`
 	Framework string    `json:"framework"`
 	Go        string    `json:"go"`
@@ -334,7 +372,7 @@ func checkHTTPReport(t *testing.T, raw []byte, source, revision string) httpRepo
 	}
 	if sample {
 		day := "2026-12-15"
-		if revision == currentM2 {
+		if revision == currentM2 || revision == matchedM2 {
 			day = "2026-12-17"
 		}
 		if r.CPU != "Apple M2" || r.Platform != "darwin/arm64" || r.Run != "" || r.Revision != revision || r.Date.UTC().Format("2006-01-02") != day {
@@ -362,16 +400,24 @@ func checkHTTPReport(t *testing.T, raw []byte, source, revision string) httpRepo
 		servers = append(servers, "Shanraq-Read")
 		title = "Nine"
 	}
+	levels, rounds := []int{0, 1, 8}, 7
+	if revision == matchedM2 {
+		if r.Contract != "matched-get-id-v3" || (r.Profile != "monitored" && r.Profile != "basic") {
+			t.Fatal("invalid matched profile")
+		}
+		servers[1], servers[len(servers)-1] = "net/http", "Shanraq (net/http)"
+		levels, rounds = append(levels, 32, 128), 36
+	}
 	for _, name := range servers {
 		for _, route := range []string{"/items/42", "/items"} {
-			for _, workers := range []int{0, 1, 8} {
+			for _, workers := range levels {
 				want[key{name, route, workers}] = true
 			}
 		}
 	}
 	for _, c := range r.Cold {
 		k := key{c.Server, c.Route, 0}
-		if !want[k] || len(c.First) != 7 || len(c.Launch) != 7 {
+		if !want[k] || len(c.First) != rounds || len(c.Launch) != rounds {
 			t.Fatal(k)
 		}
 		delete(want, k)
@@ -383,7 +429,7 @@ func checkHTTPReport(t *testing.T, raw []byte, source, revision string) httpRepo
 	}
 	for _, g := range r.Groups {
 		k := key{g.Server, g.Route, g.Workers}
-		if !want[k] || len(g.Runs) != 7 {
+		if g.Workers == 0 || !want[k] || len(g.Runs) != rounds {
 			t.Fatal(k)
 		}
 		delete(want, k)

@@ -23,22 +23,25 @@
     }
   };
   const params = new URLSearchParams(location.search);
-  const samples = ['current', 'dec16', 'peak', 'latest', 'ci', 'm2-first', 'm2'];
-  const sample = samples.find(id => id === params.get('sample')) || 'current';
+  const matchedSamples = ['monitored', 'basic'];
+  const matched = data => data.contract === 'matched-get-id-v3';
+  const samples = [...matchedSamples, 'current', 'dec16', 'peak', 'latest', 'ci', 'm2-first', 'm2'];
+  const sample = samples.find(id => id === params.get('sample')) || (['all', 'best'].includes(params.get('run')) ? 'current' : 'monitored');
   const reportURL = sample === 'ci' ? '/static/benchmarks.json'
     : '/static/benchmarks-' + (sample === 'latest' ? 'peak' : sample) + '.json';
   const download = document.querySelector('#bench-download');
   download.href = reportURL;
   if (sample === 'latest' || sample === 'current') download.lastChild.textContent = 'Download all six runs';
   document.querySelector('#bench-' + sample).setAttribute('aria-current', 'page');
-  if (['peak', 'latest', 'm2-first', 'm2'].includes(sample)) document.querySelector('.bench-archive').open = true;
+  if (['current', 'dec16', 'peak', 'latest', 'm2-first', 'm2'].includes(sample)) document.querySelector('.bench-archive').open = true;
   let mode = params.get('mode') === 'cold' ? 'cold' : 'warm';
   const restore = document.querySelector('#restore-report');
   const fileStatus = document.querySelector('#bench-file-status');
   const input = document.querySelector('#local-report');
   const seriesControl = document.querySelector('#bench-series');
   let report, published, fullSeries;
-  if (sample !== 'current') params.delete('run');
+  if (sample === 'current') params.set('sample', sample);
+  else if (!matchedSamples.includes(sample) || params.get('run') !== 'peaks') params.delete('run');
 
   function median(sorted) {
     const mid = Math.floor(sorted.length / 2);
@@ -55,7 +58,10 @@
   function selectMode() {
     for (const button of modes) button.setAttribute('aria-pressed', button.value === mode);
     workers.disabled = mode === 'cold';
-    workers.value = mode === 'cold' ? '1' : (params.get('workers') === '1' ? '1' : '8');
+    const levels = matched(report) ? ['1', '8', '32', '128'] : ['1', '8'];
+    workers.replaceChildren(...levels.map(n => new Option(n, n)));
+    const chosen = params.get('workers');
+    workers.value = mode === 'cold' ? '1' : levels.includes(chosen) ? chosen : '8';
     metric.replaceChildren(...Object.entries(metrics[mode]).map(([key, [title]]) => new Option(title, key)));
     if (Object.hasOwn(metrics[mode], params.get('metric'))) metric.value = params.get('metric');
   }
@@ -65,7 +71,7 @@
     const [title, unit, explanation] = metrics[mode][key];
     const cold = mode === 'cold';
     const higher = key === 'rps';
-    const peaks = report === fullSeries && params.get('run') !== 'all';
+    const peaks = report === fullSeries && (matched(report) ? params.get('run') === 'peaks' : params.get('run') !== 'all');
     const statistic = peaks ? (higher ? 'Peak' : 'Lowest') : 'Median';
     seriesControl.querySelector('[value="peaks"]').textContent = higher ? 'Peaks' : 'Lowest values';
     const count = report.cold[0].first_us.length;
@@ -87,9 +93,11 @@
     chart.replaceChildren(heading);
     for (const {server, score, middle, low, high, values} of rows) {
       const [base, version] = server.split('-v');
-      const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin', 'Laravel-Go': 'Laravel Go', 'Shanraq-Read': 'Shanraq'}[base] || base;
+      const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin', 'Laravel-Go': 'Laravel Go', 'Shanraq-Read': 'Shanraq', 'Shanraq (net/http)': 'Shanraq'}[base] || base;
       const label = el('span', name, 'bench-name');
-      const backend = base === 'Shanraq-Read' ? 'Experimental' : 'Default · net/http';
+      const backend = matched(report)
+        ? (base === 'Shanraq' ? 'Automatic' : 'net/http control')
+        : (base === 'Shanraq-Read' ? 'Experimental' : 'Default · net/http');
       label.append(el('small', name === 'Shanraq' ? backend : version ? 'v' + version : report.go));
       const details = el('details');
       const summary = el('summary', undefined, 'bench-grid');
@@ -102,7 +110,9 @@
       range.prepend(el('span', peaks ? 'Median · ' : 'Min – max · ', 'bench-mobile'));
       if (peaks) {
         const index = values.indexOf(score);
-        result.append(el('small', 'Run ' + (1 + Math.floor(index / 7)) + ' · Round ' + (1 + index % 7)));
+        result.append(el('small', report.series
+          ? 'Run ' + (report.start + Math.floor(index / 7)) + ' · Round ' + (1 + index % 7)
+          : 'Round ' + (1 + index)));
       }
       summary.append(label, bar, result, range);
       const runs = el('ol');
@@ -110,14 +120,14 @@
         const li = el('li');
         const run = report.series ? 'Run ' + (report.start + Math.floor(i / 7)) + ' · ' : '';
         const edge = low === high ? '' : v === low ? ' · min' : v === high ? ' · max' : '';
-        li.append(el('small', run + 'Round ' + (i % 7 + 1)), el(edge ? 'strong' : 'span', format(v) + ' ' + unit + edge));
+        li.append(el('small', run + 'Round ' + (1 + (report.series ? i % 7 : i))), el(edge ? 'strong' : 'span', format(v) + ' ' + unit + edge));
         runs.append(li);
       });
       details.append(summary, runs);
       chart.append(details);
     }
     status.textContent = (higher ? 'Higher' : 'Lower') + ' is better · ' + explanation +
-      (peaks ? ' Each row shows its own best round. The median covers all 42 rounds.' : ' Ranked by median.') +
+      (peaks ? ' Each row shows its own best round. The median covers all ' + count + ' rounds.' : ' Ranked by median.') +
       ' Expand a row to inspect every round.';
     note.textContent = count + (cold ? ' fresh processes per server and route · 1 first request per process' :
       ' rounds per server · 500 warmup requests + 10,000 timed requests per round');
@@ -129,8 +139,10 @@
     const settings = new URLSearchParams(params);
     settings.delete('run');
     for (const id of samples) {
-      if (id === 'current') settings.delete('sample');
+      if (id === 'monitored') settings.delete('sample');
       else settings.set('sample', id);
+      if (matched(report) && matchedSamples.includes(id) && peaks) settings.set('run', 'peaks');
+      else settings.delete('run');
       document.querySelector('#bench-' + id).href = '/benchmarks?' + settings;
     }
     if (updateURL && report === published) history.replaceState(null, '', '?' + params + location.hash);
@@ -142,27 +154,31 @@
     if (Object.hasOwn(data, 'series') || data.framework !== data.revision || data.requests !== 10000 || data.warmup !== 500 || data.procs !== 2 ||
         !Number.isInteger(data.cpus) || !valid(data.cpus) || !Number.isFinite(Date.parse(data.date)) || !/^[0-9a-f]{40}$/.test(data.revision) || typeof data.run !== 'string' ||
         ![data.date, data.cpu, data.go, data.platform].every(v => typeof v === 'string' && v.length <= 150)) throw Error();
+    if (data.contract !== undefined && !matched(data)) throw Error();
+    if (matched(data) && (!matchedSamples.includes(data.profile) || data.cold.length !== 18)) throw Error();
+    const levels = matched(data) ? [1, 8, 32, 128] : [1, 8];
+    const rounds = matched(data) ? 36 : 7;
     const servers = data.cold.length === 6
       ? ['Shanraq', 'Fiber-v3.7.0', 'Shanraq-Read']
-      : ['Shanraq', 'net-http', 'Chi-v5.5.0', 'Gin-v1.12.0', 'Echo-v5.5.0', 'Fiber-v3.7.0', 'Goravel-Gin-v1.18.1'];
+      : ['Shanraq', matched(data) ? 'net/http' : 'net-http', 'Chi-v5.5.0', 'Gin-v1.12.0', 'Echo-v5.5.0', 'Fiber-v3.7.0', 'Goravel-Gin-v1.18.1'];
     if (data.cold.length >= 16) servers.push('Laravel-Go-v0.3.0');
-    if (data.cold.length === 18) servers.push('Shanraq-Read');
+    if (data.cold.length === 18) servers.push(matched(data) ? 'Shanraq (net/http)' : 'Shanraq-Read');
     for (const section of ['cold', 'groups']) {
       const cold = section === 'cold';
       const groups = data[section];
-      if (!Array.isArray(groups) || groups.length !== servers.length * (cold ? 2 : 4)) throw Error();
+      if (!Array.isArray(groups) || groups.length !== servers.length * 2 * (cold ? 1 : levels.length)) throw Error();
       const seen = new Set();
       for (const g of groups) {
         const key = JSON.stringify([g.server, g.route, g.workers]);
         if (seen.has(key) || !servers.includes(g.server) || !['/items/42', '/items'].includes(g.route) ||
-            (cold ? g.workers !== undefined : ![1, 8].includes(g.workers))) throw Error();
+            (cold ? g.workers !== undefined : !levels.includes(g.workers))) throw Error();
         seen.add(key);
         if (cold) {
           for (const k of Object.keys(metrics.cold)) {
-            if (!Array.isArray(g[k]) || g[k].length !== 7 || !g[k].every(valid)) throw Error();
+            if (!Array.isArray(g[k]) || g[k].length !== rounds || !g[k].every(valid)) throw Error();
           }
           if (g.first_us.some((v, i) => v > g.launch_us[i])) throw Error();
-        } else if (!Array.isArray(g.runs) || g.runs.length !== 7 || g.runs.some(r =>
+        } else if (!Array.isArray(g.runs) || g.runs.length !== rounds || g.runs.some(r =>
           !Object.keys(metrics.warm).every(k => valid(r[k])) || r.p50_us > r.p95_us || r.p95_us > r.p99_us)) throw Error();
       }
     }
@@ -181,7 +197,7 @@
     if (revisions.size > 1 && ![...revisions].every(v => equivalent.includes(v))) throw Error();
     raw.forEach((r, i) => {
       validate(r);
-      if (r.run || r.cold.length !== 18 || ['go', 'cpu', 'cpus', 'platform'].some(k => r[k] !== first[k]) ||
+      if (matched(r) || r.run || r.cold.length !== 18 || ['go', 'cpu', 'cpus', 'platform'].some(k => r[k] !== first[k]) ||
           (i && Date.parse(r.date) <= Date.parse(raw[i - 1].date))) throw Error();
     });
     const series = latest ? raw.slice(-4) : raw;
@@ -208,24 +224,31 @@
   // Keep all rows on the same run, regardless of the active route or metric.
   function setupSeries(data) {
     fullSeries = data;
+    const buttons = seriesControl.querySelectorAll('button');
+    let featured;
+    const select = (choice, update) => {
+      published = choice === 'best' ? featured : data;
+      for (const button of buttons) button.setAttribute('aria-pressed', button.value === choice);
+      if (choice === (matched(data) ? 'all' : 'peaks')) params.delete('run');
+      else params.set('run', choice);
+      show(published);
+      if (update) history.replaceState(null, '', '?' + params + location.hash);
+    };
+    const requested = params.get('run');
+    const bestButton = seriesControl.querySelector('[value="best"]');
+    bestButton.hidden = matched(data);
+    for (const button of buttons) button.onclick = () => select(button.value, true);
+    if (matched(data)) {
+      select(requested === 'peaks' ? 'peaks' : 'all', false);
+      return;
+    }
     const rates = data.series.map(run => {
       const group = run.groups.find(g => g.server === 'Shanraq' && g.route === '/items/42' && g.workers === 8);
       return median(group.runs.map(r => r.rps).sort((a, b) => a - b));
     });
     const best = rates.indexOf(Math.max(...rates));
-    const featured = combine([data.series[best]], best + 1);
-    const buttons = seriesControl.querySelectorAll('button');
-    seriesControl.querySelector('[value="best"]').textContent = 'Best run · ' + (best + 1);
-    const select = (choice, update) => {
-      published = choice === 'best' ? featured : data;
-      for (const button of buttons) button.setAttribute('aria-pressed', button.value === choice);
-      if (choice === 'peaks') params.delete('run');
-      else params.set('run', choice);
-      show(published);
-      if (update) history.replaceState(null, '', '?' + params + location.hash);
-    };
-    for (const button of buttons) button.onclick = () => select(button.value, true);
-    const requested = params.get('run');
+    featured = combine([data.series[best]], best + 1);
+    bestButton.textContent = 'Best run · ' + (best + 1);
     select(requested === 'all' || requested === 'best' ? requested : 'peaks', false);
   }
 
@@ -235,7 +258,7 @@
     let previous;
     for (const [i, r] of (data.series || [data]).entries()) {
       if (r.revision !== previous) lines.push('git checkout ' + r.revision);
-      lines.push(r.cold.length === 6 ? 'make perf-fiber' : 'make perf-independent');
+      lines.push(matched(r) ? 'make perf-native' : r.cold.length === 6 ? 'make perf-fiber' : 'make perf-independent');
       if (data.series) lines.push('cp bin/perf/independent.json bin/perf/run-' + (data.start + i) + '.json');
       previous = r.revision;
     }
@@ -258,6 +281,11 @@
       data.cold[0].first_us.length + ' rounds per scenario';
     const range = data.series ? 'Runs ' + data.start + '–' + (data.start + data.series.length - 1) + ' · ' : '';
     fileStatus.textContent = range + data.cpu + ' · ' + data.date.slice(0, 10) + ' UTC';
+    if (matched(data)) {
+      fileStatus.textContent += (data.profile === 'monitored'
+        ? ' · Monitored · Host allowlist, security headers, request IDs and metrics'
+        : ' · Basic · JSON, nosniff and request IDs');
+    }
     if (!local && sample === 'current') {
       fileStatus.textContent = data.series.length === 1
         ? 'Apple M2 · Run ' + data.start + ' of 6 for every server · Highest Shanraq median on warm GET /items/42 with 8 workers (net/http).'
@@ -302,7 +330,8 @@
     return response.json();
   }).then(data => {
     published = prepare(data, sample === 'latest');
-    if (sample === 'current') setupSeries(published);
+    if (matchedSamples.includes(sample) && (!matched(published) || published.profile !== sample)) throw Error();
+    if (sample === 'current' || matched(published)) setupSeries(published);
     else show(published);
     document.querySelector('#local-label').hidden = false;
     restore.onclick = () => {
@@ -318,7 +347,7 @@
         show(prepare(JSON.parse(await file.text())));
         fileStatus.textContent = 'Viewing local report · ' + file.name;
       } catch {
-        fileStatus.textContent = 'Invalid report. Choose independent.json or fiber.json from this benchmark version (up to 1 MB). The chart is unchanged.';
+        fileStatus.textContent = 'Invalid report. Choose matched-basic.json, matched-monitored.json, independent.json or fiber.json (up to 1 MB). The chart is unchanged.';
       }
     };
   }).catch(() => {

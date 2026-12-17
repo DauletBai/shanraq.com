@@ -315,19 +315,18 @@ middleware. All configurations belong to the same Go module.
 
 ## Test performance
 
-[Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks) on
-Apple M2. The [17 December 2026 report](docs/performance.md#apple-m2-ranges-on-17-december-2026)
-covers six runs of seven rounds per configuration. The chart shows each
-server’s peak throughput alongside its median. The [featured run](https://shanraq.com/benchmarks?run=best)
-has the highest median for the default Shanraq server on warm
-`GET /items/42` with eight workers. In that view, every row uses the same run.
-[Compare all 42 rounds](https://shanraq.com/benchmarks?run=all)
-for both the default and experimental transports. To measure Shanraq (default and experimental
-[readhttp](docs/performance.md#experimental-readhttp-server)), net/http, Chi, Gin, Echo, Fiber,
-Goravel and Laravel Go together, run `make perf-independent`
-for the [nine-server test](docs/performance.md#cold-and-warm-http-benchmarks)
-in a temporary Go module. It builds Shanraq from your clean checkout and
-pins the comparison servers. See the [separate Linux CI results and source revision](docs/benchmarks/current.md).
+[Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks)
+for nine configurations on Apple M2. Run `make perf-native` in a clean
+checkout. It checks the HTTP contract, then measures Echo, Gin, Fiber,
+Chi, Goravel, Laravel Go, net/http and the same Shanraq application with
+automatic selection and with the standard Go transport forced.
+Each [profile](docs/performance.md#mixed-http-transport) covers two JSON
+routes, 36 rounds and 1, 8, 32 and 128 clients. Compare medians, ranges,
+peaks, cold starts, latency and memory per request. The monitored profile
+includes host checks, security headers, request IDs and metrics on every
+server. The [basic profile](https://shanraq.com/benchmarks?sample=basic)
+uses fresh request IDs and nosniff. The [earlier six runs](https://shanraq.com/benchmarks?sample=current)
+and [Linux CI results](docs/benchmarks/current.md) use a different protocol.
 
 Choose a measurement based on what you want to learn.
 

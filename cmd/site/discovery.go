@@ -116,7 +116,7 @@ func readerGuide() string {
 
 - [Source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
 - [Releases](https://github.com/DauletBai/shanraq.com/releases): Match the CLI and framework versions.
-- [Monitored HTTP measurements](https://shanraq.com/benchmarks#production-transport): These include host checks, request IDs and metrics. The nine-configuration comparison uses plain routes.
+- [Monitored HTTP measurements](https://shanraq.com/benchmarks#production-transport): These include host checks, request IDs and metrics. Compare all nine configurations with monitoring enabled or select the basic profile.
 - [Benchmark methodology](https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md): Compare the same route, host and workload. Keep cold and warm samples separate.
 `)
 	return text.String()

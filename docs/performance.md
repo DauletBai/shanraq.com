@@ -115,8 +115,9 @@ transport selection, two item IDs, the list, allowed and rejected hosts,
 ID rotation and every monitored server's totals. The same client validates
 each measured response for HTTP/1.1, status, persistence, exact JSON bytes,
 content length, media type, ID format and header set. A mismatch stops the
-run. On macOS the script checks AC power and Low Power Mode at profile
-boundaries. It replaces the local reports only after both profiles finish.
+run. On macOS the script requires AC by default. To run on battery, set
+`BENCH_ALLOW_BATTERY=1`. It checks the power source and rejects a change
+or active Low Power Mode at profile boundaries. It replaces the local reports only after both profiles finish.
 
 A client and a single server run in separate processes with
 `GOMAXPROCS=2` each. Each route gets 36 fresh starts per server per
@@ -252,7 +253,48 @@ settings consistent. Compare runs from the same machine and settings.
 
 ## Cold and warm HTTP benchmarks
 
-[Explore the charts](https://shanraq.com/benchmarks) or download
+[Explore the matched comparison](https://shanraq.com/benchmarks) on Apple M2,
+Go 1.27.5, darwin/arm64, `GOMAXPROCS=2` per process, battery power with Low Power Mode off.
+[Source cbdc317c](https://github.com/DauletBai/shanraq.com/tree/cbdc317cd4ae7eafc531b4ac72aa91c0dcdf3e5d) · 17 December 2026.
+Run `make perf-native` to measure both [profiles](#mixed-http-transport).
+The two Shanraq rows use one application. The control forces `net/http`.
+The automatic row exercises the bounded lookup path on loopback HTTP/1.1.
+The measurements exclude proxy overhead, TLS, storage and authentication.
+Compare rows within a profile. The two profiles ran sequentially.
+
+Warm `GET /items/42`, eight workers. Throughput ranges include all 36 rounds.
+The p99 column is the median of 36 per-round p99 values. The last two columns
+show median server allocations including transport overhead.
+
+| Profile | Server | Min req/s | Median req/s | Max req/s | p99 µs | B/req | Alloc/req |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| basic | Fiber-v3.7.0 | 112,135 | 116,557 | 121,747 | 271.58 | 76.77 | 3.03 |
+| basic | Shanraq | 87,839 | 115,206 | 117,755 | 276.67 | 1012.64 | 8.07 |
+| basic | Shanraq (net/http) | 54,951 | 99,114 | 101,806 | 292.42 | 2334.23 | 21.04 |
+| basic | net/http | 93,986 | 97,494 | 101,013 | 301.19 | 2382.29 | 25.04 |
+| basic | Echo-v5.5.0 | 75,394 | 97,458 | 100,673 | 296.19 | 2366.50 | 24.05 |
+| basic | Gin-v1.12.0 | 93,995 | 97,116 | 99,623 | 299.04 | 2382.52 | 25.04 |
+| basic | Chi-v5.5.0 | 88,766 | 95,287 | 97,453 | 300.02 | 3071.04 | 28.05 |
+| basic | Goravel-Gin-v1.18.1 | 65,240 | 90,731 | 92,726 | 310.92 | 3651.19 | 47.08 |
+| basic | Laravel-Go-v0.3.0 | 74,046 | 81,849 | 83,875 | 358.35 | 6467.07 | 57.07 |
+| monitored | Shanraq | 105,693 | 109,391 | 111,927 | 297.33 | 96.57 | 2.06 |
+| monitored | Fiber-v3.7.0 | 105,269 | 107,992 | 111,176 | 294.56 | 76.43 | 3.03 |
+| monitored | Shanraq (net/http) | 87,885 | 90,838 | 93,584 | 321.81 | 2558.79 | 20.05 |
+| monitored | net/http | 87,313 | 89,640 | 93,041 | 321.54 | 2943.14 | 25.05 |
+| monitored | Gin-v1.12.0 | 86,681 | 89,428 | 90,438 | 327.15 | 2943.54 | 25.05 |
+| monitored | Echo-v5.5.0 | 83,786 | 89,205 | 93,110 | 327.00 | 2927.66 | 24.05 |
+| monitored | Chi-v5.5.0 | 78,620 | 87,144 | 91,237 | 330.54 | 3632.11 | 28.05 |
+| monitored | Goravel-Gin-v1.18.1 | 77,415 | 83,429 | 87,259 | 340.15 | 4212.42 | 47.09 |
+| monitored | Laravel-Go-v0.3.0 | 61,426 | 72,519 | 73,683 | 413.08 | 8166.82 | 62.09 |
+
+Both downloads include cold starts, both routes and all four client counts.
+
+- [Basic JSON](../cmd/site/static/benchmarks-basic.json) · SHA-256 `7b2ca59453dab0d24700b384f7459e7be082c4485fd551c2a1ad0f086fa763cf`
+- [Monitored JSON](../cmd/site/static/benchmarks-monitored.json) · SHA-256 `d3e9be1d4d45ca8af4d328d7611d55d3a5151fd24f44394dd84739d6693c3b9e`
+
+### Earlier nine-server protocol
+
+[Explore the earlier charts](https://shanraq.com/benchmarks?sample=current) or download
 [all six Apple M2 runs on AC power](../cmd/site/static/benchmarks-current.json).
 Shanraq maintains the harness. Each run uses a single binary for all nine
 configurations. The [Linux CI report](benchmarks/current.md) identifies the
@@ -364,7 +406,7 @@ They describe short bursts. Use medians to compare typical performance.
 | Goravel-Gin-v1.18.1 | 94,867 | 93,258 | 1 | 1 |
 | Laravel-Go-v0.3.0 | 84,395 | 81,975 | 2 | 3 |
 
-**[Featured run 6 of 6](https://shanraq.com/benchmarks?run=best)** · Warm requests/s with eight workers.
+**[Featured run 6 of 6](https://shanraq.com/benchmarks?sample=current&run=best)** · Warm requests/s with eight workers.
 
 The selection rule for the repeat test was the highest seven-round median
 for the default Shanraq server on `GET /items/42`. Every row uses the same
@@ -384,7 +426,7 @@ workers or servers.
 | Goravel-Gin-v1.18.1 | 90,617 | 93,837 | 94,508 | 88,381 | 90,316 | 91,526 |
 | Laravel-Go-v0.3.0 | 68,980 | 83,089 | 83,499 | 77,881 | 79,035 | 80,121 |
 
-**[All 42 rounds](https://shanraq.com/benchmarks?run=all)** · Warm requests/s with eight workers.
+**[All 42 rounds](https://shanraq.com/benchmarks?sample=current&run=all)** · Warm requests/s with eight workers.
 The median averages the 21st and 22nd sorted observations for each cell.
 
 | Server | /items/42 min | Median | Max | /items min | Median | Max |
