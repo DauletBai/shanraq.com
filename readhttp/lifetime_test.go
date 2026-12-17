@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"shanraq.com/observe"
 )
 
 func TestRetainedScopesAcrossBatches(t *testing.T) {
@@ -215,5 +217,67 @@ func TestResetDropsOversizedHeaderMap(t *testing.T) {
 	old.Set("X-Old", "detached")
 	if w.header == nil || len(w.header) != 0 {
 		t.Fatal("large header map was retained")
+	}
+}
+
+func TestMonitoredRequestOwnership(t *testing.T) {
+	for _, wrapped := range []bool{false, true} {
+		const count = 96
+		var retained []*http.Request
+		var ids []string
+		next := replayHandler(nil)
+		handler := observe.New(observe.Options{}).HTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id := observe.RequestID(r.Context())
+			if id == "" || id != w.Header().Get("X-Request-Id") || r.Context().Err() != nil {
+				t.Fatal("missing live request metadata")
+			}
+			retained = append(retained, r)
+			ids = append(ids, id)
+			next.ServeHTTP(w, r)
+		}))
+		if wrapped {
+			monitor := handler
+			handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				parent := r.Context()
+				monitor.ServeHTTP(w, r)
+				if r.Context() != parent || observe.RequestID(parent) != "" || r.Pattern != "" {
+					t.Fatal("monitor mutated middleware input")
+				}
+			})
+		}
+		replay(t, handler, count)
+		if len(retained) != count {
+			t.Fatalf("handled %d requests", len(retained))
+		}
+		for i, r := range retained {
+			want := "73"
+			if i%2 != 0 {
+				want = "42"
+			}
+			if observe.RequestID(r.Context()) != ids[i] || r.Context().Err() != context.Canceled || r.PathValue("id") != want {
+				t.Fatalf("retained request %d changed (wrapped=%v)", i, wrapped)
+			}
+		}
+	}
+}
+
+func TestMeasureReceivesTransportCancellation(t *testing.T) {
+	parent, stop := context.WithCancel(context.Background())
+	defer stop()
+	scopes := newRequestScopes(parent)
+	var kept context.Context
+	handler := observe.New(observe.Options{}).Measure(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		kept = r.Context()
+		if kept.Err() != nil || observe.RequestID(kept) != "" {
+			t.Fatal("unexpected metadata or early cancellation")
+		}
+		stop()
+		if kept.Err() != context.Canceled {
+			t.Fatal("transport cancellation lost")
+		}
+	}))
+	scopes.serve(handler, &response{header: make(http.Header)}, new(http.Request))
+	if kept == nil || kept.Err() != context.Canceled {
+		t.Fatal("handler did not retain a canceled scope")
 	}
 }

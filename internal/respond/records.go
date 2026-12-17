@@ -1,10 +1,12 @@
 package respond
 
 import (
+	"encoding/binary"
 	"encoding/json/jsontext"
 	"net/http"
 	"reflect"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -21,24 +23,43 @@ type plan struct {
 	fields []field
 }
 
+// A registered model often serves detail, list and mutation routes.
+// Cache immutable field metadata only, never values or endpoint state.
+// Queries happen at registration, outside the request path.
+var recordFields sync.Map // reflect.Type -> []field
+
 func recordPlan(t reflect.Type) *plan {
-	p := &plan{shape: t.Kind()}
-	switch t.Kind() {
+	shape := t.Kind()
+	switch shape {
 	case reflect.Pointer, reflect.Slice:
 		if reflect.PointerTo(t).NumMethod() != 0 {
 			return nil
 		}
 		t = t.Elem()
 	}
+	if t.Kind() != reflect.Struct {
+		return nil
+	}
+	if fields, ok := recordFields.Load(t); ok {
+		return &plan{shape: shape, fields: fields.([]field)}
+	}
+	p := &plan{shape: shape}
 	if !p.addFields(t, -1, make(map[string]bool)) || len(p.fields) == 0 {
 		return nil
 	}
+	// Concurrent registration may compile the same fields twice.
+	// Only publish a complete, validated plan.
+	fields, _ := recordFields.LoadOrStore(t, p.fields)
+	p.fields = fields.([]field)
 	return p
 }
 
 func (p *plan) addFields(t reflect.Type, parent int, names map[string]bool) bool {
 	if t.Kind() != reflect.Struct || reflect.PointerTo(t).NumMethod() != 0 {
 		return false
+	}
+	if parent < 0 && t.NumField() > 1 {
+		p.fields = make([]field, 0, min(16, t.NumField()))
 	}
 	for i := range t.NumField() {
 		f := t.Field(i)
@@ -78,8 +99,7 @@ func (p *plan) addFields(t reflect.Type, parent int, names map[string]bool) bool
 	return true
 }
 
-// Common short strings fit in the existing buffer and need no escaping.
-// Delegate all other cases, including UTF-8 validation, to jsontext.
+// Keep the short, common case inline and delegate escaping to jsontext.
 func quoteField(dst []byte, text string) ([]byte, error) {
 	if len(text) <= 32 && cap(dst)-len(dst) >= len(text)+2 {
 		for i := 0; i < len(text); i++ {
@@ -92,7 +112,60 @@ func quoteField(dst []byte, text string) ([]byte, error) {
 		dst = append(dst, text...)
 		return append(dst, '"'), nil
 	}
+	if len(text) >= 64 && cap(dst)-len(dst) >= len(text)+2 {
+		return quoteLong(dst, text)
+	}
 	return jsontext.AppendQuote(dst, text)
+}
+
+func quoteLong(dst []byte, text string) ([]byte, error) {
+	n := asciiPrefix(text)
+	if n == len(text) {
+		dst = append(dst, '"')
+		dst = append(dst, text...)
+		return append(dst, '"'), nil
+	}
+	if n == 0 {
+		return jsontext.AppendQuote(dst, text)
+	}
+	// Reserve n bytes before the quoted suffix. The prefix then replaces
+	// its opening quote. Preserve the standard error for the full input.
+	start := len(dst)
+	body, err := jsontext.AppendQuote(dst[:start+n], text[n:])
+	if err != nil {
+		return jsontext.AppendQuote(dst, text)
+	}
+	body[start] = '"'
+	copy(body[start+1:], text[:n])
+	return body, nil
+}
+
+// Return a prefix that needs no JSON escaping. Stop before the first
+// suspect word so the suffix always starts at a UTF-8 boundary.
+func asciiPrefix(text string) int {
+	// For ASCII, subtracting a space sets the high bit of the first
+	// control byte. A borrow can only follow an already rejected byte.
+	const high = 0x8080808080808080
+	const spaces = 0x2020202020202020
+	i := 0
+	for ; i+8 <= len(text); i += 8 {
+		word := binary.LittleEndian.Uint64([]byte(text[i : i+8]))
+		if (word|(word-spaces))&high != 0 {
+			break
+		}
+	}
+	if len(text)-i < 8 {
+		for i < len(text) && text[i] >= ' ' && text[i] < 0x80 {
+			i++
+		}
+	}
+	if j := strings.IndexByte(text[:i], '"'); j >= 0 {
+		i = j
+	}
+	if j := strings.IndexByte(text[:i], '\\'); j >= 0 {
+		i = j
+	}
+	return i
 }
 
 func (p *plan) appendRecord(dst []byte, v reflect.Value) []byte {

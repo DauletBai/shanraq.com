@@ -89,9 +89,14 @@ type requestMeta struct {
 	fields respond.Fields
 }
 
+// initRequest installs the initial context before any handler sees r.
+func initRequest(r *http.Request, ctx context.Context) {
+	*r = *r.WithContext(ctx)
+}
+
 func (m *Monitor) wrap(next http.Handler, full bool) http.Handler {
 	policy, _ := next.(webpolicy.Handler)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return webpolicy.Monitored(func(w http.ResponseWriter, r *http.Request, initial context.Context) {
 		started := time.Now()
 		rec := responsePool.Get().(*response)
 		rec.ResponseWriter = w
@@ -112,12 +117,23 @@ func (m *Monitor) wrap(next http.Handler, full bool) http.Handler {
 			} else {
 				meta = new(requestMeta)
 			}
-			meta.info = requestInfo{Context: r.Context(), id: id, logger: m.logger}
+			parent := initial
+			if parent == nil {
+				parent = r.Context()
+			}
+			meta.info = requestInfo{Context: parent, id: id, logger: m.logger}
 			meta.header[0] = id
 			w.Header()["X-Request-Id"] = meta.header[:]
 			rec.meta = meta
 			rec.http11 = r.ProtoMajor == 1 && r.ProtoMinor == 1 && r.Method != http.MethodConnect
-			r = r.WithContext(&meta.info)
+			if initial == nil {
+				r = r.WithContext(&meta.info)
+			} else {
+				initial = &meta.info
+			}
+		}
+		if initial != nil {
+			initRequest(r, initial)
 		}
 		// Keep both updates of the in-flight gauge on the same shard.
 		c := &m.counters

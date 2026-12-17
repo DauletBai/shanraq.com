@@ -14,6 +14,10 @@ import (
 	"time"
 )
 
+// Set only at startup by the production comparison driver. The URL
+// still points to the local listener. Host is checked by the server.
+var productionHost string
+
 // A case can only connect to a listener created by the benchmark.
 type activeCase struct {
 	name, url string
@@ -51,6 +55,9 @@ func (c activeCase) request(ctx context.Context, client *http.Client) error {
 	if err != nil {
 		return err
 	}
+	if productionHost != "" {
+		r.Host = productionHost
+	}
 	if c.test.body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
@@ -69,6 +76,10 @@ func (c activeCase) request(ctx context.Context, client *http.Client) error {
 	}
 	if len(data) > maxBody {
 		return fmt.Errorf("response exceeds %d bytes", maxBody)
+	}
+	if productionHost != "" && (len(resp.Header.Get("X-Request-Id")) != 26 ||
+		resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Content-Security-Policy") == "") {
+		return fmt.Errorf("missing production response headers")
 	}
 	media, _, _ := strings.Cut(resp.Header.Get("Content-Type"), ";")
 	if resp.StatusCode != 200 || media != c.test.media || string(bytes.TrimSpace(data)) != c.test.want {

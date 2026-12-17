@@ -15,6 +15,7 @@ import (
 	"runtime/debug"
 	"runtime/metrics"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"shanraq.com"
@@ -93,7 +94,20 @@ func bufferedHandler() http.Handler {
 	return shanraq.Handler(settings.HTTP{Production: true, AllowedHosts: []string{"test"}}, mux)
 }
 
-func serve(buffered bool) error {
+// Count overlap across connections for the local HTTP/1.1 workload.
+func (t *handlerTimings) wrapLocal(next http.Handler) http.Handler {
+	var active atomic.Int64
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := active.Add(1)
+		start := time.Now()
+		next.ServeHTTP(w, r)
+		elapsed := time.Since(start)
+		active.Add(-1)
+		t.record(n, elapsed)
+	})
+}
+
+func serve(mode string) error {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -103,8 +117,14 @@ func serve(buffered bool) error {
 		Serve(net.Listener) error
 		Close() error
 	}
-	if buffered {
-		s = shanraq.NewServer(bufferedHandler())
+	var timings *handlerTimings
+	if mode != "serve" {
+		h := bufferedHandler()
+		if mode == "serve-buffered-stats" {
+			timings = new(handlerTimings)
+			h = timings.wrapLocal(h)
+		}
+		s = shanraq.NewServer(h)
 	} else {
 		s = &readhttp.Server{Handler: workload(false)}
 	}
@@ -118,6 +138,10 @@ func serve(buffered bool) error {
 	in := bufio.NewScanner(os.Stdin)
 	for in.Scan() {
 		v := sample()
+		if timings != nil {
+			v.Handlers = timings.take()
+			v.ServerCPU = processCPU()
+		}
 		if err := out.Encode(v); err != nil {
 			return err
 		}
@@ -153,13 +177,15 @@ func sampler() func() snapshot {
 	}
 }
 
-func child(ctx context.Context, serverProcs, memoryMiB int, buffered bool, run func(string, func() (snapshot, error)) error) error {
+func (cfg config) child(ctx context.Context, serverProcs int, run func(string, func() (snapshot, error)) error) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	mode := "serve"
-	if buffered {
+	if cfg.HandlerStats {
+		mode = "serve-buffered-stats"
+	} else if cfg.BufferedJSON {
 		mode = "serve-buffered"
 	}
 	cmd := exec.CommandContext(ctx, exe, mode)
@@ -168,7 +194,7 @@ func child(ctx context.Context, serverProcs, memoryMiB int, buffered bool, run f
 	if serverProcs != 0 {
 		cmd.Env = append(cmd.Env, "GOMAXPROCS="+strconv.Itoa(serverProcs))
 	}
-	if memoryMiB != 0 {
+	if memoryMiB := cfg.ServerMemoryMiB; memoryMiB != 0 {
 		cmd.Env = append(cmd.Env, "GOMEMLIMIT="+strconv.Itoa(memoryMiB)+"MiB")
 	}
 	in, err := cmd.StdinPipe()

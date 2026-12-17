@@ -100,6 +100,11 @@ perf-tail-stability:
 	mkdir -p bin/perf
 	GOMAXPROCS=4 go run ./cmd/perf/soak -out bin/perf/tail-stability.json -buffered-json -windows 3 -rate 4000 -workers 32 -server-procs 4 $(PERF_ARGS)
 
+.PHONY: perf-extreme
+perf-extreme:
+	mkdir -p bin/perf
+	GOMAXPROCS=4 go run ./cmd/perf/soak -out bin/perf/extreme.json -buffered-json -handler-stats -windows 5 -rate 4000 -workers 32 -server-procs 4 $(PERF_ARGS)
+
 perf-soak:
 	mkdir -p bin/perf
 	go build -o bin/perf/soak ./cmd/perf/soak
@@ -160,6 +165,12 @@ perf-pipeline-fiber:
 perf-parser:
 	go test -run '^$$' -bench '^Benchmark(RequestHeaders|Scan)$$' -benchmem -benchtime=300ms -count=7 -cpu=4 ./readhttp
 
+.PHONY: perf-cold
+perf-cold:
+	mkdir -p bin/perf
+	go test -run '^$$' -bench '^BenchmarkJSON(Registration|Stages)$$' -benchmem -cpu=2 -benchtime=250ms -count=5 ./cmd/perf
+	bash scripts/perf/frameworks.sh --fiber -cold bin/perf/cold.json
+
 perf-fiber:
 	mkdir -p bin/perf
 	bash scripts/perf/frameworks.sh --fiber bin/perf/fiber.json
@@ -217,7 +228,10 @@ test-realtime:
 bench-realtime:
 	go test -run '^$$' -bench '^BenchmarkBroadcast$$' -benchmem ./realtime
 
-.PHONY: perf-production
+.PHONY: perf-production perf-production-pair
+perf-production-pair:
+	bash scripts/perf/pair.sh --production
+
 perf-production:
 	go test -run '^$$' -bench '^BenchmarkProductionHTTP$$/.*/^Cold$$' -benchmem -benchtime=150x -count=7 -cpu=4 ./cmd/perf
 	go test -run '^$$' -bench '^BenchmarkProductionHTTP$$/.*/^Warm' -benchmem -benchtime=1s -count=7 -cpu=4 ./cmd/perf

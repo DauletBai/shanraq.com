@@ -85,6 +85,7 @@ func (t *tailStats) add(x tailStats) {
 // All latency fields are in microseconds. Empty groups have zero values.
 type latency struct {
 	P50, P95, P99, P999, Max float64
+	P9999                    float64 `json:",omitempty"` // Omitted below 10,000 samples.
 }
 
 func micros(d time.Duration) float64 { return float64(d) / float64(time.Microsecond) }
@@ -101,18 +102,23 @@ func quantiles(data []time.Duration) latency {
 	if n == 0 {
 		return latency{}
 	}
-	ranks := [...]int{(500*n - 1) / 1000, (950*n - 1) / 1000, (990*n - 1) / 1000, (999*n - 1) / 1000}
+	// Nearest ranks without multiplying the sample count on 32-bit hosts.
+	ranks := [...]int{n - 1 - n/2, n - 1 - n/20, n - 1 - n/100, n - 1 - n/1000, n - 1 - n/10000}
 	peak := slices.Max(data)
 	if n >= 8192 {
 		data = selectBuckets(data, &ranks)
 	}
 	slices.Sort(data)
-	return latency{micros(data[ranks[0]]), micros(data[ranks[1]]), micros(data[ranks[2]]), micros(data[ranks[3]]), micros(peak)}
+	result := latency{P50: micros(data[ranks[0]]), P95: micros(data[ranks[1]]), P99: micros(data[ranks[2]]), P999: micros(data[ranks[3]]), Max: micros(peak)}
+	if n >= 10000 {
+		result.P9999 = micros(data[ranks[4]])
+	}
+	return result
 }
 
 // Sort only the buckets containing a requested rank. Swap samples into
 // the prefix so the combined RTT calculation can still use every value.
-func selectBuckets(data []time.Duration, ranks *[4]int) []time.Duration {
+func selectBuckets(data []time.Duration, ranks *[5]int) []time.Duration {
 	// A positive duration has up to 63 bits, leaving at most 55 shifts.
 	var counts [55*128 + 256]int
 	for i, d := range data {

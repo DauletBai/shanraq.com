@@ -17,7 +17,7 @@ if [[ ${1:-} == --independent || $suite != frameworks ]]; then
   cp "$root/scripts/perf/items.go.tmpl" "$work/items.go"
   BENCH_REVISION=$(git -C "$root" rev-parse HEAD)
   if [[ -n $(git -C "$root" status --porcelain) ]]; then
-    if [[ $suite != public ]]; then
+    if [[ $suite != public && ! ( $suite == fiber_only && ${1:-} == -cold ) ]]; then
       echo "Commit local changes before recording a reproducible comparison." >&2
       exit 1
     fi

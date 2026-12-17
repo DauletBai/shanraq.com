@@ -180,3 +180,91 @@ func TestQuoteField(t *testing.T) {
 		}
 	}
 }
+
+// Hit every lane of a word, both ends of a long block and the scalar tail.
+func TestLongQuoteField(t *testing.T) {
+	for _, size := range []int{63, 64, 65, 71, 128, 135} {
+		buf := make([]byte, 1, size+8)
+		buf[0] = '['
+		for i := 0; i < size; i++ {
+			for c := range 256 {
+				text := strings.Repeat("x", i) + string([]byte{byte(c)}) + strings.Repeat(" ", size-i-1)
+				want, err := jsontext.AppendQuote([]byte{'['}, text)
+				got, gotErr := quoteField(buf, text)
+				if (err == nil) != (gotErr == nil) || string(got) != string(want) {
+					t.Fatalf("size %d byte %x at %d: %q %v, want %q %v", size, c, i, got, gotErr, want, err)
+				}
+			}
+		}
+	}
+}
+
+func BenchmarkQuoteField(b *testing.B) {
+	for _, tc := range []struct{ name, text string }{
+		{"Short", "Mint tea"},
+		{"ASCII64K", strings.Repeat("Go data ", 8191)},
+		{"Unicode", strings.Repeat("Сәлем ", 1024)},
+		{"Escaped", strings.Repeat("line\n", 4096)},
+		{"LateQuote", strings.Repeat("a", 16383) + "\""},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			want, err := jsontext.AppendQuote(nil, tc.text)
+			buf := make([]byte, 0, len(want))
+			got, gotErr := quoteField(buf, tc.text)
+			if err != nil || gotErr != nil || string(got) != string(want) {
+				b.Fatal("unexpected JSON string")
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				quoteField(buf, tc.text)
+			}
+		})
+	}
+}
+
+func FuzzLongQuote(f *testing.F) {
+	for _, suffix := range []string{"", "\x00", "é\\end", "abc\"\n", "😀\x80", "𐐷\u2028字", strings.Repeat("\n", 128)} {
+		f.Add(uint8(63), suffix)
+	}
+	f.Fuzz(func(t *testing.T, n uint8, suffix string) {
+		text := strings.Repeat("x", int(n)+1) + suffix
+		want, err := jsontext.AppendQuote([]byte("prefix:"), text)
+		dst := make([]byte, 7, len(text)+9)
+		copy(dst, "prefix:")
+		got, gotErr := quoteField(dst, text)
+		if (err == nil) != (gotErr == nil) || string(got) != string(want) {
+			t.Fatalf("got %q %v, want %q %v", got, gotErr, want, err)
+		}
+	})
+}
+
+func TestConcurrentRecordRegistration(t *testing.T) {
+	type product struct {
+		Code  string `json:"code"`
+		Price int64  `json:"price"`
+	}
+	value := product{"A", 10}
+	types := []reflect.Type{reflect.TypeFor[product](), reflect.TypeFor[[]product](), reflect.TypeFor[*product]()}
+	plans := make([]*plan, 60)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range plans {
+		wg.Go(func() {
+			<-start
+			plans[i] = recordPlan(types[i%len(types)])
+		})
+	}
+	close(start)
+	wg.Wait()
+	for i, p := range plans {
+		if p == nil || p.shape != types[i%len(types)].Kind() || len(p.fields) != 2 || &p.fields[0] != &plans[0].fields[0] {
+			t.Fatalf("unexpected plan at %d: %+v", i, p)
+		}
+	}
+	compare(t, true, value)
+	compare(t, true, &value, nil)
+	compare(t, true, []product{value, value}, nil)
+	// A custom collection encoder must take precedence over a cached model.
+	compare(t, true, model{})
+	compare(t, false, collection{})
+}

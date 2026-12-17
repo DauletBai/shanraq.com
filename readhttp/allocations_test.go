@@ -132,3 +132,13 @@ func TestPipelineAllocationBudget(t *testing.T) {
 		t.Fatalf("got %.3f allocations per pipelined lookup, budget 1.10", got)
 	}
 }
+
+func TestMonitoredLifecycleAllocationBudget(t *testing.T) {
+	const requests = 1024
+	h := observe.New(observe.Options{}).HTTP(replayHandler(nil))
+	got := testing.AllocsPerRun(10, func() { replay(t, h, requests) }) / requests
+	t.Logf("%.3f allocations per monitored request", got)
+	if got > 6.15 {
+		t.Fatalf("got %.3f allocations per monitored request, budget 6.15", got)
+	}
+}

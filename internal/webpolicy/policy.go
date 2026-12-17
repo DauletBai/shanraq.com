@@ -3,6 +3,7 @@
 package webpolicy
 
 import (
+	"context"
 	"net/http"
 	"strings"
 )
@@ -94,4 +95,13 @@ func DefaultBlock(h http.Header, extra int) string {
 		}
 	}
 	return defaultBlock
+}
+
+// Monitored is the exact outer monitor installed by the framework.
+// Only a transport dispatching a fresh, exclusively owned request may
+// supply the initial context. Wrappers may retain their input.
+type Monitored func(w http.ResponseWriter, r *http.Request, initial context.Context)
+
+func (h Monitored) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h(w, r, nil)
 }

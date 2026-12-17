@@ -9,10 +9,12 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"os/exec"
 	"runtime"
 	"slices"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,7 +35,17 @@ type group struct {
 	Runs    []result `json:"runs"`
 }
 
+// Separate probes keep trace callbacks out of the main latency sample.
+// Phase durations are consecutive client-side intervals, in microseconds.
+type phases struct {
+	Startup    float64 `json:"startup_us"`
+	Connection float64 `json:"connection_us"`
+	FirstByte  float64 `json:"first_byte_us"`
+	Verify     float64 `json:"verify_us"`
+}
+
 type cold struct {
+	Phases []phases  `json:"phases,omitempty"`
 	Server string    `json:"server"`
 	Route  string    `json:"route"`
 	First  []float64 `json:"first_us"`
@@ -80,7 +92,7 @@ func serve(name string) error {
 	return in.Err()
 }
 
-func round(ctx context.Context, groups []group, offset int, test, probe workload, first *cold) (err error) {
+func round(ctx context.Context, groups []group, offset int, test, probe workload, first *cold, trace bool) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	r, w, err := os.Pipe()
@@ -127,13 +139,35 @@ func round(ctx context.Context, groups []group, offset int, test, probe workload
 	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableCompression: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
 	c := activeCase{first.Server, "http://" + addr + test.path, test}
-	start := time.Now()
-	if err := c.request(ctx, client); err != nil {
+	requestCtx := ctx
+	var start time.Time
+	var connected, received atomic.Int64
+	if trace {
+		requestCtx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn:              func(httptrace.GotConnInfo) { connected.Store(int64(time.Since(start))) },
+			GotFirstResponseByte: func() { received.Store(int64(time.Since(start))) },
+		})
+	}
+	start = time.Now()
+	if err := c.request(requestCtx, client); err != nil {
 		return err
 	}
 	end := time.Now()
-	first.First = append(first.First, float64(end.Sub(start))/1e3)
-	first.Launch = append(first.Launch, float64(end.Sub(launch))/1e3)
+	if trace {
+		conn, header := time.Duration(connected.Load()), time.Duration(received.Load())
+		if conn <= 0 || header < conn || end.Sub(start) < header {
+			return fmt.Errorf("invalid first response trace")
+		}
+		first.Phases = append(first.Phases, phases{
+			Startup:    float64(start.Sub(launch)) / 1e3,
+			Connection: float64(conn) / 1e3,
+			FirstByte:  float64(header-conn) / 1e3,
+			Verify:     float64(end.Sub(start)-header) / 1e3,
+		})
+	} else {
+		first.First = append(first.First, float64(end.Sub(start))/1e3)
+		first.Launch = append(first.Launch, float64(end.Sub(launch))/1e3)
+	}
 	if err := (activeCase{"probe", "http://" + addr + probe.path, probe}).request(ctx, client); err != nil {
 		return err
 	}
@@ -152,7 +186,7 @@ func round(ctx context.Context, groups []group, offset int, test, probe workload
 	return nil
 }
 
-func run(path string, scale bool) error {
+func run(path string, scale, diagnostic bool) error {
 	workers := []int{1, 8}
 	if scale {
 		workers = append(workers, 32, 128)
@@ -188,13 +222,20 @@ func run(path string, scale bool) error {
 			fmt.Fprintf(os.Stderr, "Round %d: %s %s\n", n+1, serverNames[server], tests[k].path)
 			slot := server*len(tests) + k
 			start := slot * len(workers)
+			if diagnostic {
+				for range 4 {
+					if err := round(context.Background(), nil, n, tests[k], probe, &report.Cold[slot], true); err != nil {
+						return err
+					}
+				}
+			}
 			// Only the final fresh process continues into the warm batches.
 			for attempt := range coldStarts {
 				var batches []group
 				if attempt == coldStarts-1 {
 					batches = report.Groups[start : start+len(workers)]
 				}
-				if err := round(context.Background(), batches, n, tests[k], probe, &report.Cold[slot]); err != nil {
+				if err := round(context.Background(), batches, n, tests[k], probe, &report.Cold[slot], false); err != nil {
 					return err
 				}
 			}
@@ -226,6 +267,16 @@ func serverLabel(key string) string {
 func (r report) print() {
 	fmt.Printf("%-24s %-12s %12s %12s\n", "Cold medians", "Route", "First µs", "Launch µs")
 	for _, g := range r.Cold {
+		if len(g.Phases) > 0 {
+			var startup, conn, header, verify []float64
+			for _, p := range g.Phases {
+				startup = append(startup, p.Startup)
+				conn = append(conn, p.Connection)
+				header = append(header, p.FirstByte)
+				verify = append(verify, p.Verify)
+			}
+			fmt.Printf("Trace %s %s (n=%d, µs): startup %.1f, connection %.1f, first byte after connection %.1f, read and verify %.1f\n", serverLabel(g.Server), g.Route, len(g.Phases), middle(startup), middle(conn), middle(header), middle(verify))
+		}
 		fmt.Printf("%-24s %-12s %12.1f %12.1f\n", serverLabel(g.Server), g.Route, middle(g.First), middle(g.Launch))
 	}
 	fmt.Printf("%-24s %-12s %7s %10s %9s %9s %9s %10s %10s\n", "Warm medians", "Route", "Workers", "RPS", "p50 µs", "p95 µs", "p99 µs", "B/req", "alloc/req")
@@ -260,10 +311,11 @@ func main() {
 		return
 	}
 	scale := len(os.Args) == 3 && os.Args[1] == "-scale"
-	if len(os.Args) != 2 && !scale {
+	diagnostic := len(os.Args) == 3 && os.Args[1] == "-cold"
+	if len(os.Args) != 2 && !scale && !diagnostic {
 		log.Fatal("expected report path")
 	}
-	if err := run(os.Args[len(os.Args)-1], scale); err != nil {
+	if err := run(os.Args[len(os.Args)-1], scale, diagnostic); err != nil {
 		log.Fatal(err)
 	}
 }

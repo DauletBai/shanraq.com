@@ -10,7 +10,7 @@ import (
 // Compare every rank against a full sort, including very uneven buckets.
 func TestExactRanks(t *testing.T) {
 	rng := rand.New(rand.NewPCG(5, 13))
-	for _, n := range []int{1, 999, 1000, 8191, 8192, 8193, 100000, 500000} {
+	for _, n := range []int{1, 999, 1000, 8191, 8192, 8193, 9999, 10000, 10001, 100000, 500000} {
 		for shape := range 5 {
 			v := make([]time.Duration, n)
 			for i := range v {
@@ -32,7 +32,10 @@ func TestExactRanks(t *testing.T) {
 			sorted := slices.Clone(v)
 			slices.Sort(sorted)
 			at := func(p int) float64 { return micros(sorted[(n*p-1)/1000]) }
-			want := latency{at(500), at(950), at(990), at(999), at(1000)}
+			want := latency{at(500), at(950), at(990), at(999), at(1000), 0}
+			if n >= 10000 {
+				want.P9999 = micros(sorted[(9999*int64(n)-1)/10000])
+			}
 			if got := quantiles(v); got != want {
 				t.Fatalf("size %d shape %d got %+v want %+v", n, shape, got, want)
 			}

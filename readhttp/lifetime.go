@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"sync/atomic"
 	"time"
+
+	"shanraq.com/internal/webpolicy"
 )
 
 // Connection contexts carry no values or deadlines. An unobserved Done
@@ -83,6 +85,11 @@ func newRequestScopes(parent context.Context) requestScopes {
 func (b *requestScopes) serve(h http.Handler, w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := b.begin()
 	defer b.end(ctx, cancel)
+	// The transport never reads r again. Never unwrap user middleware.
+	if monitor, ok := h.(webpolicy.Monitored); ok {
+		monitor(w, r, ctx)
+		return
+	}
 	*r = *r.WithContext(ctx)
 	h.ServeHTTP(w, r)
 }

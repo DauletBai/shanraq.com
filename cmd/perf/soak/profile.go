@@ -75,6 +75,10 @@ func (r report) streamSummary(out io.Writer) {
 	if !r.Edge.StreamStats {
 		return
 	}
+	r.handlerSummary(out)
+}
+
+func (r report) handlerSummary(out io.Writer) {
 	var h handlerStats
 	var cpu float64
 	for _, w := range r.Windows {
@@ -92,6 +96,17 @@ func (r report) streamSummary(out io.Writer) {
 		}
 	}
 	fmt.Fprintf(out, "Handler alone at entry: %s\nHandler overlap at entry: %s\n", h.Solo.describe(), h.Overlap.describe())
+	if r.Config.HandlerStats {
+		var slow, total uint64
+		for i, n := range h.Solo {
+			count := n + h.Overlap[i]
+			total += count
+			if i > 0 && upperUS[i-1] >= 2000 {
+				slow += count
+			}
+		}
+		fmt.Fprintf(out, "Local handler completions >2 ms: %d of %d (sampled independently of RTT)\n", slow, total)
+	}
 	if cpu > 0 {
 		fmt.Fprintf(out, "Server CPU %.3f seconds per scheduled second\n", cpu/(float64(len(r.Windows))*micros(interval)))
 	}

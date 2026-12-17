@@ -135,7 +135,7 @@ func TestNearestRank(t *testing.T) {
 	for i := range values {
 		values[i] = time.Duration(1000-i) * time.Microsecond
 	}
-	if got := quantiles(values); got != (latency{500, 950, 990, 999, 1000}) {
+	if got := quantiles(values); got != (latency{500, 950, 990, 999, 1000, 0}) {
 		t.Fatal(got)
 	}
 }

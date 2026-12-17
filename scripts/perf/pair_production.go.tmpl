@@ -1,0 +1,25 @@
+package main
+
+import (
+	"strings"
+
+	"shanraq.com"
+	"shanraq.com/config"
+	"shanraq.com/readhttp"
+)
+
+// The pair driver builds one executable per revision. Both transports
+// use the same policy and monitor, with a fixed Host on loopback.
+func init() {
+	productionHost = "example.test"
+	serverNames = []string{"reference", "candidate", "candidate-read", "reference-read"}
+}
+
+func adapter(name string, list []item) target {
+	cfg := config.HTTP{Production: true, AllowedHosts: []string{productionHost}}
+	h := shanraq.Handler(cfg, shanraqRoutes(list))
+	if strings.HasSuffix(name, "-read") {
+		return target{name, &readhttp.Server{Handler: h}, []workload{lookup}}
+	}
+	return target{name, shanraq.NewServer(h), []workload{lookup}}
+}

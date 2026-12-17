@@ -97,3 +97,54 @@ func TestEdgeProfiles(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalHandlerTiming(t *testing.T) {
+	var timings handlerTimings
+	var h http.Handler
+	h = timings.wrapLocal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/outer" {
+			h.ServeHTTP(w, httptest.NewRequest("GET", "/inner", nil))
+		}
+	}))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/outer", nil))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/single", nil))
+	s := timings.take()
+	if !strings.HasPrefix(s.Solo.describe(), "2 completions") || !strings.HasPrefix(s.Overlap.describe(), "1 completions") {
+		t.Fatal(s)
+	}
+}
+
+func TestLocalHandlerReplay(t *testing.T) {
+	cfg := config{Workers: 1, Rate: 2000, Windows: 1, HandlerStats: true}
+	if cfg.validate() == nil {
+		t.Fatal("accepted handler timing on an unsupported workload")
+	}
+	cfg.BufferedJSON = true
+	var h handlerTimings
+	h.record(1, 2*time.Millisecond)
+	h.record(2, 2*time.Millisecond+1)
+	r := report{Config: cfg, Windows: []window{{
+		Verified: 10000, ServerCPUUS: 1250000, Handlers: h.take(),
+		Total: latency{P9999: 301}, RTT: latency{P9999: 300},
+	}}}
+	path := filepath.Join(t.TempDir(), "local.json")
+	var out strings.Builder
+	if err := save(path, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := replay(path, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"completions >2 ms: 1 of 2", "Server CPU 0.250", "scheduled p99.99 301.0", "RTT p99.99 300.0"} {
+		if !strings.Contains(out.String(), part) {
+			t.Fatal(out.String())
+		}
+	}
+	r.Windows[0].Handlers = nil
+	if err := save(path, r); err != nil {
+		t.Fatal(err)
+	}
+	if replay(path, &out) == nil {
+		t.Fatal("missing handler histograms")
+	}
+}

@@ -42,7 +42,7 @@ func replay(path string, out io.Writer) error {
 		}
 	}
 	for _, w := range r.Windows {
-		if (r.Edge != nil && r.Edge.StreamStats) != (w.Handlers != nil) || w.ServerCPUUS < 0 {
+		if (r.Config.HandlerStats || r.Edge != nil && r.Edge.StreamStats) != (w.Handlers != nil) || w.ServerCPUUS < 0 {
 			return errors.New("invalid handler statistics")
 		}
 		if direct && w.UpstreamDials != 0 {
@@ -74,7 +74,7 @@ func (r report) summary(out io.Writer) {
 	var worst, peak int
 	var maxRTT, pause float64
 	var p99, p999, rtt []float64
-	var lag999, rtt999 []float64
+	var lag999, rtt999, total9999, rtt9999 []float64
 	var tail tailStats
 	var cpu float64
 	var tails, cpuSamples int
@@ -86,6 +86,10 @@ func (r report) summary(out io.Writer) {
 	var peakConn int64
 	samples := 0
 	for i, w := range r.Windows {
+		if w.Verified >= 10000 && w.Total.P9999 > 0 && w.RTT.P9999 > 0 {
+			total9999 = append(total9999, w.Total.P9999)
+			rtt9999 = append(rtt9999, w.RTT.P9999)
+		}
 		if w.Tail != nil {
 			tail.add(*w.Tail)
 			tails++
@@ -161,6 +165,9 @@ func (r report) summary(out io.Writer) {
 			fmt.Fprintf(out, "TCP dial %.1f µs, TLS handshake %.1f µs\n", r.TCPUS, r.TLSUS)
 		}
 	}
+	if r.Config.HandlerStats {
+		r.handlerSummary(out)
+	}
 	if r.Config.BufferedJSON {
 		fmt.Fprintln(out, "Monitored 64 KiB JSON response over HTTP/1.1")
 	}
@@ -177,6 +184,9 @@ func (r report) summary(out io.Writer) {
 		w := r.Windows[peak-1]
 		fmt.Fprintf(out, "Worst scheduled p99 %.1f µs in window %d (lag p99 %.1f µs, RTT p99 %.1f µs, %d missed)\n", w.Total.P99, peak, w.Lag.P99, w.RTT.P99, w.Missed)
 		fmt.Fprintf(out, "Slowest RTT %.1f µs in window %d\n", maxRTT, worst)
+	}
+	if len(total9999) > 0 {
+		fmt.Fprintf(out, "Across %d windows with ≥10000 verified, median scheduled p99.99 %.1f µs, RTT p99.99 %.1f µs\n", len(total9999), median(total9999), median(rtt9999))
 	}
 	if tails == len(r.Windows) {
 		if r.Config.Nanosleep {

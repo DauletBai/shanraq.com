@@ -4,6 +4,19 @@ Measure the smallest realistic operation before changing a hot path. Check
 correctness, time and allocations together. Inspect distributions across
 multiple runs before attributing changes to a specific optimization.
 
+Run `PERF_BASE=<commit> make perf-production-pair` to compare
+[server allocations and latency with the production middleware](benchmarks/production-transport.md).
+The default server and the loopback-only read backend are measured separately.
+
+Run `make perf-cold` to separate [route setup, first response and warm throughput](benchmarks/cold-start.md).
+The diagnostic adds fresh processes for connection and first-byte timing.
+Use `PERF_BASE=<commit> make perf-pair` to check the end-to-end change
+against a fixed reference on the same machine.
+
+Run `make perf-extreme` to compare [p99.99, server CPU and handler timing](benchmarks/extreme-tail.md).
+The local diagnostic workload reports missed starts and measures the
+monitored application separately from client dispatch and verification.
+
 Run `make perf-tail-stability` to measure [tail latency and garbage collection](benchmarks/tail-stability.md)
 for a 64 KiB JSON string on the monitored default server. Inspect missed
 starts and scheduled latency alongside round-trip times.
@@ -62,7 +75,9 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-lifecycle` | Replay typed JSON requests with four context usage patterns | Console |
 | `make perf-parser` | Measure request scanning and creation of handler-owned requests | Console |
 | `make perf-fiber` | Compare both Shanraq server configurations and Fiber in separate processes | `fiber.json`, `fiber-modules.txt` |
+| `make perf-cold` | Measure JSON route construction and trace fresh HTTP connections separately | `cold.json`, `fiber-modules.txt` |
 | `make perf-production` | Measure cold and warm TCP requests with the host policy and monitor enabled | Console |
+| `make perf-production-pair` | Compare two revisions on both monitored transports in separate processes | `production-pair.json` |
 | `make perf-routing` | Compare two revisions with the same generated routes and HTTP middleware | `routing.json` |
 | `make perf-scale` | Compare two revisions at 1, 8, 32 and 128 concurrent HTTP clients | `scale.json` |
 | `make perf-generated` | Compare the same generated application with and without its typed JSON encoder | `generated.json` |

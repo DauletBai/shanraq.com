@@ -14,8 +14,9 @@ cp scripts/perf/items.go.tmpl "$work/harness/items.go"
 cp scripts/perf/pair.go.tmpl "$work/harness/pair.go"
 case ${1:-} in
   "") adapter=standard; set -- bin/perf/pair.json ;;
+  --production) adapter=production; set -- bin/perf/production-pair.json ;;
   --read) adapter=read; set -- -scale bin/perf/read-stability.json ;;
-  *) echo "Expected --read or no arguments" >&2; exit 2 ;;
+  *) echo "Expected --production, --read or no arguments" >&2; exit 2 ;;
 esac
 cp "scripts/perf/pair_$adapter.go.tmpl" "$work/harness/adapter.go"
 root=$PWD
