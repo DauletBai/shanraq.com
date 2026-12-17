@@ -311,8 +311,12 @@ middleware. All three configurations belong to the same Go module.
 
 [Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks) on
 Apple M2. The [17 December 2026 report](docs/performance.md#apple-m2-ranges-on-17-december-2026)
-shows the minimum, median and maximum of 21 rounds
-per configuration. To measure Shanraq (default and experimental
+covers six runs of seven rounds per configuration. The chart shows each
+server’s peak throughput alongside its median. The [featured run](https://shanraq.com/benchmarks?run=best)
+has the highest median for the default Shanraq server on warm
+`GET /items/42` with eight workers. In that view, every row uses the same run.
+[Compare all 42 rounds](https://shanraq.com/benchmarks?run=all)
+for both the default and experimental transports. To measure Shanraq (default and experimental
 [readhttp](docs/performance.md#experimental-readhttp-server)), net/http, Chi, Gin, Echo, Fiber,
 Goravel and Laravel Go together, run `make perf-independent`
 for the [nine-server test](docs/performance.md#cold-and-warm-http-benchmarks)

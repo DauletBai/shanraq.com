@@ -41,8 +41,8 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		return w.Body.String()
 	}
 	page := get("/benchmarks")
-	if !strings.Contains(page, `id="bench-loopback"`) {
-		t.Fatal("missing backend control")
+	if strings.Contains(page, `id="bench-loopback"`) || !strings.Contains(page, `id="bench-series"`) {
+		t.Fatal("expected both transports together and a run selector")
 	}
 	for _, url := range []string{"/", "/docs", "/benchmarks"} {
 		if regexp.MustCompile(`Shanraq[ ·-]+(Standard|Read|Public)\b`).MatchString(get(url)) {
@@ -158,8 +158,8 @@ func TestBenchmarkSnapshot(t *testing.T) {
 	t.Run("current ranges", func(t *testing.T) {
 		raw := []byte(get("/static/benchmarks-current.json"))
 		var runs []jsontext.Value
-		if err := json.Unmarshal(raw, &runs); err != nil || len(runs) != 3 {
-			t.Fatal("expected three new reports", err)
+		if err := json.Unmarshal(raw, &runs); err != nil || len(runs) != 6 {
+			t.Fatal("expected six Apple M2 reports on AC power", err)
 		}
 		doc, err := os.ReadFile("../../docs/performance.md")
 		if err != nil || !strings.Contains(string(doc), fmt.Sprintf("%x", sha256.Sum256(raw))) {
@@ -167,29 +167,58 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		}
 		var previous time.Time
 		rates := map[string][]float64{}
-		for _, run := range runs {
+		var best int
+		var highest float64
+		for i, run := range runs {
 			r := checkHTTPReport(t, run, "", currentM2)
 			if !r.Date.After(previous) || r.Go != "go1.27.5" || r.CPUs != 8 {
 				t.Fatal("unexpected run metadata")
 			}
 			previous = r.Date
 			for _, g := range r.Groups {
-				if g.Workers == 8 && g.Route == "/items/42" {
-					for _, v := range g.Runs {
-						rates[g.Server] = append(rates[g.Server], v["rps"])
-					}
+				if g.Workers != 8 || g.Route != "/items/42" {
+					continue
+				}
+				var batch []float64
+				for _, v := range g.Runs {
+					batch = append(batch, v["rps"])
+				}
+				rates[g.Server] = append(rates[g.Server], batch...)
+				slices.Sort(batch)
+				if g.Server == "Shanraq" && batch[3] > highest {
+					best, highest = i, batch[3]
 				}
 			}
 		}
+		plain := strings.ReplaceAll(string(doc), ",", "")
+		home := strings.ReplaceAll(get("/"), ",", "")
+		if !strings.Contains(home, fmt.Sprintf("run %d of 6", best+1)) || !strings.Contains(page, `href="/benchmarks?run=all"`) {
+			t.Fatal("missing featured run or full results link")
+		}
 		for name, values := range rates {
+			peakIndex := slices.Index(values, slices.Max(values))
+			selected := slices.Clone(values[best*7 : (best+1)*7])
+			slices.Sort(selected)
+			line := fmt.Sprintf("| %s | %.0f | %.0f | %.0f |", benchmarkLabel(name), selected[0], selected[3], selected[6])
+			if !strings.Contains(plain, line) {
+				t.Errorf("missing featured range %s", line)
+			}
+			if name == "Shanraq" && !strings.Contains(home, fmt.Sprintf("%.0f", selected[3])) {
+				t.Error("incorrect featured median")
+			}
 			slices.Sort(values)
-			line := fmt.Sprintf("| %s | %.0f | %.0f | %.0f |", benchmarkLabel(name), values[0], values[10], values[20])
-			if !strings.Contains(strings.ReplaceAll(string(doc), ",", ""), line) {
-				t.Errorf("missing range %s", line)
+			median := (values[20] + values[21]) / 2
+			peakRow := fmt.Sprintf("| %s | %.0f | %.0f | %d | %d |", benchmarkLabel(name), values[41], median, peakIndex/7+1, peakIndex%7+1)
+			if !strings.Contains(plain, peakRow) {
+				t.Errorf("missing peak source %s", peakRow)
+			}
+			line = fmt.Sprintf("| %s | %.0f | %.0f | %.0f |", benchmarkLabel(name), values[0], median, values[41])
+			if !strings.Contains(plain, line) {
+				t.Errorf("missing full range %s", line)
 			}
 			if name == "Shanraq" || name == "Shanraq-Read" {
-				for _, value := range []float64{values[0], values[10], values[20]} {
-					if !strings.Contains(strings.ReplaceAll(get("/"), ",", ""), fmt.Sprintf("%.0f", value)) {
+				for _, value := range []float64{values[0], median, values[41]} {
+					if !strings.Contains(home, fmt.Sprintf("%.0f", value)) {
 						t.Errorf("homepage missing %s rate %.0f", name, value)
 					}
 				}

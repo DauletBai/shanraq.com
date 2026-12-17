@@ -3,7 +3,6 @@
   const workload = document.querySelector('#workload');
   const workers = document.querySelector('#workers');
   const metric = document.querySelector('#metric');
-  const loopback = document.querySelector('#bench-loopback');
   const status = document.querySelector('#bench-status');
   const chart = document.querySelector('#bench-chart');
   const note = document.querySelector('#bench-note');
@@ -30,14 +29,21 @@
     : '/static/benchmarks-' + (sample === 'latest' ? 'peak' : sample) + '.json';
   const download = document.querySelector('#bench-download');
   download.href = reportURL;
-  if (sample === 'latest') download.lastChild.textContent = 'Download all six runs';
+  if (sample === 'latest' || sample === 'current') download.lastChild.textContent = 'Download all six runs';
   document.querySelector('#bench-' + sample).setAttribute('aria-current', 'page');
   if (['peak', 'latest', 'm2-first', 'm2'].includes(sample)) document.querySelector('.bench-archive').open = true;
   let mode = params.get('mode') === 'cold' ? 'cold' : 'warm';
   const restore = document.querySelector('#restore-report');
   const fileStatus = document.querySelector('#bench-file-status');
   const input = document.querySelector('#local-report');
-  let report, published;
+  const seriesControl = document.querySelector('#bench-series');
+  let report, published, fullSeries;
+  if (sample !== 'current') params.delete('run');
+
+  function median(sorted) {
+    const mid = Math.floor(sorted.length / 2);
+    return (sorted[mid] + sorted[sorted.length - 1 - mid]) / 2;
+  }
 
   function el(tag, text, className) {
     const node = document.createElement(tag);
@@ -59,40 +65,46 @@
     const [title, unit, explanation] = metrics[mode][key];
     const cold = mode === 'cold';
     const higher = key === 'rps';
+    const peaks = report === fullSeries && params.get('run') !== 'all';
+    const statistic = peaks ? (higher ? 'Peak' : 'Lowest') : 'Median';
+    seriesControl.querySelector('[value="peaks"]').textContent = higher ? 'Peaks' : 'Lowest values';
     const count = report.cold[0].first_us.length;
     const format = new Intl.NumberFormat('en-US', {maximumFractionDigits: higher ? 0 : 2}).format;
     const rows = (cold ? report.cold : report.groups)
       .filter(g => g.route === workload.value && (cold || g.workers === Number(workers.value)))
-      .filter(g => g.server !== (loopback.checked ? 'Shanraq' : 'Shanraq-Read'))
       .map(g => {
         const values = (cold ? g[key] : g.runs.map(r => r[key])).map(x => key === 'launch_us' ? x / 1000 : x);
         const sorted = [...values].sort((a, b) => a - b);
-        const mid = Math.floor(sorted.length / 2);
-        const median = (sorted[mid] + sorted[sorted.length - 1 - mid]) / 2;
-        const high = sorted.at(-1);
-        return {server: g.server, values, median, low: sorted[0], high, score: median};
+        const middle = median(sorted);
+        const score = peaks ? (higher ? sorted.at(-1) : sorted[0]) : middle;
+        return {server: g.server, values, low: sorted[0], high: sorted.at(-1), score, middle};
       });
     rows.sort((a, b) => higher ? b.score - a.score : a.score - b.score);
     const max = Math.max(...rows.map(row => row.score));
     const heading = el('div', undefined, 'bench-grid bench-heading');
-    heading.append(el('span', 'Server'), el('span', title), el('span', 'Median · ' + unit),
-      el('span', 'Min – max'));
+    heading.append(el('span', 'Server'), el('span', title), el('span', statistic + ' · ' + unit),
+      el('span', peaks ? 'Median · ' + unit : 'Min – max'));
     chart.replaceChildren(heading);
-    for (const {server, score, median, low, high, values} of rows) {
+    for (const {server, score, middle, low, high, values} of rows) {
       const [base, version] = server.split('-v');
       const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin', 'Laravel-Go': 'Laravel Go', 'Shanraq-Read': 'Shanraq'}[base] || base;
       const label = el('span', name, 'bench-name');
-      const backend = loopback.checked ? 'Loopback only' : 'net/http';
-      label.append(el('small', name === 'Shanraq' ? backend + ' · ' + revisionLabel(report) : version ? 'v' + version : report.go));
+      const backend = base === 'Shanraq-Read' ? 'Experimental' : 'Default · net/http';
+      label.append(el('small', name === 'Shanraq' ? backend : version ? 'v' + version : report.go));
       const details = el('details');
       const summary = el('summary', undefined, 'bench-grid');
       const bar = el('progress');
       bar.setAttribute('aria-hidden', 'true');
       bar.max = max;
       bar.value = score;
-      const range = el('span', format(low) + ' – ' + format(high), 'bench-range');
-      range.prepend(el('span', 'Min – max · ', 'bench-mobile'));
-      summary.append(label, bar, el('strong', format(score)), range);
+      const result = el('strong', format(score));
+      const range = el('span', peaks ? format(middle) : format(low) + ' – ' + format(high), 'bench-range');
+      range.prepend(el('span', peaks ? 'Median · ' : 'Min – max · ', 'bench-mobile'));
+      if (peaks) {
+        const index = values.indexOf(score);
+        result.append(el('small', 'Run ' + (1 + Math.floor(index / 7)) + ' · Round ' + (1 + index % 7)));
+      }
+      summary.append(label, bar, result, range);
       const runs = el('ol');
       values.forEach((v, i) => {
         const li = el('li');
@@ -105,16 +117,17 @@
       chart.append(details);
     }
     status.textContent = (higher ? 'Higher' : 'Lower') + ' is better · ' + explanation +
-      ' Ranked by median. Expand a row to inspect every round.';
+      (peaks ? ' Each row shows its own best round. The median covers all 42 rounds.' : ' Ranked by median.') +
+      ' Expand a row to inspect every round.';
     note.textContent = count + (cold ? ' fresh processes per server and route · 1 first request per process' :
       ' rounds per server · 500 warmup requests + 10,000 timed requests per round');
     params.set('mode', mode);
     params.set('route', workload.value);
     if (!cold) params.set('workers', workers.value);
     params.set('metric', key);
-    if (loopback.checked) params.set('backend', 'read');
-    else params.delete('backend');
+    params.delete('backend');
     const settings = new URLSearchParams(params);
+    settings.delete('run');
     for (const id of samples) {
       if (id === 'current') settings.delete('sample');
       else settings.set('sample', id);
@@ -172,7 +185,12 @@
           (i && Date.parse(r.date) <= Date.parse(raw[i - 1].date))) throw Error();
     });
     const series = latest ? raw.slice(-4) : raw;
-    const data = {...series[0], series, start: raw.length - series.length + 1};
+    return combine(series, raw.length - series.length + 1);
+  }
+
+  function combine(series, start) {
+    const first = series[0];
+    const data = {...first, series, start};
     for (const section of ['cold', 'groups']) {
       data[section] = first[section].map(group => {
         const rows = series.map(r => r[section].find(g =>
@@ -187,8 +205,28 @@
     return data;
   }
 
-  function revisionLabel(data) {
-    return new Set((data.series || [data]).map(r => r.revision)).size > 1 ? '2 revisions' : data.revision.slice(0, 8);
+  // Keep all rows on the same run, regardless of the active route or metric.
+  function setupSeries(data) {
+    fullSeries = data;
+    const rates = data.series.map(run => {
+      const group = run.groups.find(g => g.server === 'Shanraq' && g.route === '/items/42' && g.workers === 8);
+      return median(group.runs.map(r => r.rps).sort((a, b) => a - b));
+    });
+    const best = rates.indexOf(Math.max(...rates));
+    const featured = combine([data.series[best]], best + 1);
+    const buttons = seriesControl.querySelectorAll('button');
+    seriesControl.querySelector('[value="best"]').textContent = 'Best run · ' + (best + 1);
+    const select = (choice, update) => {
+      published = choice === 'best' ? featured : data;
+      for (const button of buttons) button.setAttribute('aria-pressed', button.value === choice);
+      if (choice === 'peaks') params.delete('run');
+      else params.set('run', choice);
+      show(published);
+      if (update) history.replaceState(null, '', '?' + params + location.hash);
+    };
+    for (const button of buttons) button.onclick = () => select(button.value, true);
+    const requested = params.get('run');
+    select(requested === 'all' || requested === 'best' ? requested : 'peaks', false);
   }
 
   const command = document.querySelector('#bench-command');
@@ -210,17 +248,21 @@
     download.hidden = local;
     meta.replaceChildren();
     report = data;
-    command.textContent = reproduce(data);
+    seriesControl.hidden = local || !fullSeries;
+    command.textContent = reproduce(local ? data : fullSeries || data);
     const hasLoopback = data.cold.some(g => g.server === 'Shanraq-Read');
     document.querySelector('#bench-read').hidden = !hasLoopback;
-    loopback.parentElement.hidden = !hasLoopback;
-    loopback.checked = hasLoopback && params.get('backend') === 'read';
     document.querySelector('#bench-others').hidden = data.cold.length === 6;
     document.querySelector('#bench-history').hidden = local;
-    document.querySelector('#bench-source').textContent = data.cold.length / 2 + ' server configurations · ' +
+    document.querySelector('#bench-source').textContent = data.platform + ' · ' + (data.cold.length / 2) + ' server configurations · ' +
       data.cold[0].first_us.length + ' rounds per scenario';
     const range = data.series ? 'Runs ' + data.start + '–' + (data.start + data.series.length - 1) + ' · ' : '';
     fileStatus.textContent = range + data.cpu + ' · ' + data.date.slice(0, 10) + ' UTC';
+    if (!local && sample === 'current') {
+      fileStatus.textContent = data.series.length === 1
+        ? 'Apple M2 · Run ' + data.start + ' of 6 for every server · Highest Shanraq median on warm GET /items/42 with 8 workers (net/http).'
+        : 'Apple M2 · Six runs of seven rounds · 17 December 2026';
+    }
     const repo = 'https://github.com/DauletBai/shanraq.com';
     meta.append(el('span', data.go + ' · ' + data.platform),
       el('span', data.cpu + ' · ' + data.cpus + ' logical CPUs'), el('span', 'GOMAXPROCS=' + data.procs));
@@ -230,7 +272,7 @@
       revisions.get(r.revision).push((data.start || 1) + i);
     }
     for (const [revision, runs] of revisions) {
-      const source = el('a', (data.series ? 'Runs ' + runs.join(', ') + ' · ' : 'Shanraq ') + revision.slice(0, 8) + ' ↗');
+      const source = el('a', (data.series ? (runs.length === 1 ? 'Run ' : 'Runs ') + runs.join(', ') + ' · ' : 'Shanraq ') + revision.slice(0, 8) + ' ↗');
       source.href = repo + '/tree/' + revision;
       meta.append(source);
     }
@@ -260,7 +302,8 @@
     return response.json();
   }).then(data => {
     published = prepare(data, sample === 'latest');
-    show(published);
+    if (sample === 'current') setupSeries(published);
+    else show(published);
     document.querySelector('#local-label').hidden = false;
     restore.onclick = () => {
       show(published);

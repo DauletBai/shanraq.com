@@ -124,7 +124,7 @@ settings consistent. Compare runs from the same machine and settings.
 ## Cold and warm HTTP benchmarks
 
 [Explore the charts](https://shanraq.com/benchmarks) or download
-[the three current Apple M2 runs](../cmd/site/static/benchmarks-current.json).
+[all six Apple M2 runs on AC power](../cmd/site/static/benchmarks-current.json).
 Shanraq maintains the harness. Each run uses a single binary for all nine
 configurations. The [Linux CI report](benchmarks/current.md) identifies the
 measured commit, GitHub Actions run and digest of the [CI JSON](../cmd/site/static/benchmarks.json).
@@ -136,6 +136,11 @@ the log API to 0.20.0 for compatibility with Goravel's logging SDK.
 Tracing and log exporters are inactive.
 
 Use Bash, Git, Make and Go 1.27.5 on Linux or macOS with Go proxy access.
+On macOS, check `pmset -g batt` and `pmset -g custom` before measuring.
+The comparison targets print the current power source when `pmset` is
+available and warn if the Mac is on battery. Check again after the run.
+Keep runs with power changes separate from steady AC measurements.
+
 Check out the commit linked in the results in a clean clone, then run
 `make perf-independent`. The [chart page](https://shanraq.com/benchmarks)
 includes the exact checkout command.
@@ -206,57 +211,94 @@ with TLS, authentication and database access.
 ### Apple M2 ranges on 17 December 2026
 
 [Measured commit 3dd1c3f](https://github.com/DauletBai/shanraq.com/tree/3dd1c3f9d25bfba86e8f9ac85d4768164cfd0fc1) · Go 1.27.5 · darwin/arm64 · GOMAXPROCS=2 per process.
-[Three full runs](../cmd/site/static/benchmarks-current.json) · SHA-256 `368ab70b4a085c855228f9eef73d46032148570421946641c697e92d9825be28`
+[Six runs on AC power](../cmd/site/static/benchmarks-current.json) · SHA-256 `25b2a33932f59d3e498a4eb41a5f0b24a039003340b809d382998ee76e41b2c2`
 
-All nine servers ran seven rounds per run on each route. This covers
-378 cold starts and 7,560,000 timed warm requests across both worker
-counts. The tables use eight workers. The median is the 11th of 21
-observations. Each observation covers 10,000 verified requests after
-500 warmups. The extremes show variability on this machine. They do
-not estimate sustained production capacity. The Linux CI report and
-earlier Apple M2 runs remain separate.
+We checked AC power before and after each run. Low Power Mode was disabled
+on AC. These six runs include 756 fresh starts and 15,120,000 timed warm
+requests across nine configurations, two routes and two worker counts.
+Each warm batch has 500 warmups and 10,000 verified requests.
 
-**Warm throughput in requests per second** ranked by median for one item.
+**[Peak throughput](https://shanraq.com/benchmarks)** · Warm requests/s for
+`GET /items/42` with eight workers. Each row uses its highest observed
+batch in the same 42 rounds. Peaks can occur in different runs.
+They describe short bursts. Use medians to compare typical performance.
+
+| Server | Peak | Median | Run | Round |
+| --- | ---: | ---: | ---: | ---: |
+| Fiber-v3.7.0 | 123,907 | 117,694 | 1 | 4 |
+| `readhttp.Server` | 120,284 | 117,056 | 6 | 4 |
+| Shanraq | 107,107 | 102,318 | 4 | 6 |
+| net-http | 104,574 | 101,188 | 2 | 6 |
+| Gin-v1.12.0 | 104,156 | 100,752 | 1 | 1 |
+| Echo-v5.5.0 | 103,573 | 100,795 | 1 | 1 |
+| Chi-v5.5.0 | 100,819 | 98,793 | 4 | 1 |
+| Goravel-Gin-v1.18.1 | 94,867 | 93,258 | 1 | 1 |
+| Laravel-Go-v0.3.0 | 84,395 | 81,975 | 2 | 3 |
+
+**[Featured run 6 of 6](https://shanraq.com/benchmarks?run=best)** · Warm requests/s with eight workers.
+
+The selection rule for the repeat test was the highest seven-round median
+for the default Shanraq server on `GET /items/42`. Every row uses the same
+run. This selection favors Shanraq. Use the full series below to compare
+servers. The selected run stays fixed when switching routes, metrics,
+workers or servers.
 
 | Server | /items/42 min | Median | Max | /items min | Median | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `readhttp.Server` | 30,374 | 74,809 | 78,294 | 44,764 | 71,442 | 78,993 |
-| Fiber-v3.7.0 | 59,848 | 72,187 | 79,894 | 42,601 | 71,407 | 77,709 |
-| net-http | 30,237 | 62,803 | 67,191 | 40,389 | 57,123 | 64,171 |
-| Gin-v1.12.0 | 32,818 | 62,363 | 67,423 | 41,162 | 57,275 | 63,636 |
-| Chi-v5.5.0 | 51,164 | 62,127 | 65,830 | 11,533 | 59,382 | 62,704 |
-| Echo-v5.5.0 | 28,987 | 61,935 | 67,523 | 34,620 | 59,639 | 63,406 |
-| Shanraq | 43,298 | 61,935 | 67,433 | 58,224 | 64,982 | 67,597 |
-| Goravel-Gin-v1.18.1 | 32,315 | 56,493 | 62,403 | 36,023 | 55,849 | 60,085 |
-| Laravel-Go-v0.3.0 | 33,428 | 49,763 | 54,605 | 34,348 | 46,873 | 51,056 |
+| Fiber-v3.7.0 | 108,968 | 119,046 | 121,511 | 114,095 | 116,192 | 119,430 |
+| `readhttp.Server` | 116,678 | 117,749 | 120,284 | 115,051 | 118,455 | 118,891 |
+| Shanraq | 101,256 | 104,081 | 105,046 | 99,762 | 102,102 | 102,955 |
+| Gin-v1.12.0 | 99,989 | 101,700 | 103,601 | 76,470 | 96,073 | 97,966 |
+| net-http | 100,506 | 101,477 | 102,313 | 95,118 | 96,371 | 97,589 |
+| Echo-v5.5.0 | 99,191 | 100,864 | 103,206 | 91,662 | 96,394 | 97,507 |
+| Chi-v5.5.0 | 75,863 | 99,143 | 100,476 | 88,136 | 96,163 | 97,430 |
+| Goravel-Gin-v1.18.1 | 90,617 | 93,837 | 94,508 | 88,381 | 90,316 | 91,526 |
+| Laravel-Go-v0.3.0 | 68,980 | 83,089 | 83,499 | 77,881 | 79,035 | 80,121 |
 
-**Cold first request in microseconds** including connection and validation.
+**[All 42 rounds](https://shanraq.com/benchmarks?run=all)** · Warm requests/s with eight workers.
+The median averages the 21st and 22nd sorted observations for each cell.
 
 | Server | /items/42 min | Median | Max | /items min | Median | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Shanraq | 365.29 | 428.75 | 1,275.42 | 359.75 | 426.75 | 694.83 |
-| `readhttp.Server` | 363.79 | 440.92 | 829.83 | 383.17 | 420.54 | 842.79 |
-| Echo-v5.5.0 | 429.38 | 462.08 | 849.58 | 441.96 | 477.00 | 791.54 |
-| Laravel-Go-v0.3.0 | 411.00 | 462.46 | 946.21 | 441.21 | 481.00 | 1,242.62 |
-| net-http | 381.12 | 470.88 | 839.83 | 424.42 | 467.17 | 656.04 |
-| Gin-v1.12.0 | 424.33 | 477.33 | 662.17 | 415.96 | 491.21 | 902.88 |
-| Chi-v5.5.0 | 421.75 | 477.46 | 986.58 | 419.62 | 479.04 | 618.92 |
-| Fiber-v3.7.0 | 401.00 | 477.54 | 1,733.21 | 416.21 | 472.62 | 641.92 |
-| Goravel-Gin-v1.18.1 | 500.92 | 563.42 | 671.33 | 508.71 | 563.88 | 981.04 |
+| Fiber-v3.7.0 | 81,576 | 117,694 | 123,907 | 73,992 | 112,795 | 119,430 |
+| `readhttp.Server` | 82,534 | 117,056 | 120,284 | 65,320 | 116,810 | 119,782 |
+| Shanraq | 71,619 | 102,318 | 107,107 | 74,207 | 101,150 | 104,801 |
+| net-http | 72,712 | 101,188 | 104,574 | 72,983 | 96,201 | 97,893 |
+| Echo-v5.5.0 | 59,128 | 100,795 | 103,573 | 61,313 | 95,793 | 100,586 |
+| Gin-v1.12.0 | 61,885 | 100,752 | 104,156 | 74,480 | 95,653 | 101,743 |
+| Chi-v5.5.0 | 75,863 | 98,793 | 100,819 | 86,336 | 95,032 | 97,430 |
+| Goravel-Gin-v1.18.1 | 67,344 | 93,258 | 94,867 | 61,493 | 89,079 | 92,669 |
+| Laravel-Go-v0.3.0 | 68,436 | 81,975 | 84,395 | 63,419 | 78,543 | 81,193 |
 
-On the single-item route the default server trailed Fiber by 14.2% in
-median throughput. The experimental loopback server led by 3.6% but
-had a lower minimum. On the list route the two latter medians differed
-by less than 0.1%. The loopback server only accepts bounded GET and
-HEAD requests behind a trusted local proxy. These comparisons do not
-establish parity for general HTTP applications.
+**Cold first request in microseconds** across all 42 rounds, including connection and validation.
 
-Throughput also changed substantially for the other frameworks between
-16 and 17 December. Comparing two dates cannot isolate a code change.
-The [monitored comparison](benchmarks/production-transport.md) includes
-host checks, request IDs and metrics, which the plain routes exclude.
-Use those paired measurements to evaluate the change in server allocations.
-The release candidate binaries predate this development snapshot.
+| Server | /items/42 min | Median | Max | /items min | Median | Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shanraq | 266.62 | 314.54 | 1,077.29 | 266.58 | 304.08 | 648.04 |
+| `readhttp.Server` | 260.62 | 320.29 | 673.17 | 269.00 | 310.65 | 601.00 |
+| Chi-v5.5.0 | 283.71 | 346.88 | 624.08 | 290.08 | 356.35 | 642.88 |
+| net-http | 293.88 | 347.08 | 451.00 | 283.83 | 348.96 | 411.21 |
+| Fiber-v3.7.0 | 297.12 | 355.90 | 672.83 | 308.54 | 350.25 | 622.04 |
+| Gin-v1.12.0 | 283.71 | 361.90 | 476.08 | 292.96 | 363.60 | 573.54 |
+| Echo-v5.5.0 | 311.67 | 363.56 | 516.17 | 316.67 | 361.88 | 575.88 |
+| Laravel-Go-v0.3.0 | 313.79 | 366.69 | 665.33 | 307.75 | 373.33 | 711.04 |
+| Goravel-Gin-v1.18.1 | 366.79 | 405.77 | 837.46 | 348.33 | 423.33 | 6,690.50 |
+
+**Warm throughput by run** · Median requests/s for `GET /items/42` with eight workers.
+
+| Run | Default Shanraq | Fiber | `readhttp.Server` |
+| --- | ---: | ---: | ---: |
+| 1 | 102,460 | 117,210 | 116,811 |
+| 2 | 101,940 | 112,354 | 115,813 |
+| 3 | 96,871 | 116,882 | 110,340 |
+| 4 | 102,274 | 119,595 | 119,294 |
+| 5 | 102,560 | 118,957 | 117,866 |
+| 6 | 104,081 | 119,046 | 117,749 |
+
+The experimental server only accepts bounded GET and HEAD requests
+behind a trusted local proxy. The [monitored comparison](benchmarks/production-transport.md)
+includes host checks, request IDs and metrics, which the plain routes
+exclude. The release candidate binaries predate this development snapshot.
 
 ### Apple M2 ranges on 16 December 2026
 

@@ -165,6 +165,13 @@ perf-pipeline-fiber:
 perf-parser:
 	go test -run '^$$' -bench '^Benchmark(RequestHeaders|Scan)$$' -benchmem -benchtime=300ms -count=7 -cpu=4 ./readhttp
 
+.PHONY: perf-power
+perf-independent perf-fiber perf-cold perf-pair perf-production-pair: perf-power
+perf-power:
+	@if command -v pmset >/dev/null 2>&1; then \
+		pmset -g batt | awk 'NR == 1 { print; if (/Battery Power/) print "Warning: running on battery. Check Low Power Mode before comparing with AC results." }' >&2; \
+	fi
+
 .PHONY: perf-cold
 perf-cold:
 	mkdir -p bin/perf
