@@ -293,7 +293,7 @@ terminal. Compare liveness and readiness by pausing the sample dependency.
 See the [observability guide](docs/observability.md) and
 [HTTP benchmarks](docs/performance.md) for setup and measured overhead.
 
-## Choose an HTTP server
+## How Shanraq serves HTTP
 
 Use `shanraq.Run` with one `shanraq.Mux` for reads and writes. Register
 [`shanraq.GetJSON`](docs/architecture.md#typed-get-routes) for ordinary
@@ -302,10 +302,21 @@ lookups. For fast, side-effect-free reads behind a trusted local proxy,
 individual routes into bounded HTTP/1.1 dispatch. The callback must bound
 its work and keep encoded responses within 1 MiB.
 
-Automatic selection requires a numeric loopback address, an explicit host
-allowlist and a directly mounted mux. Public listeners, direct TLS, ordinary
-handlers and requests carrying credentials use Go's `net/http`. Set
-`HTTP_NATIVE=0` to force the standard transport for comparison.
+The unified API is available on main and planned for [RC3](docs/releases/v0.1.0-rc.3.md).
+RC2 predates `GetBoundedJSON`. The built-in HTTP/1.1 engine is
+[`readhttp.Server`](readhttp/server.go) in `shanraq.com/readhttp`.
+On a numeric loopback listener with an explicit host allowlist and a
+directly mounted mux containing a marked route, `Run` builds it with
+[`readhttp.NewMixed`](readhttp/native.go). Your application keeps one
+entry point. Traffic volume plays no role in the selection.
+
+A first eligible `GET /catalog/42` can use the fast path. A cookie, an
+authorization header or a write transfers the connection to Go's
+`net/http` before the handler runs. Later requests stay there until the
+connection closes. Public listeners and direct TLS use Go's server from
+the start. Set `HTTP_NATIVE=0` to force it for comparison. See the
+[request flow](docs/architecture.md#how-readhttpserver-works) and the
+[deployment example](docs/production.md#mixed-http-backend).
 
 For a bounded GET/HEAD backend behind a trusted local proxy,
 `shanraq.RunReadOnly` uses the experimental `readhttp.Server` with the
@@ -316,10 +327,16 @@ middleware. All configurations belong to the same Go module.
 ## Test performance
 
 [Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks)
-for nine configurations on Apple M2. Run `make perf-native` in a clean
+for eight servers on Apple M2. Run `make perf-native` in a clean
 checkout. It checks the HTTP contract, then measures Echo, Gin, Fiber,
-Chi, Goravel, Laravel Go, net/http and the same Shanraq application with
-automatic selection and with the standard Go transport forced.
+Chi, Goravel, Laravel Go, net/http and Shanraq. The ranking uses the
+readhttp result whenever both engines were measured. The transport
+check compares `shanraq readhttp` (Shanraq’s engine on eligible reads)
+with `shanraq net/http` (the same app forced onto Go's standard server).
+The [transport notes](docs/performance.md#mixed-http-transport) explain
+how the benchmark exercises `readhttp.Server` and Fiber's `fasthttp.Server`.
+For [paired revision tests](docs/performance.md#high-concurrency-and-tail-latency)
+use `make perf-bounded-pair` with a baseline that supports bounded routes.
 Each [profile](docs/performance.md#mixed-http-transport) covers two JSON
 routes, 36 rounds and 1, 8, 32 and 128 clients. Compare medians, ranges,
 peaks, cold starts, latency and memory per request. The monitored profile

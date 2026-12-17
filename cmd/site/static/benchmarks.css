@@ -169,7 +169,7 @@
   padding-block: 14px;
 }
 
-.bench-heading, .bench-range, #bench-note, #bench-chart small {
+.bench-heading, .bench-range, #bench-note, :is(#bench-chart, #bench-comparison) small {
   color: var(--muted);
   font-size: .82rem;
 }
@@ -226,7 +226,7 @@
   white-space: nowrap;
 }
 
-#bench-chart small {
+:is(#bench-chart, #bench-comparison) small {
   font-weight: 400;
 }
 
@@ -255,7 +255,45 @@
   border-radius: 8px;
 }
 
-#bench-chart ol {
+#bench-comparison {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+#bench-comparison > summary {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+#bench-comparison details summary {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+#bench-comparison summary :is(strong, small) {
+  display: inline-block;
+  margin-left: 12px;
+}
+
+#bench-comparison summary small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+#bench-dispatch {
+  color: var(--ink-soft);
+  margin: 12px 0;
+}
+
+#bench-dispatch, #bench-comparison p {
+  font-size: .9rem;
+  line-height: 1.6;
+}
+
+:is(#bench-chart, #bench-comparison) ol {
   list-style: none;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(124px,1fr));
@@ -271,11 +309,11 @@
   display: none;
 }
 
-#bench-chart li strong {
+:is(#bench-chart, #bench-comparison) li strong {
   color: var(--accent);
 }
 
-#bench-chart li {
+:is(#bench-chart, #bench-comparison) li {
   display: grid;
 }
 
@@ -383,7 +421,7 @@
     flex-wrap: wrap;
     gap: 5px;
   }
-  #bench-chart small {
+  :is(#bench-chart, #bench-comparison) small {
     font-size: .74rem;
   }
 }

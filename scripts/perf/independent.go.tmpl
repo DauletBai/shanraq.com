@@ -241,7 +241,7 @@ func run(path string, scale, diagnostic bool) error {
 	for n := range count {
 		for pair := range len(serverNames) * len(tests) {
 			server, k := trialOrder(n, pair, len(serverNames), len(tests), len(workers), scale)
-			fmt.Fprintf(os.Stderr, "Round %d: %s %s\n", n+1, serverNames[server], tests[k].path)
+			fmt.Fprintf(os.Stderr, "Round %d: %s %s\n", n+1, serverLabel(serverNames[server]), tests[k].path)
 			slot := server*len(tests) + k
 			start := slot * len(workers)
 			if diagnostic {
@@ -289,13 +289,21 @@ func run(path string, scale, diagnostic bool) error {
 // Keep the original server keys in JSON for existing consumers.
 func serverLabel(key string) string {
 	switch key {
+	case "Shanraq":
+		if profile != "" {
+			return "shanraq readhttp"
+		}
+		if slices.Contains(serverNames, "Shanraq-Read") {
+			return "shanraq net/http"
+		}
+	case "Shanraq (net/http)":
+		return "shanraq net/http"
 	case "Shanraq-Read":
-		return "readhttp.Server"
+		return "shanraq readhttp"
 	case "Shanraq-Public":
 		return "readhttp.PublicMux"
-	default:
-		return key
 	}
+	return key
 }
 
 func (r report) print() {

@@ -59,6 +59,8 @@ func TestSyntaxHighlighting(t *testing.T) {
 				`<section id="distributed">`, `href="/docs#distributed"`,
 				`<section id="security">`, `href="/docs#security"`,
 				`<section id="production">`, `href="/docs#production"`, `bin/server -check`,
+				`<section id="http-engine">`, `href="/docs#http-engine"`, `readhttp.Server`, `readhttp.NewMixed`,
+				`http.ReadRequest`, `HTTP_NATIVE=0`, `fasthttp.Server`,
 				`<section id="performance">`, `href="/docs#performance"`,
 			} {
 				if !strings.Contains(html.UnescapeString(body), part) {

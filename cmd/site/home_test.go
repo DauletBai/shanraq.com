@@ -121,8 +121,18 @@ func TestHomeNavigation(t *testing.T) {
 					t.Errorf("unexpected visibility of %s", path)
 				}
 			}
-			_, footer, _ := strings.Cut(home, "<footer")
+			beforeFooter, footer, _ := strings.Cut(home, "<footer")
 			nav, signature, _ := strings.Cut(footer, "</nav>")
+			_, community, _ := strings.Cut(beforeFooter, `<section class="community"`)
+			if !strings.Contains(community, "Become a sponsor") || strings.Count(community, `loading="lazy"`) != 3 {
+				t.Error("expected a sponsorship invitation and three lazy logos above the menu")
+			}
+			for _, file := range []string{"astana-hub.png", "gov-kz.svg", "openai.svg"} {
+				path := "/static/community/" + file
+				if !strings.Contains(community, `src="`+path+`"`) || get(path) == "" {
+					t.Errorf("missing footer asset %s", path)
+				}
+			}
 			icons := make(map[string]bool)
 			for _, link := range strings.Split(nav, "<a ")[1:] {
 				body, _, _ := strings.Cut(link, "</a>")

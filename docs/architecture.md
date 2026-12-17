@@ -16,6 +16,7 @@ against a reference revision using the same harness.
 | Task | Entry point |
 | --- | --- |
 | Follow a request from the router to a response | [HTTP adapters](../http.go) and [server lifecycle](../server.go) |
+| Trace native HTTP/1.1 reads and standard server handoff | [How readhttp.Server works](#how-readhttpserver-works) |
 | Configure a release and shutdown | [Production guide](production.md), [configuration](../config/) and [Run](../run.go) |
 | Package the framework and CLI | [Release guide](releases.md), [builder](../internal/release/) and [offline test](../scripts/test-release.sh) |
 | Review HTTP security | [Security policy](security.md) and [middleware](../security/) |
@@ -101,6 +102,39 @@ Ordinary handlers, intervening middleware and paths with an explicit
 [paired measurements](benchmarks/typed-lookup.md#mixed-routers) and
 [request ownership rules](performance.md#monitored-lookup-allocations).
 
+### How readhttp.Server works
+
+Shanraq's built-in HTTP/1.1 engine is [`readhttp.Server`](../readhttp/server.go)
+in the `shanraq.com/readhttp` package. [`Run` and `RunWithMonitor`](../run.go)
+choose the transport at startup. Applications can keep their existing
+entry point, handlers and host policy. The mixed path is available on
+main, ahead of the RC2 downloads.
+
+1. With the default configuration, a direct `*shanraq.Mux` containing a
+   marked read, a numeric loopback listener and a host allowlist enable
+   [`readhttp.NewMixed`](../readhttp/native.go). Its `(*Server).Serve`
+   accepts connections behind a trusted local HTTP/1.1 proxy. Direct
+   TLS and public listeners use Go's `http.Server`.
+2. On a new connection the engine checks whether the complete first GET
+   or HEAD header is buffered. It uses `http.ReadRequest` to parse that
+   header and learns the exact wire layout of allowed fields. Subsequent
+   reads can reuse that layout. Each request still goes through
+   [`http.ServeMux.Handler` route selection](../internal/respond/lookup.go).
+3. An eligible read runs on the native path even on an idle server. A
+   request outside the contract hands the socket and unread bytes to
+   `http.Server.Serve` before dispatch. The standard server owns that
+   connection until close, even under heavy load. A new connection
+   starts the decision again.
+
+This design reuses Go's HTTP types, parser and router. The standard
+server waits on an in-process listener while native reads run. Removing
+that listener would leave writes, credentialed requests and general
+handlers without their normal path on the same port. See the
+[transport comparison](performance.md#mixed-http-transport) for how this
+differs from Fiber's use of `fasthttp.Server`.
+
+#### Routing and connection ownership
+
 `GetBoundedJSON` adds eligibility to one typed registration. `Run` checks
 the bind address, host policy and router at startup. The transport checks
 the actual winning route before consuming any bytes. A mixture of marked
@@ -159,7 +193,8 @@ The starter registers on [shanraq.Mux](../mux.go), which embeds the standard
 ServeMux and records explicit patterns at startup. The [development
 commands](cli.md#development-commands) run the application in separate
 processes. File watching, the browser refresh script and development error
-pages live in the CLI. Production request dispatch defaults to net/http.
+pages live in the CLI. The starter uses Go's standard server until
+[the mixed transport conditions](#how-readhttpserver-works) are met.
 
 ## Generation boundaries
 

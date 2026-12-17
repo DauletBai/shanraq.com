@@ -59,9 +59,13 @@ func (p routePlan) monitored(cfg config.HTTP, monitor *observe.Monitor) http.Han
 // Run serves an application using settings from config.LoadHTTP. Pass the
 // same lifetime context to observe.ReadyUntil. Cancellation starts the drain
 // delay before the server stops accepting connections and waits for handlers.
-// GetBoundedJSON routes can use the local HTTP/1.1 fast path on a numeric
-// loopback address with an explicit host policy. Other requests transfer
-// the connection to the standard server before dispatch.
+//
+// By default, a directly mounted *[Mux] with [GetBoundedJSON] routes,
+// a numeric loopback address and an explicit host allowlist enable
+// [readhttp.NewMixed]. Eligible HTTP/1.1 reads can use [readhttp.Server]
+// at any load. Other requests transfer the connection to the standard
+// server before dispatch. It stays there until close. Set cfg.StandardHTTP
+// to use Go's standard server for the entire application.
 func Run(ctx context.Context, cfg config.HTTP, routes http.Handler) error {
 	return RunWithMonitor(ctx, cfg, routes, nil)
 }

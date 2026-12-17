@@ -17,16 +17,19 @@ import (
 )
 
 const (
-	matchedM2 = "cbdc317cd4ae7eafc531b4ac72aa91c0dcdf3e5d"
+	matchedM2 = "e5e59edceb3df5acbb533837de86b817bba25cc9"
 	currentM2 = "3dd1c3f9d25bfba86e8f9ac85d4768164cfd0fc1"
 	earlierM2 = "a6b0323cb264ce41e5a161ce3a125ec885e7b049"
 	latestM2  = "13786a9e4002813e677154af1b56f695abf4f509"
 )
 
-// Keep historical report keys stable while naming the experimental configuration by its Go type.
+// Archived reports ranked the standard server. Matched reports use the opposite order.
 func benchmarkLabel(key string) string {
-	if key == "Shanraq-Read" {
-		return "`readhttp.Server`"
+	switch key {
+	case "Shanraq-Read":
+		return "shanraq readhttp"
+	case "Shanraq":
+		return "shanraq net/http"
 	}
 	return key
 }
@@ -43,10 +46,16 @@ func TestBenchmarkSnapshot(t *testing.T) {
 	}
 	page := get("/benchmarks")
 	if strings.Contains(page, `id="bench-loopback"`) || !strings.Contains(page, `id="bench-series"`) {
-		t.Fatal("expected both transports together and a run selector")
+		t.Fatal("expected the unified ranking and a run selector")
+	}
+	if !strings.Contains(page, `href="/docs#http-engine"`) || !strings.Contains(page, "readhttp.Server") {
+		t.Fatal("missing HTTP engine explanation")
+	}
+	if !strings.Contains(page, `id="bench-comparison"`) || !strings.Contains(page, "8 servers + 1 transport check") {
+		t.Fatal("missing separate transport comparison")
 	}
 	for _, url := range []string{"/", "/docs", "/benchmarks"} {
-		if regexp.MustCompile(`Shanraq[ ·-]+(Standard|Read|Public)\b`).MatchString(get(url)) {
+		if regexp.MustCompile(`Shanraq[ ·-]+(Standard|Read|Public|Automatic)\b`).MatchString(get(url)) {
 			t.Errorf("%s exposes a benchmark label as a product name", url)
 		}
 	}
@@ -172,6 +181,27 @@ func TestBenchmarkSnapshot(t *testing.T) {
 				t.Fatal("wrong profile, environment or digest", profile)
 			}
 			for _, g := range r.Groups {
+				if g.Server == "Shanraq" && (g.Workers == 32 || g.Workers == 128) {
+					var tail, rates []float64
+					for _, v := range g.Runs {
+						tail = append(tail, v["p99_us"]/1000)
+						rates = append(rates, v["rps"])
+					}
+					slices.Sort(tail)
+					slices.Sort(rates)
+					p99 := (tail[17] + tail[18]) / 2
+					line := fmt.Sprintf("| %s | `%s` | %d | %.0f | %.3f | %.3f | %.3f |", profile, g.Route, g.Workers, (rates[17]+rates[18])/2, tail[0], p99, tail[35])
+					if !strings.Contains(strings.ReplaceAll(string(doc), ",", ""), line) {
+						t.Error("missing high concurrency range", line)
+					}
+					if profile == "monitored" && g.Workers == 128 {
+						for _, value := range []float64{p99, tail[35]} {
+							if !strings.Contains(page, fmt.Sprintf("%.3f ms", value)) {
+								t.Errorf("missing p99 on the benchmarks page for %s: %.3f ms", g.Route, value)
+							}
+						}
+					}
+				}
 				if g.Workers != 8 || g.Route != "/items/42" {
 					continue
 				}
@@ -181,7 +211,14 @@ func TestBenchmarkSnapshot(t *testing.T) {
 				}
 				slices.Sort(rates)
 				m := (rates[17] + rates[18]) / 2
-				line := fmt.Sprintf("| %s | %s | %.0f | %.0f | %.0f |", profile, g.Server, rates[0], m, rates[35])
+				name := g.Server
+				switch name {
+				case "Shanraq":
+					name = "shanraq readhttp"
+				case "Shanraq (net/http)":
+					name = "shanraq net/http"
+				}
+				line := fmt.Sprintf("| %s | %s | %.0f | %.0f | %.0f |", profile, name, rates[0], m, rates[35])
 				if !strings.Contains(strings.ReplaceAll(string(doc), ",", ""), line) {
 					t.Error("missing matched range", line)
 				}
@@ -527,7 +564,7 @@ func TestProductionTransportTable(t *testing.T) {
 	w := httptest.NewRecorder()
 	routes(t.Context(), new(shanraq.Mux)).ServeHTTP(w, httptest.NewRequest("GET", "/benchmarks", nil))
 	page := strings.ReplaceAll(w.Body.String(), ",", "")
-	for suffix, label := range map[string]string{"": "Default", "-read": "Loopback"} {
+	for suffix, label := range map[string]string{"": "shanraq net/http", "-read": "shanraq readhttp"} {
 		for _, route := range []string{"/items/42", "/items"} {
 			row := fmt.Sprintf(`<th scope="row">%s</th><td>%s</td>`, label, route)
 			for i, key := range []string{"allocs", "bytes", "p99_us"} {

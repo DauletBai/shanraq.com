@@ -1,42 +1,42 @@
 {
   "/": {
     "date": "2026-12-17",
-    "sha256": "a4b1df40b5ccfe4a913c535ab16bdbcfcf21632ca9b66e93034ae81ef9da3654"
+    "sha256": "771a09332582bc2095510b0f528fde5c399d4ca61b3009a29160c7b4fbbb68a3"
   },
   "/benchmarks": {
     "date": "2026-12-17",
-    "sha256": "62b6d1a3773fd5df530bdf924200679381fb851bc354a5414ad88bc12e2a994b"
+    "sha256": "37bade167ba65de10870e0848cb76c66418e0a363923b6450f1b03708ba0ae28"
   },
   "/cli": {
-    "date": "2026-12-16",
-    "sha256": "9edae6bf5f49f0a23fff795712be017c3f351d82a4e1edf89efd704f90254752"
+    "date": "2026-12-17",
+    "sha256": "6b2d167874f34b3914b11af423539d37828dd6f4d90c021879b6d889d0a94e99"
   },
   "/docs": {
     "date": "2026-12-17",
-    "sha256": "698c64643df0a394905c7efdbc759892ae10abc754664717cbd555757eec1f27"
+    "sha256": "09b42debff7413709ea3039d3a502348c4687b2bd7269adb7786b35f7130fc97"
   },
   "/examples": {
-    "date": "2026-12-16",
-    "sha256": "cebd93f3e7b6decd0b89ee62f4be661abdc93ee5e61f9894b14a965311509e0f"
+    "date": "2026-12-17",
+    "sha256": "828afe83fea31ee68d828ed43a33ee863b5f93a6ffe44c899fd3377a4023da11"
   },
   "/examples/catalog": {
     "date": "2026-12-16",
     "sha256": "0b26517ade634671325a668dcd2d60f7108d7327e88821cc985d7d6e712b05a3"
   },
   "/studio": {
-    "date": "2026-12-16",
-    "sha256": "b84413a55862493f70667fd3c0cbdb878b96f568ee841e178cb0a85a6151bd71"
+    "date": "2026-12-17",
+    "sha256": "d9e853b8ee60b4a4256612bec9348a17229b94c3130e7d13b28d0f3209dfde1b"
   },
   "/studio/admin": {
-    "date": "2026-12-16",
-    "sha256": "a3498934a8f538176f1da111ed2476f12069bff599316c7bb71cb9fcc18d7a1e"
+    "date": "2026-12-17",
+    "sha256": "9fdeb8dc8dbef3af21169a150419a9e1022b6e098a90304bc3e2f70dcc06bde9"
   },
   "/studio/desktop": {
-    "date": "2026-12-16",
-    "sha256": "1a965c3cc70e2936d9995b4e7c8a6226afd97a31c6f77afd0eaa7e00f4ac896e"
+    "date": "2026-12-17",
+    "sha256": "cd815a9d062ab39910d3d771c5345eabc5532812b5539d1d17552a801c06f435"
   },
   "/studio/waitlist": {
-    "date": "2026-12-16",
-    "sha256": "6f043799983cb2e9382d57a098a58d3e2389c46cf3f4cab868cbc42b5ec9e49a"
+    "date": "2026-12-17",
+    "sha256": "14260e543705705bb380b2a96e7f77d84cb514fb0dae73650ac2e347ed66c291"
   }
 }

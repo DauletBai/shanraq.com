@@ -16,11 +16,11 @@ type pageMetadata struct {
 }
 
 var publicPages = map[string]*pageMetadata{
-	"home":       {"/", "Build APIs and server-rendered apps with Shanraq, a Go framework built on net/http. Explore typed routes, PostgreSQL, jobs and request metrics."},
+	"home":       {"/", "Build APIs and server-rendered apps with Shanraq, a Go framework with typed routes, standard HTTP handlers, PostgreSQL, jobs and request metrics."},
 	"docs":       {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
 	"examples":   {"/examples", "Try live Go handlers and compare an HTML tea menu with its JSON API. Run deployment and recovery exercises locally."},
 	"cli":        {"/cli", "Use shnrq to generate a Go project, run tests, verify readiness, roll out a canary release and recover failed replicas."},
-	"benchmarks": {"/benchmarks", "Compare nine Go HTTP configurations on Apple M2. Inspect cold starts, warm throughput, memory per request and separate Linux HTTP/2 results."},
+	"benchmarks": {"/benchmarks", "Compare eight HTTP servers and a separate transport check on Apple M2. Inspect cold starts, warm throughput, memory per request and separate Linux HTTP/2 results."},
 	"studio":     {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
 	"desktop":    {"/studio/desktop", "Generate a marketplace, manage a SaaS subscription, rehearse a deployment and prepare a client handover with Shanraq Studio Desktop."},
 	"admin":      {"/studio/admin", "Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery."},
@@ -116,7 +116,8 @@ func readerGuide() string {
 
 - [Source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
 - [Releases](https://github.com/DauletBai/shanraq.com/releases): Match the CLI and framework versions.
-- [Monitored HTTP measurements](https://shanraq.com/benchmarks#production-transport): These include host checks, request IDs and metrics. Compare all nine configurations with monitoring enabled or select the basic profile.
+- [HTTP engine on main](https://shanraq.com/docs#http-engine): Shanraq selects readhttp.Server for eligible bounded HTTP/1.1 reads behind a trusted local proxy. Other requests use net/http. Selection depends on configuration and the request, regardless of load. RC2 predates this API.
+- [Monitored HTTP measurements](https://shanraq.com/benchmarks): Compare eight servers with host checks, request IDs and metrics. A separate check runs the same Shanraq app using only net/http.
 - [Benchmark methodology](https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md): Compare the same route, host and workload. Keep cold and warm samples separate.
 `)
 	return text.String()

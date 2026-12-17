@@ -12,14 +12,14 @@ establish a sustained throughput gain.
 
 | Server | GET route | Build | First response µs | Warm req/s, min / median / max | p99 µs | B/req | Allocations/req |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Default | `/items/42` | Before | 274.2 | 93,462 / 105,887 / 107,565 | 267.7 | 2,879 | 21.05 |
-| Default | `/items/42` | After | 265.1 | 99,155 / 106,273 / 108,321 | 268.9 | 2,559 | 20.04 |
-| Default | `/items` | Before | 269.4 | 74,582 / 104,836 / 107,219 | 270.4 | 2,863 | 20.05 |
-| Default | `/items` | After | 261.9 | 93,577 / 104,709 / 106,759 | 267.7 | 2,543 | 19.05 |
-| Loopback read | `/items/42` | Before | 250.0 | 115,836 / 123,917 / 125,534 | 247.8 | 1,141 | 6.07 |
-| Loopback read | `/items/42` | After | 256.4 | 96,577 / 123,033 / 126,062 | 247.8 | 1,141 | 6.07 |
-| Loopback read | `/items` | Before | 258.0 | 93,256 / 122,410 / 124,491 | 251.5 | 1,117 | 5.07 |
-| Loopback read | `/items` | After | 257.0 | 110,884 / 122,638 / 125,836 | 245.2 | 1,117 | 5.07 |
+| shanraq net/http | `/items/42` | Before | 274.2 | 93,462 / 105,887 / 107,565 | 267.7 | 2,879 | 21.05 |
+| shanraq net/http | `/items/42` | After | 265.1 | 99,155 / 106,273 / 108,321 | 268.9 | 2,559 | 20.04 |
+| shanraq net/http | `/items` | Before | 269.4 | 74,582 / 104,836 / 107,219 | 270.4 | 2,863 | 20.05 |
+| shanraq net/http | `/items` | After | 261.9 | 93,577 / 104,709 / 106,759 | 267.7 | 2,543 | 19.05 |
+| shanraq readhttp | `/items/42` | Before | 250.0 | 115,836 / 123,917 / 125,534 | 247.8 | 1,141 | 6.07 |
+| shanraq readhttp | `/items/42` | After | 256.4 | 96,577 / 123,033 / 126,062 | 247.8 | 1,141 | 6.07 |
+| shanraq readhttp | `/items` | Before | 258.0 | 93,256 / 122,410 / 124,491 | 251.5 | 1,117 | 5.07 |
+| shanraq readhttp | `/items` | After | 257.0 | 110,884 / 122,638 / 125,836 | 245.2 | 1,117 | 5.07 |
 
 ## Mixed routers
 
@@ -31,14 +31,14 @@ The current harness also measures the ordinary GET separately. Save
 
 | Server | GET route | Build | First response µs | Warm req/s, min / median / max | p99 µs | B/req | Allocations/req |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Default | `/items/42` | Before | 272.8 | 71,795 / 105,394 / 107,222 | 268.8 | 2,879 | 21.05 |
-| Default | `/items/42` | After | 268.8 | 75,434 / 104,292 / 106,764 | 274.4 | 2,559 | 20.04 |
-| Default | `/items` | Before | 272.6 | 85,989 / 103,258 / 106,990 | 272.3 | 2,863 | 20.05 |
-| Default | `/items` | After | 273.8 | 72,663 / 103,704 / 106,490 | 272.6 | 2,543 | 19.05 |
-| Loopback read | `/items/42` | Before | 264.0 | 106,138 / 123,169 / 129,007 | 248.8 | 1,141 | 6.07 |
-| Loopback read | `/items/42` | After | 261.6 | 88,765 / 122,936 / 127,691 | 250.3 | 1,141 | 6.07 |
-| Loopback read | `/items` | Before | 264.3 | 83,413 / 123,466 / 127,561 | 247.9 | 1,117 | 5.07 |
-| Loopback read | `/items` | After | 260.3 | 86,880 / 123,484 / 126,753 | 247.4 | 1,117 | 5.07 |
+| shanraq net/http | `/items/42` | Before | 272.8 | 71,795 / 105,394 / 107,222 | 268.8 | 2,879 | 21.05 |
+| shanraq net/http | `/items/42` | After | 268.8 | 75,434 / 104,292 / 106,764 | 274.4 | 2,559 | 20.04 |
+| shanraq net/http | `/items` | Before | 272.6 | 85,989 / 103,258 / 106,990 | 272.3 | 2,863 | 20.05 |
+| shanraq net/http | `/items` | After | 273.8 | 72,663 / 103,704 / 106,490 | 272.6 | 2,543 | 19.05 |
+| shanraq readhttp | `/items/42` | Before | 264.0 | 106,138 / 123,169 / 129,007 | 248.8 | 1,141 | 6.07 |
+| shanraq readhttp | `/items/42` | After | 261.6 | 88,765 / 122,936 / 127,691 | 250.3 | 1,141 | 6.07 |
+| shanraq readhttp | `/items` | Before | 264.3 | 83,413 / 123,466 / 127,561 | 247.9 | 1,117 | 5.07 |
+| shanraq readhttp | `/items` | After | 260.3 | 86,880 / 123,484 / 126,753 | 247.4 | 1,117 | 5.07 |
 
 The default server saved one allocation per typed request. Its median
 throughput moved −1.05% for one item and +0.43% for the list.
@@ -87,18 +87,18 @@ separately. The network router also registers a typed list endpoint.
 
 | Server | GET route | Build | First response µs | Warm req/s, min / median / max | p99 µs |
 | --- | --- | --- | ---: | ---: | ---: |
-| Default | `/items/42` | Before | 274.1 | 94,923 / 104,888 / 110,864 | 269.0 |
-| Default | `/items/42` | After | 266.5 | 68,946 / 104,458 / 106,446 | 268.6 |
-| Default | `/items` | Before | 275.6 | 76,262 / 104,073 / 105,799 | 269.9 |
-| Default | `/items` | After | 271.4 | 92,136 / 103,724 / 105,473 | 267.7 |
-| Default | `/other/42` | Before | 271.5 | 74,765 / 104,702 / 105,549 | 272.5 |
-| Default | `/other/42` | After | 267.1 | 100,514 / 103,671 / 106,902 | 271.6 |
-| Loopback read | `/items/42` | Before | 261.0 | 104,003 / 124,577 / 127,779 | 251.1 |
-| Loopback read | `/items/42` | After | 261.1 | 93,839 / 124,536 / 130,052 | 251.6 |
-| Loopback read | `/items` | Before | 261.7 | 105,714 / 123,697 / 128,804 | 251.3 |
-| Loopback read | `/items` | After | 258.2 | 92,957 / 123,860 / 127,814 | 246.1 |
-| Loopback read | `/other/42` | Before | 260.0 | 95,789 / 124,493 / 127,986 | 246.6 |
-| Loopback read | `/other/42` | After | 263.3 | 84,214 / 124,026 / 127,475 | 248.9 |
+| shanraq net/http | `/items/42` | Before | 274.1 | 94,923 / 104,888 / 110,864 | 269.0 |
+| shanraq net/http | `/items/42` | After | 266.5 | 68,946 / 104,458 / 106,446 | 268.6 |
+| shanraq net/http | `/items` | Before | 275.6 | 76,262 / 104,073 / 105,799 | 269.9 |
+| shanraq net/http | `/items` | After | 271.4 | 92,136 / 103,724 / 105,473 | 267.7 |
+| shanraq net/http | `/other/42` | Before | 271.5 | 74,765 / 104,702 / 105,549 | 272.5 |
+| shanraq net/http | `/other/42` | After | 267.1 | 100,514 / 103,671 / 106,902 | 271.6 |
+| shanraq readhttp | `/items/42` | Before | 261.0 | 104,003 / 124,577 / 127,779 | 251.1 |
+| shanraq readhttp | `/items/42` | After | 261.1 | 93,839 / 124,536 / 130,052 | 251.6 |
+| shanraq readhttp | `/items` | Before | 261.7 | 105,714 / 123,697 / 128,804 | 251.3 |
+| shanraq readhttp | `/items` | After | 258.2 | 92,957 / 123,860 / 127,814 | 246.1 |
+| shanraq readhttp | `/other/42` | Before | 260.0 | 95,789 / 124,493 / 127,986 | 246.6 |
+| shanraq readhttp | `/other/42` | After | 263.3 | 84,214 / 124,026 / 127,475 | 248.9 |
 
 The default server's median first response fell by 4.2–7.6 µs across
 the three routes. Warm throughput medians fell by 0.33–0.98%. The

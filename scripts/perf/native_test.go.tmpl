@@ -15,6 +15,15 @@ import (
 // The expected roster is independent of the driver's server list. Keep the
 // automatic Shanraq server and its forced net/http control distinct.
 func TestMatchedHTTP(t *testing.T) {
+	for key, want := range map[string]string{
+		"Shanraq":            "shanraq readhttp",
+		"Shanraq (net/http)": "shanraq net/http",
+		"net/http":           "net/http",
+	} {
+		if got := serverLabel(key); got != want {
+			t.Errorf("label for %q = %q, want %q", key, got, want)
+		}
+	}
 	want := []string{"Echo-v5.5.0", "Gin-v1.12.0", "Fiber-v3.7.0", "Chi-v5.5.0", "Goravel-Gin-v1.18.1", "Laravel-Go-v0.3.0", "net/http", "Shanraq (net/http)", "Shanraq"}
 	if !slices.Equal(serverNames, want) {
 		t.Fatalf("unexpected server roster %v", serverNames)

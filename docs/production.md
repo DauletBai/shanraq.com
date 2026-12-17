@@ -462,7 +462,14 @@ unset HTTP_NATIVE
 | `HTTP_NATIVE=0` | Force `net/http` for the entire application. In Go set `StandardHTTP: true`. |
 | `HTTP_NATIVE=1` | Compatibility mode for applications where **all** typed lookups meet the bounded contract. Requires numeric loopback. In Go set `NativeHTTP: true`. |
 
-The startup field `native=true` means the listener accepts eligible reads.
+With automatic dispatch, `shanraq.Run` can start a [`readhttp.Server`](../readhttp/server.go)
+using [`readhttp.NewMixed`](../readhttp/native.go). The server accepts TCP
+connections and passes ineligible traffic to the same application's
+`http.Server`. The startup field `native=true` means the listener accepts
+eligible reads.
+There is no load threshold. Even the first eligible request can take this
+path. A cookie or Authorization header hands the entire connection to
+Go's standard server, where it stays until close, regardless of traffic.
 Public listeners, a wrapped router and direct TLS or HTTP/2 retain Go's
 server in automatic mode. An existing application with ordinary `GetJSON`
 routes keeps its current behavior. Host checks, security headers, request
@@ -486,6 +493,23 @@ IDs and metrics run on both paths.
 * Test with the headers your proxy actually sends. Check first-response
   latency, memory per request and sustained throughput separately. Set
   `HTTP_NATIVE=0` and restart to return to the standard transport.
+
+### Follow one connection
+
+Assume the proxy sends the configured Host, keeps the same HTTP/1.1
+connection open and sends a complete header block for each read.
+
+| Request in order | Server handling the request | Reason |
+| --- | --- | --- |
+| `GET /catalog/42` | `readhttp.Server` | A marked lookup with only eligible fields qualifies immediately. |
+| `GET /catalog/42` with a session cookie | `net/http` | The engine transfers the socket and buffered bytes before calling the handler. |
+| `GET /catalog/43` without a cookie | `net/http` | Go owns the connection for the rest of its lifetime. |
+
+A fresh connection can use the native path again. A first `POST /orders`
+or an unmarked `GET /orders/42` goes directly to Go. Keep authentication
+checks in your application. A transport decision never grants access.
+The [engine walkthrough](architecture.md#how-readhttpserver-works) traces
+the first parse, route selection and connection handoff.
 
 See the [transport benchmarks](performance.md#mixed-http-transport) and
 [request ownership rules](architecture.md#typed-get-routes).

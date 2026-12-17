@@ -1,9 +1,13 @@
 // Package shanraq provides typed JSON handlers, bounded request decoding
-// and HTML rendering for Go's net/http servers.
+// and HTML rendering for Go HTTP applications.
 //
 // Register a [JSON] handler on an existing [http.ServeMux]. Use [Decode]
 // for strict JSON input and return a [Problem] for an explicit client error.
 // The shnrq command is optional.
+//
+// [Run] supports one [Mux] for ordinary handlers and [GetBoundedJSON]
+// lookups. Behind a trusted local proxy, eligible HTTP/1.1 reads can use
+// [shanraq.com/readhttp.Server]. Other requests use Go's standard server.
 package shanraq
 
 import (

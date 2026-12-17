@@ -25,6 +25,10 @@
   const params = new URLSearchParams(location.search);
   const matchedSamples = ['monitored', 'basic'];
   const matched = data => data.contract === 'matched-get-id-v3';
+  // Matched reports and older archives use different keys for the same engines.
+  const hasReadHTTP = data => data.cold.some(g => g.server === 'Shanraq-Read');
+  const nativeKey = data => matched(data) ? 'Shanraq' : 'Shanraq-Read';
+  const comparisonKey = data => matched(data) ? 'Shanraq (net/http)' : hasReadHTTP(data) ? 'Shanraq' : null;
   const samples = [...matchedSamples, 'current', 'dec16', 'peak', 'latest', 'ci', 'm2-first', 'm2'];
   const sample = samples.find(id => id === params.get('sample')) || (['all', 'best'].includes(params.get('run')) ? 'current' : 'monitored');
   const reportURL = sample === 'ci' ? '/static/benchmarks.json'
@@ -85,20 +89,32 @@
         const score = peaks ? (higher ? sorted.at(-1) : sorted[0]) : middle;
         return {server: g.server, values, low: sorted[0], high: sorted.at(-1), score, middle};
       });
-    rows.sort((a, b) => higher ? b.score - a.score : a.score - b.score);
-    const max = Math.max(...rows.map(row => row.score));
+    // Keep the diagnostic sample out of both the ranking and the bar scale.
+    const comparison = rows.find(row => row.server === comparisonKey(report));
+    const ranked = rows.filter(row => row !== comparison);
+    ranked.sort((a, b) => higher ? b.score - a.score : a.score - b.score);
+    const max = Math.max(...ranked.map(row => row.score));
+    function rounds(values, low, high) {
+      const runs = el('ol');
+      values.forEach((v, i) => {
+        const li = el('li');
+        const run = report.series ? 'Run ' + (report.start + Math.floor(i / 7)) + ' · ' : '';
+        const edge = low === high ? '' : v === low ? ' · min' : v === high ? ' · max' : '';
+        li.append(el('small', run + 'Round ' + (1 + (report.series ? i % 7 : i))), el(edge ? 'strong' : 'span', format(v) + ' ' + unit + edge));
+        runs.append(li);
+      });
+      return runs;
+    }
     const heading = el('div', undefined, 'bench-grid bench-heading');
     heading.append(el('span', 'Server'), el('span', title), el('span', statistic + ' · ' + unit),
       el('span', peaks ? 'Median · ' + unit : 'Min – max'));
     chart.replaceChildren(heading);
-    for (const {server, score, middle, low, high, values} of rows) {
+    for (const {server, score, middle, low, high, values} of ranked) {
       const [base, version] = server.split('-v');
-      const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin', 'Laravel-Go': 'Laravel Go', 'Shanraq-Read': 'Shanraq', 'Shanraq (net/http)': 'Shanraq'}[base] || base;
-      const label = el('span', name, 'bench-name');
-      const backend = matched(report)
-        ? (base === 'Shanraq' ? 'Automatic' : 'net/http control')
-        : (base === 'Shanraq-Read' ? 'Experimental' : 'Default · net/http');
-      label.append(el('small', name === 'Shanraq' ? backend : version ? 'v' + version : report.go));
+      const engineName = server === nativeKey(report) ? 'readhttp' : server === 'Shanraq' ? 'net/http' : null;
+      const name = {'net-http': 'net/http', 'Goravel-Gin': 'Goravel · Gin', 'Laravel-Go': 'Laravel Go'}[base] || base;
+      const label = el('span', engineName ? 'Shanraq' : name, 'bench-name');
+      label.append(el('small', engineName || (version ? 'v' + version : report.go)));
       const details = el('details');
       const summary = el('summary', undefined, 'bench-grid');
       const bar = el('progress');
@@ -115,16 +131,28 @@
           : 'Round ' + (1 + index)));
       }
       summary.append(label, bar, result, range);
-      const runs = el('ol');
-      values.forEach((v, i) => {
-        const li = el('li');
-        const run = report.series ? 'Run ' + (report.start + Math.floor(i / 7)) + ' · ' : '';
-        const edge = low === high ? '' : v === low ? ' · min' : v === high ? ' · max' : '';
-        li.append(el('small', run + 'Round ' + (1 + (report.series ? i % 7 : i))), el(edge ? 'strong' : 'span', format(v) + ' ' + unit + edge));
-        runs.append(li);
-      });
-      details.append(summary, runs);
+      details.append(summary, rounds(values, low, high));
       chart.append(details);
+    }
+    const diagnostic = document.querySelector('#bench-comparison');
+    diagnostic.hidden = !comparison;
+    document.querySelector('#bench-dispatch').hidden = !matched(report);
+    if (comparison) {
+      const native = ranked.find(row => row.server === nativeKey(report));
+      diagnostic.querySelector('summary').textContent = matched(report)
+        ? 'Compare HTTP engines' : 'Compare HTTP engines · archive';
+      diagnostic.querySelector('p').textContent = statistic + ' · ' + title + ' · ' + unit +
+        (peaks ? ' · Median in parentheses' : ' · Min – max in parentheses');
+      function engine(name, row) {
+        const details = el('details');
+        const summary = el('summary');
+        const spread = peaks ? format(row.middle) : format(row.low) + '–' + format(row.high);
+        summary.append(name, el('strong', format(row.score)), el('small', '(' + spread + ')'));
+        details.append(summary, rounds(row.values, row.low, row.high));
+        return details;
+      }
+      diagnostic.querySelector('div').replaceChildren(
+        engine('shanraq readhttp', native), engine('shanraq net/http', comparison));
     }
     status.textContent = (higher ? 'Higher' : 'Lower') + ' is better · ' + explanation +
       (peaks ? ' Each row shows its own best round. The median covers all ' + count + ' rounds.' : ' Ranked by median.') +
@@ -248,7 +276,7 @@
     });
     const best = rates.indexOf(Math.max(...rates));
     featured = combine([data.series[best]], best + 1);
-    bestButton.textContent = 'Best run · ' + (best + 1);
+    bestButton.textContent = 'Archived run · ' + (best + 1);
     select(requested === 'all' || requested === 'best' ? requested : 'peaks', false);
   }
 
@@ -273,11 +301,13 @@
     report = data;
     seriesControl.hidden = local || !fullSeries;
     command.textContent = reproduce(local ? data : fullSeries || data);
-    const hasLoopback = data.cold.some(g => g.server === 'Shanraq-Read');
-    document.querySelector('#bench-read').hidden = !hasLoopback;
+    document.querySelector('#bench-read').hidden = !hasReadHTTP(data);
     document.querySelector('#bench-others').hidden = data.cold.length === 6;
     document.querySelector('#bench-history').hidden = local;
-    document.querySelector('#bench-source').textContent = data.platform + ' · ' + (data.cold.length / 2) + ' server configurations · ' +
+    const comparison = data.cold.some(g => g.server === comparisonKey(data));
+    const total = data.cold.length / 2 - Number(comparison);
+    document.querySelector('#bench-source').textContent = data.platform + ' · ' + total + ' servers' +
+      (comparison ? ' + 1 transport check' : '') + ' · ' +
       data.cold[0].first_us.length + ' rounds per scenario';
     const range = data.series ? 'Runs ' + data.start + '–' + (data.start + data.series.length - 1) + ' · ' : '';
     fileStatus.textContent = range + data.cpu + ' · ' + data.date.slice(0, 10) + ' UTC';
@@ -288,7 +318,7 @@
     }
     if (!local && sample === 'current') {
       fileStatus.textContent = data.series.length === 1
-        ? 'Apple M2 · Run ' + data.start + ' of 6 for every server · Highest Shanraq median on warm GET /items/42 with 8 workers (net/http).'
+        ? 'Apple M2 · Run ' + data.start + ' of 6 for every server · Selected by the highest shanraq net/http median on warm GET /items/42 with 8 workers.'
         : 'Apple M2 · Six runs of seven rounds · 17 December 2026';
     }
     const repo = 'https://github.com/DauletBai/shanraq.com';

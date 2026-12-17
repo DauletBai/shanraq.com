@@ -76,14 +76,41 @@ in a disposable comparison module.
 Run `make perf-native-check` for untimed HTTP contract tests. Run
 `make perf-native` for the checks and both measured profiles over loopback
 TCP. The matched suite has nine entries in one binary. Echo, Gin, Fiber,
-Chi, Goravel with Gin, Laravel Go, net/http, **Shanraq (net/http)** and
-**Shanraq** each serve the same single item and the same 20-item list.
-The two Shanraq rows run identical `GetBoundedJSON` handlers. The first
-is a control with `StandardHTTP` forced. The second uses automatic route
-selection on a numeric loopback listener with a host allowlist. The
+Chi, Goravel with Gin, Laravel Go, net/http, **shanraq net/http** and
+**shanraq readhttp** each serve the same single item and the same 20-item list.
+The chart ranks eight servers. Its single **Shanraq** entry shows the
+readhttp result whenever both engines were measured, including archived
+comparisons. Reports with only the standard server retain their net/http
+label. The matched suite uses one Shanraq application running
+with the default selection on a numeric loopback listener with a host
+allowlist. Both `GetBoundedJSON` routes qualify. Expand the transport
+check below the chart to see the same application with `StandardHTTP`
+forced. Its raw key remains `Shanraq (net/http)`. The standalone
+`net/http` row uses Go's router and its own application adapter. The
 [route contract](production.md#mixed-http-backend) matters when comparing
 these results with public listeners. The preflight checks initial dispatch
 and verifies that changing the host transfers the connection to Go.
+
+The transport comparison labels the native measurement **shanraq readhttp**
+and the forced-standard measurement **shanraq net/http**. Both use the
+same Shanraq code and handlers. Matched JSON retains `Shanraq` for the
+native measurement. Earlier reports use `Shanraq` for the standard server
+and `Shanraq-Read` for the loopback experiment. Each new connection can take the native path
+at any load. A single request with a cookie can move it to Go until close.
+Read the [engine walkthrough](architecture.md#how-readhttpserver-works)
+before extrapolating from repeated GETs to a mixed workload.
+
+| Entry | What accepts and serves the benchmark connections |
+| --- | --- |
+| shanraq readhttp | [`readhttp.NewMixed`](../readhttp/native.go) builds a `*readhttp.Server`. Its `Serve` method handles eligible reads and can transfer other traffic to `net/http`. |
+| shanraq net/http | `StandardHTTP: true` forces Go's `http.Server` for every request through the same Shanraq mux. |
+| net/http | A separate application uses the standard Go router and server. |
+| Fiber | The [adapter](../scripts/perf/fiber.go.tmpl) calls `app.Listener`. Fiber's [`App.Server()`](https://pkg.go.dev/github.com/gofiber/fiber/v3#App.Server) returns a `*fasthttp.Server`. The benchmark uses Fiber's native stack without its [net/http adaptor](https://docs.gofiber.io/middleware/adaptor/). |
+
+The comparison measures each complete stack for the specified workload.
+Shanraq still uses Go's HTTP request parser for the first eligible header
+and Go's router for every lookup. The same-app control isolates the effect
+of transport selection more closely than a cross-framework comparison.
 
 | Profile | Work on each server | Local report |
 | --- | --- | --- |
@@ -205,6 +232,7 @@ by throughput or latency. The bundled samples are reference measurements.
 | `make perf-fiber` | Compare both Shanraq server configurations and Fiber in separate processes | `fiber.json`, `fiber-modules.txt` |
 | `make perf-cold` | Measure JSON route construction and trace fresh HTTP connections separately | `cold.json`, `fiber-modules.txt` |
 | `make perf-production` | Measure cold and warm TCP requests with the host policy and monitor enabled | Console |
+| `make perf-bounded-pair` | Compare two revisions of the same monitored bounded app at 1, 8, 32 and 128 clients | `bounded-pair.json` |
 | `make perf-lookup-pair` | Compare monitored GetJSON routes on both transports | `lookup-pair.json` |
 | `make perf-mixed-pair` | Compare typed and ordinary GETs on mixed routers | `mixed-pair.json` |
 | `make perf-production-pair` | Compare two revisions on both monitored transports in separate processes | `production-pair.json` |
@@ -254,13 +282,12 @@ settings consistent. Compare runs from the same machine and settings.
 ## Cold and warm HTTP benchmarks
 
 [Explore the matched comparison](https://shanraq.com/benchmarks) on Apple M2,
-Go 1.27.5, darwin/arm64, `GOMAXPROCS=2` per process, battery power with Low Power Mode off.
-[Source cbdc317c](https://github.com/DauletBai/shanraq.com/tree/cbdc317cd4ae7eafc531b4ac72aa91c0dcdf3e5d) · 17 December 2026.
+Go 1.27.5, darwin/arm64, `GOMAXPROCS=2` per process, AC power with Low Power Mode off.
+[Source e5e59edc](https://github.com/DauletBai/shanraq.com/tree/e5e59edceb3df5acbb533837de86b817bba25cc9) · 17 December 2026.
 Run `make perf-native` to measure both [profiles](#mixed-http-transport).
-The two Shanraq rows use one application. The control forces `net/http`.
-The automatic row exercises the bounded lookup path on loopback HTTP/1.1.
-The measurements exclude proxy overhead, TLS, storage and authentication.
-Compare rows within a profile. The two profiles ran sequentially.
+The two bounded reads use HTTP/1.1 on loopback. The measurements exclude
+proxy overhead, TLS, storage and authentication. Compare rows within a
+profile. The two profiles ran sequentially.
 
 Warm `GET /items/42`, eight workers. Throughput ranges include all 36 rounds.
 The p99 column is the median of 36 per-round p99 values. The last two columns
@@ -268,29 +295,92 @@ show median server allocations including transport overhead.
 
 | Profile | Server | Min req/s | Median req/s | Max req/s | p99 µs | B/req | Alloc/req |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| basic | Fiber-v3.7.0 | 112,135 | 116,557 | 121,747 | 271.58 | 76.77 | 3.03 |
-| basic | Shanraq | 87,839 | 115,206 | 117,755 | 276.67 | 1012.64 | 8.07 |
-| basic | Shanraq (net/http) | 54,951 | 99,114 | 101,806 | 292.42 | 2334.23 | 21.04 |
-| basic | net/http | 93,986 | 97,494 | 101,013 | 301.19 | 2382.29 | 25.04 |
-| basic | Echo-v5.5.0 | 75,394 | 97,458 | 100,673 | 296.19 | 2366.50 | 24.05 |
-| basic | Gin-v1.12.0 | 93,995 | 97,116 | 99,623 | 299.04 | 2382.52 | 25.04 |
-| basic | Chi-v5.5.0 | 88,766 | 95,287 | 97,453 | 300.02 | 3071.04 | 28.05 |
-| basic | Goravel-Gin-v1.18.1 | 65,240 | 90,731 | 92,726 | 310.92 | 3651.19 | 47.08 |
-| basic | Laravel-Go-v0.3.0 | 74,046 | 81,849 | 83,875 | 358.35 | 6467.07 | 57.07 |
-| monitored | Shanraq | 105,693 | 109,391 | 111,927 | 297.33 | 96.57 | 2.06 |
-| monitored | Fiber-v3.7.0 | 105,269 | 107,992 | 111,176 | 294.56 | 76.43 | 3.03 |
-| monitored | Shanraq (net/http) | 87,885 | 90,838 | 93,584 | 321.81 | 2558.79 | 20.05 |
-| monitored | net/http | 87,313 | 89,640 | 93,041 | 321.54 | 2943.14 | 25.05 |
-| monitored | Gin-v1.12.0 | 86,681 | 89,428 | 90,438 | 327.15 | 2943.54 | 25.05 |
-| monitored | Echo-v5.5.0 | 83,786 | 89,205 | 93,110 | 327.00 | 2927.66 | 24.05 |
-| monitored | Chi-v5.5.0 | 78,620 | 87,144 | 91,237 | 330.54 | 3632.11 | 28.05 |
-| monitored | Goravel-Gin-v1.18.1 | 77,415 | 83,429 | 87,259 | 340.15 | 4212.42 | 47.09 |
-| monitored | Laravel-Go-v0.3.0 | 61,426 | 72,519 | 73,683 | 413.08 | 8166.82 | 62.09 |
+| basic | Fiber-v3.7.0 | 95,002 | 116,939 | 123,020 | 273.35 | 76.45 | 3.03 |
+| basic | shanraq readhttp | 86,915 | 113,764 | 118,977 | 280.23 | 1012.69 | 8.07 |
+| basic | net/http | 69,169 | 98,265 | 100,849 | 297.88 | 2382.36 | 25.04 |
+| basic | Gin-v1.12.0 | 75,658 | 97,191 | 100,250 | 297.58 | 2382.54 | 25.04 |
+| basic | Echo-v5.5.0 | 87,417 | 97,096 | 99,889 | 298.21 | 2366.46 | 24.04 |
+| basic | Chi-v5.5.0 | 61,279 | 95,577 | 98,942 | 305.40 | 3071.32 | 28.05 |
+| basic | Goravel-Gin-v1.18.1 | 58,794 | 90,578 | 93,628 | 310.60 | 3650.76 | 47.07 |
+| basic | Laravel-Go-v0.3.0 | 57,276 | 81,650 | 83,898 | 363.98 | 6467.42 | 57.07 |
+| monitored | shanraq readhttp | 57,446 | 107,493 | 112,170 | 293.04 | 96.45 | 2.06 |
+| monitored | Fiber-v3.7.0 | 75,183 | 105,401 | 114,353 | 294.56 | 76.53 | 3.03 |
+| monitored | Echo-v5.5.0 | 54,141 | 86,837 | 89,823 | 332.56 | 2927.68 | 24.05 |
+| monitored | net/http | 71,781 | 86,625 | 91,019 | 333.40 | 2943.25 | 25.05 |
+| monitored | Gin-v1.12.0 | 58,542 | 86,574 | 90,606 | 332.60 | 2943.42 | 25.05 |
+| monitored | Chi-v5.5.0 | 71,404 | 86,224 | 89,442 | 334.33 | 3631.98 | 28.05 |
+| monitored | Goravel-Gin-v1.18.1 | 63,832 | 81,198 | 83,723 | 347.35 | 4212.74 | 47.09 |
+| monitored | Laravel-Go-v0.3.0 | 59,640 | 70,552 | 73,498 | 423.17 | 8166.94 | 62.09 |
+
+**Separate transport check.** The same Shanraq application, routes and
+policy ran with Go's standard transport forced. These samples are
+excluded from the ranking.
+
+| Profile | Server | Min req/s | Median req/s | Max req/s | p99 µs | B/req | Alloc/req |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| basic | shanraq net/http | 67,857 | 98,804 | 102,020 | 298.90 | 2334.21 | 21.04 |
+| monitored | shanraq net/http | 58,135 | 87,906 | 92,961 | 328.29 | 2558.73 | 20.05 |
 
 Both downloads include cold starts, both routes and all four client counts.
 
-- [Basic JSON](../cmd/site/static/benchmarks-basic.json) · SHA-256 `7b2ca59453dab0d24700b384f7459e7be082c4485fd551c2a1ad0f086fa763cf`
-- [Monitored JSON](../cmd/site/static/benchmarks-monitored.json) · SHA-256 `d3e9be1d4d45ca8af4d328d7611d55d3a5151fd24f44394dd84739d6693c3b9e`
+- [Basic JSON](../cmd/site/static/benchmarks-basic.json) · SHA-256 `c3fc439f1d2d4e2fa6a2b9034a0563a79f300d3af834047ec840ea7c159fa153`
+- [Monitored JSON](../cmd/site/static/benchmarks-monitored.json) · SHA-256 `412478cd118e49830bd59aa6b5e2b6f468508c880e73a2ab567712d350f7b9c2`
+
+### High concurrency and tail latency
+
+[Inspect all servers at 128 workers](https://shanraq.com/benchmarks?workers=128&metric=p99_us).
+Each row below summarizes all 36 warm Shanraq rounds at one load level.
+Each route uses the native path under the matched request contract.
+The latency columns describe the spread of round p99 values in milliseconds.
+
+| Profile | Route | Workers | Median req/s | Min p99 (ms) | Median p99 (ms) | Max p99 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| basic | `/items/42` | 32 | 124,423 | 1.191 | 1.273 | 3.329 |
+| basic | `/items/42` | 128 | 123,934 | 2.480 | 2.696 | 4.504 |
+| basic | `/items` | 32 | 126,493 | 1.189 | 1.267 | 1.616 |
+| basic | `/items` | 128 | 123,711 | 2.465 | 2.686 | 4.353 |
+| monitored | `/items/42` | 32 | 110,491 | 1.303 | 1.395 | 2.250 |
+| monitored | `/items/42` | 128 | 106,362 | 2.600 | 2.912 | 4.215 |
+| monitored | `/items` | 32 | 109,915 | 1.269 | 1.393 | 1.781 |
+| monitored | `/items` | 128 | 106,661 | 2.663 | 2.923 | 29.837 |
+
+The [paired tests](benchmarks/native-vii.md) compare reader reuse with
+the preceding implementation and measure a separate build with the
+waiting standard server disabled. In a one-request connection replay,
+allocated bytes fell from 8,218 to 4,025 with reader reuse. On persistent
+connections the replay still used 96 bytes per request. Disabling the
+waiting server changed median throughput by −0.81% to +0.52% across
+eight cases. All published builds retain the handoff.
+
+To compare the current tree with the preceding implementation of the
+same bounded routes, run the following from a clean checkout.
+
+```sh
+PERF_BASE=b3fcb4c make perf-bounded-pair
+go test -run '^$' -bench '^BenchmarkNative(Burst|Concurrent)$' -cpu=4 -benchmem -count=6 ./readhttp
+```
+
+The pair test builds two servers with the same harness. Both use the
+production host policy, request IDs and monitor on loopback. It rotates
+the server and worker order over eight rounds per route. Each round
+measures eight fresh starts, then 500 warmup and 10,000 timed requests
+per worker level on the last process. Save `bin/perf/bounded-pair.json`
+before repeating. Compare the median of round p99s and the worst round
+separately. Neither is a pooled percentile. Use the same power settings,
+Go toolchain and machine for both sides. This diagnostic covers two
+Shanraq revisions only. Use `make perf-native` for the cross-framework
+comparison.
+
+The replay tests isolate allocation and handler costs from network I/O.
+For `NativeBurst` one operation covers an entire simulated connection
+with 1, 4 or 128 requests. For `NativeConcurrent` it covers one request
+on a persistent connection. Both alternate item IDs across repeated
+requests and verify the response. The mixed server reuses a buffered
+reader across connections only
+when the original worker retains ownership through shutdown. It drops
+socket references and clears read-ahead storage before reuse. If the
+standard server takes over, it keeps the original buffer for as long
+as it needs the unread bytes.
 
 ### Earlier nine-server protocol
 
@@ -397,8 +487,8 @@ They describe short bursts. Use medians to compare typical performance.
 | Server | Peak | Median | Run | Round |
 | --- | ---: | ---: | ---: | ---: |
 | Fiber-v3.7.0 | 123,907 | 117,694 | 1 | 4 |
-| `readhttp.Server` | 120,284 | 117,056 | 6 | 4 |
-| Shanraq | 107,107 | 102,318 | 4 | 6 |
+| shanraq readhttp | 120,284 | 117,056 | 6 | 4 |
+| shanraq net/http | 107,107 | 102,318 | 4 | 6 |
 | net-http | 104,574 | 101,188 | 2 | 6 |
 | Gin-v1.12.0 | 104,156 | 100,752 | 1 | 1 |
 | Echo-v5.5.0 | 103,573 | 100,795 | 1 | 1 |
@@ -417,8 +507,8 @@ workers or servers.
 | Server | /items/42 min | Median | Max | /items min | Median | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Fiber-v3.7.0 | 108,968 | 119,046 | 121,511 | 114,095 | 116,192 | 119,430 |
-| `readhttp.Server` | 116,678 | 117,749 | 120,284 | 115,051 | 118,455 | 118,891 |
-| Shanraq | 101,256 | 104,081 | 105,046 | 99,762 | 102,102 | 102,955 |
+| shanraq readhttp | 116,678 | 117,749 | 120,284 | 115,051 | 118,455 | 118,891 |
+| shanraq net/http | 101,256 | 104,081 | 105,046 | 99,762 | 102,102 | 102,955 |
 | Gin-v1.12.0 | 99,989 | 101,700 | 103,601 | 76,470 | 96,073 | 97,966 |
 | net-http | 100,506 | 101,477 | 102,313 | 95,118 | 96,371 | 97,589 |
 | Echo-v5.5.0 | 99,191 | 100,864 | 103,206 | 91,662 | 96,394 | 97,507 |
@@ -432,8 +522,8 @@ The median averages the 21st and 22nd sorted observations for each cell.
 | Server | /items/42 min | Median | Max | /items min | Median | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Fiber-v3.7.0 | 81,576 | 117,694 | 123,907 | 73,992 | 112,795 | 119,430 |
-| `readhttp.Server` | 82,534 | 117,056 | 120,284 | 65,320 | 116,810 | 119,782 |
-| Shanraq | 71,619 | 102,318 | 107,107 | 74,207 | 101,150 | 104,801 |
+| shanraq readhttp | 82,534 | 117,056 | 120,284 | 65,320 | 116,810 | 119,782 |
+| shanraq net/http | 71,619 | 102,318 | 107,107 | 74,207 | 101,150 | 104,801 |
 | net-http | 72,712 | 101,188 | 104,574 | 72,983 | 96,201 | 97,893 |
 | Echo-v5.5.0 | 59,128 | 100,795 | 103,573 | 61,313 | 95,793 | 100,586 |
 | Gin-v1.12.0 | 61,885 | 100,752 | 104,156 | 74,480 | 95,653 | 101,743 |
@@ -445,8 +535,8 @@ The median averages the 21st and 22nd sorted observations for each cell.
 
 | Server | /items/42 min | Median | Max | /items min | Median | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Shanraq | 266.62 | 314.54 | 1,077.29 | 266.58 | 304.08 | 648.04 |
-| `readhttp.Server` | 260.62 | 320.29 | 673.17 | 269.00 | 310.65 | 601.00 |
+| shanraq net/http | 266.62 | 314.54 | 1,077.29 | 266.58 | 304.08 | 648.04 |
+| shanraq readhttp | 260.62 | 320.29 | 673.17 | 269.00 | 310.65 | 601.00 |
 | Chi-v5.5.0 | 283.71 | 346.88 | 624.08 | 290.08 | 356.35 | 642.88 |
 | net-http | 293.88 | 347.08 | 451.00 | 283.83 | 348.96 | 411.21 |
 | Fiber-v3.7.0 | 297.12 | 355.90 | 672.83 | 308.54 | 350.25 | 622.04 |
@@ -457,7 +547,7 @@ The median averages the 21st and 22nd sorted observations for each cell.
 
 **Warm throughput by run** · Median requests/s for `GET /items/42` with eight workers.
 
-| Run | Default Shanraq | Fiber | `readhttp.Server` |
+| Run | shanraq net/http | Fiber | shanraq readhttp |
 | --- | ---: | ---: | ---: |
 | 1 | 102,460 | 117,210 | 116,811 |
 | 2 | 101,940 | 112,354 | 115,813 |
@@ -489,8 +579,8 @@ the 15 December archive remain separate.
 | Server | /items/42 min | Median | Max | /items min | Median | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Fiber-v3.7.0 | 89,594 | 118,264 | 121,324 | 103,003 | 115,727 | 119,231 |
-| `readhttp.Server` | 57,735 | 117,432 | 119,532 | 98,105 | 116,837 | 120,476 |
-| Shanraq | 95,073 | 103,452 | 105,163 | 74,740 | 100,932 | 103,755 |
+| shanraq readhttp | 57,735 | 117,432 | 119,532 | 98,105 | 116,837 | 120,476 |
+| shanraq net/http | 95,073 | 103,452 | 105,163 | 74,740 | 100,932 | 103,755 |
 | Echo-v5.5.0 | 89,122 | 101,650 | 104,357 | 85,359 | 96,090 | 98,766 |
 | net-http | 90,767 | 101,287 | 103,164 | 77,094 | 96,419 | 99,576 |
 | Gin-v1.12.0 | 77,313 | 100,343 | 103,557 | 66,777 | 95,619 | 97,473 |
@@ -502,7 +592,7 @@ the 15 December archive remain separate.
 
 | Server | /items/42 min | Median | Max | /items min | Median | Max |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Shanraq | 240.21 | 317.42 | 967.96 | 240.17 | 308.33 | 421.79 |
+| shanraq net/http | 240.21 | 317.42 | 967.96 | 240.17 | 308.33 | 421.79 |
 | net-http | 285.79 | 344.38 | 680.25 | 290.79 | 333.67 | 389.42 |
 | Chi-v5.5.0 | 302.42 | 360.79 | 442.92 | 280.92 | 347.33 | 372.25 |
 | Gin-v1.12.0 | 329.67 | 357.29 | 570.50 | 342.54 | 361.71 | 597.88 |
@@ -510,7 +600,7 @@ the 15 December archive remain separate.
 | Fiber-v3.7.0 | 290.96 | 360.88 | 740.96 | 299.33 | 333.75 | 509.12 |
 | Goravel-Gin-v1.18.1 | 364.08 | 410.08 | 589.29 | 361.08 | 425.62 | 500.67 |
 | Laravel-Go-v0.3.0 | 325.33 | 355.75 | 456.00 | 335.08 | 374.46 | 748.58 |
-| `readhttp.Server` | 297.38 | 321.33 | 421.88 | 278.46 | 317.83 | 555.75 |
+| shanraq readhttp | 297.38 | 321.33 | 421.88 | 278.46 | 317.83 | 555.75 |
 
 
 ### Apple M2 peaks and medians on 15 December 2026
@@ -546,7 +636,7 @@ the same two routes, pinned dependencies and measurement protocol.
 
 | Server | /items/42 peak | Median | Run.round | /items peak | Median | Run.round |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Shanraq | 106,370 | 61,774 | 2.3 | 102,481 | 63,122 | 2.2 |
+| shanraq net/http | 106,370 | 61,774 | 2.3 | 102,481 | 63,122 | 2.2 |
 | net-http | 103,272 | 64,565 | 2.4 | 98,944 | 60,431 | 2.3 |
 | Chi-v5.5.0 | 100,719 | 64,164 | 2.6 | 97,951 | 61,156 | 2.5 |
 | Gin-v1.12.0 | 102,602 | 63,530 | 2.2 | 97,525 | 58,587 | 2.3 |
@@ -554,7 +644,7 @@ the same two routes, pinned dependencies and measurement protocol.
 | Fiber-v3.7.0 | 119,814 | 77,164 | 1.2 | 117,742 | 73,731 | 1.2 |
 | Goravel-Gin-v1.18.1 | 95,253 | 60,227 | 2.2 | 92,132 | 58,287 | 1.1 |
 | Laravel-Go-v0.3.0 | 84,204 | 49,572 | 1.1 | 80,504 | 46,065 | 2.7 |
-| `readhttp.Server` | 118,839 | 75,041 | 1.7 | 117,940 | 75,748 | 2.4 |
+| shanraq readhttp | 118,839 | 75,041 | 1.7 | 117,940 | 75,748 | 2.4 |
 
 All eight-worker peaks in this table came from runs 1–2. Runs 3–6 did
 not repeat the six-figure rates. For `GET /items/42` with eight workers
@@ -584,11 +674,11 @@ microseconds. Latency and allocation columns use eight warm clients.
 
 | Route | Server | Cold µs | 1 client req/s | 8 clients req/s | vs Fiber (8) | p95 µs | p99 µs | B/req | allocs/req |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| /items/42 | Shanraq | 323.71 | 25,181 | 103,740 | -11.08% | 172.75 | 295.58 | 2,274 | 20 |
-| /items/42 | `readhttp.Server` | 318.08 | 29,817 | 116,928 | +0.22% | 154.88 | 283.17 | 1,057 | 8 |
+| /items/42 | shanraq net/http | 323.71 | 25,181 | 103,740 | -11.08% | 172.75 | 295.58 | 2,274 | 20 |
+| /items/42 | shanraq readhttp | 318.08 | 29,817 | 116,928 | +0.22% | 154.88 | 283.17 | 1,057 | 8 |
 | /items/42 | Fiber | 364.54 | 29,957 | 116,670 | baseline | 149.75 | 281.88 | 49 | 3 |
-| /items | Shanraq | 309.46 | 25,084 | 100,904 | -11.32% | 173.25 | 296.92 | 2,258 | 19 |
-| /items | `readhttp.Server` | 327.50 | 28,996 | 115,845 | +1.81% | 154.04 | 278.04 | 1,033 | 7 |
+| /items | shanraq net/http | 309.46 | 25,084 | 100,904 | -11.32% | 173.25 | 296.92 | 2,258 | 19 |
+| /items | shanraq readhttp | 327.50 | 28,996 | 115,845 | +1.81% | 154.04 | 278.04 | 1,033 | 7 |
 | /items | Fiber | 347.67 | 27,812 | 113,779 | baseline | 155.88 | 284.46 | 289 | 3 |
 
 [Run 1](../cmd/site/static/benchmarks-m2-first.json) put `readhttp.Server`
@@ -613,8 +703,9 @@ use `jsontext.AppendQuote`. To isolate the handler from network costs, run
 
 ### Experimental readhttp server
 
-The **Shanraq** row uses Go's standard HTTP server. The
-[readhttp.Server](../readhttp/server.go) row uses the same Shanraq Mux, typed
+In these archived reports **shanraq net/http** used Go's standard HTTP
+server. **shanraq readhttp** used the experimental
+[readhttp.Server](../readhttp/server.go) with the same Shanraq Mux, typed
 handlers and encoder. Both serialize the result on every call. Neither
 configuration caches responses or route matches.
 The second configuration trades HTTP features for less work per request.
@@ -706,12 +797,12 @@ measurements.
 
 | Server | GET route | Bytes per request, before → after | Allocations per request, before → after |
 | --- | --- | ---: | ---: |
-| Default | `/items/42` | 2,559 → 2,559 | 20.04 → 20.05 |
-| Default | `/items` | 2,543 → 2,543 | 19.05 → 19.05 |
-| Default | `/other/42` | 2,879 → 2,879 | 21.05 → 21.05 |
-| Experimental | `/items/42` | 1,141 → 261 | 6.07 → 3.07 |
-| Experimental | `/items` | 1,117 → 237 | 5.07 → 2.06 |
-| Experimental | `/other/42` | 1,141 → 1,141 | 6.07 → 6.07 |
+| shanraq net/http | `/items/42` | 2,559 → 2,559 | 20.04 → 20.05 |
+| shanraq net/http | `/items` | 2,543 → 2,543 | 19.05 → 19.05 |
+| shanraq net/http | `/other/42` | 2,879 → 2,879 | 21.05 → 21.05 |
+| shanraq readhttp | `/items/42` | 1,141 → 261 | 6.07 → 3.07 |
+| shanraq readhttp | `/items` | 1,117 → 237 | 5.07 → 2.06 |
+| shanraq readhttp | `/other/42` | 1,141 → 1,141 | 6.07 → 6.07 |
 
 The ordinary `/other/42` handler receives the full request. The two typed
 routes each saved about 880 bytes per warm request on the loopback server.
@@ -863,11 +954,11 @@ application middleware, TLS and the reverse proxy.
 
 | Route | Server | First response (µs, median) | 1 worker | 8 workers | Allocations/req |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/items/42` | Shanraq | 369.0 | 15,944 / 17,684 | 69,834 / 79,605 | 20.01 |
-| `/items/42` | `readhttp.Server` | 414.2 | 20,450 / 21,496 | 78,980 / 89,945 | 7.00 |
+| `/items/42` | shanraq net/http | 369.0 | 15,944 / 17,684 | 69,834 / 79,605 | 20.01 |
+| `/items/42` | shanraq readhttp | 414.2 | 20,450 / 21,496 | 78,980 / 89,945 | 7.00 |
 | `/items/42` | Fiber-v3.7.0 | 520.5 | 20,295 / 21,346 | 86,629 / 89,493 | 3.00 |
-| `/items` | Shanraq | 383.4 | 15,855 / 17,385 | 69,886 / 76,982 | 19.01 |
-| `/items` | `readhttp.Server` | 393.2 | 19,102 / 21,060 | 83,184 / 89,479 | 6.00 |
+| `/items` | shanraq net/http | 383.4 | 15,855 / 17,385 | 69,886 / 76,982 | 19.01 |
+| `/items` | shanraq readhttp | 393.2 | 19,102 / 21,060 | 83,184 / 89,479 | 6.00 |
 | `/items` | Fiber-v3.7.0 | 417.6 | 18,827 / 19,524 | 78,623 / 88,845 | 3.00 |
 
 At eight workers Read led Fiber by 5.8% on the list and trailed by 8.8%
@@ -959,11 +1050,11 @@ use eight workers and include a small amount of control traffic.
 
 | Route | Server | First response (µs, median) | 1 worker | 8 workers | B/req | Allocations/req |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `/items/42` | Shanraq | 445.3 | 15,577 / 17,977 | 55,439 / 78,757 | 2,274.2 | 20.01 |
-| `/items/42` | `readhttp.Server` | 446.2 | 17,984 / 22,032 | 59,833 / 90,800 | 976.7 | 5.13 |
+| `/items/42` | shanraq net/http | 445.3 | 15,577 / 17,977 | 55,439 / 78,757 | 2,274.2 | 20.01 |
+| `/items/42` | shanraq readhttp | 446.2 | 17,984 / 22,032 | 59,833 / 90,800 | 976.7 | 5.13 |
 | `/items/42` | Fiber-v3.7.0 | 535.4 | 18,579 / 21,426 | 81,189 / 91,698 | 48.8 | 3.00 |
-| `/items` | Shanraq | 435.6 | 14,800 / 17,854 | 61,498 / 77,260 | 2,258.0 | 19.01 |
-| `/items` | `readhttp.Server` | 432.3 | 17,629 / 21,385 | 72,604 / 90,918 | 952.7 | 4.13 |
+| `/items` | shanraq net/http | 435.6 | 14,800 / 17,854 | 61,498 / 77,260 | 2,258.0 | 19.01 |
+| `/items` | shanraq readhttp | 432.3 | 17,629 / 21,385 | 72,604 / 90,918 | 952.7 | 4.13 |
 | `/items` | Fiber-v3.7.0 | 543.8 | 16,657 / 19,809 | 65,454 / 88,816 | 289.1 | 3.00 |
 
 The eight-worker medians varied across runs. Each cell below covers
@@ -971,11 +1062,11 @@ seven batches. The pooled medians above use all 21 raw samples.
 
 | Route | Server | Run 1 (req/s) | Run 2 (req/s) | Run 3 (req/s) |
 | --- | --- | ---: | ---: | ---: |
-| `/items/42` | Shanraq | 71,885 | 45,948 | 55,439 |
-| `/items/42` | `readhttp.Server` | 89,085 | 48,032 | 56,280 |
+| `/items/42` | shanraq net/http | 71,885 | 45,948 | 55,439 |
+| `/items/42` | shanraq readhttp | 89,085 | 48,032 | 56,280 |
 | `/items/42` | Fiber-v3.7.0 | 87,098 | 77,640 | 78,716 |
-| `/items` | Shanraq | 71,580 | 45,290 | 46,458 |
-| `/items` | `readhttp.Server` | 88,333 | 57,007 | 65,919 |
+| `/items` | shanraq net/http | 71,580 | 45,290 | 46,458 |
+| `/items` | shanraq readhttp | 88,333 | 57,007 | 65,919 |
 | `/items` | Fiber-v3.7.0 | 83,025 | 48,083 | 50,838 |
 
 At eight workers the pooled median for Read was 10.9% higher than
@@ -1115,11 +1206,11 @@ clients. Each peak is one 10,000-request batch.
 
 | Route | Server | Cold µs | 1 client req/s | 8 clients req/s | Peak req/s | Relative MAD |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `/items/42` | Shanraq | 438.6 | 14,887 | 49,045 | 78,897 | 10.1% |
-| `/items/42` | Read | 434.9 | 18,263 | 64,245 | 88,037 | 15.6% |
+| `/items/42` | shanraq net/http | 438.6 | 14,887 | 49,045 | 78,897 | 10.1% |
+| `/items/42` | shanraq readhttp | 434.9 | 18,263 | 64,245 | 88,037 | 15.6% |
 | `/items/42` | Fiber v3.7.0 | 507.5 | 18,570 | 80,990 | 87,280 | 7.6% |
-| `/items` | Shanraq | 528.9 | 14,705 | 58,723 | 76,791 | 18.2% |
-| `/items` | Read | 474.5 | 16,810 | 56,970 | 78,796 | 29.1% |
+| `/items` | shanraq net/http | 528.9 | 14,705 | 58,723 | 76,791 | 18.2% |
+| `/items` | shanraq readhttp | 474.5 | 16,810 | 56,970 | 78,796 | 29.1% |
 | `/items` | Fiber v3.7.0 | 499.2 | 16,099 | 51,144 | 77,872 | 24.1% |
 
 Read's peak exceeded Fiber's on both routes. At eight clients its median
@@ -1359,12 +1450,12 @@ writer overlay on the standard server. The overlay is outside Shanraq builds.
 
 | Server | Response | Before (KiB) | After (KiB) | Change |
 | --- | ---: | ---: | ---: | ---: |
-| Experimental | 128 B | 1,006 | 1,007 | +0.1% |
-| Experimental | 24 KiB | 5,825 | 1,084 | −81.4% |
-| Experimental | 48 KiB | 5,608 | 1,217 | −78.3% |
-| Standard with local Go experiment | 128 B | 1,447 | 1,066 | −26.3% |
-| Standard with local Go experiment | 24 KiB | 1,333 | 939 | −29.6% |
-| Standard with local Go experiment | 48 KiB | 1,329 | 939 | −29.3% |
+| shanraq readhttp | 128 B | 1,006 | 1,007 | +0.1% |
+| shanraq readhttp | 24 KiB | 5,825 | 1,084 | −81.4% |
+| shanraq readhttp | 48 KiB | 5,608 | 1,217 | −78.3% |
+| shanraq net/http with local Go experiment | 128 B | 1,447 | 1,066 | −26.3% |
+| shanraq net/http with local Go experiment | 24 KiB | 1,333 | 939 | −29.6% |
+| shanraq net/http with local Go experiment | 48 KiB | 1,329 | 939 | −29.3% |
 
 Before the first request, the writer overlay saved about 4 KiB per socket.
 The experimental server's gains came after serving medium responses. Small
@@ -1911,28 +2002,28 @@ with a fresh pair of VMs. The first connection includes any guest
 startup effects. Warmup and preflight are excluded from window counts.
 Percentiles are medians of the five-second window percentiles. B/op
 divides the total server allocation delta by verified responses.
-Standard and Read use the same pooled proxy. Control uses Read with
+`shanraq net/http` and `shanraq readhttp` use the same pooled proxy. Control uses `shanraq readhttp` with
 proxy buffer reuse disabled.
 
 **8,000 scheduled starts/s**, three measured windows per run.
 
 | Run | Backend | Connect ms | First ms | Verified | Missed | p99 ms | p99.9 ms | RTT p99 ms | B/op | GC | RetransSegs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [1](benchmarks/b7f1ae2-linux-tls-arm64-1.json) | Standard | 1,698.927 | 1.549 | 120,000 | 0 | 1.180 | 2.084 | 0.923 | 12,107 | 467 | 0 |
-| [2](benchmarks/b7f1ae2-linux-tls-arm64-2.json) | Read | 7.968 | 1.373 | 119,183 | 817 | 1.557 | 22.873 | 1.289 | 10,789 | 371 | 0 |
+| [1](benchmarks/b7f1ae2-linux-tls-arm64-1.json) | shanraq net/http | 1,698.927 | 1.549 | 120,000 | 0 | 1.180 | 2.084 | 0.923 | 12,107 | 467 | 0 |
+| [2](benchmarks/b7f1ae2-linux-tls-arm64-2.json) | shanraq readhttp | 7.968 | 1.373 | 119,183 | 817 | 1.557 | 22.873 | 1.289 | 10,789 | 371 | 0 |
 | [3](benchmarks/b7f1ae2-linux-tls-arm64-3.json) | Control | 7.815 | 1.281 | 119,738 | 262 | 1.962 | 20.835 | 1.543 | 43,604 | 1,626 | 0 |
 | [4](benchmarks/b7f1ae2-linux-tls-arm64-4.json) | Control | 4.343 | 0.583 | 119,539 | 461 | 2.237 | 24.053 | 1.801 | 43,607 | 1,582 | 0 |
-| [5](benchmarks/b7f1ae2-linux-tls-arm64-5.json) | Read | 6.828 | 0.958 | 119,643 | 357 | 1.239 | 21.184 | 1.028 | 10,785 | 379 | 0 |
-| [6](benchmarks/b7f1ae2-linux-tls-arm64-6.json) | Standard | 3.843 | 0.741 | 119,774 | 226 | 1.096 | 2.239 | 0.869 | 12,106 | 406 | 0 |
+| [5](benchmarks/b7f1ae2-linux-tls-arm64-5.json) | shanraq readhttp | 6.828 | 0.958 | 119,643 | 357 | 1.239 | 21.184 | 1.028 | 10,785 | 379 | 0 |
+| [6](benchmarks/b7f1ae2-linux-tls-arm64-6.json) | shanraq net/http | 3.843 | 0.741 | 119,774 | 226 | 1.096 | 2.239 | 0.869 | 12,106 | 406 | 0 |
 
 **16,000 scheduled starts/s**, two measured windows per run.
 
 | Run | Backend | Connect ms | First ms | Verified | Missed | p99 ms | p99.9 ms | RTT p99 ms | B/op | GC | RetransSegs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [1](benchmarks/b7f1ae2-linux-tls-arm64-fast-1.json) | Read | 1,705.776 | 1.798 | 159,344 | 656 | 8.938 | 12.899 | 5.301 | 10,816 | 411 | 0 |
-| [2](benchmarks/b7f1ae2-linux-tls-arm64-fast-2.json) | Standard | 8.518 | 1.546 | 159,065 | 935 | 5.718 | 18.070 | 3.548 | 12,136 | 436 | 0 |
-| [3](benchmarks/b7f1ae2-linux-tls-arm64-fast-3.json) | Standard | 8.313 | 1.389 | 158,881 | 1,119 | 12.939 | 17.179 | 6.517 | 12,141 | 393 | 0 |
-| [4](benchmarks/b7f1ae2-linux-tls-arm64-fast-4.json) | Read | 6.577 | 1.213 | 158,830 | 1,170 | 6.032 | 22.613 | 3.425 | 10,810 | 435 | 0 |
+| [1](benchmarks/b7f1ae2-linux-tls-arm64-fast-1.json) | shanraq readhttp | 1,705.776 | 1.798 | 159,344 | 656 | 8.938 | 12.899 | 5.301 | 10,816 | 411 | 0 |
+| [2](benchmarks/b7f1ae2-linux-tls-arm64-fast-2.json) | shanraq net/http | 8.518 | 1.546 | 159,065 | 935 | 5.718 | 18.070 | 3.548 | 12,136 | 436 | 0 |
+| [3](benchmarks/b7f1ae2-linux-tls-arm64-fast-3.json) | shanraq net/http | 8.313 | 1.389 | 158,881 | 1,119 | 12.939 | 17.179 | 6.517 | 12,141 | 393 | 0 |
+| [4](benchmarks/b7f1ae2-linux-tls-arm64-fast-4.json) | shanraq readhttp | 6.577 | 1.213 | 158,830 | 1,170 | 6.032 | 22.613 | 3.425 | 10,810 | 435 | 0 |
 
 At 8,000 starts/s, buffer reuse reduced combined allocated bytes per
 verified response from 43,605 to 10,787 for Read. GC cycles fell from

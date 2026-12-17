@@ -36,10 +36,10 @@ reference and candidate medians in that order.
 
 | Server | Route | Allocations/req | B/req | Requests/s | Change | p99 µs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Default | `/items/42` | 22.01 → 21.05 | 2,883 → 2,879 | 69,274 → 69,361 | +0.12% | 400.6 → 386.4 |
-| Default | `/items` | 21.01 → 20.05 | 2,867 → 2,863 | 68,695 → 68,485 | −0.31% | 395.3 → 396.9 |
-| Loopback read | `/items/42` | 8.04 → 6.07 | 1,465 → 1,141 | 80,897 → 81,575 | +0.84% | 365.2 → 348.4 |
-| Loopback read | `/items` | 7.04 → 5.07 | 1,441 → 1,117 | 81,875 → 80,692 | −1.45% | 358.1 → 363.0 |
+| shanraq net/http | `/items/42` | 22.01 → 21.05 | 2,883 → 2,879 | 69,274 → 69,361 | +0.12% | 400.6 → 386.4 |
+| shanraq net/http | `/items` | 21.01 → 20.05 | 2,867 → 2,863 | 68,695 → 68,485 | −0.31% | 395.3 → 396.9 |
+| shanraq readhttp | `/items/42` | 8.04 → 6.07 | 1,465 → 1,141 | 80,897 → 81,575 | +0.84% | 365.2 → 348.4 |
+| shanraq readhttp | `/items` | 7.04 → 5.07 | 1,441 → 1,117 | 81,875 → 80,692 | −1.45% | 358.1 → 363.0 |
 
 The allocation reduction is consistent across both workloads. Throughput
 and p99 moved in opposite directions on the lookup and list. The list
@@ -58,11 +58,11 @@ HTTP/1.1 connections without TLS or a proxy.
 
 | Server | Route | First µs | Requests/s min / median / max | Compared with Fiber | p99 µs |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Default | `/items/42` | 318.5 | 76,984 / 78,821 / 80,315 | −12.10% | 370.9 |
-| Loopback read | `/items/42` | 320.7 | 76,194 / 89,369 / 91,982 | −0.33% | 337.5 |
+| shanraq net/http | `/items/42` | 318.5 | 76,984 / 78,821 / 80,315 | −12.10% | 370.9 |
+| shanraq readhttp | `/items/42` | 320.7 | 76,194 / 89,369 / 91,982 | −0.33% | 337.5 |
 | Fiber 3.7.0 | `/items/42` | 350.8 | 85,863 / 89,668 / 91,572 | Reference | 316.4 |
-| Default | `/items` | 319.0 | 49,889 / 76,816 / 77,985 | −12.40% | 380.5 |
-| Loopback read | `/items` | 321.2 | 82,678 / 88,668 / 92,042 | +1.11% | 330.6 |
+| shanraq net/http | `/items` | 319.0 | 49,889 / 76,816 / 77,985 | −12.40% | 380.5 |
+| shanraq readhttp | `/items` | 321.2 | 82,678 / 88,668 / 92,042 | +1.11% | 330.6 |
 | Fiber 3.7.0 | `/items` | 362.8 | 69,012 / 87,693 / 89,598 | Reference | 316.2 |
 
 Only the experimental read backend met the throughput target. Across

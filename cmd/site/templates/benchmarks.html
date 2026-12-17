@@ -3,7 +3,7 @@
   <div class="bench-intro">
     <div>
       <h1 id="bench-title">HTTP benchmarks<span>.</span></h1>
-      <p><span id="bench-source">Nine server configurations · 36 rounds per scenario</span> · Two JSON routes</p>
+      <p><span id="bench-source">8 servers + 1 transport check · 36 rounds per scenario</span> · Two JSON routes</p>
     </div>
     <div class="bench-files">
       <label class="btn" id="local-label" hidden>Open local JSON<input type="file" accept=".json" id="local-report"></label>
@@ -19,12 +19,12 @@
   <details class="bench-archive"><summary>Earlier measurements · 15–17 December</summary>
     <p class="bench-reports"><a href="/benchmarks?sample=current" id="bench-current">17 Dec · Six runs</a> · <a href="/benchmarks?sample=dec16" id="bench-dec16">16 Dec</a> · 15 Dec · <a href="/benchmarks?sample=peak" id="bench-peak">All six runs</a> · <a href="/benchmarks?sample=latest" id="bench-latest">Runs 3–6</a> · <a href="/benchmarks?sample=m2-first" id="bench-m2-first">Run 1</a> · <a href="/benchmarks?sample=m2" id="bench-m2">Run 2</a></p>
     <p>{{template "archived-ranges"}}</p>
-    <p>On 15 December with eight workers on <code>GET /items/42</code>, Shanraq peaked at 106,370 requests/s (median 61,774) with the default server and 118,839 (median 75,041) with the experimental loopback server.</p>
+    <p>On 15 December with eight workers on <code>GET /items/42</code>, <strong>shanraq net/http</strong> peaked at 106,370 requests/s (median 61,774) and <strong>shanraq readhttp</strong> peaked at 118,839 (median 75,041).</p>
   </details>
   <div id="bench-series" class="bench-switch" role="group" aria-label="Ranking statistic" hidden>
     <button type="button" value="peaks">Peaks</button>
     <button type="button" value="all">Medians</button>
-    <button type="button" value="best">Best Shanraq run</button>
+    <button type="button" value="best">Archived run</button>
   </div>
   <p id="bench-file-status" role="status"></p>
   <div class="bench-panel">
@@ -47,9 +47,21 @@
     <noscript><p>{{template "current-ranges"}}</p></noscript>
     <div id="bench-chart"></div>
     <p id="bench-note"></p>
+    <p id="bench-dispatch" hidden>Shanraq uses <code>readhttp.Server</code> for these two HTTP/1.1 reads. The listener, route and request determine eligibility at any traffic level. Credentials move the connection to <code>net/http</code> until it closes. <a href="/docs#http-engine"><u>How the engine works</u></a></p>
+    <details id="bench-comparison" class="bench-archive" hidden>
+      <summary>Compare HTTP engines</summary>
+      <p></p>
+      <div></div>
+    </details>
   </div>
 
   <div class="bench-meta" id="bench-meta"></div>
+  <section class="bench-panel network-results" id="native-latency" aria-labelledby="native-title">
+    <h2 id="native-title">Tail latency at 128 clients</h2>
+    <p>Monitored HTTP/1.1 · Apple M2 · 36 rounds per route · 17 December 2026</p>
+    <p>For each round, p99 is the time within which 99% of requests finished. On Shanraq’s readhttp path, the median round p99 was <strong>2.912 ms</strong> for one item and <strong>2.923 ms</strong> for the list. The slowest rounds reached 4.215 ms and 29.837 ms respectively.</p>
+    <p><a href="/benchmarks?workers=128&amp;metric=p99_us"><u>Compare p99 across servers</u></a> or <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/benchmarks/native-vii.md"><u>inspect the paired memory and latency tests</u></a>.</p>
+  </section>
   <section class="bench-panel network-results" id="production-transport" aria-labelledby="transport-title">
     <h2 id="transport-title">Earlier transport measurements</h2>
     <p>17 December 2026 · Apple M2 · Eight clients · Eight rounds per route</p>
@@ -58,10 +70,10 @@
       <table>
         <thead><tr><th scope="col">Server</th><th scope="col">Route</th><th scope="col">Allocations/req</th><th scope="col">Bytes/req</th><th scope="col">p99 (µs)</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Default</th><td>/items/42</td><td>22.01 → 21.05</td><td>2,883 → 2,879</td><td>400.6 → 386.4</td></tr>
-          <tr><th scope="row">Default</th><td>/items</td><td>21.01 → 20.05</td><td>2,867 → 2,863</td><td>395.3 → 396.9</td></tr>
-          <tr><th scope="row">Loopback</th><td>/items/42</td><td>8.04 → 6.07</td><td>1,465 → 1,141</td><td>365.2 → 348.4</td></tr>
-          <tr><th scope="row">Loopback</th><td>/items</td><td>7.04 → 5.07</td><td>1,441 → 1,117</td><td>358.1 → 363.0</td></tr>
+          <tr><th scope="row">shanraq net/http</th><td>/items/42</td><td>22.01 → 21.05</td><td>2,883 → 2,879</td><td>400.6 → 386.4</td></tr>
+          <tr><th scope="row">shanraq net/http</th><td>/items</td><td>21.01 → 20.05</td><td>2,867 → 2,863</td><td>395.3 → 396.9</td></tr>
+          <tr><th scope="row">shanraq readhttp</th><td>/items/42</td><td>8.04 → 6.07</td><td>1,465 → 1,141</td><td>365.2 → 348.4</td></tr>
+          <tr><th scope="row">shanraq readhttp</th><td>/items</td><td>7.04 → 5.07</td><td>1,441 → 1,117</td><td>358.1 → 363.0</td></tr>
         </tbody>
       </table>
     </div>
@@ -159,10 +171,11 @@
       <h2>Reading the loopback charts</h2>
       <p><strong>Cold.</strong> Each route gets a fresh process. First request includes the TCP connection and response validation. Launch to response also includes starting the shared benchmark binary and setting up the selected server. The OS cache stays intact.</p>
       <p><strong>Warm.</strong> After 500 warmup requests, the selected workers complete 10,000 requests in total over persistent connections. Each worker waits for a response before sending the next request.</p>
-      <p><strong>Matched profiles.</strong> Basic checks JSON, a fresh request ID and the nosniff header. Monitored adds host checks, response headers and application metrics to every server. The two Shanraq rows use the same code and routes. Automatic selection uses the bounded HTTP/1.1 path for these two reads behind a trusted local proxy. The control forces Go’s net/http. Both profiles include 36 rounds per scenario with 1, 8, 32 and 128 workers. We used battery power with Low Power Mode off.</p>
-      <p id="bench-read" hidden><strong>Shanraq.</strong> Both rows use the same handlers. The default server uses Go’s net/http. The experimental server runs on loopback HTTP/1.1. It supports bounded GET and HEAD requests and reuses the layout of repeated public headers. Cookies and authorization require the full parser. The benchmark excludes the reverse proxy.</p>
+      <p><strong>Matched profiles.</strong> Basic checks JSON, a fresh request ID and the nosniff header. Monitored adds host checks, response headers and application metrics to every server. The ranking shows Shanraq once, using readhttp. The two bounded reads use HTTP/1.1 on loopback. The transport check below the chart repeats the same requests with Go’s net/http forced. The standalone net/http row measures a separate Go application. The test excludes the reverse proxy. Both profiles include 36 rounds per scenario with 1, 8, 32 and 128 workers. We used AC power with Low Power Mode off.</p>
+      <p><strong>HTTP engines.</strong> In the transport comparison, <strong>shanraq readhttp</strong> uses Shanraq’s engine for eligible reads. <strong>shanraq net/http</strong> runs the same routes on Go’s standard server. The <a href="/docs#http-engine">mixed server</a> uses Go’s first-request parser and router on the native path. Fiber uses <a href="https://pkg.go.dev/github.com/gofiber/fiber/v3#App.Server"><code>fasthttp.Server</code></a> directly. These GET results cover the complete stacks under this workload.</p>
+      <p id="bench-read" hidden><strong>Shanraq.</strong> The ranking shows <strong>shanraq readhttp</strong> when both engines were tested. The comparison includes <strong>shanraq net/http</strong> with the same handlers. The earlier readhttp experiment used loopback HTTP/1.1. It supports bounded GET and HEAD requests and reuses the layout of repeated public headers. Cookies and authorization require the full parser. The benchmark excludes the reverse proxy.</p>
       <p id="bench-others"><strong>Laravel Go and Goravel.</strong> The test measures Laravel Go with its own HTTP kernel and router, Goravel with its Gin driver, and Gin directly. Older seven-server reports omit Laravel Go.</p>
-      <p><strong>Earlier six-run archive.</strong> The <a href="/benchmarks?sample=current&amp;run=best">featured Shanraq run</a> has the highest seven-round median for the default Shanraq server on warm <code>GET /items/42</code> with eight workers. Every row, route and metric uses that same run. Selection favors Shanraq. Use <a href="/benchmarks?sample=current&amp;run=all">all 42 rounds</a> for a broader comparison.</p>
+      <p><strong>Earlier six-run archive.</strong> The <a href="/benchmarks?sample=current&amp;run=best">archived selection</a> has the highest seven-round median for shanraq net/http on warm <code>GET /items/42</code> with eight workers. Every row, route and metric uses that same run. Selection favors Shanraq. Use <a href="/benchmarks?sample=current&amp;run=all">all 42 rounds</a> for a broader comparison.</p>
       <p><strong>Reading the spread.</strong> Choose Peaks to compare each server’s highest throughput. For time and allocation metrics the lowest value wins. Choose Medians to rank the middle values and see the full range. We average the middle pair for even counts. Different servers can reach their extremes in different rounds. A fast batch describes a short burst. Use longer tests to size a deployment.</p>
       <p id="bench-history"><strong>Sources.</strong> The earlier 17 December M2 comparison includes six runs at <code>3dd1c3f</code>. The <a href="/static/benchmarks-dec16.json" download><u>16 December data</u></a> cover <code>5cc7979</code>. The <a href="/static/benchmarks-peak.json" download><u>15 December archive</u></a> covers <a href="https://github.com/DauletBai/shanraq.com/tree/a6b0323cb264ce41e5a161ce3a125ec885e7b049"><u>a6b0323</u></a> and <a href="https://github.com/DauletBai/shanraq.com/tree/13786a9e4002813e677154af1b56f695abf4f509"><u>13786a9</u></a>. The <a href="/static/benchmarks.json" download><u>Linux CI data</u></a> are separate. Select a report to see its reproduction command.</p>
     </div>
@@ -176,7 +189,7 @@
         <div class="editor-head"><span>{{template "icon-cli"}}Terminal</span>{{template "copy"}}</div>
         <pre tabindex="0"><code id="bench-command">git clone https://github.com/DauletBai/shanraq.com
 cd shanraq.com
-git checkout cbdc317cd4ae7eafc531b4ac72aa91c0dcdf3e5d
+git checkout e5e59edceb3df5acbb533837de86b817bba25cc9
 make perf-native</code></pre>
       </div>
       <a class="more" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#cold-and-warm-http-benchmarks">Full methodology {{template "arrow"}}</a>
@@ -185,6 +198,6 @@ make perf-native</code></pre>
 </section>
 {{end}}
 
-{{define "archived-ranges"}}On 17 December 2026, we tested <code>GET /items/42</code> on Apple M2 with eight workers. In run 6 of 6, the default server reached its highest seven-round median of 104,081 requests/s. Across <a href="/benchmarks?sample=current&amp;run=all">all 42 rounds</a>, it handled 71,619–107,107 requests/s (median 102,318). The experimental GET/HEAD backend handled 82,534–120,284 requests/s (median 117,056).{{end}}
+{{define "archived-ranges"}}On 17 December 2026, we tested <code>GET /items/42</code> on Apple M2 with eight workers. In run 6 of 6, <strong>shanraq net/http</strong> reached its highest seven-round median of 104,081 requests/s. Across <a href="/benchmarks?sample=current&amp;run=all">all 42 rounds</a>, it handled 71,619–107,107 requests/s (median 102,318). The experimental <strong>shanraq readhttp</strong> backend handled 82,534–120,284 requests/s (median 117,056).{{end}}
 
-{{define "current-ranges"}}On Apple M2 (battery power with Low Power Mode off), Shanraq served a median of 109,391 requests/s (105,693–111,927) across 36 rounds of <code>GET /items/42</code> with eight workers, host checks, security headers, request IDs and metrics. The same routes on Go’s standard transport served 90,838 requests/s.{{end}}
+{{define "current-ranges"}}On Apple M2 (AC power), <strong>shanraq readhttp</strong> served a median of 107,493 requests/s (57,446–112,170) across 36 rounds of <code>GET /items/42</code> with eight workers, host checks, security headers, request IDs and metrics. The same app on <strong>shanraq net/http</strong> served 87,906 requests/s.{{end}}

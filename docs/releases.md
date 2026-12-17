@@ -80,12 +80,12 @@ the first set. In a generated application, `make release` builds the
 ## Rehearse a release candidate
 
 Start from a clean, reviewed commit with notes at
-`docs/releases/<version>.md`. See the [second candidate notes](releases/v0.1.0-rc.2.md).
+`docs/releases/<version>.md`. See the [third candidate notes](releases/v0.1.0-rc.3.md).
 Run this on a supported macOS or Linux host with Bash, Git, Go, unzip and
 either shasum or sha256sum. Allow space for six Go build caches.
 
 ```sh
-make candidate CANDIDATE=v0.1.0-rc.2
+make candidate CANDIDATE=v0.1.0-rc.3
 ```
 
 The script creates a temporary clone and tags the selected commit only

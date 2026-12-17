@@ -1,6 +1,14 @@
-// Package readhttp provides an experimental, buffered HTTP/1.1 backend
-// for trusted local reverse proxies. The default serves bounded GET/HEAD
-// handlers. NewNative can transfer other traffic to a standard server.
+// Package readhttp provides Shanraq's buffered HTTP/1.1 engine for trusted
+// local reverse proxies. Applications normally start it through [shanraq.com.Run].
+//
+// [NewMixed] builds a [Server] for marked GET and HEAD lookups. It uses
+// [http.ReadRequest] for the first complete eligible header block and
+// checks the winning route on every lookup. When a request falls outside
+// the contract, the connection and unread bytes pass to [http.Server]
+// before dispatch. The standard server owns that connection until close.
+//
+// A [Server] constructed directly serves only bounded reads. [NewNative]
+// also admits unmarked typed lookups under the same bounded contract.
 package readhttp
 
 import (

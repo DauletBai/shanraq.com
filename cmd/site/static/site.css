@@ -721,13 +721,18 @@ article p {
   background: var(--surface-2)
 }
 
-@media screen and (prefers-reduced-motion:no-preference) {
+@media screen and (min-height:36rem) and (prefers-reduced-motion:no-preference) {
+  /* Main uncovers the sticky menu. The banners then slide out above it.
+     Restore normal flow when tabbing through either section. */
+  main {
+    z-index: 2
+  }
 
-  /* Keep the footer in flow. Tab focus must reveal links covered by main. */
-  .site-footer:not(:has(:focus-visible)) {
+  .community:not(:has(:focus-visible)) + .site-footer:not(:has(:focus-visible)) {
     position: sticky;
-    top: 96px;
-    bottom: 0
+    z-index: 1;
+    /* Let the menu scroll on smaller screens so banners clear the masthead. */
+    bottom: min(0px, 100dvh - var(--footer-space, 46rem))
   }
 }
 
@@ -740,6 +745,7 @@ article p {
   padding-block: 58px 44px
 }
 
+.community h2,
 .site-footer h2 {
   color: var(--ink);
   font-size: .98rem;
@@ -768,6 +774,91 @@ article p {
 
 .site-footer a:is(:hover, :focus-visible) {
   color: var(--accent)
+}
+
+.community {
+  padding: 32px max(4.5%, (100% - 1080px) / 2);
+  background: var(--surface-2);
+  border-top: 1px solid var(--line)
+}
+
+.community h2 {
+  margin-bottom: 16px
+}
+
+.community-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px
+}
+
+.community-grid a {
+  display: grid;
+  grid-template-rows: 82px 1fr;
+  width: 100%;
+  text-align: center;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink-soft);
+  font-size: .86rem;
+  overflow-wrap: anywhere
+}
+
+.community-grid span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 50%)
+}
+
+.community-grid a:is(:hover, :focus-visible) {
+  color: var(--accent)
+}
+
+.community-grid a:is(:hover, :focus-visible) span {
+  border-color: var(--accent)
+}
+
+.community-grid img {
+  max-width: 90%;
+  width: auto;
+  height: auto;
+  max-height: 60px;
+  object-fit: contain
+}
+
+.community-grid .gov-mark {
+  max-height: 32px
+}
+
+.community-grid .sponsor span {
+  background: transparent;
+  color: var(--accent);
+  border: 1px dashed currentColor;
+  font-weight: 600;
+  gap: 6px;
+  padding: 6px
+}
+
+@media(max-width:800px) {
+  .site-footer {
+    --footer-space: 64rem
+  }
+
+  .community-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px
+  }
+}
+
+@media(max-width:480px) {
+  .community-grid .sponsor span {
+    flex-direction: column;
+    gap: 2px
+  }
 }
 
 .site-footer p {

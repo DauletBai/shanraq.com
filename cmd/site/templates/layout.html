@@ -25,10 +25,10 @@
   <link rel="icon" href="/assets/brand/shanraq.svg">
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/theme.css">
-  <link rel="stylesheet" href="/static/site.css">
+  <link rel="stylesheet" href="/static/site.css?v=community-1">
   {{if eq .Section "benchmarks"}}
-  <link rel="stylesheet" href="/static/benchmarks.css?v=series">
-  <script defer src="/static/benchmarks.js?v={{benchRevision}}-matched-v3"></script>
+  <link rel="stylesheet" href="/static/benchmarks.css?v=rank-v4">
+  <script defer src="/static/benchmarks.js?v={{benchRevision}}-rank-v4"></script>
   {{end}}
   {{if eq .Section "store"}}<link rel="stylesheet" href="/static/store.css">{{end}}
   {{if or $studio (eq .Section "store")}}<link rel="stylesheet" href="/static/studio.css">{{end}}
@@ -94,6 +94,27 @@
   </section>
   {{else}}{{template "cli" .}}{{end}}
 </main>
+<section class="community" aria-labelledby="community-title">
+  <h2 id="community-title">Community, tools &amp; sponsorship</h2>
+  <div class="community-grid">
+    <a href="https://astanahub.com/en/">
+      <span><img src="/static/community/astana-hub.png" width="567" height="383" loading="lazy" alt="Astana Hub"></span>
+      Startup community
+    </a>
+    <a href="https://www.gov.kz/org/maidd/?lang=en" aria-label="Kazakhstan’s Ministry of Artificial Intelligence and Digital Development on GOV.KZ">
+      <span><img class="gov-mark" src="/static/community/gov-kz.svg" width="270" height="87" loading="lazy" alt="GOV.KZ"></span>
+      Kazakhstan’s AI ministry
+    </a>
+    <a href="https://openai.com/codex/">
+      <span><img src="/static/community/openai.svg" width="1212" height="542" loading="lazy" alt="OpenAI"></span>
+      Built with help from Codex
+    </a>
+    <a class="sponsor" href="https://github.com/DauletBai/shanraq.com/issues/new?title=Shanraq%20sponsorship">
+      <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Become a sponsor</span>
+      Discuss on GitHub ↗
+    </a>
+  </div>
+</section>
 <footer class="site-footer">
   <div class="wrap">
     <nav aria-label="Footer">
@@ -150,6 +171,7 @@
     <a href="/docs#jobs">Background jobs <span>Queues · scheduler · retries</span></a>
     <a href="/docs#production">Production readiness <span>Release · configuration · secrets · deployment · systemd · shutdown</span></a>
     <a href="/benchmarks">HTTP benchmarks <span>HTTP/2 · Linux · Fiber · Goravel · Laravel Go · Cold start · warm peaks and medians · throughput · latency · allocations</span></a>
+    <a href="/docs#http-engine">HTTP engine <span>readhttp.Server · net/http · GetBoundedJSON · HTTP_NATIVE · Fiber · fasthttp</span></a>
     <a href="/docs#performance">Performance <span>RPS · p95 · p99 · profiles · load tests · benchmarks</span></a>
     <a href="/docs#observe">Observability <span>Metrics · Prometheus · slog · request ID · health checks · benchmarks</span></a>
     <a href="/docs#ratelimit">Rate limits <span>Quotas · IP address · users · API keys · 429 · Retry-After</span></a>
