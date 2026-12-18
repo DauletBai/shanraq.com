@@ -27,7 +27,7 @@
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/static/site.css?v=branches-3">
-  {{if eq .Section "home" "rust" "rustbenchmarks" "ruststudio" "ruststore" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css?v=finance-5">{{end}}
+  {{if eq .Section "home" "rust" "rustbenchmarks" "ruststudio" "ruststore" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css?v=finance-6">{{end}}
   {{if eq .Section "settlement"}}<script defer src="/static/settlement.js?v=rtgs-1"></script>{{end}}
   {{if eq .Section "benchmarks"}}
   <link rel="stylesheet" href="/static/benchmarks.css?v=rank-v4">
@@ -212,6 +212,7 @@
     <a href="/rust">Shanraq Rust <span>Financial core · ledger · roadmap</span></a>
     <a href="/rust/docs">Rust documentation <span>Ledger · RTGS · durable group commit · recovery</span></a>
     <a href="/rust/docs#consensus">Distributed settlement <span>Rust · RTGS · consensus · quorum</span></a>
+    <a href="/rust/docs#pipeline">Pipelined consensus <span>Rust · adaptive batching · RTGS</span></a>
     <a href="/rust/docs#parallel">Parallel replication <span>Rust · RTGS · batch · consensus</span></a>
     <a href="/rust/docs#replication">Replica recovery <span>Rust · cluster · catch-up · replication</span></a>
     <a href="/rust/docs#failover">Automatic failover <span>Rust · leader election · mutual TLS · mTLS</span></a>

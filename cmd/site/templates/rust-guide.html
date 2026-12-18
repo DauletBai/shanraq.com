@@ -10,6 +10,7 @@
     <a href="#failover">Automatic failover</a>
     <a href="#replication">Replica recovery</a>
     <a href="#parallel">Parallel replication</a>
+    <a href="#pipeline">Pipelined consensus</a>
     <a href="#restart">Recovery and retries</a>
     <a href="#messages">Financial messages</a>
   </aside>
@@ -82,6 +83,26 @@ let results = leader.submit_batch(
       <p>Check every result. One payment can settle while another is queued or rejected. A crash can leave a partial batch. On <code>UnknownOutcome</code>, stop the writer, elect a new leader with a higher ballot and reconcile the original payment IDs before retrying.</p>
       <p><a href="/rust/benchmarks#parallel">Compare delivery modes</a> at the same batch size or <a href="/rust/cli#parallel">run the experiment</a>.</p>
     </section>
+    <section id="pipeline">
+      <h2>Pipelined consensus</h2>
+      <p>Use <code>submit_batch</code> to finish one batch before sending the next. Use <code>submit_ready</code> to overlap up to four rounds across voters. Each worker still handles one request at a time in order. The coordinator checks replies and applies results in order.</p>
+      <p>With the <code>mtls</code> feature, create the links and policy once per writer. Pass 1 to 128 ready commands per call and check each returned result.</p>
+      <pre><code>use shanraq_recovery::
+    consensus::Pipeline;
+
+let mut links =
+    network.into_parallel()?;
+let mut policy =
+    Pipeline::adaptive();
+let results = leader.submit_ready(
+    &amp;mut links,
+    &amp;mut policy,
+    &amp;commands,
+)?;</code></pre>
+      <p>The adaptive limit starts at 8. It rounds the ready count up to a power of two between 8 and 64 and grows by at most one doubling per call. Three calls with 128 commands use limits of 16, 32 and 64. A lone command resets the limit to 8 and goes out immediately. Use <code>Pipeline::fixed(32)?</code> for a constant limit.</p>
+      <p>If the leader loses its majority, it stops sending batches and drains pending replies. Later batches may already be on disk. Before retrying, elect a leader with a higher ballot and reconcile every original ID, including those in later batches.</p>
+      <p><a href="/rust/cli#pipeline">Run the pipeline test</a> or <a href="/rust/benchmarks#pipeline">compare fixed and adaptive batches</a>.</p>
+    </section>
     <section id="restart">
       <h2>Recovery and retries</h2>
       <p>Keep a trusted checkpoint separately. A lost reply leaves the outcome unknown. Stop the writer after an I/O failure. Reopen with the same book, opening balances and checkpoint. Verify the journal before retrying the original IDs. A crash can leave a committed prefix of a group.</p>
@@ -107,6 +128,7 @@ let results = leader.submit_batch(
     <a href="#automatic">Automatic failover</a>
     <a href="#cluster">Cluster benchmark</a>
     <a href="#parallel">Parallel replication</a>
+    <a href="#pipeline">Pipelined consensus</a>
     <a href="#test">Test the workspace</a>
     <a href="#measure">Run benchmarks</a>
   </aside>
@@ -160,6 +182,14 @@ python3 benchmarks/cluster.py <span>--parallel</span> <span>--rounds</span> 5 &g
 python3 benchmarks/cluster.py <span>--parallel</span> <span>--rounds</span> 5 &gt; parallel-2.json</code></pre>
       <p>Each file contains one series. Combine the two arrays and group rounds by case and temperature. Compare sequential and parallel delivery at 1 or 32 payments per batch. The 8-payment case measures parallel delivery only.</p>
       <p>Read the <a href="/rust/docs#parallel">batch recovery rules</a> and compare <a href="/rust/benchmarks#parallel">throughput and batch latency</a>.</p>
+    </section>
+    <section id="pipeline"><h2>Pipelined consensus</h2>
+      <p>Use the same setup as <a href="#cluster">three-voter replication</a>. Run the smoke check first. Keep the power settings unchanged for both measured series.</p>
+      <pre><code>python3 benchmarks/cluster.py <span>--pipeline</span> <span>--smoke</span>
+python3 benchmarks/cluster.py <span>--pipeline</span> <span>--rounds</span> 5 &gt; pipeline-1.json
+python3 benchmarks/cluster.py <span>--pipeline</span> <span>--rounds</span> 5 &gt; pipeline-2.json</code></pre>
+      <p>Combine both JSON arrays. Group by case and temperature and use all ten round rates. Compare fixed limits of 32 and 64 with their respective controls. Only the two mixed cases use arrivals of 1, 15, 32 and 80 commands per window.</p>
+      <p>Read the <a href="/rust/docs#pipeline">ordering and retry rules</a> and inspect the <a href="/rust/benchmarks#pipeline">results and raw samples</a>.</p>
     </section>
     <section id="test"><h2>Test the workspace</h2>
       <pre><code>cargo test <span>--locked</span> <span>--offline</span> -p shanraq-recovery

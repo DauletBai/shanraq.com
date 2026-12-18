@@ -123,9 +123,12 @@ Review changed IDs, amounts, journal counts and narrative together. After updati
 | XVI | Secure distributed consensus and automatic failover | Check TLS identities and ballot ownership. Kill the leader and one voter, recover and post another payment, then lose quorum and restart. |
 | XVII | Multi-node replication and cluster performance | Recover a missing suffix, switch majorities and measure fresh and reused TLS on loopback. |
 | XVIII | Parallel replication and high-throughput consensus | Send ordered batches to three voters concurrently and compare equal batch sizes with serial delivery. |
+| XIX | Pipelined consensus and adaptive batching | Check ordered results across four outstanding rounds, quorum loss, recovery of later slots and changing ready counts. Compare equal caps and mixed bursts separately. |
 | Later | Separate exchange and digital asset modules, then Studio integration | Keep settlement rules isolated. Test project generation and operator workflows end to end. |
 
 The first example explores a narrow part of the later settlement stages. It processes one instruction at a time and can reconstruct balances from supplied entries. The separate Rust workspace also includes a bounded single-writer runtime and a local HTTP/1 example. The server listens on a local port and accepts synthetic instructions from command-line clients. The website uses static recordings only. Managed signing keys, durable audit retention, public network operation and bank integration remain future work. HTTP measurements describe the Go website or Go framework workloads only.
+
+For each Rust release, review the [framework overview](http://127.0.0.1:8080/rust) alongside the guide and CLI. Move completed capabilities out of the roadmap, explain their current limits and link to the relevant guide. Keep measurements and raw reports on the separate benchmarks page.
 
 ## Financial performance
 
@@ -142,6 +145,8 @@ Each group shares synchronization of the primary, standby and witness. Commands 
 ## Distributed settlement drill
 
 Use the [consensus guide](http://127.0.0.1:8080/rust/docs#consensus) and [local command](http://127.0.0.1:8080/rust/cli#quorum) for the three-process exercise. Each voter stores its own promises and accepted commands. The single-host transport exercises quorum loss and recovery with synthetic money. The [cluster benchmark](http://127.0.0.1:8080/rust/benchmarks#cluster) measures serial replication separately from single-writer storage. The [recovery guide](http://127.0.0.1:8080/rust/docs#replication) covers explicit catch-up with the original journal.
+
+[Pipelined consensus](http://127.0.0.1:8080/rust/docs#pipeline) lets a voter work on the next batch while another voter completes the previous one. The adaptive policy sizes batches by ready demand without waiting for arrivals. [Run the comparison](http://127.0.0.1:8080/rust/cli#pipeline) and inspect [128-payment window timings](http://127.0.0.1:8080/rust/benchmarks#pipeline). Compare matching limits for steady arrivals and compare the two mixed cases separately.
 
 [Parallel replication](http://127.0.0.1:8080/rust/docs#parallel) shares a disk sync per voter across up to 128 ready commands. Each command keeps its own outcome. [Run both benchmark series](http://127.0.0.1:8080/rust/cli#parallel) and compare [equal batch sizes](http://127.0.0.1:8080/rust/benchmarks#parallel). Throughput counts payments. Percentiles measure whole batches after collection. The four processes share one machine and filesystem.
 

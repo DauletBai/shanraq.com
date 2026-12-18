@@ -74,6 +74,28 @@
     </article>
   </div>
   <p class="lede">The RTGS engine queues payments by sender and priority. Incoming funds can release waiting payments. At cutoff the engine checks every posting against the closing balances. <a href="/examples/settlement#rtgs">Step through a three-bank day</a>.</p>
+  <div class="section-head" id="replication">
+    <h2>Replicated settlement<em>.</em></h2>
+    <a class="more" href="/rust/docs#pipeline">Read the replication guide {{template "arrow"}}</a>
+  </div>
+  <div class="capabilities">
+    <article>
+      {{template "icon-distributed"}}
+      <h3>Parallel replication</h3>
+      <p>One coordinator sends payments to three voters over mutual TLS. Each voter records the batch in order and syncs its journal once. Two valid votes form a majority.</p>
+    </article>
+    <article>
+      {{template "icon-realtime"}}
+      <h3>Pipelined consensus</h3>
+      <p>Keep up to four batches in flight. A faster voter can start the next batch while another finishes the previous one. The coordinator applies results in submission order.</p>
+    </article>
+    <article>
+      {{template "icon-jobs"}}
+      <h3>Adaptive batching</h3>
+      <p>Send a single payment immediately. As more commands arrive together, the writer raises the batch limit. When demand falls, it reduces the limit on the next call.</p>
+    </article>
+  </div>
+  <p class="lede">Try <a href="/rust/docs#groups">group commit</a>, <a href="/rust/docs#failover">automatic failover</a> and <a href="/rust/docs#replication">voter recovery</a> on one machine. The <a href="/rust/cli#pipeline">local test</a> checks that a retry after recovery preserves the original posting.</p>
   <div class="section-head" id="roadmap"><h2>Development roadmap<em>.</em></h2></div>
   <div class="capabilities">
     <article>
@@ -84,7 +106,7 @@
     <article>
       {{template "icon-distributed"}}
       <h3>Resilience and operations</h3>
-      <p>Explore <a href="/rust/docs#groups">grouped writes</a> and <a href="/rust/docs#failover">automatic failover</a> with three voters and mutual TLS. The drill runs on one machine. Testing across independent hosts is still ahead.</p>
+      <p>The next step is to test replication across independent hosts and disks. We want to measure how slow voters and network delays affect settlement and recovery.</p>
     </article>
     <article>
       {{template "icon-studio"}}
