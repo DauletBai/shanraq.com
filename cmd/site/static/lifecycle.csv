@@ -1,0 +1,4 @@
+status,booked_a,reserved_a,available_a,booked_b,postings
+Reserved,KZT 1000.00,KZT 250.00,KZT 750.00,KZT 500.00,0
+Settled,KZT 750.00,KZT 0.00,KZT 750.00,KZT 750.00,1
+Cancelled,KZT 1000.00,KZT 0.00,KZT 1000.00,KZT 500.00,0

@@ -65,9 +65,27 @@ An auditor can run the offline verifier with the public key obtained from the tr
 
 The file ledger is separate. To replay it read-only and check the result against a signed checkpoint, run `cargo run --offline --locked -p shanraq-security --example attest -- "$work/signed.journal"` with a new file path. A trusted key, book identifier and current checkpoint must be supplied independently. Neither demonstration is a production audit archive.
 
+## Payment lifecycle
+
+The [reservation walkthrough](http://127.0.0.1:8080/examples/settlement#reservation) compares two outcomes of one hold. Its independent Rust example parses the pacs.009 fixture and reserves funds with `shanraq-payments`. Settlement moves the booked balances once. Cancellation frees the original amount without a posting. These are alternative decisions. A settled payment cannot be cancelled. The selector works without JavaScript.
+
+The engine limits accepted IDs, checks pending debits and credits and retains terminal decisions for retries. A trusted event list can rebuild pending holds and settled balances in memory. The file journal and the immediate HTTP sandbox are separate. Neither persists these holds.
+
+## RTGS business day
+
+The [six-step business day](http://127.0.0.1:8080/examples/settlement#rtgs) uses the Rust workspace's `shanraq-rtgs` crate. Each sender has a queue. Urgent instructions come first, followed by normal ones. The oldest instruction within a priority must settle or leave the queue before the next can proceed. Incoming credits release funded transfers individually. Explicit holds reduce available funds. The engine never offsets circular debts.
+
+Closing the day expires outstanding instructions and releases holds without making late postings. Reconciliation checks the transfer identities, sequences, intermediate balances and closing balances. The example opens and closes with USD 1,000.00 across three participants. Four payments settle and one expires. Queues and day-specific retry history are in memory. The file journal alone cannot restore them.
+
+## RTGS recovery
+
+The [local recovery drill](http://127.0.0.1:8080/examples/settlement#recovery) records a separate two-bank day using the optional `shanraq-recovery` adapter. Each state change is written to two local files. A separate locked witness records the committed digest after both files sync. Opening a day verifies the trusted prefix, both copies and the replayed balances.
+
+After the primary goes offline, the operator rebuilds a fresh pair from the standby under the original witness lock. A USD 400 hold and queued USD 700 payment survive. Releasing the hold produces one posting. Retrying leaves the command count at three. Closing adds the fourth command. An offline backup restores USD 300 and USD 1,200 with the same report. Keep trusted checkpoints separately and stop all previous writers before an offline restore. The drill provides no automatic cross-host failover.
+
 ## Settlement walkthrough
 
-A separate Cargo workspace owns the money and ledger code. The Go site embeds the output of a local run. The browser steps through that recording with no financial logic, credentials or payment requests. With JavaScript disabled, all four states are readable in order. The same CSV is available for download.
+A separate Cargo workspace owns the money and ledger code. The Go site embeds the output of a local run. The browser steps through that recording with no financial logic, credentials or payment requests. With JavaScript disabled, the four immediate settlement states, six business day states and five recovery states remain readable in order. Each example offers its own CSV download.
 
 To check a new recording, run the following from the root of the Rust workspace. Set `SITE_REPO` to the absolute path of this Go checkout.
 
@@ -76,6 +94,12 @@ cargo test --workspace --offline
 recording=$(mktemp)
 cargo run --quiet --offline -p shanraq-rtgs-demo -- --csv > "$recording" &&
   diff -u "$SITE_REPO/cmd/site/static/settlement.csv" "$recording"
+cargo run --quiet --locked --offline -p shanraq-iso20022 --example lifecycle > "$recording" &&
+  diff -u "$SITE_REPO/cmd/site/static/lifecycle.csv" "$recording"
+cargo run --quiet --locked --offline -p shanraq-rtgs --example business_day > "$recording" &&
+  diff -u "$SITE_REPO/cmd/site/static/rtgs.csv" "$recording"
+cargo run --quiet --locked --offline -p shanraq-recovery --example failover -- "$(mktemp -d)" > "$recording" &&
+  diff -u "$SITE_REPO/cmd/site/static/recovery.csv" "$recording"
 ```
 
 Review changed IDs, amounts, journal counts and narrative together. After updating a recording or template, run `go generate ./cmd/site`, `go test ./cmd/site` and `go vet ./cmd/site` from the Go repository. Verify both themes, keyboard navigation, the shortest supported viewport, reduced motion, replay and reset in a browser.
@@ -88,7 +112,14 @@ Review changed IDs, amounts, journal counts and narrative together. After updati
 | III–IV | Runtime, memory and network boundaries | Measure allocations. Exercise limits, cancellation, malformed requests and backpressure. |
 | V–VII | Monetary types, balanced entries and transaction consistency | Check conservation, overflow, conflicts, concurrent retries and crash recovery. |
 | VIII–XI | Access control, audit, ISO 20022 messages, payment lifecycle and gross settlement | Validate permissions and message fixtures. Reconcile every posted transfer and rehearse recovery. |
-| XII–XIV | Replication, failover, financial benchmarks and operations | Verify restoration against trusted checkpoints. Report cold and warm runs, sample count, median, range, p95, p99 and errors under equivalent workloads. |
+| XII | Local mirroring and disaster recovery | Test interrupted writes, standby recovery, mismatched checkpoints, duplicate submissions and restoring a closed day. |
+| XIII–XIV | Financial benchmarks and operations | Report cold and warm runs, sample count, median, range, p95, p99 and errors under equivalent workloads. |
 | XV–XVI | Separate exchange and digital asset modules, then Studio integration | Keep settlement rules isolated. Test project generation and operator workflows end to end. |
 
-The first example explores a narrow part of the later settlement stages. It processes one instruction at a time and can reconstruct balances from supplied entries. The separate Rust workspace also includes a bounded single-writer runtime and a local HTTP/1 example. The server listens on a local port and accepts synthetic instructions from command-line clients. The website uses the static recording only. Managed signing keys, durable audit retention, public network operation and bank integration remain future work. HTTP measurements describe the Go website or Go framework workloads only.
+The first example explores a narrow part of the later settlement stages. It processes one instruction at a time and can reconstruct balances from supplied entries. The separate Rust workspace also includes a bounded single-writer runtime and a local HTTP/1 example. The server listens on a local port and accepts synthetic instructions from command-line clients. The website uses static recordings only. Managed signing keys, durable audit retention, public network operation and bank integration remain future work. HTTP measurements describe the Go website or Go framework workloads only.
+
+## Financial performance
+
+The [Rust benchmark panel](http://127.0.0.1:8080/rust#benchmarks) uses two complete series of local library measurements, separate from the Go HTTP comparison. Run the [benchmark driver](https://github.com/DauletBai/shanraq-rust/tree/main/benchmarks) twice with 9 and 5 rounds respectively. Record all rounds on the same machine with the same compiler, source digest and power settings. The site embeds both JSON reports as an array in `cmd/site/static/rust-financial.json`. Update the hardware, methodology and date in the template when the reference environment changes. Run the site generator and reporting tests before publishing.
+
+A round starts a new process. Warm runs execute a prefix before recording. Cold runs skip the prefix and retain OS caches. Neither includes process start. Rates count complete operations, so a queue cycle includes two postings while a retry includes none. The table takes medians across 14 individual rounds and shows the range of observed rates. Tail columns summarize the per-round percentiles. The memory column is median whole-worker peak RSS. These results say nothing about regulated readiness, network throughput or ranking against other systems.

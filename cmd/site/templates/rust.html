@@ -29,7 +29,7 @@
     <article>
       {{template "icon-performance"}}
       <h3>Performance</h3>
-      <p>The core works without the Rust standard library. It borrows identifiers and checks arithmetic without allocating memory on the heap.</p>
+      <p>The core works without the Rust standard library. It checks arithmetic without heap allocations. <a href="#benchmarks">See financial benchmarks</a> for posting, storage and recovery costs.</p>
     </article>
     <article>
       {{template "icon-security"}}
@@ -37,12 +37,15 @@
       <p>Check both balances before recording an entry. Reject invalid identifiers, mixed currencies, insufficient funds and overflow without changing either account.</p>
     </article>
   </div>
-  <div class="section-head"><h2>Available today<em>.</em></h2></div>
+  <div class="section-head">
+    <h2>Available today<em>.</em></h2>
+    <a class="more" href="/examples/settlement#reservation">Explore payment holds {{template "arrow"}}</a>
+  </div>
   <div class="capabilities">
     <article>
       {{template "icon-data"}}
       <h3>Double-entry ledger</h3>
-      <p>Each posting pairs a debit with an equal credit. Retrying the same instruction returns its original result. Changing the details under the same ID raises a conflict.</p>
+      <p>Reserve funds, then settle or cancel. Settlement pairs a debit with an equal credit. Retrying the decision never posts twice.</p>
     </article>
     <article>
       {{template "icon-http"}}
@@ -52,7 +55,7 @@
     <article>
       {{template "icon-backup"}}
       <h3>Journal recovery</h3>
-      <p>An optional file journal records accepted entries. Reopen it with the original starting balances to rebuild accounts and recognize retries after a restart.</p>
+      <p>A local journal can rebuild posted balances. The RTGS recovery module also restores queued instructions, holds and cutoff decisions. <a href="/examples/settlement#recovery">Follow a recovery drill</a>.</p>
     </article>
     <article>
       {{template "icon-auth"}}
@@ -70,17 +73,50 @@
       <p>Open a closed file journal in read-only mode, recompute the balances and compare the result with a signed checkpoint using a trusted public key.</p>
     </article>
   </div>
+  <p class="lede">The RTGS engine queues payments by sender and priority. Incoming funds can release waiting payments. At cutoff the engine checks every posting against the closing balances. <a href="/examples/settlement#rtgs">Step through a three-bank day</a>.</p>
+  <section id="benchmarks" aria-labelledby="financial-title">
+    <div class="section-head">
+      <h2 id="financial-title">Financial benchmarks<em>.</em></h2>
+      <a class="more" href="/static/rust-financial.json" download>Download JSON {{template "arrow"}}</a>
+    </div>
+    <p class="lede">Apple M2 · 18 Dec 2026 · One writer · 14 rounds per scenario · 0 errors</p>
+    <fieldset class="financial">
+      <legend>Operations per second</legend>
+      {{range $i, $panel := financialPanels}}
+      <input id="mode-{{.Mode}}" type="radio" name="financial-mode" aria-controls="table-{{.Mode}}" {{if eq $i 0}}checked{{end}}>
+      <label for="mode-{{.Mode}}">{{.Mode}}</label>
+      {{end}}
+      {{range financialPanels}}
+      <table id="table-{{.Mode}}" aria-label="{{.Mode}} local financial benchmarks">
+        <thead><tr><th scope="col">Operation</th><th scope="col">Median/s</th><th scope="col">Min – max/s</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">Peak MiB</th></tr></thead>
+        <tbody>
+        {{range .Rows}}<tr>
+          <th scope="row">{{.Label}}<small>{{.Unit}}</small></th>
+          <td data-label="Median/s">{{.Median}}</td><td data-label="Min – max/s">{{.Range}}</td><td data-label="p95">{{.P95}}</td><td data-label="p99">{{.P99}}</td><td data-label="Peak MiB">{{.Peak}}</td>
+        </tr>{{end}}
+        </tbody>
+      </table>
+      {{end}}
+    </fieldset>
+    <p>Each row measures a different operation. A retry returns an existing receipt. Only mirrored RTGS syncs each new payment to two files and a separate commit log.</p>
+    <details><summary>How to read and reproduce the results</summary>
+      <p>Each round starts a new process. Cold skips warm-up. Warm runs an untimed prefix first. Timings exclude launch and setup. OS caches stay intact. Recovery uses 128 commands, including a hold and a queued payment.</p>
+      <p>We combined nine rounds and a five-round repeat. Each latency column shows the median of the 14 round percentiles. Peak memory is the median whole-process peak RSS, including checks. The JSON contains first-call times, operation counts and every round.</p>
+      <p>Local recovery varied across runs. In the warm failover test, the two series had medians of 71 and 106 rebuilds per second. The slowest warm rebuild took 61.64 ms.</p>
+      <p>Rust 1.97.0 · macOS 26.5.2 · Release build · AC power. Synthetic data only. These tests exclude HTTP, network replication and real payment systems. <a href="https://github.com/DauletBai/shanraq-rust/tree/d00c8e9ebcc7fed590ab3a6985b0a0bd4064fd76/benchmarks">Run the suite locally ↗</a></p>
+    </details>
+  </section>
   <div class="section-head" id="roadmap"><h2>Development roadmap<em>.</em></h2></div>
   <div class="capabilities">
     <article>
       {{template "icon-auth"}}
       <h3>Banking infrastructure</h3>
-      <p>We plan to support more message types, track each payment through its lifecycle and build a full real-time gross settlement workflow.</p>
+      <p>We plan to test continuity across business days, protect against cross-day retries and support more message types.</p>
     </article>
     <article>
       {{template "icon-distributed"}}
       <h3>Resilience and operations</h3>
-      <p>Next steps include replication, failover drills, monitoring and published Rust benchmarks for throughput and tail latency.</p>
+      <p>Local failover uses two copies on one host. Next steps include monitoring, testing across hosts and reducing the cost of durable writes.</p>
     </article>
     <article>
       {{template "icon-studio"}}

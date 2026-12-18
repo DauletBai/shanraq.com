@@ -112,6 +112,10 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	toggle.Funcs(template.FuncMap{
 		"metadata":        func(section string) *pageMetadata { return publicPages[section] },
 		"settlement":      settlementSteps,
+		"businessDay":     businessDaySteps,
+		"recoverySteps":   recoverySteps,
+		"financialPanels": financialPanels,
+		"decisions":       paymentDecisions,
 		"audienceEnabled": func() bool { return os.Getenv("SITE_STATS_DIR") != "" },
 		"offlineKits": func() []kit {
 			if os.Getenv("SITE_KIT_DIR") != "" {

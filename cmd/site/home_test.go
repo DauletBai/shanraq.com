@@ -214,7 +214,7 @@ func TestEcosystemWalkthrough(t *testing.T) {
 		!strings.Contains(overview, `"codeRepository":"`+rustRepo+`"`) {
 		t.Error("missing Rust source or license metadata")
 	}
-	for _, needle := range []string{"Inside the core", "ISO 20022 messaging", "pacs.009", "pacs.002", "Simplicity", "Performance", "Security", "Role-based access", "Signed audit trail", "Independent verification", "Development roadmap", "shanraq_core", "/examples#rust-examples"} {
+	for _, needle := range []string{"Inside the core", "/examples/settlement#reservation", "/examples/settlement#rtgs", "/examples/settlement#recovery", "ISO 20022 messaging", "pacs.009", "pacs.002", "Simplicity", "Performance", "Security", "Role-based access", "Signed audit trail", "Independent verification", "Development roadmap", "shanraq_core", "/examples#rust-examples"} {
 		if !strings.Contains(overview, needle) {
 			t.Errorf("missing %q on /rust", needle)
 		}
@@ -228,7 +228,74 @@ func TestEcosystemWalkthrough(t *testing.T) {
 		t.Error("missing Rust example")
 	}
 	rust := get("/examples/settlement")
-	states := regexp.MustCompile(`(?s)<article class="snapshot">(.*?)</article>`).FindAllString(rust, -1)
+	if !strings.Contains(rust, `id="reservation"`) || !strings.Contains(rust, `download href="/static/lifecycle.csv"`) ||
+		strings.Count(rust, `name="decision"`) != 3 || strings.Count(rust, `aria-controls="result-0" checked`) != 1 {
+		t.Fatal("missing payment hold controls or recording")
+	}
+	expected := []paymentDecision{
+		{"Reserved", "KZT 1000.00", "KZT 250.00", "KZT 750.00", "KZT 500.00", "0"},
+		{"Settled", "KZT 750.00", "KZT 0.00", "KZT 750.00", "KZT 750.00", "1"},
+		{"Cancelled", "KZT 1000.00", "KZT 0.00", "KZT 1000.00", "KZT 500.00", "0"},
+	}
+	for i, decision := range paymentDecisions() {
+		if decision != expected[i] {
+			t.Errorf("unexpected decision %d: %+v", i, decision)
+		}
+	}
+	panels := strings.Split(rust, `class="decision"`)[1:]
+	if len(panels) != len(expected) {
+		t.Fatal("missing recorded decision")
+	}
+	for i, d := range expected {
+		panel, _, _ := strings.Cut(panels[i], "</p>")
+		if !strings.Contains(panel, "Available</dt><dd>"+d.AvailableA+"</dd>") ||
+			!strings.Contains(panel, "B · Booked</dt><dd>"+d.BookedB+"</dd>") ||
+			!strings.Contains(panel, "Journal entries <b>"+d.Postings+"</b>") {
+			t.Errorf("missing outcome for %s", d.Status)
+		}
+	}
+	immediate, business, ok := strings.Cut(rust, `id="rtgs"`)
+	if !ok || !strings.Contains(business, `download href="/static/rtgs.csv"`) ||
+		strings.Count(rust, `class="step-controls" hidden`) != 3 {
+		t.Fatal("missing RTGS walkthrough")
+	}
+	snapshots := regexp.MustCompile(`(?s)<article class="snapshot" data-next="[^"]+">(.*?)</article>`)
+	business, recovery, ok := strings.Cut(business, `id="recovery"`)
+	if !ok || !strings.Contains(recovery, `download href="/static/recovery.csv"`) {
+		t.Fatal("missing recovery drill")
+	}
+	drill := snapshots.FindAllString(recovery, -1)
+	if len(drill) != 5 {
+		t.Fatal("expected five recovery states without JavaScript")
+	}
+	for i, step := range drill {
+		a, b, held, posted := "1000", "500", "1", "0"
+		if i >= 2 {
+			a, b, held, posted = "300", "1200", "0", "1"
+		}
+		commands := []string{"2", "2", "3", "3", "4"}[i]
+		for _, want := range []string{"Bank A<strong>USD " + a + ".00", "Bank B<strong>USD " + b + ".00", "Held <b>" + held, "Queued <b>" + held, "Settled <b>" + posted, "Commands <b>" + commands} {
+			if !strings.Contains(step, want) {
+				t.Errorf("missing %q in recovery step %d", want, i+1)
+			}
+		}
+	}
+	day := snapshots.FindAllString(business, -1)
+	if len(day) != 6 {
+		t.Fatal("expected six business day states without JavaScript")
+	}
+	for i, row := range [][6]string{
+		{"100", "500", "400", "0", "0", "0"}, {"100", "500", "400", "2", "0", "0"},
+		{"150", "500", "350", "1", "2", "0"}, {"0", "650", "350", "0", "4", "0"},
+		{"0", "650", "350", "1", "4", "0"}, {"0", "650", "350", "0", "4", "1"},
+	} {
+		for _, want := range []string{"Bank A<strong>USD " + row[0] + ".00", "Bank B<strong>USD " + row[1] + ".00", "Bank C<strong>USD " + row[2] + ".00", "Queued <b>" + row[3], "Settled <b>" + row[4], "Expired <b>" + row[5]} {
+			if !strings.Contains(day[i], want) {
+				t.Errorf("missing %q in day step %d", want, i+1)
+			}
+		}
+	}
+	states := snapshots.FindAllString(immediate, -1)
 	if len(states) != 4 || !strings.Contains(rust, `class="step-controls" hidden`) || !strings.Contains(rust, "/static/settlement.js") {
 		t.Fatal("expected a readable four-step walkthrough before JavaScript loads")
 	}

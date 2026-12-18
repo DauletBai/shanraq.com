@@ -1,0 +1,7 @@
+event,bank_a,bank_b,bank_c,queued,settled,expired
+Opening balances,USD 100.00,USD 500.00,USD 400.00,0,0,0
+Two payments waiting,USD 100.00,USD 500.00,USD 400.00,2,0,0
+Urgent payment settles,USD 150.00,USD 500.00,USD 350.00,1,2,0
+Normal payment settles,USD 0.00,USD 650.00,USD 350.00,0,4,0
+One unfunded payment,USD 0.00,USD 650.00,USD 350.00,1,4,0
+Day closed and reconciled,USD 0.00,USD 650.00,USD 350.00,0,4,1

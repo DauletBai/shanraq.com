@@ -40,13 +40,21 @@
 </div>
 {{end}}
 
+{{define "step-controls"}}
+    <div class="step-controls" hidden>
+      <button type="button" class="btn primary" data-advance>Next</button>
+      <button type="button" class="btn" data-back>Back</button>
+      <span></span>
+    </div>
+{{end}}
+
 {{define "settlement"}}
 <div class="rust-page wrap">
   <div class="rust-intro">
     {{template "brand-pulse"}}
     <span><a href="/rust">Shanraq Rust</a> · <a href="/examples#rust-examples">Examples</a></span>
     <h1>Interbank settlement<em>.</em></h1>
-    <p>Explore how two banks settle a payment on a shared ledger. This walkthrough uses recorded output from a local Rust example with fictional accounts.</p>
+    <p>Follow a transfer, explore an RTGS queue and see how a standby copy restores a business day. All figures come from local Rust examples with fictional accounts.</p>
   </div>
   <section class="settlement" aria-labelledby="settlement-title">
     <div class="settlement-head">
@@ -55,7 +63,7 @@
     </div>
     <div aria-live="polite" aria-atomic="true">
       {{range $i, $step := settlement}}
-      <article class="snapshot">
+      <article class="snapshot" data-next="{{if eq $i 0}}Settle PAY-001{{else if eq $i 1}}Replay PAY-001{{else if eq $i 2}}Try KZT 900.00{{else}}Start again{{end}}">
         <div class="accounts">
           <div>Bank A<strong>{{.BankA}}</strong></div>
           {{template "arrow"}}
@@ -70,16 +78,89 @@
       </article>
       {{end}}
     </div>
-    <div class="step-controls" hidden>
-      <button type="button" class="btn primary" id="advance">Settle PAY-001</button>
-      <button type="button" class="btn" id="back">Back</button>
-      <span id="step-count"></span>
+    {{template "step-controls"}}
+  </section>
+  <section class="settlement" id="reservation" aria-labelledby="reservation-title">
+    <div class="settlement-head">
+      <h2 id="reservation-title">Reserve before settlement</h2>
+      <a download href="/static/lifecycle.csv">Download CSV {{template "arrow"}}</a>
     </div>
+    <p>Bank A reserves KZT 250.00 for Bank B. Compare settlement and cancellation in this separate example.</p>
+    <fieldset class="decisions">
+      <legend>Payment status</legend>
+      {{range $i, $step := decisions}}
+      <input type="radio" id="choice-{{$i}}" name="decision" aria-controls="result-{{$i}}" {{if eq $i 0}}checked{{end}}>
+      <label for="choice-{{$i}}">{{.Status}}</label>
+      <div class="decision" id="result-{{$i}}">
+        <dl>
+          <div><dt>A · Booked</dt><dd>{{.BookedA}}</dd></div>
+          <div><dt>A · Reserved</dt><dd>{{.ReservedA}}</dd></div>
+          <div><dt>A · Available</dt><dd>{{.AvailableA}}</dd></div>
+          <div><dt>B · Booked</dt><dd>{{.BookedB}}</dd></div>
+        </dl>
+        <div class="totals"><span>Journal entries <b>{{.Postings}}</b></span></div>
+        <p>{{if eq $i 0}}Bank A can spend only the available balance. Bank B cannot spend the expected credit yet.
+          {{else if eq $i 1}}Bank B receives the funds. Bank A’s booked balance falls to match its available balance.
+          {{else}}Bank A can spend its full balance again. Bank B receives nothing and the journal stays empty.{{end}}</p>
+      </div>
+      {{end}}
+    </fieldset>
+  </section>
+  <section class="settlement" id="rtgs" aria-labelledby="rtgs-title">
+    <div class="settlement-head">
+      <h2 id="rtgs-title">RTGS business day</h2>
+      <a download href="/static/rtgs.csv">Download CSV {{template "arrow"}}</a>
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+      {{range businessDay}}
+      <article class="snapshot" data-next="{{.Next}}">
+        <div class="accounts">
+          <div>Bank A<strong>{{.BankA}}</strong></div>
+          <div>Bank B<strong>{{.BankB}}</strong></div>
+          <div>Bank C<strong>{{.BankC}}</strong></div>
+        </div>
+        <div class="totals">
+          <span>Queued <b>{{.Queued}}</b></span>
+          <span>Settled <b>{{.Settled}}</b></span>
+          <span>Expired <b>{{.Expired}}</b></span>
+        </div>
+        <h3>{{.Event}}</h3>
+        <p>{{.Explanation}}</p>
+      </article>
+      {{end}}
+    </div>
+    {{template "step-controls"}}
+  </section>
+  <section class="settlement" id="recovery" aria-labelledby="recovery-title">
+    <div class="settlement-head">
+      <h2 id="recovery-title">RTGS recovery drill</h2>
+      <a download href="/static/recovery.csv">Download CSV {{template "arrow"}}</a>
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+      {{range recoverySteps}}
+      <article class="snapshot" data-next="{{.Next}}">
+        <div class="accounts">
+          <div>Bank A<strong>{{.BankA}}</strong></div>
+          {{template "arrow"}}
+          <div>Bank B<strong>{{.BankB}}</strong></div>
+        </div>
+        <div class="totals">
+          <span>Held <b>{{.Held}}</b></span>
+          <span>Queued <b>{{.Queued}}</b></span>
+          <span>Settled <b>{{.Settled}}</b></span>
+          <span>Commands <b>{{.Commands}}</b></span>
+        </div>
+        <h3>{{.Event}}</h3>
+        <p>{{.Explanation}}</p>
+      </article>
+      {{end}}
+    </div>
+    {{template "step-controls"}}
   </section>
   <section class="rust-scope">
     <h2>What the prototype covers</h2>
     <p>Amounts use integer minor units and carry a currency code. The ledger checks both sides before recording a transfer. Reusing a settled ID with different details returns a conflict.</p>
-    <p>The example runs in memory. Closing the process clears the journal and balances. It has no connection to a payment network and cannot move real money.</p>
+    <p>The recovery drill uses two local files and a separate commit log. An operator starts failover. The other examples run in memory. This page replays recorded results and cannot move real money.</p>
   </section>
 </div>
 {{end}}

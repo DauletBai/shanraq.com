@@ -72,7 +72,12 @@
 .settlement-head a { gap: 5px; min-height: 36px }
 .settlement-head a svg { transform: rotate(90deg) }
 .snapshot { font-variant-numeric: tabular-nums; margin-top: 20px }
-.snapshot:not([hidden]) + .snapshot:not([hidden]) { border-top: 1px solid var(--line); padding-top: 20px }
+/* Stack recorded steps so the controls stay still even when text wraps.
+   Without JavaScript the steps remain in normal reading order. */
+.slides { display: grid; grid-template-columns: minmax(0, 1fr) }
+.slides .snapshot { grid-area: 1 / 1 }
+.slides .snapshot[aria-hidden=true] { visibility: hidden }
+:not(.slides) > .snapshot + .snapshot { border-top: 1px solid var(--line); padding-top: 20px }
 .accounts {
   background: var(--wash);
   color: var(--ink-soft);
@@ -116,3 +121,104 @@
 #core .capabilities + .lede { margin: 24px 0 0; font-size: 1rem }
 #core, #roadmap { scroll-margin-top: 82px }
 #core code { white-space: nowrap }
+#reservation p { margin: 12px 0 0; color: var(--ink-soft) }
+.decisions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 6px;
+  min-width: 0;
+  margin: 20px 0 0;
+  border: 0;
+  padding: 0
+}
+.decisions legend { font-size: .9rem; font-weight: 600; padding: 0 0 8px }
+.decisions input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.decisions label {
+  grid-row: 1;
+  text-align: center;
+  font-size: .9rem;
+  font-weight: 550;
+  line-height: 42px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  cursor: pointer
+}
+.decisions label:hover { border-color: var(--accent) }
+.decisions input:checked + label { background: #d42d29; border-color: #d42d29; color: white }
+.decisions input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 2px }
+.decision { grid-column: 1 / -1; grid-row: 2; font-variant-numeric: tabular-nums }
+.decisions input:not(:checked) + label + .decision { display: none }
+.decision dl {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--wash);
+  padding: 18px 8px;
+  border-radius: 12px;
+  text-align: center;
+  gap: 16px 4px;
+  margin: 0
+}
+.decision dt { color: var(--ink-soft); font-size: .86rem }
+.decision dd { font-size: clamp(.9rem, 2.2vw, 1.25rem); margin: 2px 0 0; font-weight: 650 }
+@media (max-width: 700px) {
+  .decision dl { grid-template-columns: repeat(2, 1fr) }
+  .decisions label { font-size: clamp(.75rem, 3.5vw, .9rem) }
+}
+@media (forced-colors: active) {
+  .decisions input:checked + label { outline: 3px solid Highlight; outline-offset: -4px }
+}
+#rtgs .accounts { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+#core .lede + .section-head { margin-top: 48px }
+@media (max-width: 520px) {
+  #rtgs .accounts { grid-template-columns: 1fr; gap: 8px; padding: 14px 18px }
+  #rtgs .accounts div { display: flex; justify-content: space-between; align-items: center }
+  #rtgs .accounts strong { font-size: 1rem }
+}
+@media (max-width: 480px) {
+  #recovery .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px }
+  #recovery .totals span { display: flex; justify-content: space-between }
+}
+#benchmarks { margin: 52px auto; scroll-margin-top: 90px }
+#benchmarks p { line-height: 1.6; margin: 16px 0; color: var(--ink-soft); max-width: 80ch }
+#benchmarks summary { cursor: pointer; font-weight: 600 }
+#benchmarks details a { color: var(--accent); text-decoration: underline }
+.financial {
+  min-width: 0;
+  margin: 28px 0 0;
+  padding: 14px clamp(14px, 2.5vw, 32px);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  box-shadow: 0 12px 26px -22px rgb(35 35 35 / 25%)
+}
+.financial legend { font-size: .92rem; font-weight: 600; padding: 0 6px }
+.financial input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.financial label {
+  display: inline-block; text-align: center; padding: 10px 24px;
+  background: var(--wash); border-radius: 9px; font-weight: 600; cursor: pointer
+}
+.financial input:checked + label { color: white; background: #cf2b28 }
+.financial input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 3px }
+.financial table { margin-top: 16px; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .94rem }
+#mode-Cold:checked ~ #table-Warm, #mode-Warm:checked ~ #table-Cold { display: none }
+.financial th, .financial td { text-align: right; padding: 13px 0 }
+.financial tbody tr { border-top: 1px solid var(--line) }
+.financial th:first-child { text-align: left }
+.financial th { font-weight: 600 }
+.financial td:first-of-type { font-weight: 700 }
+.financial small, .financial thead { color: var(--ink-soft) }
+.financial small { display: block; font-size: .82rem; font-weight: 400 }
+@media (max-width: 880px) {
+  .financial table, .financial tbody { display: block }
+  .financial thead { position: absolute; clip-path: inset(100%); width: 1px; overflow: hidden }
+  .financial tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 0 }
+  .financial th, .financial td { text-align: left; padding: 0 }
+  .financial td { font-size: clamp(.78rem, 3.5vw, .94rem) }
+  .financial td:nth-of-type(2) { grid-column: span 2 }
+  .financial th { grid-column: 1 / -1 }
+  .financial small { display: inline; margin-left: 8px }
+  .financial td::before { content: attr(data-label); display: block; font-size: .78rem; color: var(--ink-soft); font-weight: 400 }
+}
+@media (forced-colors: active) {
+  .financial input:checked + label { outline: 2px solid Highlight; outline-offset: -4px }
+}
