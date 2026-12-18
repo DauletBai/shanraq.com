@@ -94,7 +94,7 @@ func TestHomeNavigation(t *testing.T) {
 				t.Error("expected a Studio overview link and active navigation item")
 			}
 			links := regexp.MustCompile(`(?:href|src)="([/#][^"]*)"`)
-			for _, source := range []string{"/", "/go", "/rust", "/rust/docs", "/rust/cli", "/examples/settlement", "/studio", "/studio/desktop", "/studio/admin"} {
+			for _, source := range []string{"/", "/go", "/rust", "/rust/docs", "/rust/benchmarks", "/rust/studio", "/rust/store", "/rust/cli", "/examples/settlement", "/studio", "/studio/desktop", "/studio/admin"} {
 				html := get(source)
 				header, _, _ := strings.Cut(html, "</header>")
 				_, primary, _ := strings.Cut(header, `id="nav">`)
@@ -112,6 +112,13 @@ func TestHomeNavigation(t *testing.T) {
 				repo := "shanraq.com"
 				if strings.HasPrefix(source, "/rust") || source == "/examples/settlement" {
 					repo = "shanraq-rust"
+					_, footer, _ := strings.Cut(html, `<nav aria-label="Footer">`)
+					footer, _, _ = strings.Cut(footer, "</nav>")
+					for _, item := range branchMenus {
+						if !strings.Contains(footer, `href="`+item.RustURL+`"`) {
+							t.Errorf("missing Rust footer link to %s on %s", item.RustURL, source)
+						}
+					}
 				}
 				if !strings.Contains(header, `href="https://github.com/DauletBai/`+repo+`"`) {
 					t.Errorf("missing GitHub link in header on %s", source)
@@ -226,7 +233,7 @@ func TestEcosystemWalkthrough(t *testing.T) {
 		!strings.Contains(overview, `"codeRepository":"`+rustRepo+`"`) {
 		t.Error("missing Rust source or license metadata")
 	}
-	for _, needle := range []string{"Inside the core", "/examples/settlement#reservation", "/examples/settlement#rtgs", "/examples/settlement#recovery", "ISO 20022 messaging", "pacs.009", "pacs.002", "Simplicity", "Performance", "Security", "Role-based access", "Signed audit trail", "Independent verification", "Development roadmap", "shanraq_core", "/examples#rust-examples"} {
+	for _, needle := range []string{"Inside the core", "/examples/settlement#reservation", "/examples/settlement#rtgs", "/examples/settlement#recovery", "ISO 20022 messaging", "pacs.009", "pacs.002", "Simplicity", "Performance", "Security", "Role-based access", "Signed audit trail", "Independent verification", "Development roadmap", "shanraq_core", "/rust/benchmarks"} {
 		if !strings.Contains(overview, needle) {
 			t.Errorf("missing %q on /rust", needle)
 		}
@@ -343,6 +350,30 @@ func TestBrandMotion(t *testing.T) {
 		}
 		if path == "/assets/pulse-line.svg" && (!strings.Contains(svg, `opacity="0.30"`) || !strings.Contains(svg, "translateX(1230px)")) {
 			t.Error("expected a left-to-right pulse at 30% opacity")
+		}
+	}
+}
+
+func TestDistinctBranchDestinations(t *testing.T) {
+	site := benchmarkSite(t.Context())
+	seen := make(map[string]bool)
+	for _, menu := range branchMenus {
+		for _, path := range []string{menu.GoURL, menu.RustURL} {
+			if seen[path] || path == "/rust" || path == "/go" || strings.ContainsAny(path, "#?") {
+				t.Fatalf("expected an independent page for %s, got %s", menu.Label, path)
+			}
+			seen[path] = true
+			w := httptest.NewRecorder()
+			site.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+			body := w.Body.String()
+			_, nav, _ := strings.Cut(body, `id="nav">`)
+			nav, _, _ = strings.Cut(nav, "</nav>")
+			if w.Code != 200 || strings.Count(nav, "aria-current=") != 1 || !strings.Contains(nav, `href="`+path+`" aria-current="page"`) {
+				t.Errorf("wrong active destination on %s", path)
+			}
+			if strings.Contains(body, `href="/rust#benchmarks`) || strings.Contains(body, `href="/rust#group-commit`) {
+				t.Errorf("stale financial link on %s", path)
+			}
 		}
 	}
 }

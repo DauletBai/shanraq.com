@@ -6,6 +6,7 @@
     <a href="#ledger">Money and postings</a>
     <a href="#day">Settlement day</a>
     <a href="#groups">Group commit</a>
+    <a href="#consensus">Distributed settlement</a>
     <a href="#restart">Recovery and retries</a>
     <a href="#messages">Financial messages</a>
   </aside>
@@ -42,7 +43,13 @@ for result in results {
     println!("{result:?}");
 }</code></pre>
       <p>This fragment assumes an open mirrored day and a transfer with ID <code>PAY-42</code>. For multiple callers, use a bounded channel and one <code>commit_next</code> writer. Set a cap and a collection window. A zero window drains ready requests without waiting to fill the group.</p>
-      <p>Each changed group syncs both copies before syncing the log. Only then can the writer send replies. Each command retains its own digest. <a href="/rust#group-commit">Compare group sizes →</a></p>
+      <p>Each changed group syncs both copies before syncing the log. Only then can the writer send replies. Each command retains its own digest. <a href="/rust/benchmarks#group-commit">Compare group sizes →</a></p>
+    </section>
+    <section id="consensus">
+      <h2>Distributed settlement</h2>
+      <p>Three voters keep independent logs. A coordinator proposes one command at a time. Two voters must persist their acceptance before the coordinator applies the command to the settlement day. One isolated voter cannot confirm a payment.</p>
+      <p>A replacement coordinator recovers each position in order. A previous proposal can survive a lost reply. Retry the original payment ID after recovery and check its sequence. A quorum chooses the command order. The ledger still decides whether the payment settles, waits or fails.</p>
+      <p>The <a href="/rust/cli#quorum">local consensus drill</a> uses synthetic accounts and loopback TCP. It tests process failure on one host. It does not provide automatic leader election, authenticated networking or protection against malicious voters.</p>
     </section>
     <section id="restart">
       <h2>Recovery and retries</h2>
@@ -65,6 +72,7 @@ for result in results {
     <a href="#examples">Run examples</a>
     <a href="#messages">ISO 20022</a>
     <a href="#recovery">Recovery drill</a>
+    <a href="#quorum">Consensus drill</a>
     <a href="#test">Test the workspace</a>
     <a href="#measure">Run benchmarks</a>
   </aside>
@@ -93,17 +101,55 @@ cargo run --locked --offline -p shanraq-iso20022 --example lifecycle</code></pre
 cargo run --locked --offline -p shanraq-recovery --example failover -- "$work"</code></pre>
       <p>Check that the recovered hold releases the waiting payment exactly once. Review the <a href="/rust/docs#restart">recovery procedure</a> before retrying an interrupted write.</p>
     </section>
+    <section id="quorum"><h2>Consensus drill</h2>
+      <p>Run three local voter processes with separate logs in a fresh directory. The example stops one voter, replaces the coordinator, then tests a partition and recovery.</p>
+      <pre><code>cargo run --locked --offline -p shanraq-recovery --example quorum -- "$(mktemp -d)"</code></pre>
+      <p>Check that the first payment keeps its original posting sequence and that the isolated voter cannot authorize the next payment. See <a href="/rust/docs#consensus">distributed settlement</a> for the assumptions.</p>
+    </section>
     <section id="test"><h2>Test the workspace</h2>
       <pre><code>cargo test --locked --offline -p shanraq-recovery
 cargo test --locked --offline --workspace</code></pre>
     </section>
     <section id="measure"><h2>Run benchmarks</h2>
-      <p>Use Python 3.9+ on macOS or Linux. The smoke test verifies correctness. Run two separate five-round series to reproduce the <a href="/rust#group-commit">group commit comparison</a>.</p>
+      <p>Use Python 3.9+ on macOS or Linux. The smoke test verifies correctness. Run two separate five-round series to reproduce the <a href="/rust/benchmarks#group-commit">group commit comparison</a>.</p>
       <pre><code>python3 benchmarks/run.py --groups --smoke
 python3 benchmarks/run.py --groups --rounds 5 &gt; first.json
 python3 benchmarks/run.py --groups --rounds 5 &gt; repeat.json</code></pre>
-      <p>Omit <code>--groups</code> for the <a href="/rust#benchmarks">financial benchmark suite</a>. Keep every round and compare identical workloads and power settings.</p>
+      <p>Omit <code>--groups</code> for the <a href="/rust/benchmarks">financial benchmark suite</a>. Keep every round and compare identical workloads and power settings.</p>
     </section>
   </article>
 </div>
+{{end}}
+
+{{define "ruststudio"}}
+<section class="wrap features rust-product">
+  <h1>Rust in Studio<em>.</em></h1>
+  <p class="lede">Rust project generation is planned. Studio currently builds Go applications. You can explore a settlement in the browser today or run the same financial core locally with Cargo.</p>
+  <div class="actions">
+    <a class="btn primary" href="/examples/settlement">Explore settlement {{template "arrow"}}</a>
+    <a class="btn" href="/rust/cli#setup">Set up Cargo</a>
+  </div>
+  <div class="capabilities">
+    <article>{{template "icon-examples"}}<h3>Follow a payment</h3><p>Use the recorded walkthrough to trace a reservation, a queued transfer and the closing balances. No installation or account is required.</p></article>
+    <article>{{template "icon-data"}}<h3>Change the inputs</h3><p>Open the three-bank example in your local checkout. Change the opening balances, then <a href="/rust/cli#examples">run the example</a> and compare which payments wait.</p></article>
+    <article>{{template "icon-backup"}}<h3>Rehearse a failure</h3><p>Use a fresh directory for the <a href="/rust/cli#recovery">recovery drill</a>. Check that a repeated instruction leaves the recovered balances unchanged.</p></article>
+  </div>
+</section>
+{{end}}
+
+{{define "ruststore"}}
+<section class="wrap features rust-product">
+  <h1>Shanraq Rust<em>.</em></h1>
+  <p class="lede">Free · MIT license · Research prototype</p>
+  <p class="lede">Get the financial core, examples and tests in one Cargo workspace. You can inspect the code and run synthetic settlement days without a subscription. Commercial Rust modules are not on sale.</p>
+  <div class="actions">
+    <a class="btn primary" href="https://github.com/DauletBai/shanraq-rust">Get the source {{template "arrow"}}</a>
+    <a class="btn" href="https://github.com/DauletBai/shanraq-rust/blob/main/LICENSE">Read the license</a>
+  </div>
+  <div class="capabilities">
+    <article>{{template "icon-bank"}}<h3>Financial core</h3><p>Explore integer money, double-entry accounting, holds and liquidity queues in the <a href="/rust/docs">core guide</a>.</p></article>
+    <article>{{template "icon-start"}}<h3>Local examples</h3><p>Follow the <a href="/rust/cli">Cargo instructions</a> to try synthetic messaging, settlement and recovery on your computer.</p></article>
+    <article>{{template "icon-performance"}}<h3>Measurement tools</h3><p>Reproduce the <a href="/rust/benchmarks">published measurements</a> and compare the cost of posting and writing payments on your hardware.</p></article>
+  </div>
+</section>
 {{end}}

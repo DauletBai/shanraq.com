@@ -8,7 +8,7 @@
       <p>Shanraq Rust is a framework for financial infrastructure.<br class="wide"> Our goal is to help central and commercial banks build systems<br class="wide"> where every balance can be explained and reproduced.</p>
       <div class="actions">
         <a class="btn primary" href="/rust/docs">Read the guide {{template "arrow"}}</a>
-        <a class="btn" href="/examples#rust-examples">{{template "icon-examples"}}View examples</a>
+        <a class="btn" href="/examples/settlement">{{template "icon-examples"}}View example</a>
       </div>
     </div>
   </section>
@@ -29,7 +29,7 @@
     <article>
       {{template "icon-performance"}}
       <h3>Performance</h3>
-      <p>The core works without the Rust standard library. It checks arithmetic without heap allocations. <a href="#benchmarks">See financial benchmarks</a> for posting, storage and recovery costs.</p>
+      <p>The core works without the Rust standard library. It checks arithmetic without heap allocations. <a href="/rust/benchmarks">See financial benchmarks</a> for posting, storage and recovery costs.</p>
     </article>
     <article>
       {{template "icon-security"}}
@@ -74,33 +74,6 @@
     </article>
   </div>
   <p class="lede">The RTGS engine queues payments by sender and priority. Incoming funds can release waiting payments. At cutoff the engine checks every posting against the closing balances. <a href="/examples/settlement#rtgs">Step through a three-bank day</a>.</p>
-  <section id="benchmarks" aria-labelledby="financial-title">
-    <div class="section-head">
-      <h2 id="financial-title">Financial benchmarks<em>.</em></h2>
-      <a class="more" href="/static/rust-financial.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p class="lede">Apple M2 · 18 Dec 2026 · One writer · 14 rounds per scenario · 0 errors</p>
-    {{template "financial-table" financialPanels}}
-    <p>Each row measures a different operation. A retry returns an existing receipt. Only mirrored RTGS syncs each new payment to two files and a separate commit log.</p>
-    <details><summary>How to read and reproduce the results</summary>
-      <p>Each round starts a new process. Cold skips warm-up. Warm runs an untimed prefix first. Timings exclude launch and setup. OS caches stay intact. Recovery uses 128 commands, including a hold and a queued payment.</p>
-      <p>We combined nine rounds and a five-round repeat. Each latency column shows the median of the 14 round percentiles. Peak memory is the median whole-process peak RSS, including checks. The JSON contains first-call times, operation counts and every round.</p>
-      <p>Local recovery varied across runs. In the warm failover test, the two series had medians of 71 and 106 rebuilds per second. The slowest warm rebuild took 61.64 ms.</p>
-      <p>Rust 1.97.0 · macOS 26.5.2 · Release build · AC power. Synthetic data only. These tests exclude HTTP, network replication and real payment systems. <a href="https://github.com/DauletBai/shanraq-rust/tree/d00c8e9ebcc7fed590ab3a6985b0a0bd4064fd76/benchmarks">Run the suite locally ↗</a></p>
-    </details>
-    <div class="section-head" id="group-commit">
-      <h2>Durable group commit<em>.</em></h2>
-      <a class="more" href="/static/rust-groups.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>One writer processes 512 funded payments per round. A ready group shares three disk syncs. Each payment keeps its own receipt. At 128 per group the warm median reached 14,158 payments/s, up from 128 with one payment per group.</p>
-    <p>Apple M2 · 18 Dec 2026 · AC power · 10 rounds per case · 0 errors</p>
-    {{template "financial-table" groupPanels}}
-    <p>The driver fills one group at a time. Latency includes queueing through receipt verification. At 128 payments there are just four sync cycles per round, so the tail estimates are less precise. Sparse traffic and network replication are outside this test.</p>
-    <details><summary>How to reproduce group commit</summary>
-      <p>Both five-round series use the same writer, local files and commit log. Warm runs start with 128 extra payments. Every round reopens the book, reconciles both balances and retries every payment ID outside the timer. The single-payment control uses the same queue as the larger groups. The earlier mirrored test above calls the writer directly.</p>
-      <p>See the <a href="/rust/docs#groups">commit contract</a>, <a href="/rust/cli#measure">commands</a> and <a href="https://github.com/DauletBai/shanraq-rust/tree/0650e35cd698ea881b3723a800f79ae76e498d60/benchmarks">tested source ↗</a>. Each throughput range covers all ten rounds. Median p95, p99 and peak RSS use the same calculation as the library table.</p>
-    </details>
-  </section>
   <div class="section-head" id="roadmap"><h2>Development roadmap<em>.</em></h2></div>
   <div class="capabilities">
     <article>
@@ -111,7 +84,7 @@
     <article>
       {{template "icon-distributed"}}
       <h3>Resilience and operations</h3>
-      <p>Local failover uses two copies on one host. You can now <a href="/rust/docs#groups">group durable writes</a>. Next steps include monitoring and testing across hosts.</p>
+      <p>Local failover uses two copies on one host. Explore <a href="/rust/docs#groups">grouped writes</a> and the <a href="/rust/docs#consensus">three-voter consensus drill</a>. Testing across independent hosts is still ahead.</p>
     </article>
     <article>
       {{template "icon-studio"}}
@@ -121,25 +94,4 @@
   </div>
   <p class="lede">Explore the <a href="https://github.com/DauletBai/shanraq-rust">source code and tests on GitHub</a> under the <a href="https://github.com/DauletBai/shanraq-rust/blob/main/LICENSE">MIT License</a>. Shanraq Rust is a research prototype for synthetic data. It is not ready for live banking operations.</p>
 </section>
-{{end}}
-
-{{define "financial-table"}}
-    <fieldset class="financial">
-      <legend>{{if .Grouped}}Payments per second{{else}}Operations per second{{end}}</legend>
-      {{range $i, $panel := .Panels}}
-      <input id="mode-{{$.ID}}-{{.Mode}}" type="radio" name="{{$.ID}}-mode" aria-controls="table-{{$.ID}}-{{.Mode}}" {{if eq $i 0}}checked{{end}}>
-      <label for="mode-{{$.ID}}-{{.Mode}}">{{.Mode}}</label>
-      {{end}}
-      {{range .Panels}}
-      <table id="table-{{$.ID}}-{{.Mode}}" aria-label="{{.Mode}} {{$.ID}} benchmarks">
-        <thead><tr><th scope="col">{{if $.Grouped}}Burst size{{else}}Operation{{end}}</th><th scope="col">Median/s</th><th scope="col">Min – max/s</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">Peak MiB</th></tr></thead>
-        <tbody>
-        {{range .Rows}}<tr>
-          <th scope="row">{{.Label}}<small>{{.Unit}}</small></th>
-          <td data-label="Median/s">{{.Median}}</td><td data-label="Min – max/s">{{.Range}}</td><td data-label="p95">{{.P95}}</td><td data-label="p99">{{.P99}}</td><td data-label="Peak MiB">{{.Peak}}</td>
-        </tr>{{end}}
-        </tbody>
-      </table>
-      {{end}}
-    </fieldset>
 {{end}}

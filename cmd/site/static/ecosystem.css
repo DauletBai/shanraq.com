@@ -178,7 +178,15 @@
   #recovery .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px }
   #recovery .totals span { display: flex; justify-content: space-between }
 }
-#benchmarks { margin: 52px auto; scroll-margin-top: 90px }
+#benchmarks .section-head { margin-bottom: 18px }
+#benchmarks h1, .rust-product h1 {
+  font-size: clamp(2.1rem, 4.5vw, 3.6rem);
+  letter-spacing: -.05em;
+  line-height: 1.08
+}
+#benchmarks p a, .rust-product p a { color: var(--accent); text-decoration: underline }
+.rust-product .lede { max-width: 66ch; margin: 18px 0 32px }
+.rust-product .actions { justify-content: start; margin-bottom: 48px }
 #benchmarks p { line-height: 1.6; margin: 16px 0; color: var(--ink-soft); max-width: 80ch }
 #group-commit { margin-top: 48px }
 #benchmarks summary { cursor: pointer; font-weight: 600 }

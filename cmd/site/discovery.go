@@ -16,21 +16,24 @@ type pageMetadata struct {
 }
 
 var publicPages = map[string]*pageMetadata{
-	"home":       {"/", "Explore Shanraq Go for web applications and Shanraq Rust for financial infrastructure. Compare their goals, code examples and development status."},
-	"rust":       {"/rust", "Explore the Shanraq Rust financial core, payment reservations, RTGS liquidity queues, local disaster recovery and financial benchmarks."},
-	"rustdocs":   {"/rust/docs", "Learn how Shanraq Rust posts transfers, queues payments, groups durable writes and recovers a synthetic settlement day."},
-	"rustcli":    {"/rust/cli", "Use Cargo to run Shanraq Rust settlement examples, test recovery and measure durable RTGS group commits locally."},
-	"settlement": {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
-	"go":         {"/go", "Build APIs and server-rendered apps with Shanraq, a Go framework with typed routes, standard HTTP handlers, PostgreSQL, jobs and request metrics."},
-	"docs":       {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
-	"examples":   {"/examples", "Try live Go handlers and compare an HTML tea menu with its JSON API. Step through a recorded Shanraq Rust settlement."},
-	"cli":        {"/cli", "Use shnrq to generate a Go project, run tests, verify readiness, roll out a canary release and recover failed replicas."},
-	"benchmarks": {"/benchmarks", "Compare eight HTTP servers and a separate transport check on Apple M2. Inspect cold starts, warm throughput, memory per request and separate Linux HTTP/2 results."},
-	"studio":     {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
-	"desktop":    {"/studio/desktop", "Generate a marketplace, manage a SaaS subscription, rehearse a deployment and prepare a client handover with Shanraq Studio Desktop."},
-	"admin":      {"/studio/admin", "Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery."},
-	"store":      {"/store", "Browse the free Shanraq Go framework, commercial Studio Desktop with Shanraq Admin and the forthcoming Go bookstore tutorial."},
-	"waitlist":   {waitPath, "Join the free Shanraq Studio Desktop waitlist for launch pricing and supported platforms. Try the sandbox before signing up."},
+	"home":           {"/", "Explore Shanraq Go for web applications and Shanraq Rust for financial infrastructure. Compare their goals, code examples and development status."},
+	"rust":           {"/rust", "Explore the Shanraq Rust financial core, payment reservations, RTGS liquidity queues, double-entry accounting and recovery."},
+	"rustdocs":       {"/rust/docs", "Learn how Shanraq Rust posts transfers, queues payments, groups durable writes and recovers a synthetic settlement day."},
+	"rustbenchmarks": {"/rust/benchmarks", "Compare cold and warm Shanraq Rust library operations and durable RTGS group sizes. Inspect every round, throughput, tail latency and peak memory."},
+	"ruststudio":     {"/rust/studio", "Explore the planned Shanraq Studio integration for Rust. Try a recorded settlement or run the financial workspace locally with Cargo."},
+	"ruststore":      {"/rust/store", "Get the free MIT-licensed Shanraq Rust workspace, review the included financial modules and check availability of commercial extensions."},
+	"rustcli":        {"/rust/cli", "Use Cargo to run Shanraq Rust settlement examples, test recovery and measure durable RTGS group commits locally."},
+	"settlement":     {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
+	"go":             {"/go", "Build APIs and server-rendered apps with Shanraq, a Go framework with typed routes, standard HTTP handlers, PostgreSQL, jobs and request metrics."},
+	"docs":           {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
+	"examples":       {"/examples", "Try live Go handlers and compare an HTML tea menu with its JSON API. Step through a recorded Shanraq Rust settlement."},
+	"cli":            {"/cli", "Use shnrq to generate a Go project, run tests, verify readiness, roll out a canary release and recover failed replicas."},
+	"benchmarks":     {"/benchmarks", "Compare eight HTTP servers and a separate transport check on Apple M2. Inspect cold starts, warm throughput, memory per request and separate Linux HTTP/2 results."},
+	"studio":         {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
+	"desktop":        {"/studio/desktop", "Generate a marketplace, manage a SaaS subscription, rehearse a deployment and prepare a client handover with Shanraq Studio Desktop."},
+	"admin":          {"/studio/admin", "Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery."},
+	"store":          {"/store", "Browse the free Shanraq Go framework, commercial Studio Desktop with Shanraq Admin and the forthcoming Go bookstore tutorial."},
+	"waitlist":       {waitPath, "Join the free Shanraq Studio Desktop waitlist for launch pricing and supported platforms. Try the sandbox before signing up."},
 }
 
 const origin = "https://shanraq.com"
@@ -120,12 +123,12 @@ func readerGuide() string {
 
 > Shanraq Go is an MIT-licensed web framework built on the standard library. The module is shanraq.com and the CLI is shnrq. Studio Desktop and Admin are separate commercial products.
 
-Shanraq Rust is a financial infrastructure prototype with payment reservations, RTGS priority queues, a double-entry ledger and optional local recovery for queued and held payments. Its settlement walkthrough uses recorded synthetic data. Rust financial benchmarks at /rust#benchmarks measure single-writer library operations and local recovery. The Go web benchmarks and Go CLI commands apply to Go only.
+Shanraq Rust is a financial infrastructure prototype with payment reservations, RTGS priority queues, a double-entry ledger and optional local recovery for queued and held payments. Its settlement walkthrough uses recorded synthetic data. Rust financial benchmarks at /rust/benchmarks measure single-writer library operations and local recovery. The Go web benchmarks and Go CLI commands apply to Go only.
 
 ## Projects and documentation
 
 `)
-	for _, key := range []string{"go", "rust", "rustdocs", "rustcli", "settlement", "docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
+	for _, key := range []string{"go", "rust", "rustdocs", "rustbenchmarks", "ruststudio", "ruststore", "rustcli", "settlement", "docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
 		p := publicPages[key]
 		text.WriteString("- [" + p.Path + "](" + origin + p.Path + "): " + p.Description + "\n")
 	}

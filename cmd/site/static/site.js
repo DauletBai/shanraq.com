@@ -37,6 +37,18 @@ window.addEventListener('scroll', updateNavigation, { passive: true });
 window.addEventListener('resize', updateNavigation);
 window.addEventListener('pageshow', updateNavigation);
 function followAnchor() {
+  // Fragments never reach the server. Preserve bookmarks from the shared pages.
+  const moved = {
+    '/rust#benchmarks': '/rust/benchmarks',
+    '/rust#financial-title': '/rust/benchmarks',
+    '/rust#group-commit': '/rust/benchmarks',
+    '/studio#rust-studio': '/rust/studio',
+    '/store#rust-core': '/rust/store'
+  }[location.pathname + location.hash];
+  if (moved) {
+    location.replace(moved + location.search + (location.hash === '#group-commit' ? location.hash : ''));
+    return;
+  }
   // The original Go overview used these fragments on the root page.
   if (location.pathname === '/' && /^#(features|quickstart|operations|studio-title|tab-[0-2]|panel-[0-2])$/.test(location.hash)) {
     location.replace('/go' + location.search + location.hash);
@@ -72,21 +84,6 @@ menu.onclick = () => {
   if (open) nav.querySelector('a').focus({ preventScroll: true });
 };
 
-const pageLink = nav.querySelector('[aria-current="page"]');
-const sectionLinks = [...nav.querySelectorAll('a[href*="#"]')].filter(a => a.pathname === location.pathname);
-function markSection() {
-  const hash = location.hash === '#group-commit' ? '#benchmarks' : location.hash;
-  const selected = sectionLinks.find(a => a.hash === hash);
-  for (const a of sectionLinks) a.removeAttribute('aria-current');
-  if (selected) {
-    pageLink?.removeAttribute('aria-current');
-    selected.setAttribute('aria-current', 'location');
-  } else {
-    pageLink?.setAttribute('aria-current', 'page');
-  }
-}
-window.addEventListener('hashchange', markSection);
-markSection();
 document.addEventListener('click', event => {
   if (menu.contains(event.target)) return;
   if (!nav.contains(event.target) || event.target.closest('a')) toggleMenu(false);

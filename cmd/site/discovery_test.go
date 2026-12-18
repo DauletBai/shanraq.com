@@ -17,7 +17,7 @@ import (
 
 func TestSiteAssetRevalidation(t *testing.T) {
 	h := benchmarkSite(t.Context())
-	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/lifecycle.csv", "/static/rtgs.csv", "/static/recovery.csv", "/static/rust-financial.json", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks-current.json", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
+	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/lifecycle.csv", "/static/rtgs.csv", "/static/recovery.csv", "/static/rust-financial.json", "/static/rust-groups.json", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks-current.json", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
 		first := httptest.NewRecorder()
 		h.ServeHTTP(first, httptest.NewRequest("GET", path, nil))
 		tag := first.Header().Get("ETag")
@@ -75,7 +75,7 @@ func TestProductionDiscovery(t *testing.T) {
 	if err := xml.Unmarshal(sitemap.Body.Bytes(), &parsed); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{waitPath: true, "/": true, "/go": true, "/rust": true, "/rust/docs": true, "/rust/cli": true, "/examples/settlement": true, "/docs": true, "/examples": true, "/cli": true, "/benchmarks": true, "/store": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
+	want := map[string]bool{waitPath: true, "/": true, "/go": true, "/rust": true, "/rust/docs": true, "/rust/benchmarks": true, "/rust/studio": true, "/rust/store": true, "/rust/cli": true, "/examples/settlement": true, "/docs": true, "/examples": true, "/cli": true, "/benchmarks": true, "/store": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
 	seen := map[string]string{}
 	for _, loc := range parsed.Locations {
 		u, err := url.Parse(loc)

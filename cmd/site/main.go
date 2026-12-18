@@ -89,9 +89,9 @@ var branchMenus = []branchMenu{
 	{"Documentation", "/docs", "Web framework", "/rust/docs", "Financial core", "docs", "rustdocs"},
 	{"Examples", "/examples", "Live HTTP examples", "/examples/settlement", "Interbank settlement", "examples", "settlement"},
 	{"CLI", "/cli", "shnrq commands", "/rust/cli", "Cargo commands", "cli", "rustcli"},
-	{"Benchmarks", "/benchmarks", "HTTP performance", "/rust#benchmarks", "Financial operations", "benchmarks", ""},
-	{"Studio", "/studio", "Desktop and Admin", "/studio#rust-studio", "Integration planned", "studio", ""},
-	{"Store", "/store", "Software and books", "/store#rust-core", "Free core · MIT", "store", ""},
+	{"Benchmarks", "/benchmarks", "HTTP performance", "/rust/benchmarks", "Financial operations", "benchmarks", "rustbenchmarks"},
+	{"Studio", "/studio", "Desktop and Admin", "/rust/studio", "Integration planned", "studio", "ruststudio"},
+	{"Store", "/store", "Software and books", "/rust/store", "Free core · MIT", "store", "ruststore"},
 }
 
 type pageData struct {
@@ -162,6 +162,9 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 		{"/go", "go", "Shanraq Go · Web framework"},
 		{"/rust", "rust", "Shanraq Rust · Financial infrastructure framework"},
 		{"/rust/docs", "rustdocs", "Financial core documentation · Shanraq Rust"},
+		{"/rust/benchmarks", "rustbenchmarks", "Financial benchmarks · Shanraq Rust"},
+		{"/rust/studio", "ruststudio", "Studio integration · Shanraq Rust"},
+		{"/rust/store", "ruststore", "Open core and license · Shanraq Rust"},
 		{"/rust/cli", "rustcli", "Cargo command reference · Shanraq Rust"},
 		{"/examples/settlement", "settlement", "Interbank settlement · Shanraq Rust examples"},
 		{"/docs", "docs", "Documentation · Shanraq"},

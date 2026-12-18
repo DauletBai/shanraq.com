@@ -21,6 +21,11 @@ func TestFinancialReport(t *testing.T) {
 	h := benchmarkSite(t.Context())
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/rust", nil))
+	if w.Code != 200 || strings.Contains(w.Body.String(), `class="financial"`) || strings.Contains(w.Body.String(), `/static/rust-`) {
+		t.Fatal("financial reports must stay off the framework overview")
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/rust/benchmarks", nil))
 	s := w.Body.String()
 	if w.Code != 200 || strings.Count(s, "<td data-label=\"Median/s\">") != 22 || !strings.Contains(s, `href="/static/rust-financial.json"`) || !strings.Contains(s, `href="/static/rust-groups.json"`) {
 		t.Fatal("missing financial results")
