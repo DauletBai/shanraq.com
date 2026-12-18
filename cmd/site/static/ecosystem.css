@@ -1,0 +1,118 @@
+.ecosystem {
+  padding: clamp(30px, 4vw, 72px) 0 72px
+}
+
+.hub-intro, .rust-intro { text-align: center }
+.hub-intro { overflow: hidden }
+.hub-intro .brand-pulse, .rust-intro .brand-pulse {
+  width: clamp(450px, 85vw, 860px);
+  left: 50%;
+  margin: 0;
+  transform: translateX(-50%)
+}
+.hub-intro h1 { font-size: clamp(3.5rem, 6vw, 5.4rem); letter-spacing: -.045em }
+.hub-intro p, .rust-intro p {
+  font-size: clamp(1.05rem, 1.6vw, 1.32rem);
+  color: var(--ink-soft);
+  margin: 16px auto 0;
+  text-wrap: balance;
+  width: 91%
+}
+
+.branches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  max-width: 988px;
+  margin: clamp(32px, 4vw, 60px) auto 0
+}
+.branch, .settlement {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  box-shadow: 0 12px 26px -22px rgb(35 35 35 / 25%);
+  padding: clamp(22px, 2.6vw, 36px)
+}
+.branch { display: flex; flex-direction: column; transition: border-color .2s ease }
+.branch:hover, .branch:focus-visible { border-color: var(--accent) }
+.branch:hover .more svg { transform: translateX(3px) }
+.branch-head, .hub-links, .hub-links a, .settlement-head, .settlement-head a, .totals, .step-controls:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap
+}
+.branch-head, .settlement-head a, .step-controls span, .totals {
+  font-size: .88rem;
+  color: var(--ink-soft);
+  font-weight: 500
+}
+.branch-head svg:not(.github) { width: 36px; height: 36px; color: var(--accent) }
+.branch h2, .rust-page h2 {
+  font-size: clamp(1.65rem, 2.5vw, 2.2rem);
+  line-height: 1.18;
+  letter-spacing: -.04em
+}
+.branch h2 { margin: 20px 0 10px }
+.branch p, .rust-scope p, .snapshot p { line-height: 1.6; color: var(--ink-soft) }
+.branch .more { margin-top: auto; padding-top: 24px }
+.hub-links { max-width: 988px; margin-top: 32px; justify-content: center; gap: 16px 36px }
+.hub-links a { color: var(--ink-soft); font-size: .94rem; gap: 6px }
+.hub-links a:hover, .settlement-head a:hover { color: var(--accent) }
+.hub-links svg:not(.github), .settlement-head svg:not(.github) { width: 16px; height: 16px }
+.rust-page { max-width: 880px; padding: 24px 0 72px }
+.rust-intro { overflow: hidden }
+.rust-intro .brand-pulse { width: clamp(420px, 56vw, 540px); margin-bottom: 10px }
+.rust-intro span { font-size: .94rem; color: var(--accent); font-weight: 550 }
+.rust-intro h1 { font-size: clamp(2.5rem, 5.4vw, 4rem); letter-spacing: -.04em; margin-top: 12px }
+.rust-intro p { max-width: 686px; font-size: 1.1rem; width: 100% }
+.settlement { margin: 32px auto }
+.rust-page h2 { font-size: clamp(1.3rem, 2.4vw, 1.65rem) }
+.settlement-head a { gap: 5px; min-height: 36px }
+.settlement-head a svg { transform: rotate(90deg) }
+.snapshot { font-variant-numeric: tabular-nums; margin-top: 20px }
+.snapshot:not([hidden]) + .snapshot:not([hidden]) { border-top: 1px solid var(--line); padding-top: 20px }
+.accounts {
+  background: var(--wash);
+  color: var(--ink-soft);
+  padding: 22px 6px;
+  border-radius: 12px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  text-align: center;
+  font-size: .92rem
+}
+.accounts strong { display: block; color: var(--ink); font-size: clamp(1.1rem, 3vw, 1.8rem); letter-spacing: -.03em }
+.accounts svg:not(.github) { color: var(--accent); width: 24px; height: 24px }
+.totals { padding: 16px 0; border-bottom: 1px solid var(--line) }
+.totals b { color: var(--ink); margin-left: 4px }
+.snapshot h3 { margin: 20px 0 4px; letter-spacing: -.02em; font-size: clamp(.95rem, 4.75vw, 1.125rem) }
+.step-controls:not([hidden]) { margin-top: 24px; justify-content: flex-start }
+.step-controls .btn.primary { background: #d42d29; color: #fff; min-width: 165px }
+.step-controls .btn.primary:hover { background: #bb2421 }
+.step-controls .btn:disabled { opacity: .55; cursor: default }
+.step-controls span { margin-left: auto }
+.rust-scope p { margin-top: 12px }
+@media (max-width: 700px) {
+  .branches { grid-template-columns: 1fr; gap: 16px }
+  .branch .more { padding-top: 16px }
+  .branch h2 { margin-top: 12px }
+  .hub-links { flex-direction: column }
+  .settlement { padding: 18px }
+  .settlement-head { gap: 3px }
+  .snapshot { margin-top: 8px }
+  .step-controls span { flex-basis: 100% }
+  .step-controls .btn { min-width: 0; padding: 0 12px }
+  .step-controls .btn.primary { flex: 1 }
+}
+@media (max-width: 430px) {
+  .accounts strong { font-size: clamp(.85rem, 3.7vw, 1rem) }
+  .totals { font-size: .8rem; gap: 4px }
+}
+#core .lede { max-width: 76ch; margin-bottom: 32px }
+#core .capabilities + .section-head { margin-top: 48px }
+#core .capabilities + .lede { margin: 24px 0 0; font-size: 1rem }
+#core, #roadmap { scroll-margin-top: 82px }
+#core code { white-space: nowrap }

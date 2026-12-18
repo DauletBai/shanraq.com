@@ -29,7 +29,7 @@ func BenchmarkSite(b *testing.B) {
 	b.Setenv("SITE_KIT_DIR", "")
 	b.Setenv("SITE_STATS_DIR", "")
 	ctx := b.Context()
-	for _, path := range []string{"/", "/docs", "/benchmarks"} {
+	for _, path := range []string{"/", "/go", "/rust", "/docs", "/benchmarks"} {
 		label := path[1:]
 		if label == "" {
 			label = "home"
@@ -168,7 +168,7 @@ func TestSiteLoad(t *testing.T) {
 		t.Skip("use -site-load for the loopback load test")
 	}
 	const clients, requests = 16, 600
-	paths := []string{"/", "/docs", "/benchmarks"}
+	paths := []string{"/", "/go", "/rust", "/docs", "/benchmarks"}
 	server := httptest.NewServer(shanraq.Handler(config.HTTP{}, benchmarkSite(t.Context())))
 	defer server.Close()
 	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: clients, DisableCompression: true}, Timeout: 5 * time.Second}

@@ -39,7 +39,7 @@ func TestWebsite(t *testing.T) {
 	h := shanraq.Handler(config.HTTP{}, routes(t.Context(), new(shanraq.Mux)))
 	for path, want := range map[string]string{
 		"/healthz": `"status":"ok"`, "/readyz": `"status":"ok"`,
-		"/": "A web framework", "/docs": "Getting started", "/cli": "CLI reference", "/examples": "Live examples",
+		"/": "Go and Rust frameworks", "/go": "A web framework", "/rust": "Inside the core", "/examples/settlement": "Real-time gross settlement", "/docs": "Getting started", "/cli": "CLI reference", "/examples": "Live examples",
 		"/examples/realtime": "Real-time orders", "/live/client.js": "export function connect",
 		"/examples/catalog": "Tea menu", "/api/menu": "Milk tea", "/hello/Go": "Hello, Go!",
 		"/assets/theme.css": "#2e2e2e", "/assets/theme.js": "localStorage", "/static/site.js": "querySelector",
@@ -56,9 +56,11 @@ func TestWebsite(t *testing.T) {
 			if w.Header().Get("X-Request-ID") == "" {
 				t.Error("missing request ID")
 			}
-			if path == "/" {
+			if path == "/" || path == "/go" || path == "/rust" {
 				beforeTitle, _, found := strings.Cut(w.Body.String(), "<h1>")
-				if !found || !strings.Contains(beforeTitle, `class="brand-pulse"`) {
+				if !found || !strings.Contains(beforeTitle, `<picture class="brand-pulse"`) ||
+					!strings.Contains(beforeTitle, `src="/assets/brand/readme-pulse.svg"`) ||
+					!strings.Contains(beforeTitle, `media="(prefers-reduced-motion: reduce)" srcset="/assets/brand/readme-pulse-still.svg"`) {
 					t.Fatal("missing heartbeat above the homepage title")
 				}
 			}

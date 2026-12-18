@@ -37,6 +37,11 @@ window.addEventListener('scroll', updateNavigation, { passive: true });
 window.addEventListener('resize', updateNavigation);
 window.addEventListener('pageshow', updateNavigation);
 function followAnchor() {
+  // The original Go overview used these fragments on the root page.
+  if (location.pathname === '/' && /^#(features|quickstart|operations|studio-title|tab-[0-2]|panel-[0-2])$/.test(location.hash)) {
+    location.replace('/go' + location.search + location.hash);
+    return;
+  }
   destination = location.hash;
   updateNavigation();
 }
@@ -47,7 +52,7 @@ for (const { link } of topics) {
     if (link.hash === location.hash) requestAnimationFrame(followAnchor);
   });
 }
-updateNavigation();
+followAnchor();
 
 const menu = document.querySelector('.menu');
 const nav = document.querySelector('#nav');

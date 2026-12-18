@@ -118,7 +118,7 @@ func TestInterestRejectsInvalidRequests(t *testing.T) {
 
 func TestModuleLookup(t *testing.T) {
 	h := routes(t.Context(), new(shanraq.Mux))
-	for _, path := range []string{"/", "/cmd/shnrq", "/auth"} {
+	for _, path := range []string{"/", "/go", "/rust", "/cmd/shnrq", "/auth"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path+"?go-get=1", nil))
 		if w.Code != 200 || !strings.Contains(w.Body.String(), `name="go-import" content="shanraq.com git https://github.com/DauletBai/shanraq.com"`) {

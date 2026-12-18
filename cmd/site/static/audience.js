@@ -11,7 +11,7 @@
   }
 
   const report = !navigator.webdriver && navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl;
-  const pages = ['/', '/docs', '/examples', '/cli', '/benchmarks', '/store', '/studio', '/studio/desktop', '/studio/admin', '/studio/waitlist'];
+  const pages = ['/', '/go', '/rust', '/examples/settlement', '/docs', '/examples', '/cli', '/benchmarks', '/store', '/studio', '/studio/desktop', '/studio/admin', '/studio/waitlist'];
   if (report && pages.includes(location.pathname) && !new URLSearchParams(location.search).has('go-get')) {
     const visible = () => {
       if (document.visibilityState !== 'visible' || document.prerendering) return;

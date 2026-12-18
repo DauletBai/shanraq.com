@@ -1,0 +1,93 @@
+{{define "rust"}}
+<div class="showcase">
+  <section class="hero">
+    <div class="intro">
+      <div class="version"><i></i> Core prototype <span></span> Rust 2024</div>
+      {{template "brand-pulse"}}
+      <h1>A financial core<br>built in <em>Rust.</em></h1>
+      <p>Shanraq Rust is a framework for financial infrastructure.<br class="wide"> Our goal is to help central and commercial banks build systems<br class="wide"> where every balance can be explained and reproduced.</p>
+      <div class="actions">
+        <a class="btn primary" href="#core">Explore the core {{template "arrow"}}</a>
+        <a class="btn" href="/examples#rust-examples">{{template "icon-examples"}}View examples</a>
+      </div>
+    </div>
+  </section>
+  {{template "playground" .}}
+</div>
+<section class="wrap features" id="core" aria-labelledby="core-title">
+  <div class="section-head">
+    <h2 id="core-title">Inside the core<em>.</em></h2>
+    <a class="more" href="#roadmap">Development roadmap {{template "arrow"}}</a>
+  </div>
+  <p class="lede">The same rules should produce the same balances during normal operation and recovery. The <code>shanraq-core</code> crate keeps those rules independent of the clock, network and storage.</p>
+  <div class="capabilities">
+    <article>
+      {{template "icon-start"}}
+      <h3>Simplicity</h3>
+      <p>Every amount carries its currency. Work in integer minor units and choose a rounding rule whenever a calculation leaves a fraction.</p>
+    </article>
+    <article>
+      {{template "icon-performance"}}
+      <h3>Performance</h3>
+      <p>The core works without the Rust standard library. It borrows identifiers and checks arithmetic without allocating memory on the heap.</p>
+    </article>
+    <article>
+      {{template "icon-security"}}
+      <h3>Security</h3>
+      <p>Check both balances before recording an entry. Reject invalid identifiers, mixed currencies, insufficient funds and overflow without changing either account.</p>
+    </article>
+  </div>
+  <div class="section-head"><h2>Available today<em>.</em></h2></div>
+  <div class="capabilities">
+    <article>
+      {{template "icon-data"}}
+      <h3>Double-entry ledger</h3>
+      <p>Each posting pairs a debit with an equal credit. Retrying the same instruction returns its original result. Changing the details under the same ID raises a conflict.</p>
+    </article>
+    <article>
+      {{template "icon-http"}}
+      <h3>ISO 20022 messaging</h3>
+      <p>Send one synthetic interbank transfer as pacs.009 and read its status in pacs.002. The local HTTP sandbox checks XML and JSON retries against the same ledger.</p>
+    </article>
+    <article>
+      {{template "icon-backup"}}
+      <h3>Journal recovery</h3>
+      <p>An optional file journal records accepted entries. Reopen it with the original starting balances to rebuild accounts and recognize retries after a restart.</p>
+    </article>
+    <article>
+      {{template "icon-auth"}}
+      <h3>Role-based access</h3>
+      <p>In the HTTP sandbox, observers read balances, operators submit instructions for an approved account pair and auditors export activity. Each role uses a separate token.</p>
+    </article>
+    <article>
+      {{template "icon-observe"}}
+      <h3>Signed audit trail</h3>
+      <p>The sandbox keeps the latest 1,024 access decisions in memory. Auditors can verify signed exports offline and check for gaps between reports.</p>
+    </article>
+    <article>
+      {{template "icon-validation"}}
+      <h3>Independent verification</h3>
+      <p>Open a closed file journal in read-only mode, recompute the balances and compare the result with a signed checkpoint using a trusted public key.</p>
+    </article>
+  </div>
+  <div class="section-head" id="roadmap"><h2>Development roadmap<em>.</em></h2></div>
+  <div class="capabilities">
+    <article>
+      {{template "icon-auth"}}
+      <h3>Banking infrastructure</h3>
+      <p>We plan to support more message types, track each payment through its lifecycle and build a full real-time gross settlement workflow.</p>
+    </article>
+    <article>
+      {{template "icon-distributed"}}
+      <h3>Resilience and operations</h3>
+      <p>Next steps include replication, failover drills, monitoring and published Rust benchmarks for throughput and tail latency.</p>
+    </article>
+    <article>
+      {{template "icon-studio"}}
+      <h3>Markets and tools</h3>
+      <p>Later modules will cover exchanges and digital assets. Shanraq Studio will help teams generate projects around the same financial core.</p>
+    </article>
+  </div>
+  <p class="lede">Shanraq Rust is a research prototype for synthetic data. It is not ready for live banking operations.</p>
+</section>
+{{end}}

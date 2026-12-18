@@ -4,7 +4,7 @@
     <img src="assets/brand/readme-pulse.svg" width="100%" alt="Red Shanraq logo with a heartbeat moving from left to right">
   </picture>
 </p>
-<h1 align="center">Shanraq.com — Web Framework</h1>
+<h1 align="center">Shanraq Go — Web Framework</h1>
 
 <p align="center">
   <a href="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml"><img src="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml/badge.svg?branch=main" alt="Shanraq CI on main"></a>
@@ -15,6 +15,10 @@ Start with a typed handler on your existing `net/http` mux or use `shnrq`
 to generate a service with tests and PostgreSQL migrations. Add sessions,
 background jobs, health checks and request metrics as you need them.
 The framework and CLI use only the Go standard library.
+
+This repository hosts the Go framework and the shared Shanraq website.
+The [ecosystem guide](docs/ecosystem.md) describes the separate Rust financial
+infrastructure prototype and how to preview the settlement walkthrough locally.
 
 **Release candidate · Go 1.27.5** · [MIT License](LICENSE)
 

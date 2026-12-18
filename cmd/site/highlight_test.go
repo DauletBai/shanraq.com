@@ -40,7 +40,7 @@ func TestGoSourceText(t *testing.T) {
 
 func TestSyntaxHighlighting(t *testing.T) {
 	h := shanraq.Handler(config.HTTP{}, routes(t.Context(), new(shanraq.Mux)))
-	for path, want := range map[string]int{"/": 3, "/examples": 3, "/docs": 15, "/cli": 0} {
+	for path, want := range map[string]int{"/go": 3, "/rust": 3, "/examples/settlement": 0, "/examples": 3, "/docs": 15, "/cli": 0} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		body := w.Body.String()
@@ -67,6 +67,16 @@ func TestSyntaxHighlighting(t *testing.T) {
 					t.Errorf("missing %s", part)
 				}
 			}
+		}
+	}
+}
+
+func TestRustSourceText(t *testing.T) {
+	tags := regexp.MustCompile(`<span class="(source-line|comment|str|value|type|fn|name|kw)">|</span>`)
+	for _, src := range []string{amountsCode, idsCode, checksCode, `let s = "</code><script>"; // <&> `} {
+		text := tags.ReplaceAllString(string(highlightRust(src)), "")
+		if strings.ContainsAny(text, "<>") || html.UnescapeString(text) != strings.TrimSuffix(src, "\n") {
+			t.Fatalf("unexpected source text: %q", text)
 		}
 	}
 }

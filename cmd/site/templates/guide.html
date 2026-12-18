@@ -474,8 +474,13 @@ go test ./...</code></pre>
 {{define "examples"}}
 <div class="examples">
   <h1>Live examples</h1>
-  <p class="lede">Choose a Go snippet and open its HTTP response. For a local failover exercise, run <a href="/cli#rollout">the blue-green example</a> from a source checkout.</p>
+  <p class="lede">Explore the <a href="#rust-examples">Rust walkthrough</a> or choose a Go snippet and open its HTTP response. For a local failover exercise, run <a href="/cli#rollout">the blue-green example</a> from a source checkout.</p>
   {{template "playground" .}}
   <div class="actions">{{if .Development}}<a href="/examples/realtime" class="btn primary">Real-time orders ↗</a>{{end}}<a href="/examples/catalog" class="btn">Tea menu ↗</a><a class="btn" href="/api/menu">JSON response ↗</a></div>
+  <section id="rust-examples">
+    <h2>Shanraq Rust examples</h2>
+    <p>Follow a recorded interbank payment. Inspect both balances, repeat the instruction and see why the ledger rejects a second payment.</p>
+    <a class="more" href="/examples/settlement">Explore interbank settlement {{template "arrow"}}</a>
+  </section>
 </div>
 {{end}}

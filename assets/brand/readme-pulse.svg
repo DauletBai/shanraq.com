@@ -33,7 +33,7 @@
       <rect class="sweep" x="-224" width="224" height="200" fill="url(#comet-tail)"/>
     </mask>
   </defs>
-  <g clip-path="url(#trace-sides)" opacity="0.25">
+  <g clip-path="url(#trace-sides)" opacity="0.30">
     <use class="trace" href="#heartbeat-line" fill="none" stroke="#c52229" stroke-width="2.5" mask="url(#pulse-window)"/>
   </g>
   <svg x="412" y="12" width="176" height="176" viewBox="0 0 128 128">

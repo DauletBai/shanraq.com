@@ -47,6 +47,21 @@ var benchmarkRevision = sync.OnceValue(func() string {
 
 type sample struct{ Label, URL, Code string }
 
+//go:embed snippets/amounts.rs
+var amountsCode string
+
+//go:embed snippets/ids.rs
+var idsCode string
+
+//go:embed snippets/checks.rs
+var checksCode string
+
+var rustSamples = []sample{
+	{Label: "Amounts", Code: amountsCode},
+	{Label: "IDs", Code: idsCode},
+	{Label: "Checks", Code: checksCode},
+}
+
 var samples = []sample{
 	{"Routing", "/hello/Go", `mux := http.NewServeMux()
 
@@ -96,6 +111,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{
 		"metadata":        func(section string) *pageMetadata { return publicPages[section] },
+		"settlement":      settlementSteps,
 		"audienceEnabled": func() bool { return os.Getenv("SITE_STATS_DIR") != "" },
 		"offlineKits": func() []kit {
 			if os.Getenv("SITE_KIT_DIR") != "" {
@@ -103,7 +119,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 			}
 			return nil
 		},
-		"highlightGo": highlightGo, "benchRevision": benchmarkRevision})
+		"highlightGo": highlightGo, "highlightRust": highlightRust, "benchRevision": benchmarkRevision})
 	pages := template.Must(toggle.ParseFS(site, "templates/*.html"))
 	mux.HandleFunc("GET /privacy", privacy(pages))
 	mux.HandleFunc("POST /privacy", privacy(pages))
@@ -124,7 +140,10 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	}
 	indexable := []string{waitPath, "/store"}
 	for _, p := range []struct{ url, section, title string }{
-		{"/{$}", "home", "Shanraq.com — Web Framework"},
+		{"/{$}", "home", "Shanraq · Go and Rust frameworks"},
+		{"/go", "go", "Shanraq Go · Web framework"},
+		{"/rust", "rust", "Shanraq Rust · Financial infrastructure framework"},
+		{"/examples/settlement", "settlement", "Interbank settlement · Shanraq Rust examples"},
 		{"/docs", "docs", "Documentation · Shanraq"},
 		{"/examples", "examples", "Examples · Shanraq"},
 		{"/cli", "cli", "CLI reference · Shanraq"},
@@ -144,7 +163,11 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 			}
 			indexable = append(indexable, path)
 		}
-		mux.Handle("GET "+p.url, view.StaticHTML(pages, "layout", pageData{p.section, p.title, samples, !production}))
+		snippets := samples
+		if p.section == "rust" {
+			snippets = rustSamples
+		}
+		mux.Handle("GET "+p.url, view.StaticHTML(pages, "layout", pageData{p.section, p.title, snippets, !production}))
 	}
 	mux.Handle("GET /static/", security.Static(publicFiles))
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", security.Static(assets.Public)))

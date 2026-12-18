@@ -17,7 +17,7 @@ import (
 
 func TestSiteAssetRevalidation(t *testing.T) {
 	h := benchmarkSite(t.Context())
-	for _, path := range []string{"/static/site.css", "/assets/theme.js", "/static/benchmarks-current.json", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
+	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks-current.json", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
 		first := httptest.NewRecorder()
 		h.ServeHTTP(first, httptest.NewRequest("GET", path, nil))
 		tag := first.Header().Get("ETag")
@@ -47,10 +47,12 @@ func TestProductionDiscovery(t *testing.T) {
 		return w
 	}
 	robots := get("/robots.txt")
-	card := get("/static/shanraq-card.png")
-	cfg, err := png.DecodeConfig(card.Body)
-	if err != nil || cfg.Width != 1200 || cfg.Height != 630 || card.Header().Get("Content-Type") != "image/png" {
-		t.Fatalf("invalid social card: %v %v", cfg, err)
+	for _, file := range []string{"/static/shanraq-card.png", "/static/ecosystem-card.png"} {
+		card := get(file)
+		cfg, err := png.DecodeConfig(card.Body)
+		if err != nil || cfg.Width != 1200 || cfg.Height != 630 || card.Header().Get("Content-Type") != "image/png" {
+			t.Fatalf("invalid social card: %v %v", cfg, err)
+		}
 	}
 	guide := get("/llms.txt")
 	if guide.Code != 200 || !strings.HasPrefix(guide.Header().Get("Content-Type"), "text/plain") || !strings.Contains(guide.Body.String(), origin+"/docs") {
@@ -73,7 +75,7 @@ func TestProductionDiscovery(t *testing.T) {
 	if err := xml.Unmarshal(sitemap.Body.Bytes(), &parsed); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{waitPath: true, "/": true, "/docs": true, "/examples": true, "/cli": true, "/benchmarks": true, "/store": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
+	want := map[string]bool{waitPath: true, "/": true, "/go": true, "/rust": true, "/examples/settlement": true, "/docs": true, "/examples": true, "/cli": true, "/benchmarks": true, "/store": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
 	seen := map[string]string{}
 	for _, loc := range parsed.Locations {
 		u, err := url.Parse(loc)
@@ -88,10 +90,14 @@ func TestProductionDiscovery(t *testing.T) {
 			URL, Name, InLanguage string
 			MainEntity            struct{ ProgrammingLanguage string }
 		}
-		if len(m) != 2 || json.Unmarshal([]byte(m[1]), &schema) != nil || schema.Context != "https://schema.org" || schema.URL != loc || schema.InLanguage != "en" || !strings.Contains(body, "<title>"+schema.Name+"</title>") || (u.Path == "/" && schema.MainEntity.ProgrammingLanguage != "Go") {
+		if len(m) != 2 || json.Unmarshal([]byte(m[1]), &schema) != nil || schema.Context != "https://schema.org" || schema.URL != loc || schema.InLanguage != "en" || !strings.Contains(body, "<title>"+schema.Name+"</title>") || (u.Path == "/go" && schema.MainEntity.ProgrammingLanguage != "Go") {
 			t.Errorf("invalid JSON-LD on %s", loc)
 		}
-		if !strings.Contains(body, `property="og:image" content="https://shanraq.com/static/shanraq-card.png"`) || !strings.Contains(body, `name="twitter:card" content="summary_large_image"`) {
+		cardPath := "/static/shanraq-card.png"
+		if u.Path == "/" || u.Path == "/rust" || u.Path == "/examples/settlement" {
+			cardPath = "/static/ecosystem-card.png"
+		}
+		if !strings.Contains(body, `property="og:image" content="https://shanraq.com`+cardPath+`"`) || !strings.Contains(body, `name="twitter:card" content="summary_large_image"`) {
 			t.Errorf("missing social card on %s", loc)
 		}
 		if strings.Count(body, `rel="canonical"`) != 1 || !strings.Contains(body, `rel="canonical" href="`+loc+`"`) || !strings.Contains(body, `property="og:url" content="`+loc+`"`) {

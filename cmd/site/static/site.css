@@ -208,6 +208,11 @@ dialog button {
   display: none
 }
 
+.ecosystem,
+.showcase {
+  background: radial-gradient(ellipse 55% 330px at 50% 0, var(--wash), transparent)
+}
+
 .showcase {
   isolation: isolate;
   overflow-x: clip;
@@ -239,37 +244,10 @@ dialog button {
   top: 68px;
   height: 540px;
   background: url(waves.svg) center/100% 100% no-repeat;
-  transform-origin: 50% 83%;
 }
 
 [data-theme=dark] .hero::before {
   opacity: .79
-}
-
-@media (prefers-reduced-motion:no-preference) {
-  .hero::before {
-    animation: tide 14s ease-in-out infinite
-  }
-
-  @keyframes tide {
-
-    0%,
-    100% {
-      transform: scale(1.01, 1) skewY(0deg)
-    }
-
-    27% {
-      transform: translateY(-2%) scale(1.09, .91) skewY(1.6deg)
-    }
-
-    54% {
-      transform: translateY(1%) scale(1.04, 1.11) skewY(-.6deg)
-    }
-
-    79% {
-      transform: translateY(-1%) scale(1.065, .96) skewY(-1.8deg)
-    }
-  }
 }
 
 .version {
@@ -283,6 +261,14 @@ dialog button {
   font-size: .79rem;
   font-weight: 500;
   color: var(--ink-soft)
+}
+
+.hero .version {
+  box-shadow: 0 6px 14px -8px rgb(35 35 35 / 25%)
+}
+
+[data-theme=dark] .hero .version {
+  box-shadow: 0 6px 14px -8px rgb(0 0 0 / 55%)
 }
 
 .version i {
@@ -312,10 +298,27 @@ h1 {
   text-wrap: balance
 }
 
+/* Embedded SVG images may not inherit a change in the browser motion preference. */
+@media (prefers-reduced-motion: reduce) {
+  .bar .brand img {
+    content: url(/assets/brand/readme-pulse-still.svg);
+    aspect-ratio: 1;
+    object-fit: cover
+  }
+  .bar .mark-white { filter: brightness(0) invert(1) }
+}
+
 .intro .brand-pulse {
   width: min(100%, 550px);
   margin-top: 12px
 }
+
+:root[data-theme=dark] .btn.primary {
+  background: #d42d29;
+  color: #fff
+}
+
+:root[data-theme=dark] .btn.primary:hover:not(:disabled) { background: #bb2421 }
 
 .intro h1 {
   margin: 12px 0 20px
@@ -1235,7 +1238,9 @@ article pre {
 
   .bar nav.open {
     display: block;
-    z-index: 1
+    z-index: 1;
+    max-height: calc(100dvh - 64px);
+    overflow-y: auto
   }
 
   .bar nav a {
@@ -1342,6 +1347,14 @@ article pre {
     width: 16px;
     margin-right: 0;
     font-size: 12px
+  }
+}
+
+@media (min-width: 540px) and (max-width: 800px) and (max-height: 470px) {
+  .bar nav.open {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0 16px
   }
 }
 
@@ -1762,4 +1775,21 @@ article pre {
 
 .site-footer .preferences {
   margin-bottom: 20px
+}
+
+#rust-examples {
+  margin: 54px auto 0;
+  padding: 40px 5% 0;
+  width: min(850px, 90%);
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 82px
+}
+#rust-examples p { color: var(--ink-soft); max-width: 58ch; margin-bottom: 20px }
+#rust-examples .more { margin-inline: auto }
+
+@media (max-width: 365px) {
+  .intro .actions {
+    display: grid;
+    grid-template-columns: minmax(0, 260px)
+  }
 }

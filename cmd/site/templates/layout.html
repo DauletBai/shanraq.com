@@ -14,18 +14,20 @@
   <meta property="og:url" content="https://shanraq.com{{.Path}}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Shanraq">
-  <meta property="og:image" content="https://shanraq.com/static/shanraq-card.png">
+  <meta property="og:image" content="https://shanraq.com{{.Card}}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Shanraq — A web framework built in pure Go.">
+  <meta property="og:image:alt" content="{{if eq $.Section "home" "rust" "settlement"}}Shanraq · Go and Rust frameworks{{else}}Shanraq — A web framework built in pure Go.{{end}}">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://shanraq.com/static/shanraq-card.png">
+  <meta name="twitter:image" content="https://shanraq.com{{.Card}}">
   <script type="application/ld+json">{{.Schema $.Title}}</script>
   {{else}}<meta name="robots" content="noindex">{{end}}
   <link rel="icon" href="/assets/brand/shanraq.svg">
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/theme.css">
-  <link rel="stylesheet" href="/static/site.css?v=community-1">
+  <link rel="stylesheet" href="/static/site.css?v=pulse-2">
+  {{if eq .Section "home" "rust" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css">{{end}}
+  {{if eq .Section "settlement"}}<script defer src="/static/settlement.js"></script>{{end}}
   {{if eq .Section "benchmarks"}}
   <link rel="stylesheet" href="/static/benchmarks.css?v=rank-v4">
   <script defer src="/static/benchmarks.js?v={{benchRevision}}-rank-v4"></script>
@@ -39,11 +41,12 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="mast">
   <div class="wrap bar">
-    <a class="brand" href="/"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a>
+    <a class="brand" href="/" {{if eq .Section "home"}}aria-current="page"{{end}}><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a>
     <nav aria-label="Main navigation" id="nav">
-      <a href="/" {{if eq .Section "home"}}aria-current="page"{{end}}>Overview</a>
+      <a href="/go" {{if eq .Section "go"}}aria-current="page"{{end}}>Go</a>
+      <a href="/rust" {{if eq .Section "rust"}}aria-current="page"{{end}}>Rust</a>
       <a href="/docs" {{if eq .Section "docs"}}aria-current="page"{{end}}>Documentation</a>
-      <a href="/examples" {{if or (eq .Section "examples") (eq .Section "realtime")}}aria-current="page"{{end}}>Examples</a>
+      <a href="/examples" {{if eq .Section "examples" "realtime" "settlement"}}aria-current="page"{{end}}>Examples</a>
       <a href="/cli" {{if eq .Section "cli"}}aria-current="page"{{end}}>CLI</a>
       <a href="/benchmarks" {{if eq .Section "benchmarks"}}aria-current="page"{{end}}>Benchmarks</a>
       <a href="/studio" {{if $guide}}aria-current="location"{{else if $studio}}aria-current="page"{{end}}>Studio</a>
@@ -61,7 +64,10 @@
   </div>
 </header>
 <main id="main">
-  {{if eq .Section "home"}}{{template "home" .}}
+  {{if eq .Section "home"}}{{template "ecosystem" .}}
+  {{else if eq .Section "go"}}{{template "home" .}}
+  {{else if eq .Section "rust"}}{{template "rust" .}}
+  {{else if eq .Section "settlement"}}{{template "settlement" .}}
   {{else if eq .Section "docs"}}{{template "docs" .}}
   {{else if eq .Section "examples"}}{{template "examples" .}}
   {{else if eq .Section "benchmarks"}}{{template "benchmarks" .}}
@@ -151,13 +157,16 @@
         <a href="/docs#production">{{template "icon-production"}}Deployment</a>
       </div>
     </nav>
-    <p>Shanraq.com — Web Framework</p>
+    <p>Shanraq.com — Go &amp; Rust</p>
     {{if audienceEnabled}}<a class="preferences" href="/privacy">Traffic preferences</a>{{end}}
   </div>
 </footer>
 <dialog aria-label="Search documentation">
   <form method="dialog">{{template "search"}}<input type="search" autofocus placeholder="Search documentation…" aria-label="Search documentation"><button>Esc</button></form>
   <div class="results">
+    <a href="/go">Shanraq Go <span>Web framework · APIs · applications</span></a>
+    <a href="/rust">Shanraq Rust <span>Financial core · ledger · roadmap</span></a>
+    <a href="/examples/settlement">Interbank settlement <span>Rust · RTGS simulation</span></a>
     <a href="/docs#start">Getting started <span>Install · Go · shnrq new</span></a>
     <a href="/docs#api">Versioned APIs <span>OpenAPI · explorer · contract tests</span></a>
     <a href="/docs#distributed">Distributed systems <span>PostgreSQL · outbox · locks · idempotency</span></a>

@@ -1,0 +1,85 @@
+{{define "brand-pulse"}}
+<picture class="brand-pulse" aria-hidden="true">
+  <source media="(prefers-reduced-motion: reduce)" srcset="/assets/brand/readme-pulse-still.svg">
+  <img src="/assets/brand/readme-pulse.svg" width="1000" height="200" alt="">
+</picture>
+{{end}}
+
+{{define "ecosystem"}}
+<div class="ecosystem">
+  <section class="hub-intro">
+    {{template "brand-pulse"}}
+    <h1>Shanraq<em>.</em></h1>
+    <p>Web applications in Go. Financial infrastructure in Rust.</p>
+  </section>
+  <section class="branches wrap" aria-label="Frameworks">
+    <a class="branch" href="/go">
+      <div class="branch-head">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="4" width="28" height="24" rx="4"/><path d="M2 11h28M7 7.5h.2M11 7.5h.2M12 16l-4 3.5 4 3.5M20 16l4 3.5-4 3.5M17 15l-2 9"/></svg>
+        <span>Release candidate</span>
+      </div>
+      <h2>Shanraq Go</h2>
+      <p>Build APIs, storefronts and SaaS applications with typed routes, PostgreSQL and background jobs.</p>
+      <span class="more">Explore Go {{template "arrow"}}</span>
+    </a>
+    <a class="branch" href="/rust">
+      <div class="branch-head">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 11 16 3l14 8v2H2zM6 16v8m7-8v8m6-8v8m7-8v8M4 25h24M2 29h28"/><circle cx="16" cy="8.5" r="1"/></svg>
+        <span>Prototype</span>
+      </div>
+      <h2>Shanraq Rust</h2>
+      <p>Explore a financial core for banking systems, with exact arithmetic, a double-entry ledger and journal recovery.</p>
+      <span class="more">Explore Rust {{template "arrow"}}</span>
+    </a>
+  </section>
+  <nav class="hub-links wrap" aria-label="Go resources">
+    <a href="/docs#start">Get started with Go {{template "arrow"}}</a>
+    <a href="/benchmarks">HTTP benchmarks {{template "arrow"}}</a>
+    <a href="/studio">Shanraq Studio {{template "arrow"}}</a>
+  </nav>
+</div>
+{{end}}
+
+{{define "settlement"}}
+<div class="rust-page wrap">
+  <div class="rust-intro">
+    {{template "brand-pulse"}}
+    <span><a href="/rust">Shanraq Rust</a> · <a href="/examples#rust-examples">Examples</a></span>
+    <h1>Interbank settlement<em>.</em></h1>
+    <p>Explore how two banks settle a payment on a shared ledger. This walkthrough uses recorded output from a local Rust example with fictional accounts.</p>
+  </div>
+  <section class="settlement" aria-labelledby="settlement-title">
+    <div class="settlement-head">
+      <h2 id="settlement-title">Real-time gross settlement</h2>
+      <a download href="/static/settlement.csv">Download CSV {{template "arrow"}}</a>
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+      {{range $i, $step := settlement}}
+      <article class="snapshot">
+        <div class="accounts">
+          <div>Bank A<strong>{{.BankA}}</strong></div>
+          {{template "arrow"}}
+          <div>Bank B<strong>{{.BankB}}</strong></div>
+        </div>
+        <div class="totals"><span>Total <b>{{.Total}}</b></span><span>Journal entries <b>{{.Postings}}</b></span></div>
+        <h3>{{.Event}}</h3>
+        <p>{{if eq $i 0}}Bank A will send KZT 250.00 to Bank B. Each instruction is processed individually.
+          {{else if eq $i 1}}The ledger debits Bank A and credits Bank B together. The combined balance stays constant.
+          {{else if eq $i 2}}The same payment ID and details return the original entry. Both balances stay unchanged.
+          {{else}}Bank A has only KZT 750.00. The transfer fails before either balance changes.{{end}}</p>
+      </article>
+      {{end}}
+    </div>
+    <div class="step-controls" hidden>
+      <button type="button" class="btn primary" id="advance">Settle PAY-001</button>
+      <button type="button" class="btn" id="back">Back</button>
+      <span id="step-count"></span>
+    </div>
+  </section>
+  <section class="rust-scope">
+    <h2>What the prototype covers</h2>
+    <p>Amounts use integer minor units and carry a currency code. The ledger checks both sides before recording a transfer. Reusing a settled ID with different details returns a conflict.</p>
+    <p>The example runs in memory. Closing the process clears the journal and balances. It has no connection to a payment network and cannot move real money.</p>
+  </section>
+</div>
+{{end}}

@@ -168,13 +168,14 @@ func create(dir, module string, download bool, edits ...string) error {
 		return err
 	}
 	for source, target := range map[string]string{
-		"brand/shanraq-light.svg": "public/shanraq-light.svg",
-		"pulse-line.svg":          "public/pulse-line.svg",
-		"brand/shanraq.svg":       "public/shanraq.svg",
-		"brand/readme-pulse.svg":  "public/pulse.svg",
-		"theme.css":               "public/theme.css",
-		"theme.js":                "public/theme.js",
-		"toggle.html":             "views/partials/theme.html",
+		"brand/shanraq-light.svg":      "public/shanraq-light.svg",
+		"pulse-line.svg":               "public/pulse-line.svg",
+		"brand/shanraq.svg":            "public/shanraq.svg",
+		"brand/readme-pulse.svg":       "public/pulse.svg",
+		"brand/readme-pulse-still.svg": "public/pulse-still.svg",
+		"theme.css":                    "public/theme.css",
+		"theme.js":                     "public/theme.js",
+		"toggle.html":                  "views/partials/theme.html",
 	} {
 		output[filepath.Join(dir, target)], err = assets.Files.ReadFile(source)
 		if err != nil {

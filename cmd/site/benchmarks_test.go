@@ -54,7 +54,7 @@ func TestBenchmarkSnapshot(t *testing.T) {
 	if !strings.Contains(page, `id="bench-comparison"`) || !strings.Contains(page, "8 servers + 1 transport check") {
 		t.Fatal("missing separate transport comparison")
 	}
-	for _, url := range []string{"/", "/docs", "/benchmarks"} {
+	for _, url := range []string{"/", "/go", "/rust", "/docs", "/benchmarks"} {
 		if regexp.MustCompile(`Shanraq[ ·-]+(Standard|Read|Public|Automatic)\b`).MatchString(get(url)) {
 			t.Errorf("%s exposes a benchmark label as a product name", url)
 		}
@@ -96,7 +96,7 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		}
 	})
 	t.Run("linux multiplexing", func(t *testing.T) {
-		if !strings.Contains(get("/"), `href="/benchmarks#linux-http2"`) || !strings.Contains(page, `id="linux-http2"`) {
+		if !strings.Contains(get("/go"), `href="/benchmarks#linux-http2"`) || !strings.Contains(page, `id="linux-http2"`) {
 			t.Fatal("missing Linux benchmark link or target")
 		}
 		doc, err := os.ReadFile("../../docs/performance.md")
@@ -170,7 +170,7 @@ func TestBenchmarkSnapshot(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		home := strings.ReplaceAll(get("/"), ",", "")
+		home := strings.ReplaceAll(get("/go"), ",", "")
 		if !strings.Contains(page, matchedM2) || !strings.Contains(page, `id="bench-basic"`) || !strings.Contains(page, `href="/static/benchmarks-monitored.json"`) {
 			t.Fatal("missing matched profiles or source")
 		}

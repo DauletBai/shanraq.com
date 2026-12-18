@@ -55,10 +55,10 @@ pre,code,kbd { font-family: var(--mono) }
 .brand { display: inline-flex; align-items: center; gap: .48rem; text-decoration: none; font-weight: 710; letter-spacing: -.032em; font-size: 1.43rem }
 .brand img { width: 37px; height: 37px }
 :root:not([data-theme=dark]) .mark-white, :root[data-theme=dark] .mark-red { display: none }
-.brand-pulse { position: relative; display: grid; place-items: center; aspect-ratio: 5; margin-inline: auto }
-.brand-pulse::before { content: ""; position: absolute; inset: 0; background: url(pulse-line.svg) center / contain no-repeat }
-:root[data-theme=dark] .brand-pulse::before { filter: brightness(0) invert(1) }
-.brand-pulse img { width: 17.6%; height: auto }
+/* A single SVG timeline keeps the mark and both peaks in phase. */
+.brand-pulse { position: relative; display: block; aspect-ratio: 5; margin-inline: auto }
+.brand-pulse img { display: block; width: 100%; height: auto }
+:root[data-theme=dark] .brand-pulse img { filter: brightness(0) invert(1) }
 .theme-toggle,.icon-button { width: 38px; height: 38px; display: inline-grid; place-items: center; border-radius: 8px; color: var(--ink-soft); text-decoration: none }
 .theme-toggle:hover,.icon-button:hover { color: var(--ink); background: var(--surface-2) }
 .theme-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }

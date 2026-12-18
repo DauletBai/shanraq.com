@@ -1,42 +1,54 @@
 {
   "/": {
-    "date": "2026-12-17",
-    "sha256": "771a09332582bc2095510b0f528fde5c399d4ca61b3009a29160c7b4fbbb68a3"
+    "date": "2026-12-18",
+    "sha256": "55f12f09932ee0972e0fe9ad5442817c89e472be0db9f4b152bfb12148c70940"
   },
   "/benchmarks": {
-    "date": "2026-12-17",
-    "sha256": "37bade167ba65de10870e0848cb76c66418e0a363923b6450f1b03708ba0ae28"
+    "date": "2026-12-18",
+    "sha256": "5004ce6d7a060e68a9b3bc2926053465164d32b8b72b1b4f839d5ed3a765cb71"
   },
   "/cli": {
-    "date": "2026-12-17",
-    "sha256": "6b2d167874f34b3914b11af423539d37828dd6f4d90c021879b6d889d0a94e99"
+    "date": "2026-12-18",
+    "sha256": "de3d4cc84182147297f2c4d166d073398d04948158c570e38f76f6e14d4897c6"
   },
   "/docs": {
-    "date": "2026-12-17",
-    "sha256": "09b42debff7413709ea3039d3a502348c4687b2bd7269adb7786b35f7130fc97"
+    "date": "2026-12-18",
+    "sha256": "7fde18acc55df8cbe568647b3da3e15f9d194ca95de950fbe92c75911ebeb83c"
   },
   "/examples": {
-    "date": "2026-12-17",
-    "sha256": "828afe83fea31ee68d828ed43a33ee863b5f93a6ffe44c899fd3377a4023da11"
+    "date": "2026-12-18",
+    "sha256": "0d46c1bff3ce44f5c3021b90dc116a77eaa5e7a86d3e0d29f025935cc4dcc125"
   },
   "/examples/catalog": {
     "date": "2026-12-16",
     "sha256": "0b26517ade634671325a668dcd2d60f7108d7327e88821cc985d7d6e712b05a3"
   },
+  "/examples/settlement": {
+    "date": "2026-12-18",
+    "sha256": "f489c67f9c556a4e0cf4897fcae9afca056d9c26af0b3aefeefa44ea1f5c38e3"
+  },
+  "/go": {
+    "date": "2026-12-18",
+    "sha256": "edae8be32a01ef20d9de46d28ff8219bbf6929dbbda3968bc4410db6491104ef"
+  },
+  "/rust": {
+    "date": "2026-12-18",
+    "sha256": "131eb129a6d68f07221594fbf67b31697e32f67f94ebfc113b75f20db6f6ff29"
+  },
   "/studio": {
-    "date": "2026-12-17",
-    "sha256": "d9e853b8ee60b4a4256612bec9348a17229b94c3130e7d13b28d0f3209dfde1b"
+    "date": "2026-12-18",
+    "sha256": "a0b04cb619e0047206fe035ec46f19cd8664d72e7fc1b0fba12fd17897fcfe76"
   },
   "/studio/admin": {
-    "date": "2026-12-17",
-    "sha256": "9fdeb8dc8dbef3af21169a150419a9e1022b6e098a90304bc3e2f70dcc06bde9"
+    "date": "2026-12-18",
+    "sha256": "4ef7c4874b3e8e48bd172a6d08db35302087a6dbd9cdb315695a358d9fd7b126"
   },
   "/studio/desktop": {
-    "date": "2026-12-17",
-    "sha256": "cd815a9d062ab39910d3d771c5345eabc5532812b5539d1d17552a801c06f435"
+    "date": "2026-12-18",
+    "sha256": "1f0de2f320d9d247945de09510ac92fa7c5ae0bc078c4025e547c51a629f5982"
   },
   "/studio/waitlist": {
-    "date": "2026-12-17",
-    "sha256": "14260e543705705bb380b2a96e7f77d84cb514fb0dae73650ac2e347ed66c291"
+    "date": "2026-12-18",
+    "sha256": "10f0b90cfa9123e177136182dcd626932209adc624e6cad4f4cb813d65938d96"
   }
 }

@@ -1,6 +1,9 @@
 {{define "title"}}Home · Shanraq.com{{end}}
 <section class="welcome">
-  <div class="brand-pulse" aria-hidden="true"><img class="mark-red" src="/static/shanraq.svg" alt=""><img class="mark-white" src="/static/shanraq-light.svg" alt=""></div>
+  <picture class="brand-pulse" aria-hidden="true">
+    <source media="(prefers-reduced-motion: reduce)" srcset="/static/pulse-still.svg">
+    <img src="/static/pulse.svg" width="1000" height="200" alt="">
+  </picture>
   <h1>{{.Heading}}</h1>
   <p>Run <code>shnrq dev</code> and edit <code>views/pages/home.html</code> to see changes on save.</p>
   <div class="instructions">

@@ -3,7 +3,7 @@
   <section class="hero">
     <div class="intro">
       <div class="version"><i></i> v0.1.0-rc.2 <span></span> Go 1.27.5</div>
-      <div class="brand-pulse" aria-hidden="true"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt=""></div>
+      {{template "brand-pulse"}}
       <h1>A web framework<br>built in <em>pure Go.</em></h1>
       <p>Build APIs, real-time services and server-rendered apps.<br class="wide"> Shanraq uses only the Go standard library.</p>
       <div class="actions">
@@ -138,12 +138,15 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
 {{end}}
 
 {{define "playground"}}
-<section class="editor" aria-label="Go code examples">
+{{$rust := eq .Section "rust"}}
+<section class="editor" aria-label="{{if $rust}}Rust{{else}}Go{{end}} code examples">
   <div class="editor-head">
-    <div role="tablist" aria-label="Choose a Go example">
+    <div role="tablist" aria-label="Choose a {{if $rust}}Rust{{else}}Go{{end}} example">
       {{range $i,$sample:=.Samples}}
       <button type="button" role="tab" id="tab-{{$i}}" aria-controls="panel-{{$i}}" aria-selected="{{if $i}}false{{else}}true{{end}}" tabindex="{{if $i}}-1{{else}}0{{end}}">
-        {{if eq $i 0}}{{template "icon-http"}}
+        {{if $rust}}
+          {{if eq $i 0}}{{template "icon-data"}}{{else if eq $i 1}}{{template "icon-auth"}}{{else}}{{template "icon-validation"}}{{end}}
+        {{else if eq $i 0}}{{template "icon-http"}}
         {{else if eq $i 1}}{{template "icon-api"}}
         {{else}}{{template "icon-views"}}{{end}}
         {{$sample.Label}}
@@ -154,8 +157,9 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
   </div>
   {{range $i,$sample:=.Samples}}
   <div role="tabpanel" id="panel-{{$i}}" aria-labelledby="tab-{{$i}}" {{if $i}}hidden{{end}}>
-    <pre tabindex="0">{{template "go" $sample.Code}}</pre>
-    <a class="try" href="{{$sample.URL}}" target="_blank" rel="noopener"><code><b>GET</b> {{$sample.URL}}</code><span>Open example ↗</span></a>
+    <pre tabindex="0">{{if $rust}}<code class="syntax">{{highlightRust $sample.Code}}</code>{{else}}{{template "go" $sample.Code}}{{end}}</pre>
+    {{if $sample.URL}}
+    <a class="try" href="{{$sample.URL}}" target="_blank" rel="noopener"><code><b>GET</b> {{$sample.URL}}</code><span>Open example ↗</span></a>{{end}}
   </div>
   {{end}}
 </section>

@@ -16,9 +16,12 @@ type pageMetadata struct {
 }
 
 var publicPages = map[string]*pageMetadata{
-	"home":       {"/", "Build APIs and server-rendered apps with Shanraq, a Go framework with typed routes, standard HTTP handlers, PostgreSQL, jobs and request metrics."},
+	"home":       {"/", "Explore Shanraq Go for web applications and Shanraq Rust for financial infrastructure. Compare their goals, code examples and development status."},
+	"rust":       {"/rust", "Explore the Shanraq Rust financial core, exact monetary arithmetic, double-entry bookkeeping, journal recovery and plans for banking infrastructure."},
+	"settlement": {"/examples/settlement", "Follow a simulated interbank payment in Shanraq Rust. Inspect balances, replay a duplicate and explore insufficient funds."},
+	"go":         {"/go", "Build APIs and server-rendered apps with Shanraq, a Go framework with typed routes, standard HTTP handlers, PostgreSQL, jobs and request metrics."},
 	"docs":       {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
-	"examples":   {"/examples", "Try live Go handlers and compare an HTML tea menu with its JSON API. Run deployment and recovery exercises locally."},
+	"examples":   {"/examples", "Try live Go handlers and compare an HTML tea menu with its JSON API. Step through a recorded Shanraq Rust settlement."},
 	"cli":        {"/cli", "Use shnrq to generate a Go project, run tests, verify readiness, roll out a canary release and recover failed replicas."},
 	"benchmarks": {"/benchmarks", "Compare eight HTTP servers and a separate transport check on Apple M2. Inspect cold starts, warm throughput, memory per request and separate Linux HTTP/2 results."},
 	"studio":     {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
@@ -30,15 +33,22 @@ var publicPages = map[string]*pageMetadata{
 
 const origin = "https://shanraq.com"
 
+func (p pageMetadata) Card() string {
+	if p.Path == "/" || p.Path == "/rust" || p.Path == "/examples/settlement" {
+		return "/static/ecosystem-card.png"
+	}
+	return "/static/shanraq-card.png"
+}
+
 // Schema uses only publisher-controlled metadata. html/template encodes it as JSON.
 func (p pageMetadata) Schema(title string) map[string]any {
 	site := map[string]any{"@type": "WebSite", "@id": origin + "/#site", "name": "Shanraq", "url": origin + "/"}
 	page := map[string]any{
 		"@context": "https://schema.org", "@type": "WebPage", "name": title,
 		"url": origin + p.Path, "description": p.Description, "inLanguage": "en", "isPartOf": site,
-		"image": origin + "/static/shanraq-card.png",
+		"image": origin + p.Card(),
 	}
-	if p.Path == "/" {
+	if p.Path == "/go" {
 		page["mainEntity"] = map[string]any{
 			"@type": "SoftwareSourceCode", "name": "Shanraq", "programmingLanguage": "Go",
 			"codeRepository": "https://github.com/DauletBai/shanraq.com",
@@ -102,12 +112,14 @@ func readerGuide() string {
 	var text strings.Builder
 	text.WriteString(`# Shanraq
 
-> Shanraq is an MIT-licensed Go web framework built on the standard library. The module is shanraq.com and the CLI is shnrq. Studio Desktop and Admin are separate commercial products.
+> Shanraq Go is an MIT-licensed web framework built on the standard library. The module is shanraq.com and the CLI is shnrq. Studio Desktop and Admin are separate commercial products.
 
-## Framework
+Shanraq Rust is a financial infrastructure prototype with a double-entry ledger and an optional local journal. Its settlement walkthrough uses recorded synthetic data. The Go web benchmarks and Go CLI commands apply to Go only.
+
+## Projects and documentation
 
 `)
-	for _, key := range []string{"docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
+	for _, key := range []string{"go", "rust", "settlement", "docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
 		p := publicPages[key]
 		text.WriteString("- [" + p.Path + "](" + origin + p.Path + "): " + p.Description + "\n")
 	}

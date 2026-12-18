@@ -68,7 +68,7 @@ func TestHomeNavigation(t *testing.T) {
 				return pages[path]
 			}
 
-			home := get("/")
+			home := get("/go")
 			_, content, _ := strings.Cut(home, "<main")
 			main, _, _ := strings.Cut(content, "</main>")
 			for _, section := range regexp.MustCompile(`<section id="([^"]+)"`).FindAllStringSubmatch(get("/docs"), -1) {
@@ -94,7 +94,7 @@ func TestHomeNavigation(t *testing.T) {
 				t.Error("expected a Studio overview link and active navigation item")
 			}
 			links := regexp.MustCompile(`(?:href|src)="([/#][^"]*)"`)
-			for _, source := range []string{"/", "/studio", "/studio/desktop", "/studio/admin"} {
+			for _, source := range []string{"/", "/go", "/rust", "/examples/settlement", "/studio", "/studio/desktop", "/studio/admin"} {
 				html := get(source)
 				header, _, _ := strings.Cut(html, "</header>")
 				if !strings.Contains(header, `href="https://github.com/DauletBai/shanraq.com"`) {
@@ -146,7 +146,7 @@ func TestHomeNavigation(t *testing.T) {
 			first, _, _ := strings.Cut(nav, "</div>")
 			if !strings.Contains(first, `href="/docs"`) || !strings.Contains(first, `href="/studio"`) ||
 				strings.Contains(nav, "github.com") ||
-				!strings.Contains(signature, "Shanraq.com — Web Framework") {
+				!strings.Contains(signature, "Shanraq.com — Go &amp; Rust") {
 				t.Error("expected Documentation and Studio in the footer with GitHub only in the header")
 			}
 			for _, column := range strings.Split(nav, "<div>")[1:] {
@@ -179,5 +179,82 @@ func TestStorePreview(t *testing.T) {
 	cfg, err := jpeg.DecodeConfig(w.Body)
 	if w.Code != 200 || err != nil || cfg.Width != 3000 || cfg.Height != 2068 {
 		t.Fatalf("unexpected publisher spread: HTTP %d, %dx%d, %v", w.Code, cfg.Width, cfg.Height, err)
+	}
+}
+
+func TestEcosystemWalkthrough(t *testing.T) {
+	h := benchmarkSite(t.Context())
+	get := func(path string) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 {
+			t.Fatalf("%s returned %d", path, w.Code)
+		}
+		return w.Body.String()
+	}
+	hub := get("/")
+	guide := get("/llms.txt")
+	for _, path := range []string{"/go", "/rust"} {
+		if !strings.Contains(hub, `class="branch" href="`+path+`"`) ||
+			!strings.Contains(guide, origin+path) || !publicPage(path) {
+			t.Errorf("incomplete branch integration for %s", path)
+		}
+	}
+	if strings.Contains(hub+get("/go"), "settlement.js") {
+		t.Error("settlement controls should load only on the settlement page")
+	}
+	overview := get("/rust")
+	for _, needle := range []string{"Inside the core", "ISO 20022 messaging", "pacs.009", "pacs.002", "Simplicity", "Performance", "Security", "Role-based access", "Signed audit trail", "Independent verification", "Development roadmap", "shanraq_core", "/examples#rust-examples"} {
+		if !strings.Contains(overview, needle) {
+			t.Errorf("missing %q on /rust", needle)
+		}
+	}
+	for _, needle := range []string{"PAY-001", "settlement.js", "settlement.csv", "snapshot", "step-controls"} {
+		if strings.Contains(overview, needle) {
+			t.Errorf("unexpected %q on /rust", needle)
+		}
+	}
+	if !strings.Contains(get("/examples"), `href="/examples/settlement"`) {
+		t.Error("missing Rust example")
+	}
+	rust := get("/examples/settlement")
+	states := regexp.MustCompile(`(?s)<article class="snapshot">(.*?)</article>`).FindAllString(rust, -1)
+	if len(states) != 4 || !strings.Contains(rust, `class="step-controls" hidden`) || !strings.Contains(rust, "/static/settlement.js") {
+		t.Fatal("expected a readable four-step walkthrough before JavaScript loads")
+	}
+	for i, event := range []string{"Opening", "Settled PAY-001 · KZT 250.00", "Replayed PAY-001 · KZT 250.00", "Rejected PAY-002 · KZT 900.00"} {
+		a, b, entries := "750.00", "750.00", "1"
+		if i == 0 {
+			a, b, entries = "1000.00", "500.00", "0"
+		}
+		for _, value := range []string{event, "Bank A<strong>KZT " + a, "Bank B<strong>KZT " + b, "Total <b>KZT 1500.00", "Journal entries <b>" + entries} {
+			if !strings.Contains(states[i], value) {
+				t.Errorf("missing %q on step %d", value, i+1)
+			}
+		}
+	}
+}
+
+func TestBrandMotion(t *testing.T) {
+	h := benchmarkSite(t.Context())
+	for _, path := range []string{"/assets/brand/shanraq.svg", "/assets/brand/shanraq-light.svg", "/assets/brand/readme-pulse.svg", "/assets/pulse-line.svg"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		svg := w.Body.String()
+		if w.Code != 200 || !strings.Contains(svg, "prefers-reduced-motion") || !strings.Contains(svg, "infinite") {
+			t.Errorf("%s must loop and support reduced motion", path)
+		}
+		if path == "/assets/brand/readme-pulse.svg" {
+			css := strings.Join(strings.Fields(svg), " ")
+			for _, key := range []string{"pulse-sweep 1.83s", "heartbeat 1.83s", "12% { transform: translateX(277px)", "42% { transform: translateX(776px)", "12% { transform: scale(1.08)", "42% { transform: scale(1.05)", `opacity="0.30"`} {
+				if !strings.Contains(css, key) {
+					t.Errorf("missing synchronized heartbeat %q", key)
+				}
+			}
+		}
+		if path == "/assets/pulse-line.svg" && (!strings.Contains(svg, `opacity="0.30"`) || !strings.Contains(svg, "translateX(1230px)")) {
+			t.Error("expected a left-to-right pulse at 30% opacity")
+		}
 	}
 }
