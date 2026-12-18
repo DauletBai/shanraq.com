@@ -18,11 +18,11 @@ type pageMetadata struct {
 var publicPages = map[string]*pageMetadata{
 	"home":           {"/", "Explore Shanraq Go for web applications and Shanraq Rust for financial infrastructure. Compare their goals, code examples and development status."},
 	"rust":           {"/rust", "Explore the Shanraq Rust financial core, payment reservations, RTGS liquidity queues, double-entry accounting and recovery."},
-	"rustdocs":       {"/rust/docs", "Learn how Shanraq Rust posts transfers, queues payments, groups durable writes and recovers a synthetic settlement day."},
+	"rustdocs":       {"/rust/docs", "Explore the Shanraq Rust ledger, RTGS queues and durable writes. Learn how three voters and mutual TLS support a local automatic failover drill."},
 	"rustbenchmarks": {"/rust/benchmarks", "Compare cold and warm Shanraq Rust library operations and durable RTGS group sizes. Inspect every round, throughput, tail latency and peak memory."},
 	"ruststudio":     {"/rust/studio", "Explore the planned Shanraq Studio integration for Rust. Try a recorded settlement or run the financial workspace locally with Cargo."},
 	"ruststore":      {"/rust/store", "Get the free MIT-licensed Shanraq Rust workspace, review the included financial modules and check availability of commercial extensions."},
-	"rustcli":        {"/rust/cli", "Use Cargo to run Shanraq Rust settlement examples, test recovery and measure durable RTGS group commits locally."},
+	"rustcli":        {"/rust/cli", "Run Shanraq Rust examples, test automatic failover with mutual TLS and measure durable RTGS group commits on your computer."},
 	"settlement":     {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
 	"go":             {"/go", "Build APIs and server-rendered apps with Shanraq, a Go framework with typed routes, standard HTTP handlers, PostgreSQL, jobs and request metrics."},
 	"docs":           {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},

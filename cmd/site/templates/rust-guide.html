@@ -7,6 +7,7 @@
     <a href="#day">Settlement day</a>
     <a href="#groups">Group commit</a>
     <a href="#consensus">Distributed settlement</a>
+    <a href="#failover">Automatic failover</a>
     <a href="#restart">Recovery and retries</a>
     <a href="#messages">Financial messages</a>
   </aside>
@@ -49,7 +50,14 @@ for result in results {
       <h2>Distributed settlement</h2>
       <p>Three voters keep independent logs. A coordinator proposes one command at a time. Two voters must persist their acceptance before the coordinator applies the command to the settlement day. One isolated voter cannot confirm a payment.</p>
       <p>A replacement coordinator recovers each position in order. A previous proposal can survive a lost reply. Retry the original payment ID after recovery and check its sequence. A quorum chooses the command order. The ledger still decides whether the payment settles, waits or fails.</p>
-      <p>The <a href="/rust/cli#quorum">local consensus drill</a> uses synthetic accounts and loopback TCP. It tests process failure on one host. It does not provide automatic leader election, authenticated networking or protection against malicious voters.</p>
+      <p>The <a href="/rust/cli#quorum">manual drill</a> uses plaintext loopback TCP and explicit ballots. Use the separate <a href="#failover">automatic drill</a> to test an authenticated standby.</p>
+    </section>
+    <section id="failover">
+      <h2>Automatic failover</h2>
+      <p>Three voters keep the settlement history. Two candidates compete to coordinate writes. The active coordinator sends heartbeats. When the standby stops seeing fresh activity on a majority, it asks for a higher ballot and recovers the journal before accepting work.</p>
+      <p>A timeout starts an election. Every new payment still needs two votes. A returning leader cannot use an older ballot to confirm a payment. If a reply was lost, retry the original payment ID and amount after recovery.</p>
+      <p>The optional <code>mtls</code> transport uses TLS 1.3. Both endpoints verify certificates against a private authority and a list of approved identities. Each voter checks that the candidate owns the proposed ballot.</p>
+      <p><a href="/rust/cli#automatic">Run the five-process drill</a> on one machine with synthetic balances. It tests process failures. It does not cover separate data centers, malicious participants or live banking operations.</p>
     </section>
     <section id="restart">
       <h2>Recovery and retries</h2>
@@ -65,7 +73,7 @@ for result in results {
 {{end}}
 
 {{define "rustcli"}}
-<div class="guide wrap">
+<div class="guide wrap rust-commands">
   <aside aria-label="Rust commands">
     <b>Cargo commands</b>
     <a href="#setup">Setup</a>
@@ -73,6 +81,7 @@ for result in results {
     <a href="#messages">ISO 20022</a>
     <a href="#recovery">Recovery drill</a>
     <a href="#quorum">Consensus drill</a>
+    <a href="#automatic">Automatic failover</a>
     <a href="#test">Test the workspace</a>
     <a href="#measure">Run benchmarks</a>
   </aside>
@@ -106,9 +115,15 @@ cargo run --locked --offline -p shanraq-recovery --example failover -- "$work"</
       <pre><code>cargo run --locked --offline -p shanraq-recovery --example quorum -- "$(mktemp -d)"</code></pre>
       <p>Check that the first payment keeps its original posting sequence and that the isolated voter cannot authorize the next payment. See <a href="/rust/docs#consensus">distributed settlement</a> for the assumptions.</p>
     </section>
+    <section id="automatic"><h2>Automatic failover</h2>
+      <p>After <a href="#setup">setup</a>, use macOS or Linux with a C compiler, Python 3.9+ with TLS 1.3 and OpenSSL 3 on your path. From the Rust repository root, run the following command.</p>
+      <pre><code>python3 crates/shanraq-recovery/examples/automatic.py</code></pre>
+      <p>The script creates temporary certificates and starts three voters and two candidates on loopback. It checks rejected connections, then stops the leader and one voter. The standby retries USD 20 and posts a new USD 5 payment.</p>
+      <p>Look for <code>demoted</code> after the second voter stops. After restarting, expect two postings and USD 75.00 in each account. The script removes the test keys and logs on exit. See <a href="/rust/docs#failover">how the election works</a>.</p>
+    </section>
     <section id="test"><h2>Test the workspace</h2>
       <pre><code>cargo test --locked --offline -p shanraq-recovery
-cargo test --locked --offline --workspace</code></pre>
+cargo test --locked --offline --workspace --all-features</code></pre>
     </section>
     <section id="measure"><h2>Run benchmarks</h2>
       <p>Use Python 3.9+ on macOS or Linux. The smoke test verifies correctness. Run two separate five-round series to reproduce the <a href="/rust/benchmarks#group-commit">group commit comparison</a>.</p>

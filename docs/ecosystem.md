@@ -120,6 +120,7 @@ Review changed IDs, amounts, journal counts and narrative together. After updati
 | XIII | Financial benchmarks | Report cold and warm runs, sample count, median, range, p95, p99 and errors under equivalent workloads. |
 | XIV | Durable RTGS and group commit | Check ordered receipts, individual retries, interrupted syncs and reopening both copies. Compare identical queues at four group sizes. |
 | XV | Distributed settlement prototype | Exercise recovery, competing ballots, minority refusal, replay and three local TCP voters. |
+| XVI | Secure distributed consensus and automatic failover | Check TLS identities and ballot ownership. Kill the leader and one voter, recover and post another payment, then lose quorum and restart. |
 | Later | Separate exchange and digital asset modules, then Studio integration | Keep settlement rules isolated. Test project generation and operator workflows end to end. |
 
 The first example explores a narrow part of the later settlement stages. It processes one instruction at a time and can reconstruct balances from supplied entries. The separate Rust workspace also includes a bounded single-writer runtime and a local HTTP/1 example. The server listens on a local port and accepts synthetic instructions from command-line clients. The website uses static recordings only. Managed signing keys, durable audit retention, public network operation and bank integration remain future work. HTTP measurements describe the Go website or Go framework workloads only.
@@ -139,5 +140,7 @@ Each group shares synchronization of the primary, standby and witness. Commands 
 ## Distributed settlement drill
 
 Use the [consensus guide](http://127.0.0.1:8080/rust/docs#consensus) and [local command](http://127.0.0.1:8080/rust/cli#quorum) for the three-process exercise. Each voter stores its own promises and accepted commands. The single-host transport exercises quorum loss and recovery with synthetic money. The financial benchmark page covers the previous single-writer workloads only. Measure network consensus separately.
+
+The [automatic exercise](http://127.0.0.1:8080/rust/cli#automatic) adds two candidates and mutual TLS on loopback. Run `python3 crates/shanraq-recovery/examples/automatic.py` from the Rust repository root. Verify that the replacement recovers the first posting, confirms a second payment and steps down without a majority. The cold restart must report two postings and USD 75 per account. This exercise does not measure cross-host availability.
 
 Each Go and Rust menu destination has a separate path. Keep old fragment redirects in the client because the server never sees URL fragments. The Rust product pages describe [Studio availability](http://127.0.0.1:8080/rust/studio) and the [free MIT core](http://127.0.0.1:8080/rust/store).

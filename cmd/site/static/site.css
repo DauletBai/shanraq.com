@@ -1190,6 +1190,11 @@ article pre {
   margin-top: 16px
 }
 
+.rust-commands pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere
+}
+
 .examples {
   padding: 68px 0 90px;
   text-align: center;
