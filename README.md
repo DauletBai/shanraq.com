@@ -17,8 +17,8 @@ background jobs, health checks and request metrics as you need them.
 The framework and CLI use only the Go standard library.
 
 This repository hosts the Go framework and the shared Shanraq website.
-The [ecosystem guide](docs/ecosystem.md) describes the separate Rust financial
-infrastructure prototype and how to preview the settlement walkthrough locally.
+The [ecosystem guide](docs/ecosystem.md) describes the separate [Shanraq Rust](https://github.com/DauletBai/shanraq-rust)
+financial infrastructure prototype and how to preview the settlement walkthrough locally.
 
 **Release candidate · Go 1.27.5** · [MIT License](LICENSE)
 

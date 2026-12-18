@@ -27,6 +27,8 @@ The branches share navigation, search, typography and a red pulse motif. The pul
 
 ## Rust financial core
 
+The [Shanraq Rust repository](https://github.com/DauletBai/shanraq-rust) contains the financial core, local adapters, examples and tests under the MIT License. Clone it separately with `git clone https://github.com/DauletBai/shanraq-rust.git`. Commercial plugins are outside this repository.
+
 The Rust overview separates implemented features from future banking infrastructure. The `no_std` core provides borrowed identifiers and checked monetary rules. Amounts use integer minor units, explicit currencies and a rounding policy for ratios. Each journal entry exposes an equal debit and credit. A local file journal can replay accepted instructions and check that a trusted journal prefix remains intact. The HTTP sandbox and website remain independent of this file store.
 
 Verify the overview snippets in a Rust workspace checkout with Rust 1.89 or later and cached dependencies. Set `SITE_REPO` to this Go checkout. The site embeds the same files without requiring Rust at request time.

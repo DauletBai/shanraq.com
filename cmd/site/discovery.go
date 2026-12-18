@@ -48,11 +48,15 @@ func (p pageMetadata) Schema(title string) map[string]any {
 		"url": origin + p.Path, "description": p.Description, "inLanguage": "en", "isPartOf": site,
 		"image": origin + p.Card(),
 	}
-	if p.Path == "/go" {
+	if p.Path == "/go" || p.Path == "/rust" {
+		language, repo := "Go", "https://github.com/DauletBai/shanraq.com"
+		if p.Path == "/rust" {
+			language, repo = "Rust", "https://github.com/DauletBai/shanraq-rust"
+		}
 		page["mainEntity"] = map[string]any{
-			"@type": "SoftwareSourceCode", "name": "Shanraq", "programmingLanguage": "Go",
-			"codeRepository": "https://github.com/DauletBai/shanraq.com",
-			"license":        "https://github.com/DauletBai/shanraq.com/blob/main/LICENSE",
+			"@type": "SoftwareSourceCode", "name": "Shanraq " + language, "programmingLanguage": language,
+			"codeRepository": repo,
+			"license":        repo + "/blob/main/LICENSE",
 		}
 	}
 	return page
@@ -126,7 +130,8 @@ Shanraq Rust is a financial infrastructure prototype with a double-entry ledger 
 	text.WriteString(`
 ## Source and evaluation
 
-- [Source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
+- [Rust source](https://github.com/DauletBai/shanraq-rust): MIT-licensed financial core, local sandbox and examples for synthetic data.
+- [Go source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
 - [Releases](https://github.com/DauletBai/shanraq.com/releases): Match the CLI and framework versions.
 - [HTTP engine on main](https://shanraq.com/docs#http-engine): Shanraq selects readhttp.Server for eligible bounded HTTP/1.1 reads behind a trusted local proxy. Other requests use net/http. Selection depends on configuration and the request, regardless of load. RC2 predates this API.
 - [Monitored HTTP measurements](https://shanraq.com/benchmarks): Compare eight servers with host checks, request IDs and metrics. A separate check runs the same Shanraq app using only net/http.

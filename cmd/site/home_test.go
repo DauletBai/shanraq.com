@@ -97,7 +97,11 @@ func TestHomeNavigation(t *testing.T) {
 			for _, source := range []string{"/", "/go", "/rust", "/examples/settlement", "/studio", "/studio/desktop", "/studio/admin"} {
 				html := get(source)
 				header, _, _ := strings.Cut(html, "</header>")
-				if !strings.Contains(header, `href="https://github.com/DauletBai/shanraq.com"`) {
+				repo := "shanraq.com"
+				if source == "/rust" || source == "/examples/settlement" {
+					repo = "shanraq-rust"
+				}
+				if !strings.Contains(header, `href="https://github.com/DauletBai/`+repo+`"`) {
 					t.Errorf("missing GitHub link in header on %s", source)
 				}
 				if strings.HasPrefix(source, "/studio/") {
@@ -205,6 +209,11 @@ func TestEcosystemWalkthrough(t *testing.T) {
 		t.Error("settlement controls should load only on the settlement page")
 	}
 	overview := get("/rust")
+	const rustRepo = "https://github.com/DauletBai/shanraq-rust"
+	if !strings.Contains(guide, rustRepo) || !strings.Contains(overview, rustRepo+"/blob/main/LICENSE") ||
+		!strings.Contains(overview, `"codeRepository":"`+rustRepo+`"`) {
+		t.Error("missing Rust source or license metadata")
+	}
 	for _, needle := range []string{"Inside the core", "ISO 20022 messaging", "pacs.009", "pacs.002", "Simplicity", "Performance", "Security", "Role-based access", "Signed audit trail", "Independent verification", "Development roadmap", "shanraq_core", "/examples#rust-examples"} {
 		if !strings.Contains(overview, needle) {
 			t.Errorf("missing %q on /rust", needle)
