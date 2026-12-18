@@ -9,20 +9,24 @@ import (
 )
 
 type financialRun struct {
-	Rate    float64 `json:"ops_s"`
-	P95     float64 `json:"p95_ns"`
-	P99     float64 `json:"p99_ns"`
-	Peak    float64 `json:"peak_rss_bytes"`
-	Elapsed float64 `json:"elapsed_ns"`
-	Errors  int
+	Rate     float64 `json:"ops_s"`
+	P95      float64 `json:"p95_ns"`
+	P99      float64 `json:"p99_ns"`
+	Peak     float64 `json:"peak_rss_bytes"`
+	Elapsed  float64 `json:"elapsed_ns"`
+	Repair   float64 `json:"repair_ns"`
+	Campaign float64 `json:"campaign_ns"`
+	Samples  []int64 `json:"samples_ns"`
+	Errors   int
 }
 
 type financialSeries struct {
-	Schema, Rounds, Workers int
-	Smoke                   bool
-	Power                   []string
-	Revision                string `json:"source_sha256"`
-	Cases                   []struct {
+	Schema, Rounds, Workers, Voters, Gap int
+	Suite                                string
+	Smoke                                bool
+	Power                                []string
+	Revision                             string `json:"source_sha256"`
+	Cases                                []struct {
 		Name, Mode    string
 		Count, Warmup int
 		Runs          []financialRun
@@ -30,7 +34,7 @@ type financialSeries struct {
 }
 
 type financialRow struct {
-	Label, Unit, Median, Range, P95, P99, Peak string
+	Label, Unit, Median, Range, P95, P99, Peak, Repair string
 }
 
 type financialPanel struct {
@@ -90,6 +94,13 @@ var groupPanels = sync.OnceValue(func() []financialPanel {
 	})
 })
 
+var clusterPanels = sync.OnceValue(func() []financialPanel {
+	return summarizeFinancial("static/rust-cluster.json", []financialCase{
+		{"fresh", "Fresh TLS", "One exchange"},
+		{"reuse", "Reused TLS", "Up to 256 exchanges"},
+	})
+})
+
 // Pool individual rounds across series before computing medians.
 func summarizeFinancial(path string, tests []financialCase) []financialPanel {
 	raw, err := publicFiles.ReadFile(path)
@@ -103,7 +114,7 @@ func summarizeFinancial(path string, tests []financialCase) []financialPanel {
 	panels := []financialPanel{{Mode: "Warm"}, {Mode: "Cold"}}
 	for k, mode := range []string{"warm", "cold"} {
 		for _, test := range tests {
-			var rates, p95, p99, rss []float64
+			var rates, p95, p99, rss, repairs []float64
 			for _, report := range reports {
 				for _, c := range report.Cases {
 					if c.Name != test.name || c.Mode != mode {
@@ -114,13 +125,14 @@ func summarizeFinancial(path string, tests []financialCase) []financialPanel {
 						p95 = append(p95, r.P95)
 						p99 = append(p99, r.P99)
 						rss = append(rss, r.Peak)
+						repairs = append(repairs, r.Repair)
 					}
 				}
 			}
-			for _, s := range [][]float64{rates, p95, p99, rss} {
+			for _, s := range [][]float64{rates, p95, p99, rss, repairs} {
 				slices.Sort(s)
 			}
-			panels[k].Rows = append(panels[k].Rows, financialRow{test.label, test.unit, rateText(midpoint(rates)), rateText(rates[0]) + " – " + rateText(rates[len(rates)-1]), latencyText(midpoint(p95)), latencyText(midpoint(p99)), fmt.Sprintf("%.1f", midpoint(rss)/(1<<20))})
+			panels[k].Rows = append(panels[k].Rows, financialRow{test.label, test.unit, rateText(midpoint(rates)), rateText(rates[0]) + " – " + rateText(rates[len(rates)-1]), latencyText(midpoint(p95)), latencyText(midpoint(p99)), fmt.Sprintf("%.1f", midpoint(rss)/(1<<20)), latencyText(midpoint(repairs))})
 		}
 	}
 	return panels

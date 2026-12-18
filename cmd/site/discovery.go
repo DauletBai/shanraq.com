@@ -18,11 +18,11 @@ type pageMetadata struct {
 var publicPages = map[string]*pageMetadata{
 	"home":           {"/", "Explore Shanraq Go for web applications and Shanraq Rust for financial infrastructure. Compare their goals, code examples and development status."},
 	"rust":           {"/rust", "Explore the Shanraq Rust financial core, payment reservations, RTGS liquidity queues, double-entry accounting and recovery."},
-	"rustdocs":       {"/rust/docs", "Explore the Shanraq Rust ledger, RTGS queues and durable writes. Learn how three voters and mutual TLS support a local automatic failover drill."},
-	"rustbenchmarks": {"/rust/benchmarks", "Compare cold and warm Shanraq Rust library operations and durable RTGS group sizes. Inspect every round, throughput, tail latency and peak memory."},
+	"rustdocs":       {"/rust/docs", "Explore the Shanraq Rust ledger, RTGS queues and durable writes. Learn how three voters handle failover and recover missing commands over mutual TLS."},
+	"rustbenchmarks": {"/rust/benchmarks", "Compare cold and warm Shanraq Rust results for local operations, durable group commit and three-voter replication. Inspect throughput, p95, p99 and catch-up time."},
 	"ruststudio":     {"/rust/studio", "Explore the planned Shanraq Studio integration for Rust. Try a recorded settlement or run the financial workspace locally with Cargo."},
 	"ruststore":      {"/rust/store", "Get the free MIT-licensed Shanraq Rust workspace, review the included financial modules and check availability of commercial extensions."},
-	"rustcli":        {"/rust/cli", "Run Shanraq Rust examples, test automatic failover with mutual TLS and measure durable RTGS group commits on your computer."},
+	"rustcli":        {"/rust/cli", "Run Shanraq Rust examples, test automatic failover with mutual TLS and measure group commits and three-voter replication locally."},
 	"settlement":     {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
 	"go":             {"/go", "Build APIs and server-rendered apps with Shanraq, a Go framework with typed routes, standard HTTP handlers, PostgreSQL, jobs and request metrics."},
 	"docs":           {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
@@ -123,7 +123,7 @@ func readerGuide() string {
 
 > Shanraq Go is an MIT-licensed web framework built on the standard library. The module is shanraq.com and the CLI is shnrq. Studio Desktop and Admin are separate commercial products.
 
-Shanraq Rust is a financial infrastructure prototype with payment reservations, RTGS priority queues, a double-entry ledger and optional local recovery for queued and held payments. Its settlement walkthrough uses recorded synthetic data. Rust financial benchmarks at /rust/benchmarks measure single-writer library operations and local recovery. The Go web benchmarks and Go CLI commands apply to Go only.
+Shanraq Rust is a financial infrastructure prototype with payment reservations, RTGS priority queues, a double-entry ledger and optional local recovery for queued and held payments. Its settlement walkthrough uses recorded synthetic data. Rust financial benchmarks at /rust/benchmarks measure library operations, local recovery, group commit and three-voter replication over loopback. The Go web benchmarks and Go CLI commands apply to Go only.
 
 ## Projects and documentation
 

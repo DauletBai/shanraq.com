@@ -27,7 +27,7 @@
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/static/site.css?v=branches-2">
-  {{if eq .Section "home" "rust" "rustbenchmarks" "ruststudio" "ruststore" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css?v=finance-3">{{end}}
+  {{if eq .Section "home" "rust" "rustbenchmarks" "ruststudio" "ruststore" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css?v=finance-4">{{end}}
   {{if eq .Section "settlement"}}<script defer src="/static/settlement.js?v=rtgs-1"></script>{{end}}
   {{if eq .Section "benchmarks"}}
   <link rel="stylesheet" href="/static/benchmarks.css?v=rank-v4">
@@ -212,6 +212,7 @@
     <a href="/rust">Shanraq Rust <span>Financial core · ledger · roadmap</span></a>
     <a href="/rust/docs">Rust documentation <span>Ledger · RTGS · durable group commit · recovery</span></a>
     <a href="/rust/docs#consensus">Distributed settlement <span>Rust · RTGS · consensus · quorum</span></a>
+    <a href="/rust/docs#replication">Replica recovery <span>Rust · cluster · catch-up · replication</span></a>
     <a href="/rust/docs#failover">Automatic failover <span>Rust · leader election · mutual TLS · mTLS</span></a>
     <a href="/rust/cli">Rust CLI <span>Cargo · examples · tests</span></a>
     <a href="/rust/studio">Rust in Studio <span>Planned integration · local workflow</span></a>

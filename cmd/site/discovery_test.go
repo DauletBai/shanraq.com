@@ -17,7 +17,7 @@ import (
 
 func TestSiteAssetRevalidation(t *testing.T) {
 	h := benchmarkSite(t.Context())
-	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/lifecycle.csv", "/static/rtgs.csv", "/static/recovery.csv", "/static/rust-financial.json", "/static/rust-groups.json", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks-current.json", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
+	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/lifecycle.csv", "/static/rtgs.csv", "/static/recovery.csv", "/static/rust-financial.json", "/static/rust-groups.json", "/static/rust-cluster.json", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks-current.json", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
 		first := httptest.NewRecorder()
 		h.ServeHTTP(first, httptest.NewRequest("GET", path, nil))
 		tag := first.Header().Get("ETag")

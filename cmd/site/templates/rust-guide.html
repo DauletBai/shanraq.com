@@ -8,6 +8,7 @@
     <a href="#groups">Group commit</a>
     <a href="#consensus">Distributed settlement</a>
     <a href="#failover">Automatic failover</a>
+    <a href="#replication">Replica recovery</a>
     <a href="#restart">Recovery and retries</a>
     <a href="#messages">Financial messages</a>
   </aside>
@@ -59,6 +60,15 @@ for result in results {
       <p>The optional <code>mtls</code> transport uses TLS 1.3. Both endpoints verify certificates against a private authority and a list of approved identities. Each voter checks that the candidate owns the proposed ballot.</p>
       <p><a href="/rust/cli#automatic">Run the five-process drill</a> on one machine with synthetic balances. It tests process failures. It does not cover separate data centers, malicious participants or live banking operations.</p>
     </section>
+    <section id="replication">
+      <h2>Replica recovery</h2>
+      <p>Suppose voter 2 loses its link while voters 0 and 1 keep recording payments. When the link returns, reopen the original journal if the process restarted. Keep both healthy voters online and call the leader’s recovery method.</p>
+      <pre><code>let copied = leader.catch_up(
+    &amp;mut transport, 2,
+)?;</code></pre>
+      <p>The leader pauses submissions, checks the majority and compares a digest of the shared commands. It copies only the missing suffix, verifies the full history and checks the original majority again. The count includes command retries and rejections. Recovery creates no new postings.</p>
+      <p>Retry a lost connection with the original journal. A conflicting history, extra commands or a higher ballot requires investigation and a new election. Never erase the journal or create an empty replacement. <a href="/rust/cli#cluster">Test the recovery path</a> with synthetic payments.</p>
+    </section>
     <section id="restart">
       <h2>Recovery and retries</h2>
       <p>Keep a trusted checkpoint separately. A lost reply leaves the outcome unknown. Stop the writer after an I/O failure. Reopen with the same book, opening balances and checkpoint. Verify the journal before retrying the original IDs. A crash can leave a committed prefix of a group.</p>
@@ -82,6 +92,7 @@ for result in results {
     <a href="#recovery">Recovery drill</a>
     <a href="#quorum">Consensus drill</a>
     <a href="#automatic">Automatic failover</a>
+    <a href="#cluster">Cluster benchmark</a>
     <a href="#test">Test the workspace</a>
     <a href="#measure">Run benchmarks</a>
   </aside>
@@ -120,6 +131,13 @@ cargo run --locked --offline -p shanraq-recovery --example failover -- "$work"</
       <pre><code>python3 crates/shanraq-recovery/examples/automatic.py</code></pre>
       <p>The script creates temporary certificates and starts three voters and two candidates on loopback. It checks rejected connections, then stops the leader and one voter. The standby retries USD 20 and posts a new USD 5 payment.</p>
       <p>Look for <code>demoted</code> after the second voter stops. After restarting, expect two postings and USD 75.00 in each account. The script removes the test keys and logs on exit. See <a href="/rust/docs#failover">how the election works</a>.</p>
+    </section>
+    <section id="cluster"><h2>Cluster benchmark</h2>
+      <p>Use the <a href="#automatic">automatic failover prerequisites</a>. Run the short check first, then repeat the full series with the same power settings.</p>
+      <pre><code>python3 benchmarks/cluster.py --smoke
+python3 benchmarks/cluster.py --rounds 5 &gt; cluster-1.json
+python3 benchmarks/cluster.py --rounds 5 &gt; cluster-2.json</code></pre>
+      <p>Compare <a href="/rust/benchmarks#cluster">fresh and reused TLS connections</a>. Each case verifies receipts and tests <a href="/rust/docs#replication">replica recovery</a> on loopback. The dedicated connection mode occupies a serial listener. Keep the default one-frame mode for competing candidates.</p>
     </section>
     <section id="test"><h2>Test the workspace</h2>
       <pre><code>cargo test --locked --offline -p shanraq-recovery
