@@ -1084,6 +1084,7 @@ aside a {
 
 aside a:is(:hover, [aria-current]),
 article a,
+#core .lede a,
 .quickstart p a {
   color: var(--accent);
   text-decoration: underline
