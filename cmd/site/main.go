@@ -128,6 +128,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 		"businessDay":     businessDaySteps,
 		"recoverySteps":   recoverySteps,
 		"financialPanels": func() financialTable { return financialTable{"library", false, financialPanels()} },
+		"ioPanels":        func() financialTable { return financialTable{"io", false, ioPanels()} },
 		"pipelinePanels":  func() financialTable { return financialTable{"pipeline", false, pipelinePanels()} },
 		"parallelPanels":  func() financialTable { return financialTable{"parallel", false, parallelPanels()} },
 		"clusterPanels":   func() financialTable { return financialTable{"cluster", false, clusterPanels()} },

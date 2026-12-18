@@ -15,6 +15,10 @@ func TestFinancialReport(t *testing.T) {
 	verifySeries(t, "static/rust-cluster.json", []int{5, 5}, 4)
 	verifySeries(t, "static/rust-parallel.json", []int{5, 5}, 10)
 	verifySeries(t, "static/rust-pipeline.json", []int{5, 5}, 14)
+	verifySeries(t, "static/rust-io.json", []int{5, 5}, 16)
+	if ioPanels()[0].Rows[2].Median != "4,888" || ioPanels()[0].Rows[7].Median != "18,542" {
+		t.Fatal("warm results disagree with the consensus I/O summary")
+	}
 	if groupPanels()[0].Rows[3].Median != "14,158" {
 		t.Fatal("warm group result disagrees with the published summary")
 	}
@@ -30,15 +34,15 @@ func TestFinancialReport(t *testing.T) {
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/rust/benchmarks", nil))
 	s := w.Body.String()
-	if w.Code != 200 || strings.Count(s, `data-label="Median/s"`) != 50 || strings.Count(s, `data-label="Catch-up"`) != 28 {
+	if w.Code != 200 || strings.Count(s, `data-label="Median/s"`) != 66 || strings.Count(s, `data-label="Catch-up"`) != 44 {
 		t.Fatal("missing financial results")
 	}
-	for _, report := range []string{"financial", "groups", "cluster", "parallel", "pipeline"} {
+	for _, report := range []string{"financial", "groups", "cluster", "parallel", "pipeline", "io"} {
 		if !strings.Contains(s, `href="/static/rust-`+report+`.json"`) {
 			t.Fatal("missing report download", report)
 		}
 	}
-	for _, p := range slices.Concat(financialPanels(), groupPanels(), clusterPanels(), parallelPanels(), pipelinePanels()) {
+	for _, p := range slices.Concat(financialPanels(), groupPanels(), clusterPanels(), parallelPanels(), pipelinePanels(), ioPanels()) {
 		for _, row := range p.Rows {
 			if !strings.Contains(s, `data-label="Median/s">`+row.Median+`</td>`) || !strings.Contains(s, row.Range) || !strings.Contains(s, row.P99) {
 				t.Fatal(row.Label)
@@ -56,15 +60,21 @@ func verifySeries(t *testing.T, path string, rounds []int, cases int) {
 	}
 	parallel := path == "static/rust-parallel.json"
 	pipeline := path == "static/rust-pipeline.json"
-	cluster := pipeline || parallel || path == "static/rust-cluster.json"
+	ioSuite := path == "static/rust-io.json"
+	cluster := ioSuite || pipeline || parallel || path == "static/rust-cluster.json"
 	suite, powerSource := "cluster", "'AC Power'"
-	if pipeline {
+	if ioSuite {
+		suite, powerSource = "io", "'Battery Power'"
+	} else if pipeline {
 		suite, powerSource = "pipeline", "'Battery Power'"
 	} else if parallel {
 		suite, powerSource = "parallel", "'Battery Power'"
 	}
 	widths := map[string]int{"reuse": 1, "parallel-1": 1, "parallel-8": 8, "serial-32": 32, "parallel-32": 32}
 	for i, r := range reports {
+		if ioSuite && (r.Depth != 4 || !slices.Equal(r.Bursts, []int{128}) || len(r.MixedBursts) != 0) {
+			t.Fatal("unexpected I/O configuration")
+		}
 		if pipeline && (r.Depth != 4 || !slices.Equal(r.Bursts, []int{128}) || !slices.Equal(r.MixedBursts, []int{1, 15, 32, 80})) {
 			t.Fatal("unexpected pipeline configuration")
 		}
@@ -91,9 +101,31 @@ func verifySeries(t *testing.T, path string, rounds []int, cases int) {
 			}
 			samples := c.Count
 			exchanges := 0
-			if pipeline {
+			if pipeline || ioSuite {
 				warmup, ok := map[string]int{"warm": 256, "cold": 0}[c.Mode]
-				exchanges = map[string]int{"barrier-32": 128, "pipe-32": 128, "barrier-64": 64, "pipe-64": 64, "adaptive": 64, "mixed-32": 192, "mixed-adaptive": 160}[c.Name]
+				if ioSuite {
+					kind, size, _ := strings.Cut(c.Name, "-")
+					limit := map[string]int{"32": 32, "64": 64, "128": 128}[size]
+					depth, writes := 1, 16
+					switch kind {
+					case "barrier":
+					case "paced":
+						writes = 1
+					case "pipe":
+						depth = 4
+						if limit == 128 {
+							t.Fatal(name)
+						}
+					default:
+						t.Fatal(name)
+					}
+					if limit == 0 || c.Cap != limit || c.Depth != depth || c.RepairWrites != writes {
+						t.Fatal(name)
+					}
+					exchanges = 4096 / limit
+				} else {
+					exchanges = map[string]int{"barrier-32": 128, "pipe-32": 128, "barrier-64": 64, "pipe-64": 64, "adaptive": 64, "mixed-32": 192, "mixed-adaptive": 160}[c.Name]
+				}
 				if !ok || c.Count != 4096 || c.Width != 128 || c.Warmup != warmup || exchanges == 0 {
 					t.Fatal(name)
 				}
@@ -130,7 +162,7 @@ func verifySeries(t *testing.T, path string, rounds []int, cases int) {
 			seen[name] = true
 			for _, s := range c.Runs {
 				if cluster {
-					if pipeline && s.Exchanges != exchanges {
+					if (pipeline || ioSuite) && s.Exchanges != exchanges {
 						t.Fatal("unexpected exchange count", name)
 					}
 					if s.Repair <= 0 || s.Campaign <= 0 || len(s.Samples) != samples {

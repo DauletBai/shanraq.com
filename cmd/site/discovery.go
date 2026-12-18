@@ -17,12 +17,12 @@ type pageMetadata struct {
 
 var publicPages = map[string]*pageMetadata{
 	"home":           {"/", "Explore Shanraq Go for web applications and Shanraq Rust for financial infrastructure. Compare their goals, code examples and development status."},
-	"rust":           {"/rust", "Explore Shanraq Rust, a financial core for double-entry accounting, RTGS queues, parallel replication, pipelined consensus and adaptive batching."},
-	"rustdocs":       {"/rust/docs", "Explore the Shanraq Rust ledger, RTGS queues and durable writes. Learn how three voters handle pipelined consensus, adaptive batching and failover over mutual TLS."},
-	"rustbenchmarks": {"/rust/benchmarks", "Compare cold and warm Shanraq Rust benchmarks for group commit, three-voter replication, pipelined consensus and adaptive batching. Inspect raw samples."},
+	"rust":           {"/rust", "Explore Shanraq Rust, a financial core for double-entry accounting, RTGS queues, parallel replication, adaptive batching and grouped voter recovery."},
+	"rustdocs":       {"/rust/docs", "Explore the Shanraq Rust ledger, RTGS queues and durable writes. Learn how three voters handle pipelined consensus, shared storage and recovery over mutual TLS."},
+	"rustbenchmarks": {"/rust/benchmarks", "Compare cold and warm Shanraq Rust benchmarks for group commit, three-voter replication, paced delivery and grouped recovery. Inspect raw samples."},
 	"ruststudio":     {"/rust/studio", "Explore the planned Shanraq Studio integration for Rust. Try a recorded settlement or run the financial workspace locally with Cargo."},
 	"ruststore":      {"/rust/store", "Get the free MIT-licensed Shanraq Rust workspace, review the included financial modules and check availability of commercial extensions."},
-	"rustcli":        {"/rust/cli", "Run Shanraq Rust examples, test automatic failover with mutual TLS and measure parallel replication and pipelined consensus locally."},
+	"rustcli":        {"/rust/cli", "Run Shanraq Rust examples, test automatic failover with mutual TLS and measure consensus latency and grouped recovery locally."},
 	"settlement":     {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
 	"go":             {"/go", "Build APIs and server-rendered apps with Shanraq, a Go framework with typed routes, standard HTTP handlers, PostgreSQL, jobs and request metrics."},
 	"docs":           {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
@@ -123,7 +123,7 @@ func readerGuide() string {
 
 > Shanraq Go is an MIT-licensed web framework built on the standard library. The module is shanraq.com and the CLI is shnrq. Studio Desktop and Admin are separate commercial products.
 
-Shanraq Rust is a financial infrastructure prototype with payment reservations, RTGS priority queues, a double-entry ledger and optional local recovery for queued and held payments. Its settlement walkthrough uses recorded synthetic data. Rust financial benchmarks at /rust/benchmarks measure library operations, local recovery, group commit and three-voter replication over loopback with sequential and parallel delivery. The pipeline suite compares fixed and adaptive batches with synthetic payments on one host. The Go web benchmarks and Go CLI commands apply to Go only.
+Shanraq Rust is a financial infrastructure prototype with payment reservations, RTGS priority queues, a double-entry ledger and optional local recovery for queued and held payments. Its settlement walkthrough uses recorded synthetic data. Rust financial benchmarks at /rust/benchmarks measure library operations, local recovery, group commit and three-voter replication over loopback with sequential and parallel delivery. The pipeline suite compares fixed and adaptive batches with synthetic payments on one host. The I/O suite measures paced delivery on shared storage and times grouped recovery separately. The Go web benchmarks and Go CLI commands apply to Go only.
 
 ## Projects and documentation
 

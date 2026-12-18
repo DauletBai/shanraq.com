@@ -30,9 +30,10 @@ type financialSeries struct {
 	Power                                       []string
 	Revision                                    string `json:"source_sha256"`
 	Cases                                       []struct {
-		Name, Mode           string
-		Count, Warmup, Width int
-		Runs                 []financialRun
+		Name, Mode                       string
+		Count, Warmup, Width, Cap, Depth int
+		RepairWrites                     int `json:"repair_writes"`
+		Runs                             []financialRun
 	}
 }
 
@@ -123,6 +124,19 @@ var pipelinePanels = sync.OnceValue(func() []financialPanel {
 		{"adaptive", "Pipeline", "Adaptive"},
 		{"mixed-32", "Mixed arrivals", "Pipeline · limit 32"},
 		{"mixed-adaptive", "Mixed arrivals", "Pipeline · adaptive"},
+	})
+})
+
+var ioPanels = sync.OnceValue(func() []financialPanel {
+	return summarizeFinancial("static/rust-io.json", []financialCase{
+		{"barrier-32", "Wait per batch", "32 payments"},
+		{"pipe-32", "Pipeline", "32 payments"},
+		{"paced-32", "Paced", "32 payments"},
+		{"barrier-64", "Wait per batch", "64 payments"},
+		{"pipe-64", "Pipeline", "64 payments"},
+		{"paced-64", "Paced", "64 payments"},
+		{"barrier-128", "Wait per batch", "128 payments"},
+		{"paced-128", "Paced", "128 payments"},
 	})
 })
 

@@ -11,6 +11,7 @@
     <a href="#replication">Replica recovery</a>
     <a href="#parallel">Parallel replication</a>
     <a href="#pipeline">Pipelined consensus</a>
+    <a href="#io">Consensus I/O</a>
     <a href="#restart">Recovery and retries</a>
     <a href="#messages">Financial messages</a>
   </aside>
@@ -103,6 +104,24 @@ let results = leader.submit_ready(
       <p>If the leader loses its majority, it stops sending batches and drains pending replies. Later batches may already be on disk. Before retrying, elect a leader with a higher ballot and reconcile every original ID, including those in later batches.</p>
       <p><a href="/rust/cli#pipeline">Run the pipeline test</a> or <a href="/rust/benchmarks#pipeline">compare fixed and adaptive batches</a>.</p>
     </section>
+    <section id="io">
+      <h2>Consensus I/O</h2>
+      <p>When voters share a disk, a write on one journal can compete with a sync on another. Try pacing the <a href="#pipeline">pipeline</a>. The coordinator checks all ready commands first, sends one batch to the voters in parallel and processes their replies before sending another.</p>
+      <pre><code>let mut policy =
+    Pipeline::fixed(32)?.paced();
+let results = leader.submit_ready(
+    &amp;mut links,
+    &amp;mut policy,
+    &amp;commands,
+)?;</code></pre>
+      <p>Use <code>Pipeline::adaptive().paced()</code> to adjust batch size independently. Pacing changes the number of outstanding rounds. It keeps the same journal sync per batch and the same majority checks. The default allows up to four rounds.</p>
+      <h3>Recover a returning voter</h3>
+      <p>With a batch transport, the leader reads each missing slot from the source and sends up to 128 commands together to the returning voter. For voter 2, use this call independently of the pacing policy.</p>
+      <pre><code>let copied = leader
+    .catch_up_batched(&amp;mut links, 2)?;</code></pre>
+      <p>If a reply is lost, keep the voter out of the majority. Retry recovery to verify the saved prefix and copy only the missing suffix. The voter can rejoin after verification and a final majority check. If that check loses quorum, the writer steps down.</p>
+      <p><a href="/rust/cli#io">Run the comparison</a> or <a href="/rust/benchmarks#io">inspect latency and recovery times</a>.</p>
+    </section>
     <section id="restart">
       <h2>Recovery and retries</h2>
       <p>Keep a trusted checkpoint separately. A lost reply leaves the outcome unknown. Stop the writer after an I/O failure. Reopen with the same book, opening balances and checkpoint. Verify the journal before retrying the original IDs. A crash can leave a committed prefix of a group.</p>
@@ -129,6 +148,7 @@ let results = leader.submit_ready(
     <a href="#cluster">Cluster benchmark</a>
     <a href="#parallel">Parallel replication</a>
     <a href="#pipeline">Pipelined consensus</a>
+    <a href="#io">Consensus I/O</a>
     <a href="#test">Test the workspace</a>
     <a href="#measure">Run benchmarks</a>
   </aside>
@@ -190,6 +210,14 @@ python3 benchmarks/cluster.py <span>--pipeline</span> <span>--rounds</span> 5 &g
 python3 benchmarks/cluster.py <span>--pipeline</span> <span>--rounds</span> 5 &gt; pipeline-2.json</code></pre>
       <p>Combine both JSON arrays. Group by case and temperature and use all ten round rates. Compare fixed limits of 32 and 64 with their respective controls. Only the two mixed cases use arrivals of 1, 15, 32 and 80 commands per window.</p>
       <p>Read the <a href="/rust/docs#pipeline">ordering and retry rules</a> and inspect the <a href="/rust/benchmarks#pipeline">results and raw samples</a>.</p>
+    </section>
+    <section id="io"><h2>Consensus I/O</h2>
+      <p>Use the <a href="#cluster">three-voter setup</a> on one host. Keep power settings and storage unchanged across both series. The smoke test checks the setup before timing.</p>
+      <pre><code>python3 benchmarks/cluster.py <span>--io</span> <span>--smoke</span>
+python3 benchmarks/cluster.py <span>--io</span> <span>--rounds</span> 5 &gt; io-1.json
+python3 benchmarks/cluster.py <span>--io</span> <span>--rounds</span> 5 &gt; io-2.json</code></pre>
+      <p>Combine both arrays. Group by name and temperature. Compare ten rates at each matching batch limit. Check <code>p99_ns</code> for the slowest window of each round and <code>repair_ns</code> for the separate recovery of 16 missed commands.</p>
+      <p>Read about <a href="/rust/docs#io">pacing and recovery</a> or <a href="/rust/benchmarks#io">compare the published runs</a>.</p>
     </section>
     <section id="test"><h2>Test the workspace</h2>
       <pre><code>cargo test <span>--locked</span> <span>--offline</span> -p shanraq-recovery

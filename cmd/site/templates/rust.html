@@ -87,7 +87,7 @@
     <article>
       {{template "icon-realtime"}}
       <h3>Pipelined consensus</h3>
-      <p>Keep up to four batches in flight. A faster voter can start the next batch while another finishes the previous one. The coordinator applies results in submission order.</p>
+      <p>Keep up to four batches in flight, or send one at a time when voters share a disk. Voters still work in parallel. The coordinator applies results in order.</p>
     </article>
     <article>
       {{template "icon-jobs"}}
@@ -95,7 +95,7 @@
       <p>Send a single payment immediately. As more commands arrive together, the writer raises the batch limit. When demand falls, it reduces the limit on the next call.</p>
     </article>
   </div>
-  <p class="lede">Try <a href="/rust/docs#groups">group commit</a>, <a href="/rust/docs#failover">automatic failover</a> and <a href="/rust/docs#replication">voter recovery</a> on one machine. The <a href="/rust/cli#pipeline">local test</a> checks that a retry after recovery preserves the original posting.</p>
+  <p class="lede">Try <a href="/rust/docs#groups">group commit</a>, <a href="/rust/docs#failover">automatic failover</a> and <a href="/rust/docs#replication">voter recovery</a> on one machine. A returning voter can now <a href="/rust/docs#io">recover up to 128 commands per write</a>. Compare <a href="/rust/cli#pipeline">batch sizes</a> and <a href="/rust/cli#io">disk latency</a> locally.</p>
   <div class="section-head" id="roadmap"><h2>Development roadmap<em>.</em></h2></div>
   <div class="capabilities">
     <article>
