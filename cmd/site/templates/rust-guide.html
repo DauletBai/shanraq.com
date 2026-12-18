@@ -9,6 +9,7 @@
     <a href="#consensus">Distributed settlement</a>
     <a href="#failover">Automatic failover</a>
     <a href="#replication">Replica recovery</a>
+    <a href="#parallel">Parallel replication</a>
     <a href="#restart">Recovery and retries</a>
     <a href="#messages">Financial messages</a>
   </aside>
@@ -69,6 +70,18 @@ for result in results {
       <p>The leader pauses submissions, checks the majority and compares a digest of the shared commands. It copies only the missing suffix, verifies the full history and checks the original majority again. The count includes command retries and rejections. Recovery creates no new postings.</p>
       <p>Retry a lost connection with the original journal. A conflicting history, extra commands or a higher ballot requires investigation and a new election. Never erase the journal or create an empty replacement. <a href="/rust/cli#cluster">Test the recovery path</a> with synthetic payments.</p>
     </section>
+    <section id="parallel">
+      <h2>Parallel replication</h2>
+      <p>When several payments are ready, the coordinator can send them to three voters at once. Each voter writes the commands in order and syncs its journal once per batch. A batch holds 1 to 128 commands. Upgrade all participants before enabling batches.</p>
+      <pre><code>let mut links =
+    network.into_parallel()?;
+let results = leader.submit_batch(
+    &amp;mut links, &amp;commands,
+)?;</code></pre>
+      <p>With the <code>mtls</code> feature enabled, each voter has a dedicated worker. The coordinator waits for each active worker to reply or report a failure. It needs two valid votes to apply the commands. A slow voter can still delay the round.</p>
+      <p>Check every result. One payment can settle while another is queued or rejected. A crash can leave a partial batch. On <code>UnknownOutcome</code>, stop the writer, elect a new leader with a higher ballot and reconcile the original payment IDs before retrying.</p>
+      <p><a href="/rust/benchmarks#parallel">Compare delivery modes</a> at the same batch size or <a href="/rust/cli#parallel">run the experiment</a>.</p>
+    </section>
     <section id="restart">
       <h2>Recovery and retries</h2>
       <p>Keep a trusted checkpoint separately. A lost reply leaves the outcome unknown. Stop the writer after an I/O failure. Reopen with the same book, opening balances and checkpoint. Verify the journal before retrying the original IDs. A crash can leave a committed prefix of a group.</p>
@@ -93,6 +106,7 @@ for result in results {
     <a href="#quorum">Consensus drill</a>
     <a href="#automatic">Automatic failover</a>
     <a href="#cluster">Cluster benchmark</a>
+    <a href="#parallel">Parallel replication</a>
     <a href="#test">Test the workspace</a>
     <a href="#measure">Run benchmarks</a>
   </aside>
@@ -103,27 +117,27 @@ for result in results {
       <p>Install Git, Rust 1.89 or later and a C toolchain. Clone the <a href="https://github.com/DauletBai/shanraq-rust">MIT-licensed source</a> and fetch locked dependencies once.</p>
       <pre><code>git clone https://github.com/DauletBai/shanraq-rust.git
 cd shanraq-rust
-cargo fetch --locked</code></pre>
+cargo fetch <span>--locked</span></code></pre>
     </section>
     <section id="examples"><h2>Run examples</h2>
       <p>Start with two participants. Then run a three-bank day and compare the closing balances with the <a href="/examples/settlement#rtgs">recorded walkthrough</a>.</p>
-      <pre><code>cargo run --locked --offline -p shanraq-rtgs-demo
-cargo run --locked --offline -p shanraq-rtgs --example business_day</code></pre>
+      <pre><code>cargo run <span>--locked</span> <span>--offline</span> -p shanraq-rtgs-demo
+cargo run <span>--locked</span> <span>--offline</span> -p shanraq-rtgs <span>--example</span> business_day</code></pre>
     </section>
     <section id="messages"><h2>ISO 20022</h2>
       <p>Parse a fixture and inspect the status reports. Choose a fresh output path for every run. The second example compares confirmation and cancellation.</p>
-      <pre><code>cargo run --locked --offline -p shanraq-iso20022 --example exchange -- ./sample-reports
-cargo run --locked --offline -p shanraq-iso20022 --example lifecycle</code></pre>
+      <pre><code>cargo run <span>--locked</span> <span>--offline</span> -p shanraq-iso20022 <span>--example</span> exchange -- ./sample-reports
+cargo run <span>--locked</span> <span>--offline</span> -p shanraq-iso20022 <span>--example</span> lifecycle</code></pre>
     </section>
     <section id="recovery"><h2>Recovery drill</h2>
       <p>Use a new private directory on a local filesystem. This shell example for macOS and Linux leaves the files available for inspection.</p>
       <pre><code>work=$(mktemp -d)
-cargo run --locked --offline -p shanraq-recovery --example failover -- "$work"</code></pre>
+cargo run <span>--locked</span> <span>--offline</span> -p shanraq-recovery <span>--example</span> failover -- "$work"</code></pre>
       <p>Check that the recovered hold releases the waiting payment exactly once. Review the <a href="/rust/docs#restart">recovery procedure</a> before retrying an interrupted write.</p>
     </section>
     <section id="quorum"><h2>Consensus drill</h2>
       <p>Run three local voter processes with separate logs in a fresh directory. The example stops one voter, replaces the coordinator, then tests a partition and recovery.</p>
-      <pre><code>cargo run --locked --offline -p shanraq-recovery --example quorum -- "$(mktemp -d)"</code></pre>
+      <pre><code>cargo run <span>--locked</span> <span>--offline</span> -p shanraq-recovery <span>--example</span> quorum -- "$(mktemp -d)"</code></pre>
       <p>Check that the first payment keeps its original posting sequence and that the isolated voter cannot authorize the next payment. See <a href="/rust/docs#consensus">distributed settlement</a> for the assumptions.</p>
     </section>
     <section id="automatic"><h2>Automatic failover</h2>
@@ -134,20 +148,28 @@ cargo run --locked --offline -p shanraq-recovery --example failover -- "$work"</
     </section>
     <section id="cluster"><h2>Cluster benchmark</h2>
       <p>Use the <a href="#automatic">automatic failover prerequisites</a>. Run the short check first, then repeat the full series with the same power settings.</p>
-      <pre><code>python3 benchmarks/cluster.py --smoke
-python3 benchmarks/cluster.py --rounds 5 &gt; cluster-1.json
-python3 benchmarks/cluster.py --rounds 5 &gt; cluster-2.json</code></pre>
+      <pre><code>python3 benchmarks/cluster.py <span>--smoke</span>
+python3 benchmarks/cluster.py <span>--rounds</span> 5 &gt; cluster-1.json
+python3 benchmarks/cluster.py <span>--rounds</span> 5 &gt; cluster-2.json</code></pre>
       <p>Compare <a href="/rust/benchmarks#cluster">fresh and reused TLS connections</a>. Each case verifies receipts and tests <a href="/rust/docs#replication">replica recovery</a> on loopback. The dedicated connection mode occupies a serial listener. Keep the default one-frame mode for competing candidates.</p>
     </section>
+    <section id="parallel"><h2>Parallel replication</h2>
+      <p>Use the <a href="#cluster">cluster setup</a>. Start with a short correctness check, then collect two full series without other builds running.</p>
+      <pre><code>python3 benchmarks/cluster.py <span>--parallel</span> <span>--smoke</span>
+python3 benchmarks/cluster.py <span>--parallel</span> <span>--rounds</span> 5 &gt; parallel-1.json
+python3 benchmarks/cluster.py <span>--parallel</span> <span>--rounds</span> 5 &gt; parallel-2.json</code></pre>
+      <p>Each file contains one series. Combine the two arrays and group rounds by case and temperature. Compare sequential and parallel delivery at 1 or 32 payments per batch. The 8-payment case measures parallel delivery only.</p>
+      <p>Read the <a href="/rust/docs#parallel">batch recovery rules</a> and compare <a href="/rust/benchmarks#parallel">throughput and batch latency</a>.</p>
+    </section>
     <section id="test"><h2>Test the workspace</h2>
-      <pre><code>cargo test --locked --offline -p shanraq-recovery
-cargo test --locked --offline --workspace --all-features</code></pre>
+      <pre><code>cargo test <span>--locked</span> <span>--offline</span> -p shanraq-recovery
+cargo test <span>--locked</span> <span>--offline</span> <span>--workspace</span> <span>--all-features</span></code></pre>
     </section>
     <section id="measure"><h2>Run benchmarks</h2>
       <p>Use Python 3.9+ on macOS or Linux. The smoke test verifies correctness. Run two separate five-round series to reproduce the <a href="/rust/benchmarks#group-commit">group commit comparison</a>.</p>
-      <pre><code>python3 benchmarks/run.py --groups --smoke
-python3 benchmarks/run.py --groups --rounds 5 &gt; first.json
-python3 benchmarks/run.py --groups --rounds 5 &gt; repeat.json</code></pre>
+      <pre><code>python3 benchmarks/run.py <span>--groups</span> <span>--smoke</span>
+python3 benchmarks/run.py <span>--groups</span> <span>--rounds</span> 5 &gt; first.json
+python3 benchmarks/run.py <span>--groups</span> <span>--rounds</span> 5 &gt; repeat.json</code></pre>
       <p>Omit <code>--groups</code> for the <a href="/rust/benchmarks">financial benchmark suite</a>. Keep every round and compare identical workloads and power settings.</p>
     </section>
   </article>

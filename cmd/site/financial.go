@@ -27,9 +27,9 @@ type financialSeries struct {
 	Power                                []string
 	Revision                             string `json:"source_sha256"`
 	Cases                                []struct {
-		Name, Mode    string
-		Count, Warmup int
-		Runs          []financialRun
+		Name, Mode           string
+		Count, Warmup, Width int
+		Runs                 []financialRun
 	}
 }
 
@@ -98,6 +98,16 @@ var clusterPanels = sync.OnceValue(func() []financialPanel {
 	return summarizeFinancial("static/rust-cluster.json", []financialCase{
 		{"fresh", "Fresh TLS", "One exchange"},
 		{"reuse", "Reused TLS", "Up to 256 exchanges"},
+	})
+})
+
+var parallelPanels = sync.OnceValue(func() []financialPanel {
+	return summarizeFinancial("static/rust-parallel.json", []financialCase{
+		{"reuse", "Sequential", "1 payment"},
+		{"parallel-1", "Parallel", "1 payment"},
+		{"parallel-8", "Parallel", "8 payments"},
+		{"serial-32", "Sequential", "32 payments"},
+		{"parallel-32", "Parallel", "32 payments"},
 	})
 })
 

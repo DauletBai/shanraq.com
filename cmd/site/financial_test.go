@@ -13,6 +13,7 @@ func TestFinancialReport(t *testing.T) {
 	verifySeries(t, "static/rust-financial.json", []int{9, 5}, 14)
 	verifySeries(t, "static/rust-groups.json", []int{5, 5}, 8)
 	verifySeries(t, "static/rust-cluster.json", []int{5, 5}, 4)
+	verifySeries(t, "static/rust-parallel.json", []int{5, 5}, 10)
 	if groupPanels()[0].Rows[3].Median != "14,158" {
 		t.Fatal("warm group result disagrees with the published summary")
 	}
@@ -28,12 +29,17 @@ func TestFinancialReport(t *testing.T) {
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/rust/benchmarks", nil))
 	s := w.Body.String()
-	if w.Code != 200 || strings.Count(s, "<td data-label=\"Median/s\">") != 26 || !strings.Contains(s, `href="/static/rust-cluster.json"`) || strings.Count(s, `data-label="Catch-up"`) != 4 || !strings.Contains(s, `href="/static/rust-financial.json"`) || !strings.Contains(s, `href="/static/rust-groups.json"`) {
+	if w.Code != 200 || strings.Count(s, `data-label="Median/s"`) != 36 || strings.Count(s, `data-label="Catch-up"`) != 14 {
 		t.Fatal("missing financial results")
 	}
-	for _, p := range slices.Concat(financialPanels(), groupPanels(), clusterPanels()) {
+	for _, report := range []string{"financial", "groups", "cluster", "parallel"} {
+		if !strings.Contains(s, `href="/static/rust-`+report+`.json"`) {
+			t.Fatal("missing report download", report)
+		}
+	}
+	for _, p := range slices.Concat(financialPanels(), groupPanels(), clusterPanels(), parallelPanels()) {
 		for _, row := range p.Rows {
-			if !strings.Contains(s, row.Range) || !strings.Contains(s, row.P99) {
+			if !strings.Contains(s, `data-label="Median/s">`+row.Median+`</td>`) || !strings.Contains(s, row.Range) || !strings.Contains(s, row.P99) {
 				t.Fatal(row.Label)
 			}
 		}
@@ -47,12 +53,18 @@ func verifySeries(t *testing.T, path string, rounds []int, cases int) {
 	if err != nil || json.Unmarshal(raw, &reports) != nil || len(reports) != 2 {
 		t.Fatal("need two financial benchmark series")
 	}
-	cluster := path == "static/rust-cluster.json"
+	parallel := path == "static/rust-parallel.json"
+	cluster := parallel || path == "static/rust-cluster.json"
+	suite, powerSource := "cluster", "'AC Power'"
+	if parallel {
+		suite, powerSource = "parallel", "'Battery Power'"
+	}
+	widths := map[string]int{"reuse": 1, "parallel-1": 1, "parallel-8": 8, "serial-32": 32, "parallel-32": 32}
 	for i, r := range reports {
 		readings := r.Rounds + 1
 		if cluster {
 			readings = r.Rounds*cases + 1
-			if r.Suite != "cluster" || r.Gap != 16 || r.Voters != 3 {
+			if r.Suite != suite || r.Gap != 16 || r.Voters != 3 {
 				t.Fatal("invalid cluster setup")
 			}
 		}
@@ -60,7 +72,7 @@ func verifySeries(t *testing.T, path string, rounds []int, cases int) {
 			t.Fatal("unexpected series metadata")
 		}
 		for _, mode := range r.Power {
-			if !strings.Contains(mode, "'AC Power'") || !strings.HasSuffix(mode, "lowpowermode=0") {
+			if !strings.Contains(mode, powerSource) || !strings.HasSuffix(mode, "lowpowermode=0") {
 				t.Fatal("unexpected power profile")
 			}
 		}
@@ -70,9 +82,18 @@ func verifySeries(t *testing.T, path string, rounds []int, cases int) {
 			if seen[name] || c.Count < 100 || len(c.Runs) != r.Rounds || (c.Mode == "cold") != (c.Warmup == 0) {
 				t.Fatal(name)
 			}
+			samples := c.Count
 			if cluster {
 				warmup, ok := map[string]int{"warm": 32, "cold": 0}[c.Mode]
-				if !ok || c.Warmup != warmup || c.Count != 256 || (c.Name != "fresh" && c.Name != "reuse") {
+				if !ok || c.Warmup != warmup {
+					t.Fatal(name)
+				}
+				if parallel {
+					if c.Count != 1024 || c.Width <= 0 || widths[c.Name] != c.Width {
+						t.Fatal(name)
+					}
+					samples /= c.Width
+				} else if c.Count != 256 || (c.Name != "fresh" && c.Name != "reuse") {
 					t.Fatal(name)
 				}
 			}
@@ -90,7 +111,7 @@ func verifySeries(t *testing.T, path string, rounds []int, cases int) {
 			seen[name] = true
 			for _, s := range c.Runs {
 				if cluster {
-					if s.Repair <= 0 || s.Campaign <= 0 || len(s.Samples) != c.Count {
+					if s.Repair <= 0 || s.Campaign <= 0 || len(s.Samples) != samples {
 						t.Fatal(name)
 					}
 					sorted := slices.Sorted(slices.Values(s.Samples))
@@ -98,7 +119,7 @@ func verifySeries(t *testing.T, path string, rounds []int, cases int) {
 					for _, ns := range sorted {
 						sum += ns
 					}
-					if sorted[0] <= 0 || float64(sum) > s.Elapsed || float64(sorted[(95*c.Count-1)/100]) != s.P95 || float64(sorted[(99*c.Count-1)/100]) != s.P99 {
+					if sorted[0] <= 0 || float64(sum) > s.Elapsed || float64(sorted[(95*samples-1)/100]) != s.P95 || float64(sorted[(99*samples-1)/100]) != s.P99 {
 						t.Fatal("inconsistent raw timings", name)
 					}
 				}

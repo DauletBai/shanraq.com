@@ -4,7 +4,7 @@
       <h1 id="financial-title">Financial benchmarks<em>.</em></h1>
       <a class="more" href="/static/rust-financial.json" download>Download JSON {{template "arrow"}}</a>
     </div>
-    <p class="lede">Shanraq Rust · Compare cold and warm runs for local operations, <a href="#group-commit">durable group commit</a> and <a href="#cluster">three-voter replication</a>. All payments are synthetic.</p>
+    <p class="lede">Shanraq Rust · Compare cold and warm runs for local operations, <a href="#group-commit">durable group commit</a>, <a href="#cluster">three-voter replication</a> and <a href="#parallel">parallel replication</a>. All payments are synthetic.</p>
     <p>Apple M2 · 18 Dec 2026 · One writer · 14 rounds per scenario · 0 errors</p>
     {{template "financial-table" financialPanels}}
     <p>Each row measures a different operation. A retry returns an existing receipt. Only mirrored RTGS syncs each new payment to two files and a separate commit log.</p>
@@ -40,23 +40,38 @@
       <p>Each column reports the median across two five-round series, with the full range for throughput. Each round’s p99 is its third slowest payment. These tests measure one payment at a time on a single machine. Network latency between hosts and independent disk failures remain untested.</p>
       <p>Read the <a href="/rust/docs#replication">recovery rules</a>, <a href="/rust/cli#cluster">run the benchmark</a> or inspect the <a href="https://github.com/DauletBai/shanraq-rust/tree/ac0e3d2b834cdd2f5628bccf37a3974f1d6aeffa/benchmarks#three-voter-replication">tested source ↗</a>.</p>
     </details>
+    <div class="section-head" id="parallel">
+      <h2>Parallel replication<em>.</em></h2>
+      <a class="more" href="/static/rust-parallel.json" download>Download JSON {{template "arrow"}}</a>
+    </div>
+    <p>With 32 payments per batch, contacting all three voters at once raised warm median throughput from 3,486 to 5,419 payments/s (+55.5%). Each voter syncs its journal once per batch, and the benchmark checks all three replies.</p>
+    <p>Apple M2 · 18 Dec 2026 · Battery · Low Power Mode off · 10 rounds per case · 0 errors</p>
+    {{template "financial-table" parallelPanels}}
+    <p>Throughput counts payments. The p95 and p99 columns measure a ready batch from command creation through the last receipt check. They exclude the wait to fill a batch. With 32 payments per batch, p99 is the slowest of just 32 batches per round.</p>
+    <details><summary>How to reproduce parallel replication</summary>
+      <p>We ran the sequential controls again under the same conditions. One writer sends 1,024 synthetic USD 0.01 payments per round over reusable mutual TLS 1.3 connections. The coordinator and three voters share one Mac, its filesystem and loopback network. Results do not establish capacity across hosts.</p>
+      <p>Cold starts after election. Warm adds 32 untimed payments. OS caches stay intact. The table combines two five-round series and shows median throughput, the full range and the median of each round’s latency percentiles. Catch-up times cover a separate 16-command gap. Each round then checks a new majority and a duplicate retry.</p>
+      <p>Read the <a href="/rust/docs#parallel">batch rules</a>, <a href="/rust/cli#parallel">run the experiment</a> or inspect the <a href="https://github.com/DauletBai/shanraq-rust/tree/9393060fe1451bd1d8ee0d72697839cb95a3f72b/benchmarks#parallel-replication">tested source ↗</a>.</p>
+    </details>
 </section>
 {{end}}
 
 {{define "financial-table"}}
+    {{$parallel := eq .ID "parallel"}}
+    {{$network := or $parallel (eq .ID "cluster")}}
     <fieldset class="financial">
-      <legend>{{if or .Grouped (eq .ID "cluster")}}Payments per second{{else}}Operations per second{{end}}</legend>
+      <legend>{{if or .Grouped $network}}Payments per second{{else}}Operations per second{{end}}</legend>
       {{range $i, $panel := .Panels}}
       <input id="mode-{{$.ID}}-{{.Mode}}" type="radio" name="{{$.ID}}-mode" aria-controls="table-{{$.ID}}-{{.Mode}}" {{if eq $i 0}}checked{{end}}>
       <label for="mode-{{$.ID}}-{{.Mode}}">{{.Mode}}</label>
       {{end}}
       {{range .Panels}}
       <table id="table-{{$.ID}}-{{.Mode}}" aria-label="{{.Mode}} {{$.ID}} benchmarks">
-        <thead><tr><th scope="col">{{if eq $.ID "cluster"}}Connection{{else if $.Grouped}}Burst size{{else}}Operation{{end}}</th><th scope="col">Median/s</th><th scope="col">Min – max/s</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">{{if eq $.ID "cluster"}}Catch-up{{else}}Peak MiB{{end}}</th></tr></thead>
+        <thead><tr><th scope="col">{{if $parallel}}Delivery{{else if eq $.ID "cluster"}}Connection{{else if $.Grouped}}Burst size{{else}}Operation{{end}}</th><th scope="col">Median/s</th><th scope="col">Min – max/s</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">{{if $network}}Catch-up{{else}}Peak MiB{{end}}</th></tr></thead>
         <tbody>
         {{range .Rows}}<tr>
           <th scope="row">{{.Label}}<small>{{.Unit}}</small></th>
-          <td data-label="Median/s">{{.Median}}</td><td data-label="Min – max/s">{{.Range}}</td><td data-label="p95">{{.P95}}</td><td data-label="p99">{{.P99}}</td>{{if eq $.ID "cluster"}}<td data-label="Catch-up">{{.Repair}}</td>{{else}}<td data-label="Peak MiB">{{.Peak}}</td>{{end}}
+          <td data-label="Median/s">{{.Median}}</td><td data-label="Min – max/s">{{.Range}}</td><td data-label="p95">{{.P95}}</td><td data-label="p99">{{.P99}}</td>{{if $network}}<td data-label="Catch-up">{{.Repair}}</td>{{else}}<td data-label="Peak MiB">{{.Peak}}</td>{{end}}
         </tr>{{end}}
         </tbody>
       </table>

@@ -1190,6 +1190,8 @@ article pre {
   margin-top: 16px
 }
 
+.rust-commands pre span { white-space: nowrap }
+
 .rust-commands pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere
