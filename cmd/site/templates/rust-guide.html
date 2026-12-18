@@ -151,12 +151,14 @@ let results = leader.submit_ready(
       <p>Suppose a client sends a JSON transfer and loses the response. It can retry with the same payment ID and details in a pacs.009 message. The operator must be authorized for the same accounts. Both formats share one posting.</p>
       <p>The first accepted XML request binds the message ID and payment details. A conflicting retry is rejected. An observer can read the original posting and balances with <code>GET /v1/receipts/1</code>. Receipt numbers start at one in each book.</p>
       <p>By default the sandbox keeps payments in memory. In <a href="/rust/cli#engine">replicated mode</a>, three local journals preserve the postings and XML references. If the quorum response is lost, reopen the same book before retrying. An unfunded payment is rejected immediately.</p>
-      <p>The writer samples the queue once per drain. It takes up to 16 ready jobs by default or 48 with keep-alive, without waiting for a group to fill. Two persistent workers handle one local journal each. The writer handles the third and collects both replies before starting another group. It checks funds in order and writes eligible groups to three journals in parallel. A read ends the group. If the group includes a retry or a failed check, the writer processes requests individually in order.</p>
+      <p>The single-use writer takes up to 16 ready jobs. With keep-alive, the grouped local writer can collect 64 payments by default or 128 when enabled. It uses the size of the previous group and the backlog before replies to estimate demand. A group of 82 with 46 jobs waiting can set a target of 128. The estimate expires after 2 ms.</p>
+      <p>An isolated payment without a recent burst starts immediately. The collection deadline is 2 ms for targets up to 64 and 4 ms above that. New arrivals never extend the deadline. A larger window can save a second disk sync, but the end of a burst can wait longer. <a href="/rust/benchmarks#writer">Compare the two policies</a>.</p>
+      <p>Two persistent workers handle one local journal each. The writer handles the third and collects both replies before starting another group. It checks funds in order and writes eligible groups to three journals in parallel. A read ends the group. If the group includes a retry or a failed check, the writer processes requests individually in order.</p>
       <p>Each payment has its own outcome. A stop during a write can leave a prefix of a group on disk. Recover the same book before retrying uncertain IDs. <a href="/rust/benchmarks#commit">Compare both commit modes</a>.</p>
     </section>
     <section id="cross">
       <h2>HTTP comparison</h2>
-      <p>The sandbox defaults to Shanraq Hyper. Set <code>SHANRAQ_HTTP_ENGINE=native</code> to try the experimental HTTP/1.1 transport on loopback. Add <code>SHANRAQ_HTTP_KEEP_ALIVE=1</code> to either transport for up to 64 simultaneous sockets. The <a href="/rust/benchmarks#cross">comparison</a> also runs Hyper directly, Axum, Laravel Rust and Actix Web. Each adapter serves the same generated JSON and calls the same payment handler.</p>
+      <p>The sandbox defaults to Shanraq Hyper. Set <code>SHANRAQ_HTTP_ENGINE=native</code> to try the experimental HTTP/1.1 transport on loopback. Add <code>SHANRAQ_HTTP_KEEP_ALIVE=1</code> to either transport for up to 64 simultaneous sockets. To test larger groups, also set <code>SHANRAQ_HTTP_MAX_SESSIONS=128</code>. Without keep-alive, that setting prevents startup. The <a href="/rust/benchmarks#cross">comparison</a> also runs Hyper directly, Axum, Laravel Rust and Actix Web. Each adapter serves the same generated JSON and calls the same payment handler.</p>
       <p>After serialization, Native passes the response header and the original payload to the socket together. If the socket accepts only part of the response, Native resumes from the next byte. Serialization, request parsing and kernel I/O can still allocate or copy data. <a href="/rust/benchmarks#native-delivery">Compare Native builds</a>.</p>
       <p>Use JSON to study request handling. Choose Payments to include bearer authentication, account limits, audit records and writes to three local journals. Only the benchmark process serves generated receipts without authentication. The payment sandbox still requires a reader token.</p>
       <p><a href="/rust/cli#cross">Run the comparison locally</a> and inspect every round before drawing conclusions from small differences.</p>
@@ -248,11 +250,12 @@ python3 benchmarks/engine.py \
 rustup toolchain install 1.99.0 --profile minimal
 export RUSTUP_TOOLCHAIN=1.99.0
 cargo fetch --locked
-python3 run.py --sessions <span>--smoke</span>
-python3 run.py --sessions &gt; first.json
-python3 run.py --sessions --reverse &gt; repeat.json
+python3 run.py --sessions --burst <span>--smoke</span>
+python3 run.py --sessions --burst &gt; first.json
+python3 run.py --sessions --burst --reverse &gt; repeat.json
 python3 compare.py --local first.json repeat.json</code></pre>
-      <p>To compare the last two Native builds, follow the <a href="https://github.com/DauletBai/shanraq-rust/blob/13d3be1267e28b8afee941a6b7a529e5be77a6b8/benchmarks/results/xxxiv/verification.md">paired test instructions</a>. Keep these rounds separate from the six-adapter comparison.</p>
+      <p>For the <a href="/rust/benchmarks#writer">journal latency study</a>, use the <a href="https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxviii">paired study instructions</a> in a fresh shell with Rust 1.97.0. Check the archived table from the repository root with <code>python3 -B benchmarks/results/xxxviii/review.py</code>. The temporary builds raise the posting limit and socket deadline for both versions.</p>
+      <p>To compare the archived XXXIII and XXXIV Native builds, follow the <a href="https://github.com/DauletBai/shanraq-rust/blob/13d3be1267e28b8afee941a6b7a529e5be77a6b8/benchmarks/results/xxxiv/verification.md">paired test instructions</a>. Keep these rounds separate from the six-adapter comparison.</p>
       <p>The published series used battery power with Low Power Mode off. On macOS, <code>--local</code> permits a matched pair on battery. For a mains-only comparison, add <code>--require-ac</code> to each timed command and omit <code>--local</code>. Compare both series with the <a href="/rust/benchmarks#cross">published results</a>. Keep smoke tests separate from timed runs.</p>
     </section>
     <section id="distributed">

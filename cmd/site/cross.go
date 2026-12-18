@@ -33,7 +33,36 @@ type crossPanel struct {
 	Rows                      []crossRow
 }
 
+type crossScore struct {
+	Name   string
+	Counts [6]int
+}
+
+// Each panel is one workload, connection policy and start mode.
+// A tie credits every matching adapter. Never sum heterogeneous metrics.
+var crossScores = sync.OnceValue(func() []crossScore {
+	scores := make(map[string][6]int)
+	for _, panel := range crossPanels() {
+		for _, r := range panel.Rows {
+			counts := scores[r.Name]
+			for i, first := range r.Best {
+				if first {
+					counts[i]++
+				}
+			}
+			scores[r.Name] = counts
+		}
+	}
+	var rows []crossScore
+	for _, name := range slices.Sorted(maps.Keys(scores)) {
+		rows = append(rows, crossScore{name, scores[name]})
+	}
+	return rows
+})
+
 type crossRow struct {
+	values                                                   [6]float64
+	Best                                                     [6]bool
 	Name, Version, Rate, Range, P50, P95, P99, Peak, Startup string
 	median                                                   float64
 }
@@ -86,7 +115,7 @@ var crossPanels = sync.OnceValue(func() []crossPanel {
 		for _, session := range []struct {
 			clients    int
 			connection string
-		}{{64, "keep"}, {16, "keep"}, {1, "keep"}, {16, "close"}} {
+		}{{128, "keep"}, {64, "keep"}, {16, "keep"}, {1, "keep"}, {16, "close"}} {
 			for _, mode := range []string{"warm", "cold"} {
 				panel := crossPanel{Profile: profile, Mode: mode, Clients: session.clients, Connection: session.connection}
 				for _, c := range s.Cases {
@@ -112,7 +141,22 @@ var crossPanels = sync.OnceValue(func() []crossPanel {
 						P50:   latencyText(midpoint(p50)), P95: latencyText(midpoint(p95)), P99: latencyText(midpoint(p99)),
 						Peak: fmt.Sprintf("%.1f", midpoint(peak)/(1<<20)), Startup: latencyText(midpoint(start)),
 						median: midpoint(rates),
+						values: [6]float64{midpoint(rates), midpoint(p50), midpoint(p95), midpoint(p99), midpoint(peak), midpoint(start)},
 					})
+				}
+				// Compare unrounded medians. Rate is the only higher-is-better metric.
+				for col := range panel.Rows[0].values {
+					best := panel.Rows[0].values[col]
+					for _, r := range panel.Rows[1:] {
+						if col == 0 {
+							best = max(best, r.values[col])
+						} else {
+							best = min(best, r.values[col])
+						}
+					}
+					for i := range panel.Rows {
+						panel.Rows[i].Best[col] = panel.Rows[i].values[col] == best
+					}
 				}
 				slices.SortFunc(panel.Rows, func(a, b crossRow) int {
 					if a.median > b.median {
@@ -152,7 +196,11 @@ type deliveryRow struct {
 }
 
 func readDeliveryReport() deliveryReport {
-	data, err := publicFiles.ReadFile("static/rust-delivery.json")
+	return readPair("static/rust-delivery.json")
+}
+
+func readPair(path string) deliveryReport {
+	data, err := publicFiles.ReadFile(path)
 	if err != nil {
 		panic(err)
 	}
@@ -163,9 +211,13 @@ func readDeliveryReport() deliveryReport {
 	return report
 }
 
-var deliveryRows = sync.OnceValue(func() []deliveryRow {
+var deliveryRows = sync.OnceValue(func() []deliveryRow { return pairedRows(readDeliveryReport()) })
+var hyperHistory = sync.OnceValue(func() []deliveryRow { return pairedRows(readPair("static/rust-hyper-history.json")) })
+var writerRows = sync.OnceValue(func() []deliveryRow { return pairedRows(readPair("static/rust-writer.json")) })
+
+func pairedRows(report deliveryReport) []deliveryRow {
 	var rows []deliveryRow
-	for _, c := range readDeliveryReport().Cases {
+	for _, c := range report.Cases {
 		start := "cold"
 		if c.Warmup != 0 {
 			start = "warm"
@@ -194,4 +246,4 @@ var deliveryRows = sync.OnceValue(func() []deliveryRow {
 		rows = append(rows, r)
 	}
 	return rows
-})
+}

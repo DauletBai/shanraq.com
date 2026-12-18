@@ -4,8 +4,32 @@
       <h1 id="financial-title">Financial benchmarks<em>.</em></h1>
 
     </div>
-    <p class="lede">Shanraq Rust · Compare <a href="#cross">HTTP adapters</a>, the <a href="#core">financial core</a>, the <a href="#commit">HTTP payment engine</a>, local operations, <a href="#group-commit">durable group commit</a>, <a href="#cluster">three-voter replication</a>, <a href="#parallel">parallel replication</a>, <a href="#pipeline">pipelined consensus</a> and <a href="#io">consensus I/O</a>. Compare <a href="#quorum">quorum latency</a>, <a href="#distributed">three-process payments</a> and <a href="#http-restart">HTTP restart times</a>. All payments are synthetic.</p>
+    <p class="lede">Shanraq Rust · Compare <a href="#writer">payment writers</a>, <a href="#cross">HTTP adapters</a>, the <a href="#core">financial core</a>, the <a href="#commit">HTTP payment engine</a>, local operations, <a href="#group-commit">durable group commit</a>, <a href="#cluster">three-voter replication</a>, <a href="#parallel">parallel replication</a>, <a href="#pipeline">pipelined consensus</a> and <a href="#io">consensus I/O</a>. Compare <a href="#quorum">quorum latency</a>, <a href="#distributed">three-process payments</a> and <a href="#http-restart">HTTP restart times</a>. All payments are synthetic.</p>
     {{template "rust-cross" .}}
+    <div class="section-head" id="writer">
+      <h2>Payment journal latency<em>.</em></h2>
+      <a class="more" href="/static/rust-writer.json" download>Download paired data {{template "arrow"}}</a>
+    </div>
+    <p>With 128 warm connections, both Shanraq transports processed more payments per second and reduced p99 latency. Shanraq Hyper processed fewer payments per second in the short cold test at the same concurrency. Shanraq Hyper remains the default. Shanraq Native is experimental.</p>
+    <p><strong>Apple M2 · Battery power · Low Power Mode off</strong><br>18 Dec 2026 · Rust 1.97.0 · Four rounds per row · Three journals on one disk</p>
+    <div class="financial delivery">
+      <table aria-label="Payment throughput and p99 latency by transport, client count and start">
+        <thead><tr><th scope="col">Transport · clients · start</th><th scope="col">XXXVII/s</th><th scope="col">XXXVIII/s</th><th scope="col">Change</th><th scope="col">Old p99</th><th scope="col">New p99</th><th scope="col">Wins</th></tr></thead>
+        <tbody>{{range writerRows}}<tr>
+          <th scope="row">Shanraq {{.Workload}}</th>
+          <td data-label="XXXVII/s">{{.Before}}</td><td data-label="XXXVIII/s">{{.After}}</td>
+          <td data-label="Change">{{.Change}}</td><td data-label="Old p99">{{.OldTail}}</td><td data-label="New p99">{{.NewTail}}</td><td data-label="Wins">{{.Wins}}/4</td>
+        </tr>{{end}}</tbody>
+      </table>
+    </div>
+    <p>Each row compares median payments per second and median round p99. Wins count rounds in which XXXVIII completed the same work faster. A round’s p99 is the time within which 99% of its payments finished.</p>
+    <p><strong>Repeated full books.</strong> Shanraq Hyper processed 1,507,328 payments in 23 fresh books with 128 clients. Throughput was 12,179/s during 123.76 seconds of requests and 11,620/s including rotations. Median book p99 was 15.51 ms. No full one-second interval aligned to a book’s start reached 15,000/s.</p>
+    <details><summary>What changed and how to reproduce it</summary>
+      <p>XXXVIII reserves space for votes before writing. It allows up to 4 ms to collect groups targeting more than 64 payments. Smaller groups keep the previous 2 ms window. Both builds use the same client, authorization, audit, accounting and disk synchronization.</p>
+      <p>Cold runs include connection setup and 8,192 payments. Warm runs time 64,512 payments after 1,024 untimed transfers. The 64 paired runs rotate the order of both builds and transports. Each loopback connection has one request in flight. Test builds allow 65,536 payments per book and 90 seconds per socket.</p>
+      <p>After stopping the process, we checked all three journal chains and verified every receipt after restart. Recovery is outside timing. The rotation uses fresh processes and books, with gaps between them. These tests exclude network replication and power failures.</p>
+      <p>Explore <a href="https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxv">short bursts</a>, <a href="https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxvi">full books</a>, <a href="https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxvii">queue adaptation</a> and the <a href="https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxviii">paired timings, ranges and reproduction steps</a>.</p>
+    </details>
     <div class="section-head" id="core"><h2>Financial core<em>.</em></h2><a class="more" href="/static/rust-financial.json" download>Download JSON {{template "arrow"}}</a></div>
     <p>Apple M2 · 18 Dec 2026 · One writer · 14 rounds per scenario · 0 errors</p>
     {{template "financial-table" financialPanels}}

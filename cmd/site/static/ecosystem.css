@@ -189,6 +189,7 @@
 .rust-product .actions { justify-content: start; margin-bottom: 48px }
 #benchmarks p { line-height: 1.6; margin: 16px 0; color: var(--ink-soft); max-width: 80ch }
 #benchmarks .section-head[id] { margin-top: 48px }
+#benchmarks p > strong { text-wrap: balance }
 #benchmarks summary { cursor: pointer; font-weight: 600 }
 #benchmarks details a { color: var(--accent); text-decoration: underline }
 .financial {
@@ -200,6 +201,7 @@
   border-radius: 18px;
   box-shadow: 0 12px 26px -22px rgb(35 35 35 / 25%)
 }
+.cross td strong { color: var(--accent); text-decoration: underline; text-underline-offset: 3px }
 .financial legend { font-size: .92rem; font-weight: 600; padding: 0 6px }
 .financial input { position: absolute; width: 1px; height: 1px; opacity: 0 }
 .financial label {
@@ -244,10 +246,12 @@
 #cross-cold:checked ~ table[data-mode="warm"],
 #cross-1:checked ~ table:not([data-clients="1"][data-connection="keep"]),
 #cross-16:checked ~ table:not([data-clients="16"][data-connection="keep"]),
+#cross-128:checked ~ table:not([data-clients="128"][data-connection="keep"]),
 #cross-64:checked ~ table:not([data-clients="64"][data-connection="keep"]),
 #cross-close:checked ~ table:not([data-connection="close"]) { display: none }
 @media (max-width: 880px) {
   .cross-break { display: block; height: 8px }
   .cross label { width: calc(50% - 4px); padding: 10px 4px }
+  .cross #cross-close + label { width: 100% }
   .cross td:last-child { grid-column: span 2 }
 }

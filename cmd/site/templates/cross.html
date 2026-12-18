@@ -3,7 +3,7 @@
       <h2>Rust HTTP comparison<em>.</em></h2>
       <a class="more" href="/static/rust-cross.json" download>Download JSON {{template "arrow"}}</a>
     </div>
-    <p>Compare six HTTP adapters on generated JSON receipts or synthetic payments. Every payment uses the same authorization checks, accounting rules, audit and three local journals.</p>
+    <p>Compare six HTTP adapters on generated JSON receipts or synthetic payments. Direct Hyper matches three routes by hand. Shanraq Hyper uses the Shanraq router on the same Hyper library. Every payment uses the same authorization checks, accounting rules, audit and three local journals.</p>
     <p><strong>Apple M2 · Battery power · Low Power Mode off</strong><br>18 Dec 2026 · Rust 1.99.0 · 12 rounds per case · 0 errors · <a href="#native-delivery">Compare Native builds</a></p>
     <fieldset class="financial cross">
       <legend>Requests per second</legend>
@@ -13,33 +13,61 @@
       <input id="cross-warm" type="radio" name="phase" checked><label for="cross-warm">Warm</label>
       <input id="cross-cold" type="radio" name="phase"><label for="cross-cold">Cold</label>
       <span class="cross-break"></span>
+      <input id="cross-128" type="radio" name="clients"><label for="cross-128">128 clients</label>
       <input id="cross-64" type="radio" name="clients" checked><label for="cross-64">64 clients</label>
       <input id="cross-16" type="radio" name="clients"><label for="cross-16">16 clients</label>
       <input id="cross-1" type="radio" name="clients"><label for="cross-1">1 client</label>
       <input id="cross-close" type="radio" name="clients"><label for="cross-close">16 · new TCP</label>
-      <small>Clients reuse connections unless you select “16 · new TCP”.</small>
+      <small>Clients reuse connections unless you select “16 · new TCP”. Underlined values mark the highest rate and the lowest latency, memory and startup medians before rounding.</small>
       {{range crossPanels}}
       <table data-profile="{{.Profile}}" data-mode="{{.Mode}}" data-clients="{{.Clients}}" data-connection="{{.Connection}}" aria-label="{{.Profile}} · {{.Mode}} · {{.Clients}} clients · {{.Connection}}">
         <thead><tr><th scope="col">Adapter</th><th scope="col">Median/s</th><th scope="col">Min – max/s</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">Peak MiB</th><th scope="col">Startup</th></tr></thead>
         <tbody>{{range .Rows}}<tr>
           <th scope="row">{{.Name}}<small>{{.Version}}</small></th>
-          <td data-label="Rate/s">{{.Rate}}</td><td data-label="Min – max/s">{{.Range}}</td><td data-label="p50">{{.P50}}</td><td data-label="p95">{{.P95}}</td><td data-label="p99">{{.P99}}</td><td data-label="Peak MiB">{{.Peak}}</td><td data-label="Startup">{{.Startup}}</td>
+          <td data-label="Rate/s">{{if index .Best 0}}<strong title="Best median">{{.Rate}}</strong>{{else}}{{.Rate}}{{end}}</td><td data-label="Min – max/s">{{.Range}}</td><td data-label="p50">{{if index .Best 1}}<strong title="Best median">{{.P50}}</strong>{{else}}{{.P50}}{{end}}</td><td data-label="p95">{{if index .Best 2}}<strong title="Best median">{{.P95}}</strong>{{else}}{{.P95}}{{end}}</td><td data-label="p99">{{if index .Best 3}}<strong title="Best median">{{.P99}}</strong>{{else}}{{.P99}}{{end}}</td><td data-label="Peak MiB">{{if index .Best 4}}<strong title="Best median">{{.Peak}}</strong>{{else}}{{.Peak}}{{end}}</td><td data-label="Startup">{{if index .Best 5}}<strong title="Best median">{{.Startup}}</strong>{{else}}{{.Startup}}{{end}}</td>
         </tr>{{end}}</tbody>
       </table>
       {{end}}
     </fieldset>
+    <details><summary>First places by metric across 20 scenarios</summary>
+      <p>Each column counts how often an adapter led on that metric. All 20 scenarios have equal weight. Exact ties count for each leader. Small leads can reverse on another run.</p>
+      <div class="financial delivery">
+        <table aria-label="First places by metric">
+          <thead><tr><th scope="col">Adapter</th><th scope="col">Rate</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">Peak RSS</th><th scope="col">Startup</th></tr></thead>
+          <tbody>{{range crossScores}}<tr>
+            <th scope="row">{{.Name}}</th>
+            <td data-label="Rate">{{index .Counts 0}}</td><td data-label="p50">{{index .Counts 1}}</td><td data-label="p95">{{index .Counts 2}}</td><td data-label="p99">{{index .Counts 3}}</td><td data-label="Peak RSS">{{index .Counts 4}}</td><td data-label="Startup">{{index .Counts 5}}</td>
+          </tr>{{end}}</tbody>
+        </table>
+      </div>
+    </details>
+    <p>With 128 warm connections, Shanraq Native led on JSON throughput and Axum led on payment throughput. Direct Hyper had the lowest payment p99 in that case. The ranges overlap. <a href="https://github.com/DauletBai/shanraq-rust/blob/a7e1df21d5069f40dbea009d511391a41532efb8/benchmarks/results/xxxix/leaders.md">Leaders by metric and direct Hyper history ↗</a></p>
+    <details id="hyper-history"><summary>How did direct Hyper change across 16 matching scenarios?</summary>
+      <p>Both studies used Hyper 1.13.1 and Rust 1.99.0. The shared payment writer changed between XXXIV and XXXIX. The tests ran at different times, so these differences cannot be attributed to Hyper alone. The earlier study did not test 128 clients.</p>
+      <div class="financial delivery">
+        <table aria-label="Direct Hyper medians across two studies">
+          <thead><tr><th scope="col">Case · clients · start</th><th scope="col">XXXIV/s</th><th scope="col">XXXIX/s</th><th scope="col">Change</th><th scope="col">Old p99</th><th scope="col">New p99</th></tr></thead>
+          <tbody>{{range hyperHistory}}<tr>
+            <th scope="row">{{.Workload}}</th>
+            <td data-label="XXXIV/s">{{.Before}}</td><td data-label="XXXIX/s">{{.After}}</td><td data-label="Change">{{.Change}}</td>
+            <td data-label="Old p99">{{.OldTail}}</td><td data-label="New p99">{{.NewTail}}</td>
+          </tr>{{end}}</tbody>
+        </table>
+      </div>
+      <p>Each column uses all 12 rounds. <a href="/static/rust-hyper-history.json" download>Download Hyper timings</a></p>
+    </details>
     <details><summary>Test conditions and limitations</summary>
-      <p>One Mac, one HTTP worker per server, HTTP/1.1 over loopback. No TLS, proxy or access logging. Cold starts without HTTP warmup. Warm adds 64 untimed requests. Neither resets OS caches. Clients send one request at a time. The new TCP control opens one connection per request.</p>
-      <p>Two six-round series mirror the adapter order. All 1,152 runs count. Each adapter takes each position twice. At 1, 16 and 64 clients, a round times 1,024, 512 and 4,096 JSON requests or 128, 128 and 256 payments, respectively. Latency includes connecting when needed and ends after the last body byte. Each column shows the median of the round values, except the full throughput range. Startup ends when the server announces its address. Peak memory is whole-process RSS including startup.</p>
+      <p>One Mac, one HTTP worker per server, HTTP/1.1 over loopback. No TLS, proxy or access logging. Cold starts without HTTP warmup. Warm adds 64 untimed requests, or 128 at 128 clients. Neither resets OS caches. Clients send one request at a time. The new TCP control opens one connection per request.</p>
+      <p>Two six-round series mirror the adapter order. All 1,440 runs count. Each adapter takes each position twice. For 1, 16, 64 and 128 clients, each round times 1,024, 512, 4,096 and 4,096 JSON requests or 128, 128, 256 and 896 payments, respectively. Latency includes connecting when needed and ends after the last body byte. Each column shows the median of the round values, except the full throughput range. Startup ends when the server announces its address. Peak memory is whole-process RSS including startup.</p>
       <p>Shanraq Native uses its experimental HTTP/1.1 transport. Shanraq Hyper uses the default router on Hyper. The direct Hyper control matches three paths. Laravel Rust runs its application router without optional global middleware. Actix Web converts HTTP types for the shared handler. The comparison covers these routes on one machine.</p>
-      <p>All six passed the same response, authentication, rejection and duplicate checks. After each payment run we verified recovery and receipts outside timing. The writer drains up to 48 ready jobs, including in the new TCP control. The three journals share one disk.</p>
-      <p><a href="/rust/cli#cross">Reproduce the comparison</a> · <a href="https://github.com/DauletBai/shanraq-rust/tree/5b50cf67c1dc4fc3bcd3792127c6a5ba253d8d72/benchmarks/cross">Source code</a> · <a href="https://github.com/DauletBai/shanraq-rust/tree/13d3be1267e28b8afee941a6b7a529e5be77a6b8/benchmarks/results">All reports, stages XXIX–XXXIV</a></p>
+      <p>All six passed the same response, authentication, rejection and duplicate checks. After each payment run we verified recovery and receipts outside timing. All six use the same grouped local writer with a capacity of 64 jobs, or 128 for the 128-client test. Each case uses the same collection rules across all adapters. The three journals share one disk.</p>
+      <p><a href="/rust/cli#cross">Reproduce the comparison</a> · <a href="https://github.com/DauletBai/shanraq-rust/tree/a7e1df21d5069f40dbea009d511391a41532efb8/benchmarks/cross">Source code</a> · <a href="https://github.com/DauletBai/shanraq-rust/tree/a7e1df21d5069f40dbea009d511391a41532efb8/benchmarks/results">All benchmark reports</a></p>
     </details>
     <div class="section-head" id="native-delivery">
       <h2>Native response delivery<em>.</em></h2>
       <a class="more" href="/static/rust-delivery.json" download>Download paired data {{template "arrow"}}</a>
     </div>
-    <p>Compare the previous Native transport (XXXIII) with the updated build (XXXIV). Both use the same client, payment service and three local journals. Apple M2 · Battery power · Low Power Mode off.</p>
+    <p>This archived comparison covers Native builds XXXIII and XXXIV. Both use the same client, payment service and three local journals. Apple M2 · Battery power · Low Power Mode off.</p>
     <div class="financial delivery">
       <table aria-label="Native throughput and p99 across 24 paired rounds">
         <thead><tr><th scope="col">Workload · clients · start</th><th scope="col">XXXIII/s</th><th scope="col">XXXIV/s</th><th scope="col">Change</th><th scope="col">Old p99</th><th scope="col">New p99</th><th scope="col">Wins</th></tr></thead>
