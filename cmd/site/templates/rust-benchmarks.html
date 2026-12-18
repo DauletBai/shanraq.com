@@ -2,9 +2,11 @@
 <section class="wrap features" id="benchmarks" aria-labelledby="financial-title">
     <div class="section-head">
       <h1 id="financial-title">Financial benchmarks<em>.</em></h1>
-      <a class="more" href="/static/rust-financial.json" download>Download JSON {{template "arrow"}}</a>
+
     </div>
-    <p class="lede">Shanraq Rust · Compare cold and warm runs for local operations, <a href="#group-commit">durable group commit</a>, <a href="#cluster">three-voter replication</a>, <a href="#parallel">parallel replication</a>, <a href="#pipeline">pipelined consensus</a> and <a href="#io">consensus I/O</a>. All payments are synthetic.</p>
+    <p class="lede">Shanraq Rust · Compare <a href="#cross">HTTP adapters</a>, the <a href="#core">financial core</a>, the <a href="#commit">HTTP payment engine</a>, local operations, <a href="#group-commit">durable group commit</a>, <a href="#cluster">three-voter replication</a>, <a href="#parallel">parallel replication</a>, <a href="#pipeline">pipelined consensus</a> and <a href="#io">consensus I/O</a>. Compare <a href="#quorum">quorum latency</a>, <a href="#distributed">three-process payments</a> and <a href="#http-restart">HTTP restart times</a>. All payments are synthetic.</p>
+    {{template "rust-cross" .}}
+    <div class="section-head" id="core"><h2>Financial core<em>.</em></h2><a class="more" href="/static/rust-financial.json" download>Download JSON {{template "arrow"}}</a></div>
     <p>Apple M2 · 18 Dec 2026 · One writer · 14 rounds per scenario · 0 errors</p>
     {{template "financial-table" financialPanels}}
     <p>Each row measures a different operation. A retry returns an existing receipt. Only mirrored RTGS syncs each new payment to two files and a separate commit log.</p>
@@ -13,6 +15,98 @@
       <p>We combined nine rounds and a five-round repeat. Each latency column shows the median of the 14 round percentiles. Peak memory is the median whole-process peak RSS, including checks. The JSON contains first-call times, operation counts and every round.</p>
       <p>Local recovery varied across runs. In the warm failover test, the two series had medians of 71 and 106 rebuilds per second. The slowest warm rebuild took 61.64 ms.</p>
       <p>Rust 1.97.0 · macOS 26.5.2 · Release build · AC power. Synthetic data only. These tests exclude HTTP, network replication and real payment systems. <a href="https://github.com/DauletBai/shanraq-rust/tree/d00c8e9ebcc7fed590ab3a6985b0a0bd4064fd76/benchmarks">Run the suite locally ↗</a></p>
+    </details>
+    <div class="section-head" id="quorum">
+      <h2>Quorum latency<em>.</em></h2>
+      <a class="more" href="/static/rust-quorum-http.json" download>Download JSON {{template "arrow"}}</a>
+    </div>
+    <p>How much sooner can a client receive a receipt when the writer waits for two durable votes? Both policies send the same grouped payments to all three voters.</p>
+    <p>Apple M2 · One Mac · 16 clients · 8 rounds of 64 payments per case</p>
+    {{template "financial-table" quorumPanels}}
+    <p>Client latency ends at the HTTP response. Full run measures the entire set of 64 payments, from launching the load client through a balance check that waits for all three voters.</p>
+    <p>Warm results with a delayed voter varied most. Quorum reached 732 payments/s in the first series and 1,205 in the second, compared with 626 and 579 when waiting for all replies. These short bursts do not establish sustained capacity.</p>
+    <details><summary>What we measured and verified</summary>
+      <p>Each round uses fresh journals and the same release binary. The cases alternate order. Cold starts after election and a balance check. Warm adds 16 untimed payments and waits for every reply. OS caches stay intact.</p>
+      <p>One local TCP relay adds either zero or 4 ms per return read from voter 2. All voters use mutual TLS 1.3 and sync their journals. The writer can carry up to four outstanding third replies. Rates, round percentiles and full run times are medians across two series of four rounds each. With 64 requests, nearest-rank p99 is the slowest request in each round.</p>
+      <p>Every timed run requires all three journals to agree. After restarting the writer, we retry payments in the other format and verify each receipt. A separate crash test recovered eight payments with one original confirming voter and one stale voter.</p>
+      <p>18 Dec 2026 · AC power · Low Power Mode off · Synthetic data on shared storage. <a href="/rust/cli#distributed">Run this comparison</a>.</p>
+    </details>
+    <div class="section-head" id="distributed">
+      <h2>Three-process replication<em>.</em></h2>
+      <a class="more" href="/static/rust-distributed-http.json" download>Download JSON {{template "arrow"}}</a>
+    </div>
+    <p>One HTTP writer sends payments to three voter processes on the same Mac. How does a slower reply from one voter affect the whole group?</p>
+    <p>Apple M2 · 16 clients · 4 rounds per case · 64 timed payments per round</p>
+    {{template "financial-table" distributedPanels}}
+    <p>Every timed payment required all three voters. In a separate failure drill, the writer continued with two voters, refused reads and payments with one, then recovered all 16 receipts after a restart.</p>
+    <details><summary>How we tested a slow voter</summary>
+      <p>Each round uses fresh journals, the same release binary and a mix of JSON and pacs.009 payments. TLS 1.3 connections authenticate both ends. The same TCP relay forwards voter 2’s traffic in each case. The delayed case adds a 4 ms wait per return read. This simulates a slower link on one host and one disk. It does not measure independent servers.</p>
+      <p>Cold begins after election and a balance check. Warm adds 16 untimed payments. Throughput covers the timed set. Latency runs from HTTP connection to end of reply. With 64 samples, p99 is the slowest request in a round. Columns show medians across rounds and the full throughput range.</p>
+      <p>Restart measures a new writer taking office and replaying the entire book over TLS. It includes the warm-up entries. We check all three journal chains before restart and retry each ID in the other format afterwards. These checks and restart times are outside the throughput measurement.</p>
+      <p>18 Dec 2026 · Release build · AC power · Low Power Mode off. <a href="/rust/cli#distributed">Reproduce the experiment</a> or read the <a href="/rust/docs#distributed">quorum rules</a>.</p>
+    </details>
+    <div class="section-head" id="http-restart">
+      <h2>HTTP restart<em>.</em></h2>
+      <a class="more" href="/static/rust-engine-recovery.json" download>Download JSON {{template "arrow"}}</a>
+    </div>
+    <p>How quickly can a writer reopen a full book after a forced stop? Each method starts from identical copies of three local journals. Lower times are better.</p>
+    <p>Apple M2 · 18 Dec 2026 · 1,024 synthetic payments · 8 restarts per method</p>
+    {{with restartResults}}
+    <div class="financial">
+      <table aria-label="HTTP restart times and total journal growth">
+        <thead><tr><th scope="col">Recovery method</th><th scope="col">Median</th><th scope="col">Min – max</th><th scope="col">Bytes added</th></tr></thead>
+        <tbody>{{range .Rows}}<tr>
+          <th scope="row">{{.Method}}</th>
+          <td data-label="Median">{{.Median}}</td><td data-label="Min – max">{{.Range}}</td><td data-label="Bytes added">{{.Added}}</td>
+        </tr>{{end}}</tbody>
+      </table>
+    </div>
+    <p>Automatic restart checks the entire history and avoids writing matching votes again. Saving the latest snapshot took a separate median of {{.Export}}, including a new election, disk sync and readback.</p>
+    {{end}}
+    <details><summary>What the timer includes</summary>
+      <p>Two four-round series rotated the order so each method ran first twice. Each round used one release binary. SHA-256 checks verified every copy. The timer starts at process launch and stops when the server announces its address. It includes reading all three logs and acquiring a new ballot. The OS cache stays warm.</p>
+      <p>Full replay repeats every vote. The latest snapshot covers the entire book. The earlier snapshot covers 1,008 slots. Journal growth counts the new promise and repeated votes across three files. Copying files and checking all receipts, balances and cross-format retries happen outside the timer.</p>
+      <p>One Mac, one disk · Rust 1.97.0 · Battery power with Low Power Mode off. These figures measure local process recovery. They do not measure payment throughput, power loss or failover across hosts. <a href="/rust/cli#http-restart">Run the drill</a>.</p>
+    </details>
+    <div class="section-head" id="commit">
+      <h2>HTTP group commit<em>.</em></h2>
+      <a class="more" href="/static/rust-engine-commit.json" download>Download JSON {{template "arrow"}}</a>
+    </div>
+    <p>How much time can payments save by sharing a disk sync? Both modes use the same HTTP server, three local voter journals and a separate receipt for every payment.</p>
+    <p>Apple M2 · 18 Dec 2026 · 10 rounds per case · 128 payments per round</p>
+    {{$commits := commitPanels}}
+    {{template "financial-table" $commits}}
+    {{with (index $commits.Panels 0).Rows}}
+    {{$single := index . 4}}{{$group := index . 5}}
+    <p>With 16 clients in warm runs, the median rose from {{$single.Median}} to {{$group.Median}} payments/s. The median p99 fell from {{$single.P99}} to {{$group.P99}}.</p>
+    {{end}}
+    <details><summary>What happened at capacity?</summary>
+      <p>In a separate run, 16 clients filled each book with 1,024 payments. Both modes rejected the next new payment and returned all 1,024 receipts on cross-format retries. The three voter files occupied 879,546 bytes in either mode.</p>
+      <p>Full recovery after a forced stop took 8.11 seconds for individual writes and 8.42 seconds for grouped writes. Each figure comes from one restart with full replay. These earlier runs used full replay. <a href="#http-restart">Compare the current restart modes</a>.</p>
+    </details>
+    <details><summary>How to reproduce this comparison</summary>
+      <p>One writer processes a ready group of up to 16 independent requests. Individual mode writes each payment separately. Grouped mode sends eligible groups to three journals in parallel. A single ready payment takes the individual path immediately.</p>
+      <p>Each round starts a fresh process. Cold starts at the first payment. Warm adds 16 untimed payments. Each client sends one request at a time over a new HTTP/1 loopback connection. The mix is half JSON and half pacs.009. Each payment moves KZT 0.01 between synthetic accounts.</p>
+      <p>The median and range cover two series of five rounds. Latency runs from connect to the complete reply. The p95 and p99 columns show medians of the round percentiles. Peak memory covers the initial server process. The client then kills that process, reopens the book and verifies every receipt after a retry in the other format.</p>
+      <p>Rust 1.97.0 · macOS 26.5.2 · Release build · Battery power with Low Power Mode off. These measurements include both grouping and parallel writes on one disk. They do not measure independent hosts or TLS. <a href="/rust/cli#engine">Run the comparison</a> or inspect the <a href="/static/rust-engine-commit-capacity.json" download>full-book test</a>.</p>
+    </details>
+    <div class="section-head" id="engine">
+      <h2>HTTP storage baseline<em>.</em></h2>
+      <a class="more" href="/static/rust-engine.json" download>Download JSON {{template "arrow"}}</a>
+    </div>
+    <p>This earlier run compares memory with individual journal writes before HTTP grouping. Each round sends 128 new payments through the authorized HTTP sandbox. Half arrive as JSON and half as pacs.009. Retries are timed separately.</p>
+    <p>Apple M2 · 18 Dec 2026 · 10 rounds per case · 0 unexpected errors</p>
+    {{template "financial-table" enginePanels}}
+    <p>With three journals, increasing the load from 1 to 16 clients raised warm throughput from 117 to 124 payments/s. The p99 wait rose from 11.19 to 145.35 ms. All voters share one process and one disk.</p>
+    <p>One round stood out. With 16 clients and three journals, the slowest warm round handled 46 payments/s and its p99 reached 704 ms. The table includes that round in the range and median.</p>
+    <details><summary>Full book and restart</summary>
+      <p>In a separate <a href="/static/rust-engine-capacity.json" download>capacity test</a>, 16 clients filled each book with 1,024 payments. The sandbox rejected payment 1,025. All 1,024 IDs in each book could be retried in the other format with no second posting.</p>
+      <p>After a forced stop, reopening the three journals took 8.05 seconds in this single run. That includes process startup, election and full replay. The client then checked every receipt against the two account balances. This test does not use a leader snapshot.</p>
+    </details>
+    <details><summary>Measurement method and limits</summary>
+      <p>Two series of five rounds use a fresh process per case. Cold starts with the first payment. Warm adds 16 untimed payments. Each client sends one request at a time over a fresh HTTP/1 loopback connection. Timing runs from TCP connect to the end of the reply. OS caches stay intact.</p>
+      <p>Each column shows the median of ten round values, with the full range for throughput. Percentiles use nearest rank. Peak MiB covers the original server process. In memory this includes retries. For replicated runs the new process has a separate memory reading in the download.</p>
+      <p>Rust 1.97.0 · macOS 26.5.2 · Release build · Battery power with Low Power Mode off · Synthetic KZT 0.01 transfers. These short runs exclude TLS and inter-host networking. <a href="/rust/cli#engine">Run the suite</a> or <a href="/rust/docs#engine">review the settlement rules</a>.</p>
     </details>
     <div class="section-head" id="group-commit">
       <h2>Durable group commit<em>.</em></h2>
@@ -88,18 +182,18 @@
     {{$parallel := or (eq .ID "parallel") (eq .ID "pipeline") (eq .ID "io")}}
     {{$network := or $parallel (eq .ID "cluster")}}
     <fieldset class="financial">
-      <legend>{{if or .Grouped $network}}Payments per second{{else}}Operations per second{{end}}</legend>
+      <legend>{{if or .Grouped $network (eq .ID "engine" "commit" "distributed" "quorum")}}Payments per second{{else}}Operations per second{{end}}</legend>
       {{range $i, $panel := .Panels}}
       <input id="mode-{{$.ID}}-{{.Mode}}" type="radio" name="{{$.ID}}-mode" aria-controls="table-{{$.ID}}-{{.Mode}}" {{if eq $i 0}}checked{{end}}>
       <label for="mode-{{$.ID}}-{{.Mode}}">{{.Mode}}</label>
       {{end}}
       {{range .Panels}}
       <table id="table-{{$.ID}}-{{.Mode}}" aria-label="{{.Mode}} {{$.ID}} benchmarks">
-        <thead><tr><th scope="col">{{if $parallel}}Delivery{{else if eq $.ID "cluster"}}Connection{{else if $.Grouped}}Burst size{{else}}Operation{{end}}</th><th scope="col">Median/s</th><th scope="col">Min – max/s</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">{{if $network}}Catch-up{{else}}Peak MiB{{end}}</th></tr></thead>
+        <thead><tr><th scope="col">{{if eq $.ID "quorum"}}Reply policy{{else if eq $.ID "commit" "distributed"}}Commit{{else if eq $.ID "engine"}}Storage{{else if $parallel}}Delivery{{else if eq $.ID "cluster"}}Connection{{else if $.Grouped}}Burst size{{else}}Operation{{end}}</th><th scope="col">Median/s</th><th scope="col">Min – max/s</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">{{if eq $.ID "quorum"}}Full run{{else if eq $.ID "distributed"}}Restart{{else if $network}}Catch-up{{else}}Peak MiB{{end}}</th></tr></thead>
         <tbody>
         {{range .Rows}}<tr>
           <th scope="row">{{.Label}}<small>{{.Unit}}</small></th>
-          <td data-label="Median/s">{{.Median}}</td><td data-label="Min – max/s">{{.Range}}</td><td data-label="p95">{{.P95}}</td><td data-label="p99">{{.P99}}</td>{{if $network}}<td data-label="Catch-up">{{.Repair}}</td>{{else}}<td data-label="Peak MiB">{{.Peak}}</td>{{end}}
+          <td data-label="Median/s">{{.Median}}</td><td data-label="Min – max/s">{{.Range}}</td><td data-label="p95">{{.P95}}</td><td data-label="p99">{{.P99}}</td>{{if eq $.ID "quorum"}}<td data-label="Full run">{{.Repair}}</td>{{else if eq $.ID "distributed"}}<td data-label="Restart">{{.Repair}}</td>{{else if $network}}<td data-label="Catch-up">{{.Repair}}</td>{{else}}<td data-label="Peak MiB">{{.Peak}}</td>{{end}}
         </tr>{{end}}
         </tbody>
       </table>

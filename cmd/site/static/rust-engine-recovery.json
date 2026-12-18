@@ -1,0 +1,288 @@
+[
+  {
+    "schema": 1,
+    "started_utc": "2026-12-18T11:25:50.660846+00:00",
+    "cpu": "Apple M2",
+    "system": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+    "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+    "source_sha256": "17dd32bbd5a0fc33ab0814b86bee86066f349de0339361b9fcbe06b6251816f2",
+    "smoke": false,
+    "rounds": 4,
+    "power": [
+      "Now drawing from 'Battery Power', lowpowermode=0",
+      "Now drawing from 'Battery Power', lowpowermode=0",
+      "Now drawing from 'Battery Power', lowpowermode=0",
+      "Now drawing from 'Battery Power', lowpowermode=0",
+      "Now drawing from 'Battery Power', lowpowermode=0"
+    ],
+    "suite": "engine-recovery",
+    "postings": 1024,
+    "suffix": 16,
+    "runs": [
+      {
+        "export_1008_ns": 51433708,
+        "export_1024_ns": 30926083,
+        "input_sha256": [
+          "2361647d347b15bf152e4b29b752cc222dc30c653a63a97fec32d2ca8529c482",
+          "c6212dc078061bcdaa9a2f32907ae4e60eef198aa0c8469bfbc36816f5aaf401",
+          "e5505cbd6c372f2b89939d859688bc831ad16a1ca4ede187d7544368e8ce3e08"
+        ],
+        "image_bytes": 218201,
+        "full": {
+          "reopen_ns": 7999298750,
+          "added_bytes": 879450,
+          "checked": 1024
+        },
+        "local": {
+          "reopen_ns": 26073666,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "image": {
+          "reopen_ns": 29831958,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "tail": {
+          "reopen_ns": 114019583,
+          "added_bytes": 14586,
+          "checked": 1024
+        }
+      },
+      {
+        "export_1008_ns": 36422375,
+        "export_1024_ns": 31646625,
+        "input_sha256": [
+          "1a8e3a9206cebfeffe0ce5e3a45d6226333d163329f8739a48b89718b089c9a7",
+          "2b74cd9a0b9aad7db3f6f863112b9de78d768c4f66830811834eefb6504517b8",
+          "d4ac4735703cac9da0e1c3be305b2c0f160a7c436f3ac3fc1634199a823a7c4a"
+        ],
+        "image_bytes": 218201,
+        "local": {
+          "reopen_ns": 26273792,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "image": {
+          "reopen_ns": 24690792,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "tail": {
+          "reopen_ns": 107864292,
+          "added_bytes": 14586,
+          "checked": 1024
+        },
+        "full": {
+          "reopen_ns": 8164254083,
+          "added_bytes": 879450,
+          "checked": 1024
+        }
+      },
+      {
+        "export_1008_ns": 46151000,
+        "export_1024_ns": 33091291,
+        "input_sha256": [
+          "cceb98d10f9c4c5ff26b4e1fff326bf068ebf7b2e0f3de75607210b28f28aef5",
+          "ef7bd99267d10b4a917bcbd863aee87dd1286e0efa5f36732c4831b4c5850151",
+          "22cdc1cf9c2e97c3525017f99f99cf9bdbfcf1cb227605d3e6d6d9c62825e159"
+        ],
+        "image_bytes": 218201,
+        "image": {
+          "reopen_ns": 28182750,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "tail": {
+          "reopen_ns": 113433708,
+          "added_bytes": 14586,
+          "checked": 1024
+        },
+        "full": {
+          "reopen_ns": 8528010917,
+          "added_bytes": 879450,
+          "checked": 1024
+        },
+        "local": {
+          "reopen_ns": 27809166,
+          "added_bytes": 858,
+          "checked": 1024
+        }
+      },
+      {
+        "export_1008_ns": 53157333,
+        "export_1024_ns": 36071334,
+        "input_sha256": [
+          "a1bbd38a9cd0cedbe71df6b62a000dfbfabcd0e50e3361c85267f10c722bcd28",
+          "46c93f3ec79423bd56a028069dc7e5ada4961977e160659af7188a6ee180958b",
+          "a12a010bb72e33ea3234130b2435dbddd5e808423a102bb22cb9872a1535d168"
+        ],
+        "image_bytes": 218201,
+        "tail": {
+          "reopen_ns": 151813041,
+          "added_bytes": 14586,
+          "checked": 1024
+        },
+        "full": {
+          "reopen_ns": 8142633667,
+          "added_bytes": 879450,
+          "checked": 1024
+        },
+        "local": {
+          "reopen_ns": 24698625,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "image": {
+          "reopen_ns": 25693667,
+          "added_bytes": 858,
+          "checked": 1024
+        }
+      }
+    ],
+    "timing": "process launch to address announcement, OS caches retained"
+  },
+  {
+    "schema": 1,
+    "started_utc": "2026-12-18T11:28:36.256656+00:00",
+    "cpu": "Apple M2",
+    "system": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+    "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+    "source_sha256": "9abfafbf59d56994596b462c9940a9d8be705ed01742f8ee1544668089dc1300",
+    "smoke": false,
+    "rounds": 4,
+    "power": [
+      "Now drawing from 'Battery Power', lowpowermode=0",
+      "Now drawing from 'Battery Power', lowpowermode=0",
+      "Now drawing from 'Battery Power', lowpowermode=0",
+      "Now drawing from 'Battery Power', lowpowermode=0",
+      "Now drawing from 'Battery Power', lowpowermode=0"
+    ],
+    "suite": "engine-recovery",
+    "postings": 1024,
+    "suffix": 16,
+    "runs": [
+      {
+        "export_1008_ns": 48531709,
+        "export_1024_ns": 34647000,
+        "input_sha256": [
+          "5ed4c064a5fecef3585851163fad8e2dfc0e1c5b58fbe7176d9c35096d563a6b",
+          "4e2ce9995774a47d1ba89db9cc42186aaa6faebf802dfd44654dd76fe580b2f7",
+          "06b237fdb9959e6b5d825c06a003668de7c736d3ed4f932e61c356d17e5fbd4f"
+        ],
+        "image_bytes": 218201,
+        "full": {
+          "reopen_ns": 8065835334,
+          "added_bytes": 879450,
+          "checked": 1024
+        },
+        "local": {
+          "reopen_ns": 25748834,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "image": {
+          "reopen_ns": 27727875,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "tail": {
+          "reopen_ns": 100165334,
+          "added_bytes": 14586,
+          "checked": 1024
+        }
+      },
+      {
+        "export_1008_ns": 51049250,
+        "export_1024_ns": 34233000,
+        "input_sha256": [
+          "245545451c21655f0da8416f0ca6ce06f4f4f504fea18b2205801b3140c8369e",
+          "ebc035bc0e0db2d4dfa521f1e069bf1629f2dd3cc7db9070ebeed56952ff472f",
+          "5341d73e577aee7aeea332fd6f0856d5c396b177d0320f15fb5b04f3ae9c005d"
+        ],
+        "image_bytes": 218201,
+        "local": {
+          "reopen_ns": 26750000,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "image": {
+          "reopen_ns": 26662583,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "tail": {
+          "reopen_ns": 98812875,
+          "added_bytes": 14586,
+          "checked": 1024
+        },
+        "full": {
+          "reopen_ns": 8148018125,
+          "added_bytes": 879450,
+          "checked": 1024
+        }
+      },
+      {
+        "export_1008_ns": 43985125,
+        "export_1024_ns": 30871875,
+        "input_sha256": [
+          "b760a3a3c29bf7952953a1da0bf16b0ad929e4df2229160a38f900c8ab4eb122",
+          "69eeeee67d5f1bbf30dd692670da4c9c08f6c986fffb000694c7f439ce42b4ad",
+          "3789d4ae3829b00b15f3a14bdc6674c9726f0c2157ac40d34b27468213d96874"
+        ],
+        "image_bytes": 218201,
+        "image": {
+          "reopen_ns": 28315916,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "tail": {
+          "reopen_ns": 99446709,
+          "added_bytes": 14586,
+          "checked": 1024
+        },
+        "full": {
+          "reopen_ns": 8104441917,
+          "added_bytes": 879450,
+          "checked": 1024
+        },
+        "local": {
+          "reopen_ns": 27466042,
+          "added_bytes": 858,
+          "checked": 1024
+        }
+      },
+      {
+        "export_1008_ns": 53095959,
+        "export_1024_ns": 36353583,
+        "input_sha256": [
+          "cc5f8140261ff513106f989b6a232de2d7ca90f4ba70de137b4aef389bf005ed",
+          "9e4d609d24b42e4990b14279ceffa17cc36a48a145bad8694ae7462b9d4dcecc",
+          "8621681a651c510ab00dfdb3548518faabf32e1e58d721337ab2640ccc7cde9b"
+        ],
+        "image_bytes": 218201,
+        "tail": {
+          "reopen_ns": 118545875,
+          "added_bytes": 14586,
+          "checked": 1024
+        },
+        "full": {
+          "reopen_ns": 8164544875,
+          "added_bytes": 879450,
+          "checked": 1024
+        },
+        "local": {
+          "reopen_ns": 27399958,
+          "added_bytes": 858,
+          "checked": 1024
+        },
+        "image": {
+          "reopen_ns": 23171458,
+          "added_bytes": 858,
+          "checked": 1024
+        }
+      }
+    ],
+    "timing": "process launch to address announcement, OS caches retained"
+  }
+]

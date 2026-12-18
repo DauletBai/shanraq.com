@@ -122,19 +122,25 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	}
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{
-		"branchMenus":     func() []branchMenu { return branchMenus },
-		"metadata":        func(section string) *pageMetadata { return publicPages[section] },
-		"settlement":      settlementSteps,
-		"businessDay":     businessDaySteps,
-		"recoverySteps":   recoverySteps,
-		"financialPanels": func() financialTable { return financialTable{"library", false, financialPanels()} },
-		"ioPanels":        func() financialTable { return financialTable{"io", false, ioPanels()} },
-		"pipelinePanels":  func() financialTable { return financialTable{"pipeline", false, pipelinePanels()} },
-		"parallelPanels":  func() financialTable { return financialTable{"parallel", false, parallelPanels()} },
-		"clusterPanels":   func() financialTable { return financialTable{"cluster", false, clusterPanels()} },
-		"groupPanels":     func() financialTable { return financialTable{"groups", true, groupPanels()} },
-		"decisions":       paymentDecisions,
-		"audienceEnabled": func() bool { return os.Getenv("SITE_STATS_DIR") != "" },
+		"branchMenus":       func() []branchMenu { return branchMenus },
+		"metadata":          func(section string) *pageMetadata { return publicPages[section] },
+		"settlement":        settlementSteps,
+		"businessDay":       businessDaySteps,
+		"recoverySteps":     recoverySteps,
+		"financialPanels":   func() financialTable { return financialTable{"library", false, financialPanels()} },
+		"crossPanels":       crossPanels,
+		"quorumPanels":      func() financialTable { return financialTable{"quorum", false, quorumPanels()} },
+		"distributedPanels": func() financialTable { return financialTable{"distributed", false, distributedPanels()} },
+		"restartResults":    restartResults,
+		"commitPanels":      func() financialTable { return financialTable{"commit", false, commitPanels()} },
+		"enginePanels":      func() financialTable { return financialTable{"engine", false, enginePanels()} },
+		"ioPanels":          func() financialTable { return financialTable{"io", false, ioPanels()} },
+		"pipelinePanels":    func() financialTable { return financialTable{"pipeline", false, pipelinePanels()} },
+		"parallelPanels":    func() financialTable { return financialTable{"parallel", false, parallelPanels()} },
+		"clusterPanels":     func() financialTable { return financialTable{"cluster", false, clusterPanels()} },
+		"groupPanels":       func() financialTable { return financialTable{"groups", true, groupPanels()} },
+		"decisions":         paymentDecisions,
+		"audienceEnabled":   func() bool { return os.Getenv("SITE_STATS_DIR") != "" },
 		"offlineKits": func() []kit {
 			if os.Getenv("SITE_KIT_DIR") != "" {
 				return kits

@@ -119,6 +119,7 @@
 #core .lede { max-width: 76ch; margin-bottom: 32px }
 #core .capabilities + .section-head { margin-top: 48px }
 #core .capabilities + .lede { margin: 24px 0 0; font-size: 1rem }
+#core .lede + .lede { margin-top: 16px; font-size: 1rem }
 #core code { white-space: nowrap }
 #reservation p { margin: 12px 0 0; color: var(--ink-soft) }
 .decisions {
@@ -230,4 +231,19 @@
 }
 @media (forced-colors: active) {
   .financial input:checked + label { outline: 2px solid Highlight; outline-offset: -4px }
+}
+
+/* Independent controls for the Rust HTTP comparison. */
+.cross label { padding: 9px 16px; font-size: .9rem }
+.cross-break { display: inline-block; width: 14px }
+#cross-json:checked ~ table[data-profile="payment"],
+#cross-payment:checked ~ table[data-profile="json"],
+#cross-warm:checked ~ table[data-mode="cold"],
+#cross-cold:checked ~ table[data-mode="warm"],
+#cross-16:checked ~ table[data-clients="1"],
+#cross-1:checked ~ table[data-clients="16"] { display: none }
+@media (max-width: 880px) {
+  .cross-break { display: block; height: 8px }
+  .cross label { width: calc(50% - 4px); padding: 10px 4px }
+  .cross td:last-child { grid-column: span 2 }
 }

@@ -50,7 +50,7 @@
     <article>
       {{template "icon-http"}}
       <h3>ISO 20022 messaging</h3>
-      <p>Send one synthetic interbank transfer as pacs.009 and read its status in pacs.002. The local HTTP sandbox checks XML and JSON retries against the same ledger.</p>
+      <p>The <a href="/rust/docs#engine">unified payment engine</a> accepts JSON and pacs.009. Read a pacs.002 status or recover a receipt after a restart.</p>
     </article>
     <article>
       {{template "icon-backup"}}
@@ -60,7 +60,7 @@
     <article>
       {{template "icon-auth"}}
       <h3>Role-based access</h3>
-      <p>In the HTTP sandbox, observers read balances, operators submit instructions for an approved account pair and auditors export activity. Each role uses a separate token.</p>
+      <p>In the HTTP sandbox, observers read balances and receipts, operators submit instructions for an approved account pair and auditors export activity. Each role uses a separate token.</p>
     </article>
     <article>
       {{template "icon-observe"}}
@@ -95,7 +95,12 @@
       <p>Send a single payment immediately. As more commands arrive together, the writer raises the batch limit. When demand falls, it reduces the limit on the next call.</p>
     </article>
   </div>
-  <p class="lede">Try <a href="/rust/docs#groups">group commit</a>, <a href="/rust/docs#failover">automatic failover</a> and <a href="/rust/docs#replication">voter recovery</a> on one machine. A returning voter can now <a href="/rust/docs#io">recover up to 128 commands per write</a>. Compare <a href="/rust/cli#pipeline">batch sizes</a> and <a href="/rust/cli#io">disk latency</a> locally.</p>
+  <p class="lede">Try the same payment service behind Shanraq, Hyper, Axum, Laravel Rust or Actix Web. <a href="/rust/benchmarks#cross">Compare HTTP adapters</a> or <a href="/rust/cli#cross">run the tests locally</a>.</p>
+  <p class="lede">In the HTTP sandbox, payments that arrive together can <a href="/rust/docs#engine">share a disk sync</a>. Each keeps its own authorization, posting and receipt. <a href="/rust/benchmarks#commit">Compare individual and grouped writes</a>.</p>
+  <p class="lede">The <a href="/rust/docs#distributed">distributed HTTP example</a> sends payments to three voters over mutually authenticated TLS. The writer can return a receipt after two durable votes while the third voter catches up. <a href="/rust/benchmarks#quorum">Compare confirmation times</a>.</p>
+  <p class="lede">Try <a href="/rust/docs#groups">group commit</a>, <a href="/rust/docs#failover">automatic failover</a> and <a href="/rust/docs#replication">voter recovery</a> on one machine. A returning voter can <a href="/rust/docs#io">recover up to 128 commands per write</a>. Compare <a href="/rust/cli#pipeline">batch sizes</a> and <a href="/rust/cli#io">disk latency</a> locally.</p>
+  <p class="lede">After a restart, the HTTP writer checks all three journals and repeats only the votes it cannot confirm. <a href="/rust/benchmarks#http-restart">Compare recovery times</a>.</p>
+  <p class="lede">During a leadership change, a <a href="/rust/docs#snapshots">verified snapshot</a> restores balances, holds and queued payments. Once two voters confirm the saved history, only later commands need another vote. <a href="/rust/cli#snapshots">Run the recovery drill</a>.</p>
   <div class="section-head" id="roadmap"><h2>Development roadmap<em>.</em></h2></div>
   <div class="capabilities">
     <article>

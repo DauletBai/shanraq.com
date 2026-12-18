@@ -9,19 +9,35 @@ import (
 )
 
 type financialRun struct {
-	Rate      float64 `json:"ops_s"`
-	P95       float64 `json:"p95_ns"`
-	P99       float64 `json:"p99_ns"`
-	Peak      float64 `json:"peak_rss_bytes"`
-	Elapsed   float64 `json:"elapsed_ns"`
-	Repair    float64 `json:"repair_ns"`
-	Campaign  float64 `json:"campaign_ns"`
-	Samples   []int64 `json:"samples_ns"`
-	Exchanges int     `json:"exchanges_per_voter"`
-	Errors    int
+	Barrier      float64       `json:"barrier_ns"`
+	Reopen       float64       `json:"reopen_ns"`
+	Checked      int           `json:"checked_receipts"`
+	Retry        *financialRun `json:"retry"`
+	P50          float64       `json:"p50_ns"`
+	Max          float64       `json:"max_ns"`
+	ReopenedPeak float64       `json:"reopened_peak_rss_bytes"`
+	JournalBytes int           `json:"journal_bytes"`
+	Rate         float64       `json:"ops_s"`
+	P95          float64       `json:"p95_ns"`
+	P99          float64       `json:"p99_ns"`
+	Peak         float64       `json:"peak_rss_bytes"`
+	Elapsed      float64       `json:"elapsed_ns"`
+	Repair       float64       `json:"repair_ns"`
+	Campaign     float64       `json:"campaign_ns"`
+	Samples      []int64       `json:"samples_ns"`
+	Exchanges    int           `json:"exchanges_per_voter"`
+	Errors       int
 }
 
 type financialSeries struct {
+	Overlap  int `json:"intersecting_recovery"`
+	Topology string
+	Clients  int
+	Drill    struct {
+		Verified    int
+		Next        int `json:"next_sequence"`
+		Unavailable int `json:"unavailable_checks"`
+	} `json:"fault_drill"`
 	Schema, Rounds, Workers, Voters, Gap, Depth int
 	Bursts                                      []int
 	MixedBursts                                 []int `json:"mixed_bursts"`
@@ -30,10 +46,12 @@ type financialSeries struct {
 	Power                                       []string
 	Revision                                    string `json:"source_sha256"`
 	Cases                                       []struct {
-		Name, Mode                       string
-		Count, Warmup, Width, Cap, Depth int
-		RepairWrites                     int `json:"repair_writes"`
-		Runs                             []financialRun
+		Name, Mode                                string
+		Serial, Quorum                            bool
+		Delay                                     int `json:"delay_ms"`
+		Count, Warmup, Width, Cap, Depth, Clients int
+		RepairWrites                              int `json:"repair_writes"`
+		Runs                                      []financialRun
 	}
 }
 
@@ -140,6 +158,46 @@ var ioPanels = sync.OnceValue(func() []financialPanel {
 	})
 })
 
+var quorumPanels = sync.OnceValue(func() []financialPanel {
+	return summarizeFinancial("static/rust-quorum-http.json", []financialCase{
+		{"grouped-0", "Wait for all", "No added delay"},
+		{"quorum-0", "Quorum", "No added delay"},
+		{"grouped-4", "Wait for all", "Voter 2 +4 ms"},
+		{"quorum-4", "Quorum", "Voter 2 +4 ms"},
+	})
+})
+
+var distributedPanels = sync.OnceValue(func() []financialPanel {
+	return summarizeFinancial("static/rust-distributed-http.json", []financialCase{
+		{"individual-0", "Individual", "No added delay"},
+		{"grouped-0", "Grouped", "No added delay"},
+		{"individual-4", "Individual", "Voter 2 +4 ms"},
+		{"grouped-4", "Grouped", "Voter 2 +4 ms"},
+	})
+})
+
+var commitPanels = sync.OnceValue(func() []financialPanel {
+	return summarizeFinancial("static/rust-engine-commit.json", []financialCase{
+		{"serial-1", "Individual", "1 client"},
+		{"replicated-1", "Grouped", "1 client"},
+		{"serial-4", "Individual", "4 clients"},
+		{"replicated-4", "Grouped", "4 clients"},
+		{"serial-16", "Individual", "16 clients"},
+		{"replicated-16", "Grouped", "16 clients"},
+	})
+})
+
+var enginePanels = sync.OnceValue(func() []financialPanel {
+	return summarizeFinancial("static/rust-engine.json", []financialCase{
+		{"memory-1", "In memory", "1 client"},
+		{"memory-4", "In memory", "4 clients"},
+		{"memory-16", "In memory", "16 clients"},
+		{"replicated-1", "Three journals", "1 client"},
+		{"replicated-4", "Three journals", "4 clients"},
+		{"replicated-16", "Three journals", "16 clients"},
+	})
+})
+
 // Pool individual rounds across series before computing medians.
 func summarizeFinancial(path string, tests []financialCase) []financialPanel {
 	raw, err := publicFiles.ReadFile(path)
@@ -156,6 +214,19 @@ func summarizeFinancial(path string, tests []financialCase) []financialPanel {
 			var rates, p95, p99, rss, repairs []float64
 			for _, report := range reports {
 				for _, c := range report.Cases {
+					if report.Suite == "distributed-http" || report.Suite == "quorum-http" {
+						c.Mode = "cold"
+						if c.Warmup > 0 {
+							c.Mode = "warm"
+						}
+						kind := "grouped"
+						if c.Quorum {
+							kind = "quorum"
+						} else if c.Serial {
+							kind = "individual"
+						}
+						c.Name = kind + "-" + strconv.Itoa(c.Delay)
+					}
 					if c.Name != test.name || c.Mode != mode {
 						continue
 					}
@@ -164,7 +235,13 @@ func summarizeFinancial(path string, tests []financialCase) []financialPanel {
 						p95 = append(p95, r.P95)
 						p99 = append(p99, r.P99)
 						rss = append(rss, r.Peak)
-						repairs = append(repairs, r.Repair)
+						if report.Suite == "quorum-http" {
+							repairs = append(repairs, r.Barrier)
+						} else if report.Suite == "distributed-http" {
+							repairs = append(repairs, r.Reopen)
+						} else {
+							repairs = append(repairs, r.Repair)
+						}
 					}
 				}
 			}
@@ -176,3 +253,60 @@ func summarizeFinancial(path string, tests []financialCase) []financialPanel {
 	}
 	return panels
 }
+
+type restartSample struct {
+	Time    float64 `json:"reopen_ns"`
+	Added   int     `json:"added_bytes"`
+	Checked int
+}
+
+type restartRun struct {
+	Full, Local, Image, Tail restartSample
+	Export                   float64  `json:"export_1024_ns"`
+	Input                    []string `json:"input_sha256"`
+}
+
+type restartSeries struct {
+	Schema, Rounds, Postings, Suffix int
+	Suite                            string
+	Smoke                            bool
+	Revision                         string `json:"source_sha256"`
+	Runs                             []restartRun
+}
+
+type restartRow struct{ Method, Median, Range, Added string }
+type restartReport struct {
+	Rows   []restartRow
+	Export string
+}
+
+var restartResults = sync.OnceValue(func() restartReport {
+	raw, err := publicFiles.ReadFile("static/rust-engine-recovery.json")
+	if err != nil {
+		panic(err)
+	}
+	var series []restartSeries
+	if err := json.Unmarshal(raw, &series); err != nil {
+		panic(err)
+	}
+	var samples [4][]float64
+	var added [4]int
+	var exports []float64
+	for _, report := range series {
+		for _, run := range report.Runs {
+			exports = append(exports, run.Export)
+			for i, sample := range []restartSample{run.Full, run.Local, run.Image, run.Tail} {
+				samples[i] = append(samples[i], sample.Time)
+				added[i] = sample.Added
+			}
+		}
+	}
+	slices.Sort(exports)
+	out := restartReport{Export: latencyText(midpoint(exports))}
+	for i, method := range []string{"Full replay", "Automatic restart", "Latest snapshot", "Snapshot + 16 slots"} {
+		times := samples[i]
+		slices.Sort(times)
+		out.Rows = append(out.Rows, restartRow{method, latencyText(midpoint(times)), fmt.Sprintf("%.2f – %.2f ms", times[0]/1e6, times[len(times)-1]/1e6), rateText(float64(added[i]))})
+	}
+	return out
+})

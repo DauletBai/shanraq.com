@@ -27,7 +27,7 @@
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/static/site.css?v=branches-3">
-  {{if eq .Section "home" "rust" "rustbenchmarks" "ruststudio" "ruststore" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css?v=finance-6">{{end}}
+  {{if eq .Section "home" "rust" "rustbenchmarks" "ruststudio" "ruststore" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css?v=finance-8">{{end}}
   {{if eq .Section "settlement"}}<script defer src="/static/settlement.js?v=rtgs-1"></script>{{end}}
   {{if eq .Section "benchmarks"}}
   <link rel="stylesheet" href="/static/benchmarks.css?v=rank-v4">
@@ -212,6 +212,8 @@
     <a href="/rust">Shanraq Rust <span>Financial core · ledger · roadmap</span></a>
     <a href="/rust/docs">Rust documentation <span>Ledger · RTGS · durable group commit · recovery</span></a>
     <a href="/rust/docs#consensus">Distributed settlement <span>Rust · RTGS · consensus · quorum</span></a>
+    <a href="/rust/docs#engine">Unified payments <span>Rust · JSON · ISO 20022 · receipts</span></a>
+    <a href="/rust/docs#snapshots">Leader snapshots <span>Rust · RTGS · recovery · quorum</span></a>
     <a href="/rust/docs#io">Consensus I/O <span>Rust · paced delivery · grouped recovery · latency</span></a>
     <a href="/rust/docs#pipeline">Pipelined consensus <span>Rust · adaptive batching · RTGS</span></a>
     <a href="/rust/docs#parallel">Parallel replication <span>Rust · RTGS · batch · consensus</span></a>
@@ -220,6 +222,11 @@
     <a href="/rust/cli">Rust CLI <span>Cargo · examples · tests</span></a>
     <a href="/rust/studio">Rust in Studio <span>Planned integration · local workflow</span></a>
     <a href="/rust/store">Rust Store <span>Free core · MIT license · source</span></a>
+    <a href="/rust/benchmarks#cross">Rust HTTP comparison <span>Shanraq · Laravel Rust · Actix Web · Axum · Hyper</span></a>
+    <a href="/rust/benchmarks#quorum">Quorum latency <span>Rust · two votes · payment receipts · full run</span></a>
+    <a href="/rust/benchmarks#distributed">Distributed payments <span>Rust · mTLS · slow voter · quorum</span></a>
+    <a href="/rust/benchmarks#http-restart">HTTP recovery <span>Rust · restart · snapshots · full replay</span></a>
+    <a href="/rust/benchmarks#commit">HTTP group commit <span>Rust · HTTP · latency · restart</span></a>
     <a href="/rust/benchmarks">Rust benchmarks <span>Financial operations · group size · durable payments</span></a>
     <a href="/examples/settlement">Interbank settlement <span>Rust · RTGS simulation</span></a>
     <a href="/docs#start">Getting started <span>Install · Go · shnrq new</span></a>

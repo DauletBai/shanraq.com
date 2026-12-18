@@ -1,0 +1,35 @@
+{{define "rust-cross"}}
+    <div class="section-head" id="cross">
+      <h2>Rust HTTP comparison<em>.</em></h2>
+      <a class="more" href="/static/rust-cross.json" download>Download JSON {{template "arrow"}}</a>
+    </div>
+    <p>Compare five HTTP adapters. JSON returns a generated receipt for a numeric path parameter. Payments use the same Shanraq service for authorization, accounting, audit and three local journals.</p>
+    <fieldset class="financial cross">
+      <legend>Requests per second</legend>
+      <input id="cross-json" type="radio" name="workload" checked><label for="cross-json">JSON</label>
+      <input id="cross-payment" type="radio" name="workload"><label for="cross-payment">Payments</label>
+      <span class="cross-break"></span>
+      <input id="cross-warm" type="radio" name="phase" checked><label for="cross-warm">Warm</label>
+      <input id="cross-cold" type="radio" name="phase"><label for="cross-cold">Cold</label>
+      <span class="cross-break"></span>
+      <input id="cross-16" type="radio" name="clients" checked><label for="cross-16">16 clients</label>
+      <input id="cross-1" type="radio" name="clients"><label for="cross-1">1 client</label>
+      {{range crossPanels}}
+      <table data-profile="{{.Profile}}" data-mode="{{.Mode}}" data-clients="{{.Clients}}" aria-label="{{.Profile}} · {{.Mode}} · concurrency {{.Clients}}">
+        <thead><tr><th scope="col">Adapter</th><th scope="col">Median/s</th><th scope="col">Min – max/s</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">Peak MiB</th><th scope="col">Startup</th></tr></thead>
+        <tbody>{{range .Rows}}<tr>
+          <th scope="row">{{.Name}}<small>{{.Version}}</small></th>
+          <td data-label="Rate/s">{{.Rate}}</td><td data-label="Min – max/s">{{.Range}}</td><td data-label="p50">{{.P50}}</td><td data-label="p95">{{.P95}}</td><td data-label="p99">{{.P99}}</td><td data-label="Peak MiB">{{.Peak}}</td><td data-label="Startup">{{.Startup}}</td>
+        </tr>{{end}}</tbody>
+      </table>
+      {{end}}
+    </fieldset>
+    <p>Apple M2 · Rust 1.99.0 · 10 rounds per case · 0 errors · 18 Dec 2026</p>
+    <p>With 16 warm clients, Axum handled the most JSON requests per second. Hyper led on payments. Shanraq placed second in both. The ranges overlap, and all five adapters slowed down in the first warm payment round.</p>
+    <details><summary>Test conditions and limitations</summary>
+      <p>One Mac, AC power, one HTTP worker per adapter. A separate client opens a fresh HTTP/1.1 connection for each request. No TLS or access logging. Cold starts with the first request after launch. Warm sends 64 untimed requests first. OS caches stay intact.</p>
+      <p>We retained all 400 runs across two five-round series. Each adapter took each position twice. Each round times 512 JSON requests or 128 synthetic transfers. Latency runs from TCP connect through response EOF. We report the median of each round statistic and the full throughput range. Startup ends when the server announces its address. Peak memory is whole-server RSS for the shared binary, including startup.</p>
+      <p>Shanraq uses its example router on Hyper. The Hyper control matches three paths directly. Laravel Rust uses its application router with the optional global middleware stack cleared for this isolated test. Actix Web uses its native server and converts HTTP types for the shared handler. These configurations measure the tested routes, not complete application stacks.</p>
+      <p>Every adapter passed the same response, authentication, rejection and duplicate checks. After each payment run, we checked all three journals, reopened the book and verified receipts and balances. These checks are outside timing. <a href="/rust/cli#cross">Reproduce the comparison</a> or <a href="https://github.com/DauletBai/shanraq-rust/tree/2152c38a0a252a3a92ffa47fe97939ab5b4b5c3c/benchmarks/cross">inspect the exact source</a>.</p>
+    </details>
+{{end}}

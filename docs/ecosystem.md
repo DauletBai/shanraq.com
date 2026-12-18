@@ -13,6 +13,7 @@ go run ./cmd/site
 | [Rust](http://127.0.0.1:8080/rust) | Financial core, philosophy, tested snippets and development roadmap | Research prototype |
 | [Settlement example](http://127.0.0.1:8080/examples/settlement) | Step through a recorded interbank payment | Synthetic data |
 | [Rust documentation](http://127.0.0.1:8080/rust/docs) | Settlement, persistence and retry semantics | Core guide |
+| [Rust benchmarks](http://127.0.0.1:8080/rust/benchmarks) | HTTP adapters, durable payments, quorum and recovery | Local experiments |
 | [Rust CLI](http://127.0.0.1:8080/rust/cli) | Build and run examples with Cargo | Local commands |
 
 Documentation, Examples, CLI, Benchmarks, Studio and Store each offer Go and Rust destinations. Rust Studio is planned. The store links to the free MIT core.
@@ -33,7 +34,7 @@ The branches share navigation, search, typography and a red pulse motif. The pul
 
 The [Shanraq Rust repository](https://github.com/DauletBai/shanraq-rust) contains the financial core, local adapters, examples and tests under the MIT License. Clone it separately with `git clone https://github.com/DauletBai/shanraq-rust.git`. Commercial plugins are outside this repository.
 
-The Rust overview separates implemented features from future banking infrastructure. The `no_std` core provides borrowed identifiers and checked monetary rules. Amounts use integer minor units, explicit currencies and a rounding policy for ratios. Each journal entry exposes an equal debit and credit. A local file journal can replay accepted instructions and check that a trusted journal prefix remains intact. The HTTP sandbox and website remain independent of this file store.
+The Rust overview separates implemented features from future banking infrastructure. The `no_std` core provides borrowed identifiers and checked monetary rules. Amounts use integer minor units, explicit currencies and a rounding policy for ratios. Each journal entry exposes an equal debit and credit. A local file journal can replay accepted instructions and check that a trusted journal prefix remains intact. The HTTP sandbox supports an in-memory ledger and a separate replicated mode with three voter journals. The website embeds static reports.
 
 Verify the overview snippets in a Rust workspace checkout with Rust 1.89 or later and cached dependencies. Set `SITE_REPO` to this Go checkout. The site embeds the same files without requiring Rust at request time.
 
@@ -127,7 +128,7 @@ Review changed IDs, amounts, journal counts and narrative together. After updati
 | XX | Consensus latency and I/O | Compare paced and overlapping rounds on shared storage. Verify grouped voter repair after a lost reply and after quorum loss. |
 | Later | Separate exchange and digital asset modules, then Studio integration | Keep settlement rules isolated. Test project generation and operator workflows end to end. |
 
-The first example explores a narrow part of the later settlement stages. It processes one instruction at a time and can reconstruct balances from supplied entries. The separate Rust workspace also includes a bounded single-writer runtime and a local HTTP/1 example. The server listens on a local port and accepts synthetic instructions from command-line clients. The website uses static recordings only. Managed signing keys, durable audit retention, public network operation and bank integration remain future work. HTTP measurements describe the Go website or Go framework workloads only.
+The first example explores a narrow part of the later settlement stages. It processes one instruction at a time and can reconstruct balances from supplied entries. The separate Rust workspace also includes a bounded single-writer runtime and a local HTTP/1 example. The server listens on a local port and accepts synthetic instructions from command-line clients. The website uses static recordings only. Managed signing keys, durable audit retention, public network operation and bank integration remain future work. Go and Rust have separate HTTP experiments and different workloads.
 
 For each Rust release, review the [framework overview](http://127.0.0.1:8080/rust) alongside the guide and CLI. Move completed capabilities out of the roadmap, explain their current limits and link to the relevant guide. Keep measurements and raw reports on the separate benchmarks page.
 
@@ -156,3 +157,10 @@ Use the [consensus guide](http://127.0.0.1:8080/rust/docs#consensus) and [local 
 The [automatic exercise](http://127.0.0.1:8080/rust/cli#automatic) adds two candidates and mutual TLS on loopback. Run `python3 crates/shanraq-recovery/examples/automatic.py` from the Rust repository root. Verify that the replacement recovers the first posting, confirms a second payment and steps down without a majority. The cold restart must report two postings and USD 75 per account. This exercise does not measure cross-host availability.
 
 Each Go and Rust menu destination has a separate path. Keep old fragment redirects in the client because the server never sees URL fragments. The Rust product pages describe [Studio availability](http://127.0.0.1:8080/rust/studio) and the [free MIT core](http://127.0.0.1:8080/rust/store).
+
+
+## Rust HTTP reports
+
+The [HTTP comparison](https://shanraq.com/rust/benchmarks#cross) uses two complete five-round series from the [isolated Rust workspace](https://github.com/DauletBai/shanraq-rust/tree/main/benchmarks/cross). Save both raw objects in a JSON array in `cmd/site/static/rust-cross.json`. Check matching source digests, versions, clients, power samples, order rotation and correctness before combining results. Keep the separate Go comparison at `/benchmarks`.
+
+The Rust sandbox supports grouped durable payments, cross-format retries, verified recovery and an optional mTLS cluster. The [quorum report](https://shanraq.com/rust/benchmarks#quorum) distinguishes receipt latency from full completion on three voters. All current reports use synthetic data on a single machine.

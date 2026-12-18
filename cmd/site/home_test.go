@@ -227,18 +227,27 @@ func TestEcosystemWalkthrough(t *testing.T) {
 	if strings.Contains(hub+get("/go"), "settlement.js") {
 		t.Error("settlement controls should load only on the settlement page")
 	}
+	for _, path := range []string{"/rust/docs", "/rust/cli"} {
+		page := get(path)
+		if strings.Count(page, `id="engine"`) != 1 || !strings.Contains(page, `href="#engine"`) {
+			t.Errorf("missing payment engine section or navigation on %s", path)
+		}
+		if strings.Count(page, `id="snapshots"`) != 1 || !strings.Contains(page, `href="#snapshots"`) {
+			t.Errorf("missing snapshot section or navigation on %s", path)
+		}
+	}
 	overview := get("/rust")
 	const rustRepo = "https://github.com/DauletBai/shanraq-rust"
 	if !strings.Contains(guide, rustRepo) || !strings.Contains(overview, rustRepo+"/blob/main/LICENSE") ||
 		!strings.Contains(overview, `"codeRepository":"`+rustRepo+`"`) {
 		t.Error("missing Rust source or license metadata")
 	}
-	for _, needle := range []string{"Inside the core", "Replicated settlement", "Parallel replication", "Pipelined consensus", "Adaptive batching", "/rust/docs#io", "/rust/cli#io", "/rust/docs#pipeline", "/rust/cli#pipeline", "/examples/settlement#reservation", "/examples/settlement#rtgs", "/examples/settlement#recovery", "ISO 20022 messaging", "pacs.009", "pacs.002", "Simplicity", "Performance", "Security", "Role-based access", "Signed audit trail", "Independent verification", "Development roadmap", "shanraq_core", "/rust/benchmarks"} {
+	for _, needle := range []string{"Inside the core", "Replicated settlement", "Parallel replication", "Pipelined consensus", "Adaptive batching", "/rust/docs#engine", "/rust/docs#snapshots", "/rust/cli#snapshots", "/rust/docs#io", "/rust/cli#io", "/rust/docs#pipeline", "/rust/cli#pipeline", "/examples/settlement#reservation", "/examples/settlement#rtgs", "/examples/settlement#recovery", "ISO 20022 messaging", "pacs.009", "pacs.002", "Simplicity", "Performance", "Security", "Role-based access", "Signed audit trail", "Independent verification", "Development roadmap", "shanraq_core", "/rust/benchmarks"} {
 		if !strings.Contains(overview, needle) {
 			t.Errorf("missing %q on /rust", needle)
 		}
 	}
-	for _, needle := range []string{"PAY-001", "settlement.js", "settlement.csv", "snapshot", "step-controls"} {
+	for _, needle := range []string{"PAY-001", "settlement.js", "settlement.csv", `class="snapshot"`, "step-controls"} {
 		if strings.Contains(overview, needle) {
 			t.Errorf("unexpected %q on /rust", needle)
 		}

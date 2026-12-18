@@ -17,7 +17,7 @@ import (
 
 func TestSiteAssetRevalidation(t *testing.T) {
 	h := benchmarkSite(t.Context())
-	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/lifecycle.csv", "/static/rtgs.csv", "/static/recovery.csv", "/static/rust-financial.json", "/static/rust-groups.json", "/static/rust-cluster.json", "/static/rust-parallel.json", "/static/rust-pipeline.json", "/static/rust-io.json", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks-current.json", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
+	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/lifecycle.csv", "/static/rtgs.csv", "/static/recovery.csv", "/static/rust-financial.json", "/static/rust-groups.json", "/static/rust-cluster.json", "/static/rust-parallel.json", "/static/rust-pipeline.json", "/static/rust-io.json", "/static/rust-cross.json", "/static/rust-quorum-http.json", "/static/rust-distributed-http.json", "/static/rust-engine-recovery.json", "/static/rust-engine-commit.json", "/static/rust-engine-commit-capacity.json", "/static/rust-engine.json", "/static/rust-engine-capacity.json", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks-current.json", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
 		first := httptest.NewRecorder()
 		h.ServeHTTP(first, httptest.NewRequest("GET", path, nil))
 		tag := first.Header().Get("ETag")
