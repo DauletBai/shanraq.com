@@ -234,14 +234,17 @@
 }
 
 /* Independent controls for the Rust HTTP comparison. */
-.cross label { padding: 9px 16px; font-size: .9rem }
+.cross label { padding: 9px 14px; margin-bottom: 4px; font-size: .9rem }
+.cross > small { margin-top: 10px }
 .cross-break { display: inline-block; width: 14px }
 #cross-json:checked ~ table[data-profile="payment"],
 #cross-payment:checked ~ table[data-profile="json"],
 #cross-warm:checked ~ table[data-mode="cold"],
 #cross-cold:checked ~ table[data-mode="warm"],
-#cross-16:checked ~ table[data-clients="1"],
-#cross-1:checked ~ table[data-clients="16"] { display: none }
+#cross-1:checked ~ table:not([data-clients="1"][data-connection="keep"]),
+#cross-16:checked ~ table:not([data-clients="16"][data-connection="keep"]),
+#cross-64:checked ~ table:not([data-clients="64"][data-connection="keep"]),
+#cross-close:checked ~ table:not([data-connection="close"]) { display: none }
 @media (max-width: 880px) {
   .cross-break { display: block; height: 8px }
   .cross label { width: calc(50% - 4px); padding: 10px 4px }

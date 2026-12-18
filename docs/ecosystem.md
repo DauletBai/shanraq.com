@@ -161,6 +161,6 @@ Each Go and Rust menu destination has a separate path. Keep old fragment redirec
 
 ## Rust HTTP reports
 
-The [HTTP comparison](https://shanraq.com/rust/benchmarks#cross) uses two complete five-round series from the [isolated Rust workspace](https://github.com/DauletBai/shanraq-rust/tree/main/benchmarks/cross). Save both raw objects in a JSON array in `cmd/site/static/rust-cross.json`. Check matching source digests, versions, clients, power samples, order rotation and correctness before combining results. Keep the separate Go comparison at `/benchmarks`.
+The [HTTP comparison](https://shanraq.com/rust/benchmarks#cross) uses two complete mirrored six-round series with <code>--sessions</code> (battery, Low Power Mode off) from the [isolated Rust workspace](https://github.com/DauletBai/shanraq-rust/tree/main/benchmarks/cross). Save both raw objects in a JSON array in `cmd/site/static/rust-cross.json`. Check matching source digests, versions, clients, power samples, order rotation and correctness before combining results. Keep the separate Go comparison at `/benchmarks`.
 
 The Rust sandbox supports grouped durable payments, cross-format retries, verified recovery and an optional mTLS cluster. The [quorum report](https://shanraq.com/rust/benchmarks#quorum) distinguishes receipt latency from full completion on three voters. All current reports use synthetic data on a single machine.

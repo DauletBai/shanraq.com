@@ -151,12 +151,12 @@ let results = leader.submit_ready(
       <p>Suppose a client sends a JSON transfer and loses the response. It can retry with the same payment ID and details in a pacs.009 message. The operator must be authorized for the same accounts. Both formats share one posting.</p>
       <p>The first accepted XML request binds the message ID and payment details. A conflicting retry is rejected. An observer can read the original posting and balances with <code>GET /v1/receipts/1</code>. Receipt numbers start at one in each book.</p>
       <p>By default the sandbox keeps payments in memory. In <a href="/rust/cli#engine">replicated mode</a>, three local journals preserve the postings and XML references. If the quorum response is lost, reopen the same book before retrying. An unfunded payment is rejected immediately.</p>
-      <p>The writer takes up to 16 ready payments without waiting for a group to fill. It checks funds in order and writes eligible groups to three journals in parallel. A read ends the group. If the group includes a retry or a failed check, the writer processes requests individually in order.</p>
+      <p>The writer samples the queue once per drain. It takes up to 16 ready jobs by default or 48 with keep-alive, without waiting for a group to fill. Two persistent workers handle one local journal each. The writer handles the third and collects both replies before starting another group. It checks funds in order and writes eligible groups to three journals in parallel. A read ends the group. If the group includes a retry or a failed check, the writer processes requests individually in order.</p>
       <p>Each payment has its own outcome. A stop during a write can leave a prefix of a group on disk. Recover the same book before retrying uncertain IDs. <a href="/rust/benchmarks#commit">Compare both commit modes</a>.</p>
     </section>
     <section id="cross">
       <h2>HTTP comparison</h2>
-      <p>Shanraq Rust exposes a small HTTP adapter on Hyper. The <a href="/rust/benchmarks#cross">comparison</a> also runs Hyper directly, Axum, Laravel Rust and Actix Web. Each adapter serves the same generated JSON and calls the same payment handler.</p>
+      <p>The sandbox defaults to Shanraq Hyper. Set <code>SHANRAQ_HTTP_ENGINE=native</code> to try the experimental HTTP/1.1 transport on loopback. Add <code>SHANRAQ_HTTP_KEEP_ALIVE=1</code> to either transport for up to 64 simultaneous sockets. The <a href="/rust/benchmarks#cross">comparison</a> also runs Hyper directly, Axum, Laravel Rust and Actix Web. Each adapter serves the same generated JSON and calls the same payment handler.</p>
       <p>Use JSON to study request handling. Choose Payments to include bearer authentication, account limits, audit records and writes to three local journals. Only the benchmark process serves generated receipts without authentication. The payment sandbox still requires a reader token.</p>
       <p><a href="/rust/cli#cross">Run the comparison locally</a> and inspect every round before drawing conclusions from small differences.</p>
     </section>
@@ -247,10 +247,11 @@ python3 benchmarks/engine.py \
 rustup toolchain install 1.99.0 --profile minimal
 export RUSTUP_TOOLCHAIN=1.99.0
 cargo fetch --locked
-python3 run.py <span>--smoke</span>
-python3 run.py &gt; first.json
-python3 run.py &gt; repeat.json</code></pre>
-      <p>On macOS, add <code>--require-ac</code> to each timed command. Compare both series with the <a href="/rust/benchmarks#cross">published results</a>. Keep smoke tests separate from timed runs.</p>
+python3 run.py --sessions <span>--smoke</span>
+python3 run.py --sessions &gt; first.json
+python3 run.py --sessions --reverse &gt; repeat.json
+python3 compare.py --local first.json repeat.json</code></pre>
+      <p>The published series used battery power with Low Power Mode off. On macOS, <code>--local</code> permits a matched pair on battery. For a mains-only comparison, add <code>--require-ac</code> to each timed command and omit <code>--local</code>. Compare both series with the <a href="/rust/benchmarks#cross">published results</a>. Keep smoke tests separate from timed runs.</p>
     </section>
     <section id="distributed">
       <h2>Distributed payments</h2>

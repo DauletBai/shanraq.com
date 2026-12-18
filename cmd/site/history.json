@@ -1,23 +1,23 @@
 {
   "/": {
     "date": "2026-12-18",
-    "sha256": "713d4c60366cd81ff7b149063533879c18bade7214aaf76f0ebabbbac08b5e54"
+    "sha256": "d0443d928adcdda32396ec9807bca3089850c86360f936b95f15e7ead804783d"
   },
   "/benchmarks": {
     "date": "2026-12-18",
-    "sha256": "2e11314d437b5b24617f6c2dbf53bb0fca0c1227fff41f681c614ac7fe64d494"
+    "sha256": "ce2c73945cc234d5cedbee246ddffd9da6b8632d109bfdcbdbabb405e2544428"
   },
   "/cli": {
     "date": "2026-12-18",
-    "sha256": "f853c254edeb6bca0ae6eed0992cf57055e6bc298fb703534004b344528bf39f"
+    "sha256": "4292af4641b3806749f65f2f22490e95fdc2c6d78d27b686aed4b7ae2c55f3ab"
   },
   "/docs": {
     "date": "2026-12-18",
-    "sha256": "55a84f63c94913dbc366f9e57f9fe61d4e604de67c43a9b66229bfc83f36df33"
+    "sha256": "5eb427aeea25bd0c4fb359c8efda352f6205e2378d474b80b0841de574b7ef08"
   },
   "/examples": {
     "date": "2026-12-18",
-    "sha256": "2bee1c584a7f6d797cf0cdd0b1949639e4e2aaf6a0c3ac55668ae399bea643c9"
+    "sha256": "ad2f4411229309d1e108cb57f6dbd9fef507228369821d6fb0c634ea67ead904"
   },
   "/examples/catalog": {
     "date": "2026-12-16",
@@ -25,50 +25,50 @@
   },
   "/examples/settlement": {
     "date": "2026-12-18",
-    "sha256": "4121295e38a58890add671e0374458ea7a60763782f9501b2f9900d7e67086fc"
+    "sha256": "414abc32b3a5e9c834f3e6878ed6f103bad4c89a147e5d392854127ffc7fc0dc"
   },
   "/go": {
     "date": "2026-12-18",
-    "sha256": "041e77ab96d338150ab8b55faa24219c584b639f4b8477276fe1cf6a518c99b2"
+    "sha256": "1e4b022dc71906e724ad570452e81a038f91dda397cd3fe508bdd5afcfc54973"
   },
   "/rust": {
     "date": "2026-12-18",
-    "sha256": "4fee9d6f7e92eb9041900c668351044a31bc98c470d772f2ac9307603368fd50"
+    "sha256": "4bf4e9be1f1364d228beeb163aa7c9cc6affc3ea27879fbed59d393e0369f75e"
   },
   "/rust/benchmarks": {
     "date": "2026-12-18",
-    "sha256": "f19af401269aa7742d78ba3ac4ae29064b22132e54be1be448453d06bfae6dda"
+    "sha256": "dd622fd8422380113174b6c697d30b483791394f296132cffc042a4f7a70d2c9"
   },
   "/rust/cli": {
     "date": "2026-12-18",
-    "sha256": "8793f0629d087640dafb924230b555fd658287e6d038d43a92b69e254524e5d6"
+    "sha256": "8633be54d48b0a3ab1a884f4ebc5a763726e23c4cef0e005564e74372a7b3bd1"
   },
   "/rust/docs": {
     "date": "2026-12-18",
-    "sha256": "8e5a65fe9379b0c6693319b2e5337a4a475cc8bf1f482b1b9fbafd407ef2aa86"
+    "sha256": "cae592fb0ee353022fb6169842f863080bf48ed66216dde9a2450ebef59e86a4"
   },
   "/rust/store": {
     "date": "2026-12-18",
-    "sha256": "c1b5c4ed8bacac58c2cfcf3af91c1c9fc34c47635e92869c47f400f5cd9edaaf"
+    "sha256": "3ab1a32e907404a3057076eac50d05df3c4d4670e311001354b2fcf4d663674f"
   },
   "/rust/studio": {
     "date": "2026-12-18",
-    "sha256": "8d0809a11923696a9f5b4f8bed28ff89b2288556488c7b3a9232f0cabd524d91"
+    "sha256": "96b9e3ab1216f452070c0ce5ceb672d185984f9fdaa587c3e870481dcd0fe792"
   },
   "/studio": {
     "date": "2026-12-18",
-    "sha256": "aab65a72f375c61e57213a9382bfce71fe8efd1402ddd6d984d69a44d7a576f6"
+    "sha256": "4701517fca0c054fbfe3ee9f7c73057416d45e9d2f19c98762cc5beb36407bde"
   },
   "/studio/admin": {
     "date": "2026-12-18",
-    "sha256": "028f55738188b4e0aba888dbc6bf269695fc6de40b94974ed6b565330eae1f13"
+    "sha256": "5083075b8b8e3c809fc3ac0e725a0be90e0761c3e5adc644366a176b82ad0b8b"
   },
   "/studio/desktop": {
     "date": "2026-12-18",
-    "sha256": "aa7f7fa26704be53dfc673de68f6002598db10b143b3bd1577ca0ca90c6f8d2b"
+    "sha256": "efe0ae2b2003c47bdba3f1183c9eb53aff5b1d9a4cdc05374c99bb38a2d7bf3b"
   },
   "/studio/waitlist": {
     "date": "2026-12-18",
-    "sha256": "98d4838d5e4735f766d4d5ff5a8ae0fbbe82752b5776918f6c49f8a226af40d5"
+    "sha256": "dc223ce384c641343329403898b62ef7797014dd0a151b8575bec898f365c309"
   }
 }

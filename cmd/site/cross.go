@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 )
@@ -12,24 +13,24 @@ type crossSeries struct {
 	Schema, Rounds   int
 	Smoke, Preflight bool
 	Suite            string
-	Power            []string
+	Power, Adapters  []string
 	Versions         map[string]string
 	Digest           string `json:"source_sha256"`
 	Cases            []struct {
-		Profile, Adapter       string
+		Profile, Adapter, Mode string
 		Clients, Warmup, Count int
 		Runs                   []struct {
 			financialRun
-			Position int
-			Startup  float64 `json:"startup_ns"`
+			Position, Connections int
+			Startup               float64 `json:"startup_ns"`
 		}
 	}
 }
 
 type crossPanel struct {
-	Profile, Mode string
-	Clients       int
-	Rows          []crossRow
+	Profile, Mode, Connection string
+	Clients                   int
+	Rows                      []crossRow
 }
 
 type crossRow struct {
@@ -52,26 +53,44 @@ func crossReports() []crossSeries {
 var crossPanels = sync.OnceValue(func() []crossPanel {
 	series := crossReports()
 	s := series[0]
+	// The repeat mirrors the adapter order. Join by workload, never by position.
+	type key struct {
+		profile, adapter, mode string
+		clients, warmup, count int
+	}
+	index := make(map[key]int)
+	for i, c := range s.Cases {
+		index[key{c.Profile, c.Adapter, c.Mode, c.Clients, c.Warmup, c.Count}] = i
+	}
 	for _, other := range series[1:] {
-		for i, c := range other.Cases {
-			base := &s.Cases[i]
-			if c.Adapter != base.Adapter || c.Profile != base.Profile || c.Clients != base.Clients || c.Warmup != base.Warmup || c.Count != base.Count || other.Digest != s.Digest {
-				panic("unmatched benchmark series")
+		if other.Digest != s.Digest || !maps.Equal(other.Versions, s.Versions) || len(other.Cases) != len(index) {
+			panic("unmatched benchmark series")
+		}
+		remaining := maps.Clone(index)
+		for _, c := range other.Cases {
+			k := key{c.Profile, c.Adapter, c.Mode, c.Clients, c.Warmup, c.Count}
+			i, ok := remaining[k]
+			if !ok {
+				panic("unmatched benchmark case")
 			}
-			base.Runs = append(base.Runs, c.Runs...)
+			delete(remaining, k)
+			s.Cases[i].Runs = append(s.Cases[i].Runs, c.Runs...)
 		}
 	}
 	names := map[string][2]string{
-		"shanraq": {"Shanraq Rust", "shanraq-http"}, "hyper": {"Hyper", "hyper"},
+		"native": {"Shanraq Native", "shanraq-http"}, "shanraq": {"Shanraq Hyper", "shanraq-http"}, "hyper": {"Hyper", "hyper"},
 		"laravel": {"Laravel Rust", "laravel-rust"}, "actix": {"Actix Web", "actix-web"}, "axum": {"Axum", "axum"},
 	}
 	var panels []crossPanel
 	for _, profile := range []string{"json", "payment"} {
-		for _, clients := range []int{16, 1} {
+		for _, session := range []struct {
+			clients    int
+			connection string
+		}{{64, "keep"}, {16, "keep"}, {1, "keep"}, {16, "close"}} {
 			for _, mode := range []string{"warm", "cold"} {
-				panel := crossPanel{Profile: profile, Mode: mode, Clients: clients}
+				panel := crossPanel{Profile: profile, Mode: mode, Clients: session.clients, Connection: session.connection}
 				for _, c := range s.Cases {
-					if c.Profile != profile || c.Clients != clients || (c.Warmup == 0) != (mode == "cold") {
+					if c.Profile != profile || c.Clients != session.clients || c.Mode != session.connection || (c.Warmup == 0) != (mode == "cold") {
 						continue
 					}
 					var rates, p50, p95, p99, peak, start []float64
