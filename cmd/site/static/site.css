@@ -137,7 +137,8 @@ dialog form {
   color: var(--ink-soft)
 }
 
-.bar nav a {
+.bar nav > a,
+.branch-nav summary {
   display: flex;
   align-items: center;
   height: 100%;
@@ -150,7 +151,8 @@ footer a:hover {
   color: var(--accent)
 }
 
-nav [aria-current]::after {
+.bar nav > [aria-current]::after,
+.branch-nav:has([aria-current])::after {
   content: "";
   position: absolute;
   background: currentColor;
@@ -158,6 +160,63 @@ nav [aria-current]::after {
   bottom: -1px;
   inset-inline: 0
 }
+
+.branch-nav {
+  height: 100%;
+  position: relative
+}
+
+.branch-nav summary {
+  cursor: pointer;
+  list-style: none;
+  gap: 7px
+}
+
+.branch-nav summary::-webkit-details-marker { display: none }
+
+.branch-nav summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg)
+}
+
+.branch-nav[open] summary::after { transform: translateY(1px) rotate(225deg) }
+.branch-nav:is([open], :has([aria-current]), :hover) { color: var(--accent) }
+
+.branch-nav > div {
+  position: absolute;
+  top: calc(100% - 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 224px;
+  padding: 6px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 12px 26px -12px rgb(35 35 35 / 25%);
+  z-index: 2
+}
+
+.branch-nav a {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 600;
+  border-radius: 9px;
+  padding: 11px 13px
+}
+
+.branch-nav a:is(:hover, :focus-visible, [aria-current]) {
+  color: var(--accent);
+  background: var(--wash)
+}
+
+.branch-nav svg:not(.github) { width: 21px; height: 21px; color: var(--accent) }
+.branch-nav small { display: block; font-size: .8rem; color: var(--ink-soft); font-weight: 400 }
 
 .utilities {
   gap: 5px
@@ -1160,9 +1219,6 @@ article pre {
 }
 
 @media(min-width:801px) and (max-width:940px) {
-  .bar nav {
-    font-size: .84rem
-  }
   .bar .brand {
     font-size: 1.2rem
   }
@@ -1174,9 +1230,9 @@ article pre {
   }
 }
 
-@media(max-width:1160px) {
+@media(max-width:1240px) {
   .bar nav {
-    gap: clamp(10px, 1.5vw, 20px)
+    gap: clamp(12px, 1.45vw, 18px)
   }
 
   .search {
@@ -1196,6 +1252,9 @@ article pre {
     width: 19px
   }
 
+}
+
+@media(max-width:1160px) {
   .hero::before {
     height: 480px;
     top: 112px
@@ -1221,6 +1280,9 @@ article pre {
     height: 32px
   }
 
+}
+
+@media(max-width:960px) {
   .menu {
     display: inline-grid
   }
@@ -1240,17 +1302,32 @@ article pre {
   .bar nav.open {
     display: block;
     z-index: 1;
-    max-height: calc(100dvh - 64px);
     overflow-y: auto
   }
 
-  .bar nav a {
-    padding: 10px 0
+  .bar nav > a, .branch-nav summary {
+    height: auto;
+    min-height: 44px;
+    justify-content: space-between;
+    padding-right: 8px
   }
 
-  nav [aria-current]::after {
-    display: none
+  .bar nav > [aria-current]::after,
+  .branch-nav:has([aria-current])::after { display: none }
+
+  .branch-nav { height: auto }
+  .branch-nav > div {
+    position: static;
+    transform: none;
+    width: 100%;
+    box-shadow: none;
+    margin: 2px 0 8px
   }
+  .branch-nav a { min-height: 48px; padding: 8px 12px }
+  .bar nav.open { max-height: calc(100dvh - 74px); overscroll-behavior: contain }
+}
+
+@media(max-width:800px) {
 
   .guide {
     display: block;
@@ -1353,6 +1430,7 @@ article pre {
 
 @media (min-width: 540px) and (max-width: 800px) and (max-height: 470px) {
   .bar nav.open {
+    align-items: start;
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 0 16px

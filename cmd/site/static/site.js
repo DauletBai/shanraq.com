@@ -56,15 +56,49 @@ followAnchor();
 
 const menu = document.querySelector('.menu');
 const nav = document.querySelector('#nav');
+function closeBranches(except) {
+  for (const item of nav.querySelectorAll('details[open]')) {
+    if (item !== except) item.open = false;
+  }
+}
 function toggleMenu(open) {
+  if (!open) closeBranches();
   menu.setAttribute('aria-expanded', String(open));
   nav.classList.toggle('open', open);
 }
-menu.onclick = () => toggleMenu(!nav.classList.contains('open'));
+menu.onclick = () => {
+  const open = !nav.classList.contains('open');
+  toggleMenu(open);
+  if (open) nav.querySelector('a').focus({ preventScroll: true });
+};
+
+const pageLink = nav.querySelector('[aria-current="page"]');
+const sectionLinks = [...nav.querySelectorAll('a[href*="#"]')].filter(a => a.pathname === location.pathname);
+function markSection() {
+  const hash = location.hash === '#group-commit' ? '#benchmarks' : location.hash;
+  const selected = sectionLinks.find(a => a.hash === hash);
+  for (const a of sectionLinks) a.removeAttribute('aria-current');
+  if (selected) {
+    pageLink?.removeAttribute('aria-current');
+    selected.setAttribute('aria-current', 'location');
+  } else {
+    pageLink?.setAttribute('aria-current', 'page');
+  }
+}
+window.addEventListener('hashchange', markSection);
+markSection();
 document.addEventListener('click', event => {
-  if (!menu.contains(event.target)) toggleMenu(false);
+  if (menu.contains(event.target)) return;
+  if (!nav.contains(event.target) || event.target.closest('a')) toggleMenu(false);
+  else closeBranches(event.target.closest('details'));
 });
 
+document.addEventListener('focusin', event => {
+  if (nav.contains(event.target)) {
+    if (event.target.matches(':focus-visible')) closeBranches(event.target.closest('details'));
+  } else if (!menu.contains(event.target)) toggleMenu(false);
+});
+matchMedia('(max-width: 960px)').addEventListener('change', () => toggleMenu(false));
 const dialog = document.querySelector('dialog');
 const field = dialog.querySelector('input');
 const entries = [...dialog.querySelectorAll('a')];
@@ -92,7 +126,16 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     if (!dialog.open) search();
   }
-  if (event.key === 'Escape') toggleMenu(false);
+  if (event.key === 'Escape' && !dialog.open) {
+    const branch = nav.querySelector('details[open]');
+    if (branch) {
+      branch.open = false;
+      branch.querySelector('summary').focus();
+    } else if (nav.classList.contains('open')) {
+      toggleMenu(false);
+      menu.focus();
+    }
+  }
   if (!dialog.open) return;
   const links = results();
   if (event.key === 'Enter' && event.target === field) {

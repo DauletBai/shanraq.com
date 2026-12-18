@@ -18,6 +18,8 @@ type pageMetadata struct {
 var publicPages = map[string]*pageMetadata{
 	"home":       {"/", "Explore Shanraq Go for web applications and Shanraq Rust for financial infrastructure. Compare their goals, code examples and development status."},
 	"rust":       {"/rust", "Explore the Shanraq Rust financial core, payment reservations, RTGS liquidity queues, local disaster recovery and financial benchmarks."},
+	"rustdocs":   {"/rust/docs", "Learn how Shanraq Rust posts transfers, queues payments, groups durable writes and recovers a synthetic settlement day."},
+	"rustcli":    {"/rust/cli", "Use Cargo to run Shanraq Rust settlement examples, test recovery and measure durable RTGS group commits locally."},
 	"settlement": {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
 	"go":         {"/go", "Build APIs and server-rendered apps with Shanraq, a Go framework with typed routes, standard HTTP handlers, PostgreSQL, jobs and request metrics."},
 	"docs":       {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
@@ -34,7 +36,7 @@ var publicPages = map[string]*pageMetadata{
 const origin = "https://shanraq.com"
 
 func (p pageMetadata) Card() string {
-	if p.Path == "/" || p.Path == "/rust" || p.Path == "/examples/settlement" {
+	if p.Path == "/" || strings.HasPrefix(p.Path, "/rust") || p.Path == "/examples/settlement" {
 		return "/static/ecosystem-card.png"
 	}
 	return "/static/shanraq-card.png"
@@ -123,7 +125,7 @@ Shanraq Rust is a financial infrastructure prototype with payment reservations, 
 ## Projects and documentation
 
 `)
-	for _, key := range []string{"go", "rust", "settlement", "docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
+	for _, key := range []string{"go", "rust", "rustdocs", "rustcli", "settlement", "docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
 		p := publicPages[key]
 		text.WriteString("- [" + p.Path + "](" + origin + p.Path + "): " + p.Description + "\n")
 	}

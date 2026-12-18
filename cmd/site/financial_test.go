@@ -4,18 +4,45 @@ import (
 	"encoding/json"
 	"math"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func TestFinancialReport(t *testing.T) {
-	raw, err := publicFiles.ReadFile("static/rust-financial.json")
+	verifySeries(t, "static/rust-financial.json", []int{9, 5}, 14)
+	verifySeries(t, "static/rust-groups.json", []int{5, 5}, 8)
+	if groupPanels()[0].Rows[3].Median != "14,158" {
+		t.Fatal("warm group result disagrees with the published summary")
+	}
+	if midpoint([]float64{1, 3, 5, 90}) != 4 || rateText(1234567.3) != "1,234,567" {
+		t.Fatal("invalid financial summary")
+	}
+	h := benchmarkSite(t.Context())
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/rust", nil))
+	s := w.Body.String()
+	if w.Code != 200 || strings.Count(s, "<td data-label=\"Median/s\">") != 22 || !strings.Contains(s, `href="/static/rust-financial.json"`) || !strings.Contains(s, `href="/static/rust-groups.json"`) {
+		t.Fatal("missing financial results")
+	}
+	for _, p := range slices.Concat(financialPanels(), groupPanels()) {
+		for _, row := range p.Rows {
+			if !strings.Contains(s, row.Range) || !strings.Contains(s, row.P99) {
+				t.Fatal(row.Label)
+			}
+		}
+	}
+}
+
+func verifySeries(t *testing.T, path string, rounds []int, cases int) {
+	t.Helper()
+	raw, err := publicFiles.ReadFile(path)
 	var reports []financialSeries
 	if err != nil || json.Unmarshal(raw, &reports) != nil || len(reports) != 2 {
 		t.Fatal("need two financial benchmark series")
 	}
 	for i, r := range reports {
-		if r.Rounds != []int{9, 5}[i] || r.Schema != 1 || r.Smoke || r.Workers != 1 || len(r.Revision) != 64 || r.Revision != reports[0].Revision || len(r.Cases) != 14 || len(r.Power) != r.Rounds+1 {
+		if r.Rounds != rounds[i] || r.Schema != 1 || r.Smoke || r.Workers != 1 || len(r.Revision) != 64 || r.Revision != reports[0].Revision || len(r.Cases) != cases || len(r.Power) != r.Rounds+1 {
 			t.Fatal("unexpected series metadata")
 		}
 		for _, mode := range r.Power {
@@ -29,28 +56,22 @@ func TestFinancialReport(t *testing.T) {
 			if seen[name] || c.Count < 100 || len(c.Runs) != r.Rounds || (c.Mode == "cold") != (c.Warmup == 0) {
 				t.Fatal(name)
 			}
+			if path == "static/rust-groups.json" {
+				switch c.Name {
+				case "group-1", "group-8", "group-32", "group-128":
+				default:
+					t.Fatal(name)
+				}
+				warmup, ok := map[string]int{"warm": 128, "cold": 0}[c.Mode]
+				if !ok || c.Count != 512 || c.Warmup != warmup {
+					t.Fatal(name)
+				}
+			}
 			seen[name] = true
 			for _, s := range c.Runs {
 				if s.Errors != 0 || s.Elapsed <= 0 || s.Rate <= 0 || s.Peak <= 0 || s.P95 <= 0 || s.P99 < s.P95 || math.Abs(s.Rate*s.Elapsed/1e9-float64(c.Count)) > 0.0001 {
 					t.Fatal(name)
 				}
-			}
-		}
-	}
-	if midpoint([]float64{1, 3, 5, 90}) != 4 || rateText(1234567.3) != "1,234,567" {
-		t.Fatal("invalid financial summary")
-	}
-	h := benchmarkSite(t.Context())
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/rust", nil))
-	s := w.Body.String()
-	if w.Code != 200 || strings.Count(s, "<td data-label=\"Median/s\">") != 14 || !strings.Contains(s, `href="/static/rust-financial.json"`) {
-		t.Fatal("missing financial results")
-	}
-	for _, p := range financialPanels() {
-		for _, row := range p.Rows {
-			if !strings.Contains(s, row.Range) || !strings.Contains(s, row.P99) {
-				t.Fatal(row.Label)
 			}
 		}
 	}

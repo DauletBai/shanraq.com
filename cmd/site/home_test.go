@@ -94,11 +94,23 @@ func TestHomeNavigation(t *testing.T) {
 				t.Error("expected a Studio overview link and active navigation item")
 			}
 			links := regexp.MustCompile(`(?:href|src)="([/#][^"]*)"`)
-			for _, source := range []string{"/", "/go", "/rust", "/examples/settlement", "/studio", "/studio/desktop", "/studio/admin"} {
+			for _, source := range []string{"/", "/go", "/rust", "/rust/docs", "/rust/cli", "/examples/settlement", "/studio", "/studio/desktop", "/studio/admin"} {
 				html := get(source)
 				header, _, _ := strings.Cut(html, "</header>")
+				_, primary, _ := strings.Cut(header, `id="nav">`)
+				primary, _, _ = strings.Cut(primary, "</nav>")
+				if strings.Count(primary, "<summary>") != 6 {
+					t.Errorf("expected six branch menus on %s", source)
+				}
+				for _, item := range branchMenus {
+					_, panel, found := strings.Cut(primary, "<summary>"+item.Label+"</summary>")
+					panel, _, _ = strings.Cut(panel, "</details>")
+					if !found || !strings.Contains(panel, `href="`+item.GoURL+`"`) || !strings.Contains(panel, `href="`+item.RustURL+`"`) {
+						t.Errorf("missing %s destinations on %s", item.Label, source)
+					}
+				}
 				repo := "shanraq.com"
-				if source == "/rust" || source == "/examples/settlement" {
+				if strings.HasPrefix(source, "/rust") || source == "/examples/settlement" {
 					repo = "shanraq-rust"
 				}
 				if !strings.Contains(header, `href="https://github.com/DauletBai/`+repo+`"`) {

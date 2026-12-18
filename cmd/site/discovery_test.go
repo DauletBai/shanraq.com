@@ -75,7 +75,7 @@ func TestProductionDiscovery(t *testing.T) {
 	if err := xml.Unmarshal(sitemap.Body.Bytes(), &parsed); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{waitPath: true, "/": true, "/go": true, "/rust": true, "/examples/settlement": true, "/docs": true, "/examples": true, "/cli": true, "/benchmarks": true, "/store": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
+	want := map[string]bool{waitPath: true, "/": true, "/go": true, "/rust": true, "/rust/docs": true, "/rust/cli": true, "/examples/settlement": true, "/docs": true, "/examples": true, "/cli": true, "/benchmarks": true, "/store": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
 	seen := map[string]string{}
 	for _, loc := range parsed.Locations {
 		u, err := url.Parse(loc)
@@ -94,7 +94,7 @@ func TestProductionDiscovery(t *testing.T) {
 			t.Errorf("invalid JSON-LD on %s", loc)
 		}
 		cardPath := "/static/shanraq-card.png"
-		if u.Path == "/" || u.Path == "/rust" || u.Path == "/examples/settlement" {
+		if u.Path == "/" || strings.HasPrefix(u.Path, "/rust") || u.Path == "/examples/settlement" {
 			cardPath = "/static/ecosystem-card.png"
 		}
 		if !strings.Contains(body, `property="og:image" content="https://shanraq.com`+cardPath+`"`) || !strings.Contains(body, `name="twitter:card" content="summary_large_image"`) {

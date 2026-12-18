@@ -61,18 +61,16 @@ func latencyText(ns float64) string {
 	return fmt.Sprintf("%.0f ns", ns)
 }
 
-// Aggregate individual rounds. Each series gets one vote per round, even
-// when the two series have different lengths.
+type financialTable struct {
+	ID      string
+	Grouped bool
+	Panels  []financialPanel
+}
+
+type financialCase struct{ name, label, unit string }
+
 var financialPanels = sync.OnceValue(func() []financialPanel {
-	raw, err := publicFiles.ReadFile("static/rust-financial.json")
-	if err != nil {
-		panic(err)
-	}
-	var reports []financialSeries
-	if err := json.Unmarshal(raw, &reports); err != nil {
-		panic(err)
-	}
-	tests := []struct{ name, label, unit string }{
+	return summarizeFinancial("static/rust-financial.json", []financialCase{
 		{"ledger", "Ledger", "Direct posting"},
 		{"rtgs", "RTGS", "Funded payment"},
 		{"queue", "Queue cycle", "Two postings"},
@@ -80,6 +78,27 @@ var financialPanels = sync.OnceValue(func() []financialPanel {
 		{"mirror", "Mirrored RTGS", "Synced payment"},
 		{"reopen", "Reopen", "128 commands"},
 		{"failover", "Local failover", "Two new copies"},
+	})
+})
+
+var groupPanels = sync.OnceValue(func() []financialPanel {
+	return summarizeFinancial("static/rust-groups.json", []financialCase{
+		{"group-1", "1 payment", "Control"},
+		{"group-8", "8 payments", "64 groups"},
+		{"group-32", "32 payments", "16 groups"},
+		{"group-128", "128 payments", "4 groups"},
+	})
+})
+
+// Pool individual rounds across series before computing medians.
+func summarizeFinancial(path string, tests []financialCase) []financialPanel {
+	raw, err := publicFiles.ReadFile(path)
+	if err != nil {
+		panic(err)
+	}
+	var reports []financialSeries
+	if err := json.Unmarshal(raw, &reports); err != nil {
+		panic(err)
 	}
 	panels := []financialPanel{{Mode: "Warm"}, {Mode: "Cold"}}
 	for k, mode := range []string{"warm", "cold"} {
@@ -105,4 +124,4 @@ var financialPanels = sync.OnceValue(func() []financialPanel {
 		}
 	}
 	return panels
-})
+}

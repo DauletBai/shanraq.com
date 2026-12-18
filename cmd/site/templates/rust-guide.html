@@ -1,0 +1,109 @@
+{{define "rustdocs"}}
+<div class="guide wrap">
+  <aside aria-label="Rust documentation topics">
+    <b>Shanraq Rust</b>
+    <a href="#start">Getting started</a>
+    <a href="#ledger">Money and postings</a>
+    <a href="#day">Settlement day</a>
+    <a href="#groups">Group commit</a>
+    <a href="#restart">Recovery and retries</a>
+    <a href="#messages">Financial messages</a>
+  </aside>
+  <article>
+    <h1>Rust documentation</h1>
+    <p>Follow one payment from validation to a durable receipt. Use fictional participants and synthetic balances throughout. The Rust workspace is a research prototype.</p>
+    <section id="start">
+      <h2>Getting started</h2>
+      <p>Follow the <a href="/rust/cli#setup">Cargo setup guide</a> or <a href="/examples/settlement">walk through a transfer</a> in your browser. The browser replays recorded results. The local examples run the actual crates.</p>
+    </section>
+    <section id="ledger">
+      <h2>Money and postings</h2>
+      <p>Represent USD and KZT as integer minor units. USD 12.50 is 1,250 cents. Choose a rounding rule explicitly when applying a ratio. The core checks both legs before changing either account.</p>
+      <pre><code>use shanraq_core::{Currency, Money};
+
+let amount = Money::from_minor(Currency::Usd, 1_250);
+assert_eq!(amount.minor_units(), 1_250);</code></pre>
+      <p>Give each transfer a stable ID. An identical retry returns the existing result. Changing the amount or participants under that ID causes a conflict.</p>
+    </section>
+    <section id="day">
+      <h2>Settlement day</h2>
+      <p>Open a day with known balances and an ID limit. Funded orders settle individually. When a sender lacks liquidity, urgent orders precede normal ones. Within a priority, orders stay in arrival order. A new credit can release several waiting orders.</p>
+      <p>A queued order leaves funds available. A hold reserves them until confirmation or cancellation. At cutoff, unresolved orders expire and the day reconciles its journal. ID protection ends with the day. Your application must prevent cross-day replay.</p>
+      <p><a href="/examples/settlement#rtgs">Follow the three-bank example →</a></p>
+    </section>
+    <section id="groups">
+      <h2>Durable group commit</h2>
+      <p>Use <code>MirroredDay</code> for two local copies and a separate commit log. Pass 1–128 commands to <code>commit_group</code>. The writer preserves their order and returns one result per command. A rejected payment does not cancel a valid neighbour.</p>
+      <pre><code>let results = day.commit_group(vec![
+    Command::Reserve(transfer),
+    Command::Confirm("PAY-42"),
+])?;
+for result in results {
+    println!("{result:?}");
+}</code></pre>
+      <p>This fragment assumes an open mirrored day and a transfer with ID <code>PAY-42</code>. For multiple callers, use a bounded channel and one <code>commit_next</code> writer. Set a cap and a collection window. A zero window drains ready requests without waiting to fill the group.</p>
+      <p>Each changed group syncs both copies before syncing the log. Only then can the writer send replies. Each command retains its own digest. <a href="/rust#group-commit">Compare group sizes →</a></p>
+    </section>
+    <section id="restart">
+      <h2>Recovery and retries</h2>
+      <p>Keep a trusted checkpoint separately. A lost reply leaves the outcome unknown. Stop the writer after an I/O failure. Reopen with the same book, opening balances and checkpoint. Verify the journal before retrying the original IDs. A crash can leave a committed prefix of a group.</p>
+      <p>If a copy has extra records, preserve both originals. The <a href="/rust/cli#recovery">recovery drill</a> demonstrates rebuilding two new files from one survivor under the original commit log lock. A damaged log requires independent evidence. Two local files share the same host.</p>
+    </section>
+    <section id="messages">
+      <h2>Financial messages</h2>
+      <p>The <a href="/rust/cli#messages">messaging example</a> accepts a single synthetic pacs.009.001.08 instruction and writes pacs.002.001.10 statuses. The HTTP sandbox uses its own in-memory ledger. It has no connection to a banking network or the mirrored settlement day.</p>
+    </section>
+  </article>
+</div>
+{{end}}
+
+{{define "rustcli"}}
+<div class="guide wrap">
+  <aside aria-label="Rust commands">
+    <b>Cargo commands</b>
+    <a href="#setup">Setup</a>
+    <a href="#examples">Run examples</a>
+    <a href="#messages">ISO 20022</a>
+    <a href="#recovery">Recovery drill</a>
+    <a href="#test">Test the workspace</a>
+    <a href="#measure">Run benchmarks</a>
+  </aside>
+  <article>
+    <h1>Rust CLI</h1>
+    <p>Use Cargo from the Shanraq Rust workspace root. The <a href="/cli">shnrq CLI</a> generates Go applications. These commands run the Rust prototype locally with synthetic data.</p>
+    <section id="setup"><h2>Setup</h2>
+      <p>Install Git, Rust 1.89 or later and a C toolchain. Clone the <a href="https://github.com/DauletBai/shanraq-rust">MIT-licensed source</a> and fetch locked dependencies once.</p>
+      <pre><code>git clone https://github.com/DauletBai/shanraq-rust.git
+cd shanraq-rust
+cargo fetch --locked</code></pre>
+    </section>
+    <section id="examples"><h2>Run examples</h2>
+      <p>Start with two participants. Then run a three-bank day and compare the closing balances with the <a href="/examples/settlement#rtgs">recorded walkthrough</a>.</p>
+      <pre><code>cargo run --locked --offline -p shanraq-rtgs-demo
+cargo run --locked --offline -p shanraq-rtgs --example business_day</code></pre>
+    </section>
+    <section id="messages"><h2>ISO 20022</h2>
+      <p>Parse a fixture and inspect the status reports. Choose a fresh output path for every run. The second example compares confirmation and cancellation.</p>
+      <pre><code>cargo run --locked --offline -p shanraq-iso20022 --example exchange -- ./sample-reports
+cargo run --locked --offline -p shanraq-iso20022 --example lifecycle</code></pre>
+    </section>
+    <section id="recovery"><h2>Recovery drill</h2>
+      <p>Use a new private directory on a local filesystem. This shell example for macOS and Linux leaves the files available for inspection.</p>
+      <pre><code>work=$(mktemp -d)
+cargo run --locked --offline -p shanraq-recovery --example failover -- "$work"</code></pre>
+      <p>Check that the recovered hold releases the waiting payment exactly once. Review the <a href="/rust/docs#restart">recovery procedure</a> before retrying an interrupted write.</p>
+    </section>
+    <section id="test"><h2>Test the workspace</h2>
+      <pre><code>cargo test --locked --offline -p shanraq-recovery
+cargo test --locked --offline --workspace</code></pre>
+    </section>
+    <section id="measure"><h2>Run benchmarks</h2>
+      <p>Use Python 3.9+ on macOS or Linux. The smoke test verifies correctness. Run two separate five-round series to reproduce the <a href="/rust#group-commit">group commit comparison</a>.</p>
+      <pre><code>python3 benchmarks/run.py --groups --smoke
+python3 benchmarks/run.py --groups --rounds 5 &gt; first.json
+python3 benchmarks/run.py --groups --rounds 5 &gt; repeat.json</code></pre>
+      <p>Omit <code>--groups</code> for the <a href="/rust#benchmarks">financial benchmark suite</a>. Keep every round and compare identical workloads and power settings.</p>
+    </section>
+  </article>
+</div>
+{{end}}

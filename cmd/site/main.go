@@ -82,6 +82,18 @@ mux.Handle("GET /api/menu", shanraq.JSON(http.StatusOK, loadMenu))`},
 mux.Handle("GET /examples/catalog", shanraq.HTML(page, "menu", load))`},
 }
 
+// The original Go routes stay stable. Each menu links directly to its Rust counterpart.
+type branchMenu struct{ Label, GoURL, GoHint, RustURL, RustHint, GoSection, RustSection string }
+
+var branchMenus = []branchMenu{
+	{"Documentation", "/docs", "Web framework", "/rust/docs", "Financial core", "docs", "rustdocs"},
+	{"Examples", "/examples", "Live HTTP examples", "/examples/settlement", "Interbank settlement", "examples", "settlement"},
+	{"CLI", "/cli", "shnrq commands", "/rust/cli", "Cargo commands", "cli", "rustcli"},
+	{"Benchmarks", "/benchmarks", "HTTP performance", "/rust#benchmarks", "Financial operations", "benchmarks", ""},
+	{"Studio", "/studio", "Desktop and Admin", "/studio#rust-studio", "Integration planned", "studio", ""},
+	{"Store", "/store", "Software and books", "/store#rust-core", "Free core · MIT", "store", ""},
+}
+
 type pageData struct {
 	Section, Title string
 	Samples        []sample
@@ -110,11 +122,13 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	}
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{
+		"branchMenus":     func() []branchMenu { return branchMenus },
 		"metadata":        func(section string) *pageMetadata { return publicPages[section] },
 		"settlement":      settlementSteps,
 		"businessDay":     businessDaySteps,
 		"recoverySteps":   recoverySteps,
-		"financialPanels": financialPanels,
+		"financialPanels": func() financialTable { return financialTable{"library", false, financialPanels()} },
+		"groupPanels":     func() financialTable { return financialTable{"groups", true, groupPanels()} },
 		"decisions":       paymentDecisions,
 		"audienceEnabled": func() bool { return os.Getenv("SITE_STATS_DIR") != "" },
 		"offlineKits": func() []kit {
@@ -147,6 +161,8 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 		{"/{$}", "home", "Shanraq · Go and Rust frameworks"},
 		{"/go", "go", "Shanraq Go · Web framework"},
 		{"/rust", "rust", "Shanraq Rust · Financial infrastructure framework"},
+		{"/rust/docs", "rustdocs", "Financial core documentation · Shanraq Rust"},
+		{"/rust/cli", "rustcli", "Cargo command reference · Shanraq Rust"},
 		{"/examples/settlement", "settlement", "Interbank settlement · Shanraq Rust examples"},
 		{"/docs", "docs", "Documentation · Shanraq"},
 		{"/examples", "examples", "Examples · Shanraq"},

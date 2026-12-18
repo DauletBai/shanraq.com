@@ -12,6 +12,10 @@ go run ./cmd/site
 | [Go](http://127.0.0.1:8080/go) | Web services, commerce, bookings, CRM and SaaS | Go release candidate |
 | [Rust](http://127.0.0.1:8080/rust) | Financial core, philosophy, tested snippets and development roadmap | Research prototype |
 | [Settlement example](http://127.0.0.1:8080/examples/settlement) | Step through a recorded interbank payment | Synthetic data |
+| [Rust documentation](http://127.0.0.1:8080/rust/docs) | Settlement, persistence and retry semantics | Core guide |
+| [Rust CLI](http://127.0.0.1:8080/rust/cli) | Build and run examples with Cargo | Local commands |
+
+Documentation, Examples, CLI, Benchmarks, Studio and Store each offer Go and Rust destinations. Rust Studio is planned. The store links to the free MIT core.
 
 ## Engineering priorities
 
@@ -113,7 +117,8 @@ Review changed IDs, amounts, journal counts and narrative together. After updati
 | V–VII | Monetary types, balanced entries and transaction consistency | Check conservation, overflow, conflicts, concurrent retries and crash recovery. |
 | VIII–XI | Access control, audit, ISO 20022 messages, payment lifecycle and gross settlement | Validate permissions and message fixtures. Reconcile every posted transfer and rehearse recovery. |
 | XII | Local mirroring and disaster recovery | Test interrupted writes, standby recovery, mismatched checkpoints, duplicate submissions and restoring a closed day. |
-| XIII–XIV | Financial benchmarks and operations | Report cold and warm runs, sample count, median, range, p95, p99 and errors under equivalent workloads. |
+| XIII | Financial benchmarks | Report cold and warm runs, sample count, median, range, p95, p99 and errors under equivalent workloads. |
+| XIV | Durable RTGS and group commit | Check ordered receipts, individual retries, interrupted syncs and reopening both copies. Compare identical queues at four group sizes. |
 | XV–XVI | Separate exchange and digital asset modules, then Studio integration | Keep settlement rules isolated. Test project generation and operator workflows end to end. |
 
 The first example explores a narrow part of the later settlement stages. It processes one instruction at a time and can reconstruct balances from supplied entries. The separate Rust workspace also includes a bounded single-writer runtime and a local HTTP/1 example. The server listens on a local port and accepts synthetic instructions from command-line clients. The website uses static recordings only. Managed signing keys, durable audit retention, public network operation and bank integration remain future work. HTTP measurements describe the Go website or Go framework workloads only.
@@ -123,3 +128,9 @@ The first example explores a narrow part of the later settlement stages. It proc
 The [Rust benchmark panel](http://127.0.0.1:8080/rust#benchmarks) uses two complete series of local library measurements, separate from the Go HTTP comparison. Run the [benchmark driver](https://github.com/DauletBai/shanraq-rust/tree/main/benchmarks) twice with 9 and 5 rounds respectively. Record all rounds on the same machine with the same compiler, source digest and power settings. The site embeds both JSON reports as an array in `cmd/site/static/rust-financial.json`. Update the hardware, methodology and date in the template when the reference environment changes. Run the site generator and reporting tests before publishing.
 
 A round starts a new process. Warm runs execute a prefix before recording. Cold runs skip the prefix and retain OS caches. Neither includes process start. Rates count complete operations, so a queue cycle includes two postings while a retry includes none. The table takes medians across 14 individual rounds and shows the range of observed rates. Tail columns summarize the per-round percentiles. The memory column is median whole-worker peak RSS. These results say nothing about regulated readiness, network throughput or ranking against other systems.
+
+## Durable RTGS
+
+Run `python3 benchmarks/run.py --groups --rounds 5` twice from the Rust workspace. Keep both full reports as an array in `cmd/site/static/rust-groups.json`. The [group comparison](http://127.0.0.1:8080/rust#group-commit) covers 512 timed payments per round with groups of 1, 8, 32 or 128. Compare each group with the single-payment queue control. The direct mirrored benchmark uses a different submission path.
+
+Each group shares synchronization of the primary, standby and witness. Commands still settle individually in order. After interruption a committed prefix may survive. Reopen and retry with the original IDs. A full group of 128 gives only four sync cycles per round, so these burst measurements cannot predict tail latency at low arrival rates.

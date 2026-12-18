@@ -180,6 +180,7 @@
 }
 #benchmarks { margin: 52px auto; scroll-margin-top: 90px }
 #benchmarks p { line-height: 1.6; margin: 16px 0; color: var(--ink-soft); max-width: 80ch }
+#group-commit { margin-top: 48px }
 #benchmarks summary { cursor: pointer; font-weight: 600 }
 #benchmarks details a { color: var(--accent); text-decoration: underline }
 .financial {
@@ -200,7 +201,8 @@
 .financial input:checked + label { color: white; background: #cf2b28 }
 .financial input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 3px }
 .financial table { margin-top: 16px; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .94rem }
-#mode-Cold:checked ~ #table-Warm, #mode-Warm:checked ~ #table-Cold { display: none }
+.financial input[id$="-Cold"]:checked ~ table[id$="-Warm"],
+.financial input[id$="-Warm"]:checked ~ table[id$="-Cold"] { display: none }
 .financial th, .financial td { text-align: right; padding: 13px 0 }
 .financial tbody tr { border-top: 1px solid var(--line) }
 .financial th:first-child { text-align: left }
