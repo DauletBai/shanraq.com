@@ -129,6 +129,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 		"recoverySteps":     recoverySteps,
 		"financialPanels":   func() financialTable { return financialTable{"library", false, financialPanels()} },
 		"crossPanels":       crossPanels,
+		"deliveryRows":      deliveryRows,
 		"quorumPanels":      func() financialTable { return financialTable{"quorum", false, quorumPanels()} },
 		"distributedPanels": func() financialTable { return financialTable{"distributed", false, distributedPanels()} },
 		"restartResults":    restartResults,

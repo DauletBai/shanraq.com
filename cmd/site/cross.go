@@ -129,3 +129,69 @@ var crossPanels = sync.OnceValue(func() []crossPanel {
 	}
 	return panels
 })
+
+// Compare the two Native builds within each round. The separate six-adapter
+// comparison has a different order and workload and must not enter these medians.
+type deliveryReport struct {
+	Before, After, Units, CPU, Power string
+	Source                           string `json:"candidate_source"`
+	Cases                            []deliveryCase
+}
+
+type deliveryCase struct {
+	Profile                string
+	Clients, Warmup, Count int
+	Rounds                 []struct {
+		Before, After struct{ Elapsed, P99 int64 }
+	}
+}
+
+type deliveryRow struct {
+	Workload, Before, After, Change, OldTail, NewTail string
+	Wins                                              int
+}
+
+func readDeliveryReport() deliveryReport {
+	data, err := publicFiles.ReadFile("static/rust-delivery.json")
+	if err != nil {
+		panic(err)
+	}
+	var report deliveryReport
+	if err := json.Unmarshal(data, &report); err != nil {
+		panic(err)
+	}
+	return report
+}
+
+var deliveryRows = sync.OnceValue(func() []deliveryRow {
+	var rows []deliveryRow
+	for _, c := range readDeliveryReport().Cases {
+		start := "cold"
+		if c.Warmup != 0 {
+			start = "warm"
+		}
+		r := deliveryRow{Workload: fmt.Sprintf("%s · %d · %s", c.Profile, c.Clients, start)}
+		if c.Count == 960 {
+			r.Workload += " · long"
+		}
+		var oldRate, newRate, oldTail, newTail []float64
+		for _, pair := range c.Rounds {
+			if pair.Before.Elapsed > pair.After.Elapsed {
+				r.Wins++
+			}
+			oldRate = append(oldRate, float64(c.Count)*1e9/float64(pair.Before.Elapsed))
+			newRate = append(newRate, float64(c.Count)*1e9/float64(pair.After.Elapsed))
+			oldTail = append(oldTail, float64(pair.Before.P99))
+			newTail = append(newTail, float64(pair.After.P99))
+		}
+		for _, v := range [][]float64{oldRate, newRate, oldTail, newTail} {
+			slices.Sort(v)
+		}
+		before, after := midpoint(oldRate), midpoint(newRate)
+		r.Before, r.After = rateText(before), rateText(after)
+		r.Change = fmt.Sprintf("%+.2f%%", 100*(after/before-1))
+		r.OldTail, r.NewTail = latencyText(midpoint(oldTail)), latencyText(midpoint(newTail))
+		rows = append(rows, r)
+	}
+	return rows
+})

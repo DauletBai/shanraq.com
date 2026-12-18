@@ -225,6 +225,7 @@
   .financial th, .financial td { text-align: left; padding: 0 }
   .financial td { font-size: clamp(.78rem, 3.5vw, .94rem) }
   .financial td:nth-of-type(2) { grid-column: span 2 }
+  .delivery td:nth-of-type(2) { grid-column: auto }
   .financial th { grid-column: 1 / -1 }
   .financial small { display: inline; margin-left: 8px }
   .financial td::before { content: attr(data-label); display: block; font-size: .78rem; color: var(--ink-soft); font-weight: 400 }

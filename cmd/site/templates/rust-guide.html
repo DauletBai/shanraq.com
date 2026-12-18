@@ -157,6 +157,7 @@ let results = leader.submit_ready(
     <section id="cross">
       <h2>HTTP comparison</h2>
       <p>The sandbox defaults to Shanraq Hyper. Set <code>SHANRAQ_HTTP_ENGINE=native</code> to try the experimental HTTP/1.1 transport on loopback. Add <code>SHANRAQ_HTTP_KEEP_ALIVE=1</code> to either transport for up to 64 simultaneous sockets. The <a href="/rust/benchmarks#cross">comparison</a> also runs Hyper directly, Axum, Laravel Rust and Actix Web. Each adapter serves the same generated JSON and calls the same payment handler.</p>
+      <p>After serialization, Native passes the response header and the original payload to the socket together. If the socket accepts only part of the response, Native resumes from the next byte. Serialization, request parsing and kernel I/O can still allocate or copy data. <a href="/rust/benchmarks#native-delivery">Compare Native builds</a>.</p>
       <p>Use JSON to study request handling. Choose Payments to include bearer authentication, account limits, audit records and writes to three local journals. Only the benchmark process serves generated receipts without authentication. The payment sandbox still requires a reader token.</p>
       <p><a href="/rust/cli#cross">Run the comparison locally</a> and inspect every round before drawing conclusions from small differences.</p>
     </section>
@@ -251,6 +252,7 @@ python3 run.py --sessions <span>--smoke</span>
 python3 run.py --sessions &gt; first.json
 python3 run.py --sessions --reverse &gt; repeat.json
 python3 compare.py --local first.json repeat.json</code></pre>
+      <p>To compare the last two Native builds, follow the <a href="https://github.com/DauletBai/shanraq-rust/blob/13d3be1267e28b8afee941a6b7a529e5be77a6b8/benchmarks/results/xxxiv/verification.md">paired test instructions</a>. Keep these rounds separate from the six-adapter comparison.</p>
       <p>The published series used battery power with Low Power Mode off. On macOS, <code>--local</code> permits a matched pair on battery. For a mains-only comparison, add <code>--require-ac</code> to each timed command and omit <code>--local</code>. Compare both series with the <a href="/rust/benchmarks#cross">published results</a>. Keep smoke tests separate from timed runs.</p>
     </section>
     <section id="distributed">

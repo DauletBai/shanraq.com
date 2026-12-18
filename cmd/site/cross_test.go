@@ -107,3 +107,36 @@ func TestCrossReport(t *testing.T) {
 		t.Fatal("missing cross results or source")
 	}
 }
+
+func TestNativeDelivery(t *testing.T) {
+	report := readDeliveryReport()
+	current := crossReports()[0]
+	if report.Before != "XXXIII" || report.After != "XXXIV" || report.Units != "ns" || report.CPU != "Apple M2" ||
+		report.Source != current.Digest || report.Power != current.Power[0] || len(report.Cases) != 9 {
+		t.Fatal("paired series do not match the published release")
+	}
+	rows := deliveryRows()
+	seen := map[string]bool{}
+	for i, c := range report.Cases {
+		jsonCase := c.Profile == "JSON" && c.Count == 4096 && slices.Contains([]int{1, 16, 64}, c.Clients)
+		payment := c.Profile == "Payments" && c.Clients == 64 && (c.Count == 256 || (c.Count == 960 && c.Warmup == 64))
+		r := rows[i]
+		if (!jsonCase && !payment) || (c.Warmup != 0 && c.Warmup != 64) || len(c.Rounds) != 24 || seen[r.Workload] {
+			t.Fatal("unexpected paired workload", r.Workload)
+		}
+		seen[r.Workload] = true
+		var wins int
+		for _, pair := range c.Rounds {
+			a, b := pair.Before, pair.After
+			if a.P99 <= 0 || b.P99 <= 0 || a.Elapsed < a.P99 || b.Elapsed < b.P99 {
+				t.Fatal("invalid timing", r.Workload)
+			}
+			if b.Elapsed < a.Elapsed {
+				wins++
+			}
+		}
+		if r.Wins != wins {
+			t.Fatal("wrong win count", r.Workload)
+		}
+	}
+}

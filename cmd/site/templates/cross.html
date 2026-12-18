@@ -4,7 +4,7 @@
       <a class="more" href="/static/rust-cross.json" download>Download JSON {{template "arrow"}}</a>
     </div>
     <p>Compare six HTTP adapters on generated JSON receipts or synthetic payments. Every payment uses the same authorization checks, accounting rules, audit and three local journals.</p>
-    <p><strong>Apple M2 · Battery power · Low Power Mode off</strong><br>18 Dec 2026 · Rust 1.99.0 · 12 rounds per case · 0 errors</p>
+    <p><strong>Apple M2 · Battery power · Low Power Mode off</strong><br>18 Dec 2026 · Rust 1.99.0 · 12 rounds per case · 0 errors · <a href="#native-delivery">Compare Native builds</a></p>
     <fieldset class="financial cross">
       <legend>Requests per second</legend>
       <input id="cross-json" type="radio" name="workload" checked><label for="cross-json">JSON</label>
@@ -28,13 +28,33 @@
       </table>
       {{end}}
     </fieldset>
-    <p>With 64 warm clients, Hyper led on JSON and Laravel Rust led on payments. Shanraq Native handled 210,058 JSON requests/s and 5,003 payments/s. The ranges overlap.</p>
-    <p><strong>Longer payment check.</strong> Across 24 paired rounds of 960 timed payments at 64 clients, Native rose from 4,737 to 4,932 payments/s (+4.13%). Its median round p99 fell from 19.07 to 17.80 ms. It beat the previous build in 14 rounds. Shanraq Hyper reached 5,021 payments/s. <a href="https://github.com/DauletBai/shanraq-rust/blob/5632ca50a358bf407487ae4a974566448655034c/benchmarks/results/xxxiii/longer.md">See the paired results</a>.</p>
     <details><summary>Test conditions and limitations</summary>
       <p>One Mac, one HTTP worker per server, HTTP/1.1 over loopback. No TLS, proxy or access logging. Cold starts without HTTP warmup. Warm adds 64 untimed requests. Neither resets OS caches. Clients send one request at a time. The new TCP control opens one connection per request.</p>
       <p>Two six-round series mirror the adapter order. All 1,152 runs count. Each adapter takes each position twice. At 1, 16 and 64 clients, a round times 1,024, 512 and 4,096 JSON requests or 128, 128 and 256 payments, respectively. Latency includes connecting when needed and ends after the last body byte. Each column shows the median of the round values, except the full throughput range. Startup ends when the server announces its address. Peak memory is whole-process RSS including startup.</p>
       <p>Shanraq Native uses its experimental HTTP/1.1 transport. Shanraq Hyper uses the default router on Hyper. The direct Hyper control matches three paths. Laravel Rust runs its application router without optional global middleware. Actix Web converts HTTP types for the shared handler. The comparison covers these routes on one machine.</p>
       <p>All six passed the same response, authentication, rejection and duplicate checks. After each payment run we verified recovery and receipts outside timing. The writer drains up to 48 ready jobs, including in the new TCP control. The three journals share one disk.</p>
-      <p><a href="/rust/cli#cross">Reproduce the comparison</a> · <a href="https://github.com/DauletBai/shanraq-rust/tree/dc8de6c736c4dabea61736f85ab7ba38f3e6127c/benchmarks/cross">Source code</a> · <a href="https://github.com/DauletBai/shanraq-rust/tree/5632ca50a358bf407487ae4a974566448655034c/benchmarks/results">All reports, stages XXIX–XXXIII</a></p>
+      <p><a href="/rust/cli#cross">Reproduce the comparison</a> · <a href="https://github.com/DauletBai/shanraq-rust/tree/5b50cf67c1dc4fc3bcd3792127c6a5ba253d8d72/benchmarks/cross">Source code</a> · <a href="https://github.com/DauletBai/shanraq-rust/tree/13d3be1267e28b8afee941a6b7a529e5be77a6b8/benchmarks/results">All reports, stages XXIX–XXXIV</a></p>
+    </details>
+    <div class="section-head" id="native-delivery">
+      <h2>Native response delivery<em>.</em></h2>
+      <a class="more" href="/static/rust-delivery.json" download>Download paired data {{template "arrow"}}</a>
+    </div>
+    <p>Compare the previous Native transport (XXXIII) with the updated build (XXXIV). Both use the same client, payment service and three local journals. Apple M2 · Battery power · Low Power Mode off.</p>
+    <div class="financial delivery">
+      <table aria-label="Native throughput and p99 across 24 paired rounds">
+        <thead><tr><th scope="col">Workload · clients · start</th><th scope="col">XXXIII/s</th><th scope="col">XXXIV/s</th><th scope="col">Change</th><th scope="col">Old p99</th><th scope="col">New p99</th><th scope="col">Wins</th></tr></thead>
+        <tbody>{{range deliveryRows}}<tr>
+          <th scope="row">{{.Workload}}</th>
+          <td data-label="XXXIII/s">{{.Before}}</td><td data-label="XXXIV/s">{{.After}}</td>
+          <td data-label="Change">{{.Change}}</td><td data-label="Old p99">{{.OldTail}}</td><td data-label="New p99">{{.NewTail}}</td><td data-label="Wins">{{.Wins}}/24</td>
+        </tr>{{end}}</tbody>
+      </table>
+    </div>
+    <p>At 64 warm clients, Native handled fewer payments per second in the 256-payment test and slightly more in the longer 960-payment test. The ranges overlap. Hyper remains the default transport.</p>
+    <details><summary>How to read the paired tests</summary>
+      <p>Each row includes 24 rounds. We rotated both Native builds and Shanraq Hyper through all six orders. Wins count rounds in which XXXIV beat XXXIII on throughput. Change compares the two median rates. The p99 columns show the median of the round p99s.</p>
+      <p>Each client reused a connection. JSON rounds timed 4,096 requests. Payment rounds timed 256 transfers, or 960 in the long test. Warm runs added 64 untimed requests. The shorter and longer tests used the same recovery checks.</p>
+      <p>In isolation, formatting a response head took 88.31 ns instead of 109.41 ns. This measures only the encoder. The HTTP results also include socket I/O, scheduling and any journal writes.</p>
+      <p><a href="https://github.com/DauletBai/shanraq-rust/blob/13d3be1267e28b8afee941a6b7a529e5be77a6b8/benchmarks/results/xxxiv/paired-comparison.md">Paired results and ranges</a> · <a href="https://github.com/DauletBai/shanraq-rust/blob/13d3be1267e28b8afee941a6b7a529e5be77a6b8/benchmarks/results/xxxiv/longer.md">Longer payments</a> · <a href="https://github.com/DauletBai/shanraq-rust/blob/13d3be1267e28b8afee941a6b7a529e5be77a6b8/benchmarks/results/xxxiv/verification.md">Validation</a></p>
     </details>
 {{end}}
