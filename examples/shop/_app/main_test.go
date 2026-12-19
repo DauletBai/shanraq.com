@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -180,9 +182,9 @@ func TestAccountStore(t *testing.T) {
 	request(other, products, "{}", 403)
 	request(other, admin, "", 403)
 	request(manager, products, `{"name":"Sample","origin":"Japan","cents":900,"stock":2}`, 200)
-	request(nil, "/products/4", "", 200)
+	request(nil, "/products/5", "", 200)
 	request(nil, "/products/999", "", 404)
-	body := cart(999, `{"id":4,"quantity":2}`)
+	body := cart(999, `{"id":5,"quantity":2}`)
 	request(buyer, history, strings.Replace(body, "{", `{"expected_total_cents":100,`, 1), 409)
 	order := request(buyer, history, body, 200)
 	var rec receipt
@@ -197,7 +199,7 @@ func TestAccountStore(t *testing.T) {
 	if !strings.Contains(request(buyer, history, "", 200).Body.String(), "Sample") {
 		t.Fatal("missing order")
 	}
-	const stale = `{"id":4,"version":1,"name":"Updated","origin":"Japan","stock":2,"cents":1000}`
+	const stale = `{"id":5,"version":1,"name":"Updated","origin":"Japan","stock":2,"cents":1000}`
 	request(manager, products, stale, 409)
 	change := fmt.Sprintf(`{"id":%d,"from":"placed","to":"cancelled"}`, rec.ID)
 	request(buyer, admin, change, 403)
@@ -205,14 +207,74 @@ func TestAccountStore(t *testing.T) {
 	request(manager, admin, change, 200)
 	request(manager, admin, change, 409)
 	var stock int
-	if err := db.QueryRow("SELECT stock FROM products WHERE id=4").Scan(&stock); err != nil || stock != 2 {
+	if err := db.QueryRow("SELECT stock FROM products WHERE id=5").Scan(&stock); err != nil || stock != 2 {
 		t.Fatal("restock", stock, err)
 	}
-	request(manager, products, `{"id":4,"version":3,"name":"Updated","origin":"Japan","stock":2,"cents":1000,"archived":true}`, 200)
-	request(nil, "/products/4", "", 404)
-	request(buyer, history, cart(998, `{"id":4,"quantity":1}`), 409)
+	request(manager, products, `{"id":5,"version":3,"name":"Updated","origin":"Japan","stock":2,"cents":1000,"archived":true}`, 200)
+	request(nil, "/products/5", "", 404)
+	request(buyer, history, cart(998, `{"id":5,"quantity":1}`), 409)
 	if got := request(buyer, history, "", 200).Body.String(); !strings.Contains(got, "Sample") || !strings.Contains(got, "cancelled") {
 		t.Fatal("order history changed", got)
+	}
+	// A child SKU has its own stock, photo, discount and immutable receipt label.
+	request(other, "/api/admin/storefront", "{}", 403)
+	const settings = `{"name":"Spring","headline":"Spring teas","intro":"Choose a tea","accent":"green","currency":"KZT","version":1}`
+	request(manager, "/api/admin/storefront", strings.Replace(settings, "KZT", "BAD", 1), 422)
+	request(manager, "/api/admin/storefront", settings, 200)
+	request(manager, "/api/admin/storefront", settings, 409)
+	if !strings.Contains(request(nil, "/api/storefront", "", 200).Body.String(), `"accent":"green"`) {
+		t.Fatal("settings not persisted")
+	}
+	const sku = `{"parent_id":1,"name":"Morning Assam","variant":"Trial","category":"Black tea","origin":"India","cents":105,"stock":2,"discount":10}`
+	request(manager, products, strings.Replace(sku, `"discount":10`, `"discount":91`, 1), 422)
+	request(manager, products, strings.Replace(sku, `"parent_id":1`, `"parent_id":4`, 1), 409)
+	var p product
+	if err := json.Unmarshal(request(manager, products, sku, 200).Body.Bytes(), &p); err != nil || p.Sale != 95 || p.Parent != 1 {
+		t.Fatal(p, err)
+	}
+	request(manager, products, strings.Replace(sku, "Trial", "trial", 1), 409)
+	var photo bytes.Buffer
+	if err := png.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 3, 3))); err != nil {
+		t.Fatal(err)
+	}
+	save := func(edit productEdit, status int) {
+		raw, err := json.Marshal(edit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := request(manager, products, string(raw), status)
+		if status == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	save(productEdit{product: p, Photo: []byte("bad")}, 422)
+	save(productEdit{product: p, Photo: photo.Bytes()}, 200)
+	url := fmt.Sprintf("/api/products/%d/photo", p.ID)
+	if !p.HasPhoto || request(nil, url, "", 200).Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatal("invalid photo response")
+	}
+	p.Description = "Test"
+	save(productEdit{product: p}, 200)
+	request(nil, url, "", 200)
+	save(productEdit{product: p, RemovePhoto: true}, 200)
+	request(nil, url, "", 404)
+	buy := cart(777, fmt.Sprintf(`{"id":%d,"quantity":2}`, p.ID))
+	request(buyer, history, strings.Replace(buy, "{", `{"expected_total_cents":210,`, 1), 409)
+	got := request(buyer, history, buy, 200)
+	if err := json.Unmarshal(got.Body.Bytes(), &rec); err != nil || rec.Total != 190 {
+		t.Fatal(rec, err)
+	}
+	request(manager, admin, fmt.Sprintf(`{"id":%d,"from":"placed","to":"cancelled"}`, rec.ID), 200)
+	if err := db.QueryRow("SELECT stock,version FROM products WHERE id=$1", p.ID).Scan(&p.Stock, &p.Version); err != nil || p.Stock != 2 {
+		t.Fatal(p, err)
+	}
+	p.Variant = "New option"
+	p.Discount = 0
+	save(productEdit{product: p}, 200)
+	if !strings.Contains(request(buyer, history, "", 200).Body.String(), "Morning Assam · Trial") || request(buyer, history, buy, 200).Body.String() != got.Body.String() {
+		t.Fatal("receipt changed after edit")
 	}
 	request(buyer, "/auth/logout", "{}", 204)
 	request(buyer, history, "", 401)

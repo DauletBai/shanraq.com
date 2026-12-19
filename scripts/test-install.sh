@@ -6,11 +6,11 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/shanraq-install.XXXXXXXX")
 trap 'chmod -R u+w "$work"; rm -rf -- "$work"' EXIT
 export GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$work/cache" GOBIN="$work/bin"
 export GOPROXY="file://$work/proxy" GOSUMDB=off
-v=v0.1.0-rc.2
+v=v0.1.0-rc.3
 proxy="$work/proxy/shanraq.com/@v"
 mkdir -p "$proxy"
 echo "$v" > "$proxy/list"
-printf '{"Version":"%s","Time":"2026-12-16T00:00:00Z"}\n' "$v" > "$proxy/$v.info"
+printf '{"Version":"%s","Time":"2026-12-19T00:00:00Z"}\n' "$v" > "$proxy/$v.info"
 cp go.mod "$proxy/$v.mod"
 # Go module zips omit nested modules. The review harness is built separately.
 git archive --format=zip --prefix="shanraq.com@$v/" HEAD -- . ':(exclude)scripts/review' > "$proxy/$v.zip"
@@ -18,6 +18,11 @@ cd "$work"
 go install "shanraq.com/cmd/shnrq@$v"
 export GOPROXY=off
 "$GOBIN/shnrq" version -json | grep -F "\"version\":\"$v\""
+"$GOBIN/shnrq" new tea --template ecommerce
+grep -F "shanraq.com $v" tea/go.mod
+if grep -q replace tea/go.mod; then exit 1; fi
+test -s tea/migrations/003_merchandising.up.sql
+test -s tea/merchandising.go
 "$GOBIN/shnrq" new shop example.com/shop
 cd shop
 grep -Fx "require shanraq.com $v" go.mod

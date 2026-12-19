@@ -103,6 +103,15 @@ After the draft build, verify its manifest and compare the checksums with
 the local build using the same Go toolchain. Investigate any differences
 before publication.
 
+## Go module documentation
+
+Each new version tag runs the Go documentation job after the main checks
+and native builds pass. It downloads the exact module through the public Go
+proxy with checksum verification and waits for the matching version on
+[pkg.go.dev](https://pkg.go.dev/shanraq.com). If indexing takes longer, retry
+only that job. Never move or reuse a published tag. Branch changes remain
+in development until the next tag. See [Go module publishing](https://go.dev/doc/modules/publishing).
+
 ## Review a tagged release
 
 1. Review the tested commit, migration and upgrade instructions, API changes

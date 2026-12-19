@@ -30,7 +30,7 @@
   <section id="start">
     <h2>Getting started</h2>
     <p>Run <code>go version</code> in an empty directory. A checkout can select a different Go version. Use Go 1.27.5 or later and add the directory printed by <code>go env GOBIN</code> to PATH. If it is empty, use the <code>bin</code> directory under <code>go env GOPATH</code>.</p>
-    <pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.2
+    <pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.3
 shnrq new shop example.com/shop
 cd shop
 shnrq page about
@@ -40,13 +40,13 @@ shnrq dev</code></pre>
     {{with offlineKits}}
     <div id="kits">
       <h3>Download a free offline kit</h3>
-      <p>Shanraq v0.1.0-rc.2 · Choose your operating system and processor. Each ZIP is about 12 MB.</p>
+      <p>Older offline kits · v0.1.0-rc.2. For the shop and automatic HTTP selection, install RC3 above.</p>
       <div class="kit-links">{{range .}}<a href="https://github.com/DauletBai/shanraq.com/releases/download/v0.1.0-rc.2/{{.Name}}" data-kit="{{.Name}}" data-sha="{{.Sum}}">{{.Label}} ↓</a>{{end}}</div>
       <small role="status">The browser checks SHA-256 before saving. <a href="https://github.com/DauletBai/shanraq.com/releases/tag/v0.1.0-rc.2">Release files on GitHub ↗</a></small>
     </div>
     {{end}}
     <h3 id="source">Build the current source</h3>
-    <p>RC2 includes generated JSON encoders, deployment commands, PostgreSQL primary discovery and cluster reports. For development, build the CLI and framework from the same checkout.</p>
+    <p>RC3 includes the <a href="/cli#ecommerce">e-commerce starter</a>, generated JSON encoders, deployment commands, PostgreSQL primary discovery and cluster reports. For development, build the CLI and framework from the same checkout.</p>
     <pre><code>git clone https://github.com/DauletBai/shanraq.com.git
 cd shanraq.com
 make build
@@ -296,7 +296,7 @@ bin/server</code></pre>
   </section>
   <section id="http-engine">
     <h2>How the HTTP engine works</h2>
-    <p><strong>Available on main.</strong> Shanraq ships its HTTP/1.1 engine as <code>readhttp.Server</code> in <code>shanraq.com/readhttp</code>. Start one application with <code>shanraq.Run</code> or <code>shanraq.RunWithMonitor</code>. The current RC2 downloads predate automatic selection.</p>
+    <p><strong>Available in RC3.</strong> Shanraq ships its HTTP/1.1 engine as <code>readhttp.Server</code> in <code>shanraq.com/readhttp</code>. Start one application with <code>shanraq.Run</code> or <code>shanraq.RunWithMonitor</code>. The current RC2 downloads predate automatic selection.</p>
     <p><strong>At startup.</strong> Behind a trusted local proxy, mount a <code>*shanraq.Mux</code> directly, bind to a numeric loopback address and set an explicit host allowlist. Mark short, side-effect-free reads with <code>GetBoundedJSON</code>. With these settings, Shanraq calls <code>readhttp.NewMixed</code>. Public listeners and direct TLS use Go’s standard server.</p>
     <p><strong>On a new connection.</strong> A complete, eligible <code>GET /catalog/42</code> or <code>HEAD</code> can take the fast path immediately. Traffic volume plays no role. The engine parses the first header with <code>http.ReadRequest</code>, reuses the layout of identical headers and checks Go’s router on every lookup.</p>
     <p><strong>On the same connection.</strong> Send a cookie, an authorization header or <code>POST /orders</code> and the engine passes the socket and buffered bytes to <code>net/http</code> before dispatch. Even a later <code>GET /catalog/43</code> without credentials stays there until close. A new connection can qualify again.</p>
@@ -373,12 +373,12 @@ shnrq version -json</code></pre></section>
 <section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a matching framework dependency. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
 cd shop</code></pre>
 <h3 id="ecommerce">E-commerce starter</h3>
-<p>Build the CLI from the current <a href="https://github.com/DauletBai/shanraq.com">source checkout</a> with Go 1.27.5 or later. This template is newer than the RC2 binary. Use Bash and PostgreSQL tools on your PATH.</p>
-<pre><code>go build -o bin/shnrq ./cmd/shnrq
-./bin/shnrq new ../tea-house --template ecommerce
-cd ../tea-house
+<p>Use Go 1.27.5 or later with Bash, PostgreSQL tools and your Go binary directory on PATH. The <a href="https://pkg.go.dev/shanraq.com/examples/shop">shop package</a> includes the editable source.</p>
+<pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.3
+shnrq new tea-house --template ecommerce
+cd tea-house
 bash demo.sh</code></pre>
-<p>Open <code>http://127.0.0.1:8091/</code>. Register a test customer or sign in with the temporary manager credentials printed in your terminal. The first run downloads pgx. Ctrl+C removes the private database. See the <a href="https://github.com/DauletBai/shanraq.com/tree/main/examples/shop">shop guide</a> to keep orders between runs.</p></section>
+<p>Open <code>http://127.0.0.1:8091/</code>. Register a test customer or sign in with the temporary manager credentials printed in your terminal. Open Products to add variants, photos and discounts. Open Storefront to change the name, headline, accent and default display currency. The first run downloads pgx. Ctrl+C removes the private database. See the <a href="https://github.com/DauletBai/shanraq.com/tree/main/examples/shop">shop guide</a> to keep orders between runs.</p></section>
 <section id="dev"><h2>dev</h2>
 <p>Start the local development server. Save a Go file, view or public asset to rebuild the app and refresh open pages. Each successful restart clears in-memory data.</p>
 <pre><code>shnrq dev
@@ -484,7 +484,7 @@ go test ./...</code></pre>
   <p class="lede">Explore the <a href="#rust-examples">Rust walkthrough</a> or choose a Go snippet and open its HTTP response. For a local failover exercise, run <a href="/cli#rollout">the blue-green example</a> from a source checkout.</p>
   <section id="tea-house">
     <h2>Tea House · Go</h2>
-    <p>Find a tea, build a cart and try checkout in this tab. Run the starter locally to explore customer accounts, PostgreSQL orders and inventory management.</p>
+    <p>Choose a tea and tin size, switch currencies and try checkout in this tab. Run the starter locally to customize the storefront and manage photos, discounts, stock and orders.</p>
     <div class="actions"><a href="/examples/shop" class="btn primary">Open demo store ↗</a><a href="/cli#ecommerce" class="btn">Build your own store →</a></div>
   </section>
   {{template "playground" .}}

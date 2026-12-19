@@ -9,15 +9,15 @@
   },
   "/cli": {
     "date": "2026-12-19",
-    "sha256": "b10f0da9fe24fa24c8158cf42eaf445f0a29b48b5730ed126343fde8f21e9942"
+    "sha256": "ecb1679853165fc5347f23dda0685923aaef9d26bd9ab162a6f0942c84dcd9e8"
   },
   "/docs": {
     "date": "2026-12-19",
-    "sha256": "e718f07089e1b82e6214a9463293e7847c91d21cfa8e19bdf60c40012cc9cb06"
+    "sha256": "ad7d9e9df784f726fdec534460acf19a146a31468c29bdd151067725a260ba9d"
   },
   "/examples": {
     "date": "2026-12-19",
-    "sha256": "79cc06285754bb198c7309f8f06a706206df3ffa08807096ce1010a2ab96f63b"
+    "sha256": "a27ab43b56b35999afe409d09279ea2a8411b6b5212980d8f71c3228e267f37e"
   },
   "/examples/catalog": {
     "date": "2026-12-16",
@@ -29,7 +29,7 @@
   },
   "/go": {
     "date": "2026-12-19",
-    "sha256": "631781fa887e6ec986dab96f976d784d44d7f3d1eb480f798571161e20801d4a"
+    "sha256": "5cbaf827aa01f7078d427d0f25de3196ebdb406ec83861c86c1e1eda6e7bcd14"
   },
   "/rust": {
     "date": "2026-12-19",

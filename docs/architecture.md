@@ -107,8 +107,7 @@ Ordinary handlers, intervening middleware and paths with an explicit
 Shanraq's built-in HTTP/1.1 engine is [`readhttp.Server`](../readhttp/server.go)
 in the `shanraq.com/readhttp` package. [`Run` and `RunWithMonitor`](../run.go)
 choose the transport at startup. Applications can keep their existing
-entry point, handlers and host policy. The mixed path is available on
-main, ahead of the RC2 downloads.
+entry point, handlers and host policy. The mixed path is available in RC3.
 
 1. With the default configuration, a direct `*shanraq.Mux` containing a
    marked read, a numeric loopback listener and a host allowlist enable

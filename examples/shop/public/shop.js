@@ -38,7 +38,46 @@ $('#theme').onclick = () => {
 system.onchange = applyTheme;
 applyTheme();
 
-const money = cents => '$' + (cents / 100).toFixed(2);
+const usd = cents => '$' + (cents / 100).toFixed(2);
+const rates = new Map([['USD',100],['EUR',90],['GBP',78],['KZT',50000]]);
+let currency = 'USD', currencyFormat, storeName = 'Tea House';
+const money = (cents, quantity=1) => currency === 'USD' ? usd(cents * quantity)
+  : currencyFormat.format(Math.round(cents * rates.get(currency) / 100) * quantity / 100);
+const itemName = p => p.variant ? p.name + ' · ' + p.variant : p.name;
+const sale = p => p.sale_cents ?? p.cents;
+const family = p => p.parent_id || p.id;
+const choices = new Map();
+function setCurrency(code) {
+  currency = rates.has(code) ? code : 'USD';
+  currencyFormat = new Intl.NumberFormat('en-US',{style:'currency',currency});
+  $('#currency').value = currency;
+  $('#rates').hidden = currency === 'USD';
+  $('#rates').textContent = 'Demo rate · 1 USD = ' + money(100) + '. Orders are recorded in USD.';
+}
+function displayCurrency(fallback) {
+  try { fallback = sessionStorage.getItem('tea-currency') || fallback; } catch {}
+  setCurrency(fallback);
+}
+displayCurrency('USD');
+$('#currency').onchange = event => {
+  setCurrency(event.target.value);
+  try { sessionStorage.setItem('tea-currency', currency); } catch {}
+  render();
+};
+function applyStorefront(settings) {
+  storeName = settings.name;
+  $('#store-name').textContent = $('#footer-name').textContent = storeName;
+  $('.brand').setAttribute('aria-label','Shanraq ' + storeName);
+  document.documentElement.dataset.accent = settings.accent;
+  if (!detail) {
+    document.title = storeName + ' · Shanraq';
+    const dot = document.createElement('span');
+    dot.textContent = '.';
+    $('h1').replaceChildren(settings.headline, dot);
+    $('#intro').textContent = settings.intro;
+  }
+  displayCurrency(settings.currency);
+}
 const cart = new Map();
 const message = $('#message');
 const checkout = $('#checkout');
@@ -67,21 +106,35 @@ function restoreCart() {
 }
 
 function filtered() {
-  if (detail) return products.filter(p => p.id === detail);
   const text = $('#search').value.toLowerCase().trim();
   const availability = $('#availability').value;
-  const list = products.filter(p =>
-    (availability === 'all' || (availability === 'stock') === (p.stock > 0)) &&
-    (p.name + ' ' + p.origin + ' ' + p.description).toLowerCase().includes(text));
+  const category = $('#category').value;
+  const current = products.find(p => p.id === detail);
+  if (detail && !current) return [];
+  const groups = new Map();
+  for (const p of products) {
+    if (detail ? family(p) !== family(current) :
+        (category && p.category !== category) ||
+        (availability !== 'all' && (availability === 'stock') !== (p.stock > 0)) ||
+        ![p.name,p.origin,p.description,p.category,p.variant].join(' ').toLowerCase().includes(text)) continue;
+    if (!groups.has(family(p))) groups.set(family(p),[]);
+    groups.get(family(p)).push(p);
+  }
+  const list = [];
+  for (const [key,options] of groups) {
+    const chosen = current || options.find(p => p.id === choices.get(key)) || options.find(p => p.stock) || options[0];
+    list.push({...chosen,options});
+  }
   const order = $('#sort').value;
   if (order === 'name') list.sort((a,b) => a.name.localeCompare(b.name));
-  if (order === 'asc' || order === 'desc') list.sort((a,b) => (a.cents-b.cents)*(order === 'asc' ? 1 : -1));
+  if (order === 'asc' || order === 'desc') list.sort((a,b) => (sale(a)-sale(b))*(order === 'asc' ? 1 : -1));
   return list;
 }
 
 for (const input of document.querySelectorAll('#filters>*')) input.oninput = render;
 $('#reset').onclick = () => {
-  $('#search').value = '';
+  $('#search').value = $('#category').value = '';
+  choices.clear();
   $('#availability').value = 'all';
   $('#sort').value = 'id';
   render();
@@ -106,23 +159,40 @@ function render() {
   shelf.replaceChildren();
   basket.replaceChildren();
   total = 0;
+  let converted = 0;
   const list = filtered();
   $('#empty').hidden = !!list.length || !!detail;
   if (detail) {
     $('main').classList.add('detail');
     $('#all').hidden = false;
     $('#filters').hidden = true;
-    $('h1').textContent = list[0]?.name || 'This tea is unavailable';
-    document.title = $('h1').textContent + ' · Tea House';
-    $('#intro').textContent = list.length ? list[0].origin + ' · 100 g' : 'Choose another tea from the catalog.';
+    $('h1').textContent = list[0]?.name || 'This product is unavailable';
+    document.title = $('h1').textContent + ' · ' + storeName;
+    $('#intro').textContent = list.length ? list[0].origin + ' · ' + list[0].variant : 'Choose another product from the catalog.';
   }
   for (const p of list) {
     const q = cart.get(p.id) || 0;
     const limit = Math.min(20, p.stock);
     const card = $('template').content.cloneNode(true);
-    card.querySelector('article').className = ['amber','','green'][p.id % 3];
+    card.querySelector('article').className = ['amber','','green'][family(p) % 3];
     const link = card.querySelector('a');
     card.querySelector('.tin strong').textContent = link.textContent = p.name;
+    card.querySelector('.tin small').textContent = storeName.toUpperCase();
+    const display = card.querySelector('.display');
+    if (p.has_photo) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.loading = 'lazy';
+      image.src = '/api/products/' + p.id + '/photo?v=' + p.version;
+      image.onerror = () => image.remove();
+      display.append(image);
+    }
+    if (p.discount) {
+      const tag = document.createElement('span');
+      tag.className = 'deal';
+      tag.textContent = '−' + p.discount + '%';
+      display.append(tag);
+    }
     link.href = base + '/products/' + p.id;
     if (detail) {
       card.querySelector('p').hidden = false;
@@ -130,11 +200,35 @@ function render() {
       card.querySelector('h2').textContent = p.stock ? p.stock + ' in stock' : 'Sold out';
     }
     card.querySelector('.info small').textContent = detail ? 'Availability' : p.origin;
-    card.querySelector('.info strong').textContent = money(p.cents);
+    const select = card.querySelector('.variants');
+    select.hidden = false;
+    select.setAttribute('aria-label','Variant of ' + p.name);
+    select.dataset.key = 'variant' + family(p);
+    for (const sku of p.options) select.add(new Option(sku.variant + (!sku.stock ? ' · Sold out' : sku.discount ? ' · −' + sku.discount + '%' : ''),sku.id));
+    select.value = p.id;
+    if (p.options.length === 1) {
+      const label = document.createElement('small');
+      label.className = 'single';
+      label.textContent = p.variant;
+      select.replaceWith(label);
+    } else select.onchange = () => {
+      if (detail) location.assign(base + '/products/' + select.value);
+      else {
+        choices.set(family(p),Number(select.value));
+        render();
+      }
+    };
+    const amount = card.querySelector('.info strong');
+    amount.textContent = money(sale(p));
+    if (p.discount) {
+      const old = document.createElement('del');
+      old.textContent = money(p.cents);
+      amount.prepend(old);
+    }
     const add = card.querySelector('button');
     add.textContent = !p.stock ? 'Sold out' : q >= limit ? 'Limit reached' : q ? 'Add one' : 'Add to cart';
     add.dataset.key = 'add' + p.id;
-    add.setAttribute('aria-label', add.textContent + ' · ' + p.name);
+    add.setAttribute('aria-label', add.textContent + ' · ' + itemName(p));
     add.disabled = busy || !!pending || q >= limit || (!q && cart.size >= 20);
     add.onclick = () => change(p, 1);
     shelf.append(card);
@@ -143,13 +237,14 @@ function render() {
     const limit = Math.min(20,p.stock);
     const q = cart.get(p.id);
     if (!q) continue;
-    total += q * p.cents;
+    total += q * sale(p);
+    converted += q * Math.round(sale(p) * rates.get(currency) / 100);
     const row = document.createElement('div');
     row.className = 'line';
     const title = document.createElement('div');
-    title.textContent = p.name;
+    title.textContent = itemName(p);
     const price = document.createElement('small');
-    price.textContent = money(q * p.cents);
+    price.textContent = money(sale(p),q);
     title.append(price);
     const qty = document.createElement('div');
     qty.className = 'qty';
@@ -157,7 +252,7 @@ function render() {
       const button = document.createElement('button');
       button.textContent = delta < 0 ? '−' : '+';
       button.dataset.key = (delta < 0 ? 'less' : 'more') + p.id;
-      button.setAttribute('aria-label', (delta < 0 ? 'Remove one ' : 'Add one ') + p.name);
+      button.setAttribute('aria-label', (delta < 0 ? 'Remove one ' : 'Add one ') + itemName(p));
       button.disabled = !!pending || (delta > 0 && q >= limit);
       button.onclick = () => change(p, delta);
       qty.append(button);
@@ -166,7 +261,7 @@ function render() {
     row.append(title, qty);
     basket.append(row);
   }
-  $('#total').textContent = money(total);
+  $('#total').textContent = currency === 'USD' ? usd(total) : currencyFormat.format(converted / 100);
   checkout.disabled = busy || !total;
   checkout.textContent = busy ? 'Placing order…' : pending ? 'Retry same order' : 'Place demo order';
   $('#confirm').disabled = busy;
@@ -179,6 +274,10 @@ function render() {
 
 async function load() {
   products = await getCatalog();
+  const category = $('#category'), prior = category.value;
+  const names = [...new Set(products.map(p => p.category))].sort();
+  category.replaceChildren(new Option('All categories',''),...names.map(name => new Option(name,name)));
+  if (names.includes(prior)) category.value = prior;
   if (!pending) {
     for (const [id,q] of cart) {
       const stock = products.find(p => p.id === id)?.stock;
@@ -192,7 +291,7 @@ async function load() {
 
 function destination() {
   $('#destination').textContent = review.elements.delivery.value === 'Store pickup'
-    ? 'Tea House · 10 Market Square' : 'Sample address · 24 Jasmine Lane';
+    ? storeName + ' · 10 Market Square' : 'Sample address · 24 Jasmine Lane';
 }
 review.onchange = destination;
 checkout.onclick = () => {
@@ -211,11 +310,13 @@ checkout.onclick = () => {
     const row = document.createElement('div');
     row.className = 'line';
     const price = document.createElement('strong');
-    price.textContent = money(p.cents * q);
-    row.append(q + ' × ' + p.name, price);
+    price.textContent = money(sale(p),q);
+    row.append(q + ' × ' + itemName(p), price);
     summary.append(row);
   }
   $('#due').textContent = $('#total').textContent;
+  $('#base-total').hidden = currency === 'USD';
+  $('#base-total').textContent = 'Demo rate · Order total in USD ' + usd(total);
   review.hidden = false;
   $('#receipt').hidden = true;
   dialog.setAttribute('aria-labelledby', 'order-title');
@@ -243,8 +344,8 @@ review.onsubmit = async event => {
     const res = await submitOrder(order);
     const data = await res.json();
     if (res.ok) {
-      message.textContent = 'Order #' + data.id + ' confirmed · ' + money(data.total_cents);
-      $('#result').textContent = 'Order #' + data.id + ' · ' + money(data.total_cents) + ' · ' + review.elements.delivery.value;
+      message.textContent = 'Order #' + data.id + ' confirmed · ' + usd(data.total_cents);
+      $('#result').textContent = 'Order #' + data.id + ' · ' + usd(data.total_cents) + ' · ' + review.elements.delivery.value;
       review.hidden = true;
       $('#receipt').hidden = false;
       dialog.setAttribute('aria-labelledby', 'receipt-title');

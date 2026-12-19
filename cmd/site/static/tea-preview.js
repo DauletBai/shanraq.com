@@ -5,8 +5,15 @@ const demoTeas = [
   {id:2,name:'Jasmine Mist',origin:'China · Green tea',cents:1450,stock:8,description:'Delicate green tea scented with jasmine. Steep for 2 minutes at 80°C.'},
   {id:3,name:'Amber Rooibos',origin:'South Africa · Herbal',cents:1050,stock:5,description:'Naturally caffeine-free with a honeyed finish. Steep for 5 minutes at 100°C.'}
 ];
+demoTeas.forEach((p,i) => Object.assign(p,{category:['Black tea','Green tea','Herbal'][i],variant:'100 g',sale_cents:p.cents}));
+const large = {...demoTeas[0],id:4,parent_id:1,variant:'250 g',cents:2700,sale_cents:2430,discount:10,stock:4};
+demoTeas.push(large);
 let demo = {orders:[], products:demoTeas};
 try { demo = JSON.parse(sessionStorage.getItem('tea-preview')) || demo; } catch {}
+// Upgrade open demo tabs once, keeping their existing stock and receipts.
+if (demo.products.some(p => !p.category) || !demo.products.some(p => p.id === large.id)) {
+  demo.products = demoTeas.map(p => ({...p,stock:demo.products.find(old => old.id === p.id)?.stock ?? p.stock}));
+}
 function getCatalog() { return demo.products; }
 function submitOrder(request) {
   const prior = demo.orders.find(o => o.request_id === request.request_id);
@@ -17,11 +24,12 @@ function submitOrder(request) {
     const p = updated.find(p => p.id === line.id);
     if (!p || !Number.isInteger(line.quantity) || line.quantity < 1 || p.stock < line.quantity)
       return Response.json({error:'stock_unavailable'},{status:409});
-    amount += line.quantity * p.cents;
+    amount += line.quantity * p.sale_cents;
     p.stock -= line.quantity;
   }
+  if (request.expected_total_cents !== amount) return Response.json({error:'price_changed'},{status:409});
   const receipt = {id:demo.orders.length+1,total_cents:amount,request_id:request.request_id,
-    items:request.lines.map(l => l.quantity + ' × ' + updated.find(p => p.id === l.id).name).join(', ')};
+    items:request.lines.map(l => l.quantity + ' × ' + itemName(updated.find(p => p.id === l.id))).join(', ')};
   demo.products = updated;
   demo.orders.unshift(receipt);
   try { sessionStorage.setItem('tea-preview',JSON.stringify(demo)); } catch {}
@@ -44,7 +52,7 @@ historyButton.onclick = () => {
   for (const order of demo.orders) {
     const row = document.createElement('div');
     row.className = 'record';
-    row.textContent = '#' + order.id + ' · ' + order.items + ' · ' + money(order.total_cents);
+    row.textContent = '#' + order.id + ' · ' + order.items + ' · ' + usd(order.total_cents);
     history.append(row);
   }
   const close = document.createElement('button');

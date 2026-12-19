@@ -1,4 +1,13 @@
-// Package shop holds the editable e-commerce starter distributed with shnrq.
+// Package shop embeds the editable e-commerce starter for shnrq.
+//
+// Run shnrq new tea-house --template ecommerce and then bash demo.sh in
+// the generated directory. The manager can organize products by category,
+// upload photos, add options with separate inventory, set discounts and
+// customize the storefront. Orders use simulated payment and delivery.
+//
+// See the [setup guide] for a persistent database and Docker Compose.
+//
+// [setup guide]: https://github.com/DauletBai/shanraq.com/tree/main/examples/shop
 package shop
 
 import "embed"

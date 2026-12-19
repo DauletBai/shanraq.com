@@ -17,10 +17,12 @@
         <source media="(prefers-reduced-motion: reduce)" srcset="/assets/brand/readme-pulse-still.svg">
         <img src="/assets/brand/shanraq.svg" width="36" height="36" alt="">
       </picture>
-      <span>Shanraq <b>/</b></span> Tea House
+      <span>Shanraq <b>/</b></span><strong id="store-name">Tea House</strong>
     </a>
     <div class="tools">
-      <small>Demo store · USD</small>
+      <select id="currency" aria-label="Display currency" title="Display currency">
+        <option>USD</option><option>EUR</option><option>GBP</option><option>KZT</option>
+      </select>
       <button class="plain" id="account" hidden aria-haspopup="dialog" disabled>Sign in</button>
       <button id="theme" aria-label="Switch to dark theme">
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -33,21 +35,22 @@
 </header>
 <main class="wrap">
   <section>
-    <a id="all" href="/" hidden>← All teas</a>
+    <a id="all" href="/" hidden>← All products</a>
     <h1>Loose leaf tea<span>.</span></h1>
-    <p id="intro">Single-origin blends, packed in 100 g tins.</p>
+    <p id="intro">Single-origin teas and herbal blends. Choose your tin size.</p>
     <div id="filters">
-      <input id="search" type="search" aria-label="Search teas" placeholder="Search teas or origins">
+      <input id="search" type="search" aria-label="Search products" placeholder="Search products">
+      <select id="category" aria-label="Category"><option value="">All categories</option></select>
       <select id="availability" aria-label="Availability">
-        <option value="all">All teas</option><option value="stock">In stock</option>
+        <option value="all">Any stock</option><option value="stock">In stock</option>
         <option value="sold">Sold out</option>
       </select>
-      <select id="sort" aria-label="Sort teas">
+      <select id="sort" aria-label="Sort products">
         <option value="id">Featured</option><option value="asc">Price ↑</option>
         <option value="desc">Price ↓</option><option value="name">Name A–Z</option>
       </select>
     </div>
-    <p id="empty" hidden>No matching teas. <button class="plain" id="reset">Clear filters</button></p>
+    <p id="empty" hidden>No matching products. <button class="plain" id="reset">Clear filters</button></p>
     <div id="shelf"></div>
     <template>
       <article>
@@ -58,26 +61,28 @@
           </picture>
           <strong></strong><small>TEA HOUSE</small>
         </div></div>
-        <div class="info"><small></small><h2><a></a></h2><p hidden></p><div><strong></strong><button>Add to cart</button></div></div>
+        <div class="info"><small></small><h2><a></a></h2><p hidden></p><select class="variants" hidden></select><div><strong></strong><button>Add to cart</button></div></div>
       </article>
     </template>
   </section>
   <aside>
     <h2>Your cart</h2>
     <div id="cart"></div>
+    <small id="rates" hidden></small>
     <div class="sum">Total <strong id="total">$0.00</strong></div>
     <button id="checkout" aria-haspopup="dialog" disabled>Place demo order</button>
     <p id="message" role="status">Loading the shop…</p>
     <small>Practice checkout only. No payment or shipping.</small>
   </aside>
 </main>
-<footer><small>© <span id="year"></span> Shanraq · Tea House Demo</small></footer>
+<footer><small>© <span id="year"></span> Shanraq · <span id="footer-name">Tea House</span> Demo</small></footer>
 <dialog aria-labelledby="order-title">
   <form id="review">
     <h2 id="order-title">Demo checkout</h2>
     <p id="review-note">Review your order. No payment or shipping will take place.</p>
     <div id="summary"></div>
     <div class="sum">Total <strong id="due"></strong></div>
+    <small id="base-total" hidden></small>
     <fieldset>
       <legend>Delivery method</legend>
       <label><input type="radio" name="delivery" value="Store pickup" checked> Store pickup <small>Free</small></label>
@@ -121,15 +126,40 @@
       <button data-view="account/orders">My orders</button>
       <button data-view="admin/products" hidden>Products</button>
       <button data-view="admin/orders" hidden>All orders</button>
+      <button data-view="admin/storefront" hidden>Storefront</button>
     </nav>
+    <form id="settings" method="post" class="fields" hidden>
+      <label>Store name<input name="name" required maxlength="32"></label>
+      <label>Headline<input name="headline" required maxlength="60"></label>
+      <label>Introduction<textarea name="intro" rows="2" required maxlength="160"></textarea></label>
+      <div class="pair">
+        <label>Accent<select name="accent"><option value="red">Red</option><option value="green">Forest</option><option value="blue">Blue</option><option value="plum">Plum</option></select></label>
+        <label>Default currency<select name="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>KZT</option></select></label>
+      </div>
+      <small>Visitors can override the display currency. Demo orders are recorded in USD.</small>
+      <button>Save storefront</button>
+    </form>
     <form id="editor" method="post" class="fields" hidden>
+      <h3 id="edit-title">Add product</h3>
       <label>Product name<input required name="name" maxlength="60"></label>
-      <label>Origin and type<input required name="origin" maxlength="100" placeholder="India · Black tea"></label>
+      <label>Origin or subtitle<input required name="origin" maxlength="100" placeholder="India · Black tea"></label>
+      <div class="pair">
+        <label>Category<input name="category" list="categories" maxlength="40" placeholder="Other"></label>
+        <label>Variant<input name="variant" maxlength="32" placeholder="Standard"></label>
+      </div>
+      <datalist id="categories"></datalist>
       <label>Description<textarea name="description" rows="3" maxlength="1500"></textarea></label>
       <div class="pair">
         <label>Price in USD<input name="price" required type="number" min=".01" max="10000" step=".01"></label>
         <label>Stock<input name="stock" required type="number" min="0" max="1000000"></label>
       </div>
+      <div class="pair">
+        <label>Discount (%)<input name="discount" type="number" min="0" max="90" required value="0"></label>
+        <label>Sale price (USD)<output id="sale-price"></output></label>
+      </div>
+      <label>Product photo<input name="photo" type="file" accept="image/jpeg,image/png"></label>
+      <small>JPEG or PNG up to 1 MiB and 1600 × 1600 px. A square crop works best.</small>
+      <label class="check" id="remove-photo" hidden><input type="checkbox" name="remove_photo"> Remove photo</label>
       <label class="check"><input type="checkbox" name="archived"> Archive and hide from store</label>
       <div class="actions"><button type="button" class="plain" id="cancel-edit">Cancel</button><button>Save product</button></div>
     </form>

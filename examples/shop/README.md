@@ -7,8 +7,7 @@ delivery locations and a demo card. No payment or shipment takes place.
 
 ## Start locally
 
-Use the current source checkout. The published RC2 binary predates this
-template. Use Go 1.27.5+, Bash and PostgreSQL tools on PATH (`initdb`,
+Use the RC3 CLI or build from the current checkout. Use Go 1.27.5+, Bash and PostgreSQL tools on PATH (`initdb`,
 `pg_ctl`, `psql`). Run as a regular user. The first build needs access to
 the pinned pgx dependencies or a populated Go module cache.
 
@@ -55,6 +54,26 @@ The system theme is used until the visitor chooses a theme. The footer
 follows the visitor's local year. To rebrand the store, put your images in
 `public/` and change the favicon, header and tin sources in `public/index.html`.
 Include the reduced-motion variants. Restart after changing embedded files.
+
+## Customize the store
+
+In **Account → Products**, enter a category or choose an existing one. Use
+**Add variant** on a base product for another size. Each option has a unique
+label within its family, separate stock, price, photo and archive status.
+Archiving one option leaves the others visible. Upload JPEG or PNG images
+up to 1 MiB and 1600 × 1600 pixels. The server re-encodes each as JPEG and
+also limits the result to 1 MiB. Remove a photo to restore the illustration.
+
+Set a whole-number discount from 0 to 90%. PostgreSQL rounds each discounted
+unit to the nearest US cent, with a minimum of one cent. The order saves the
+unit price and variant label at checkout. For example, Morning Assam 100 g
+and 250 g together cost $36.30 after the larger tin's 10% discount.
+
+In **Account → Storefront**, edit the store name, headline, introduction,
+accent and default currency. A visitor's currency choice lasts for the tab.
+Display rates are fixed examples (1 USD = 0.90 EUR, 0.78 GBP or 500 KZT).
+Converted unit prices are rounded before multiplication. Orders and receipts
+remain in USD. The browser preview has no administrator or upload endpoint.
 
 ## Keep data between restarts
 

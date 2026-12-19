@@ -9,7 +9,8 @@ function submitOrder(order) {
 
 const panel = $('#panel'), credentials = $('#credentials'), editor = $('#editor');
 const records = $('#records'), feedback = $('#feedback');
-let registering = false, view, editing, loading = false;
+const settings = $('#settings');
+let registering = false, view, editing, loading = false, store;
 const errors = {
   unauthorized:'Check your username and password.',
   invalid_username:'Use 3–64 letters, numbers, dots, underscores or hyphens. Start with a letter or number.',
@@ -18,6 +19,10 @@ const errors = {
   too_many_attempts:'Please wait a minute before trying again.',
   product_changed:'The product or stock changed. Reopen Products to get the latest version.',
   order_changed:'This order changed. Reopen All orders to refresh it.',
+  duplicate_variant:'This option already exists. Choose another variant label.',
+  invalid_settings:'Check the store name, headline and introduction.',
+  settings_changed:'Storefront settings changed. Reopen Storefront to refresh.',
+  invalid_photo:'Choose a JPEG or PNG up to 1 MiB and 1600 × 1600 px.',
   invalid_product:'Review the product details, price and stock.',
   cookies:'Please allow session cookies and use localhost or HTTPS.',
   forbidden:'Access denied. Sign in with the right account.'
@@ -121,25 +126,50 @@ function button(label, task, plain=false) {
   return node;
 }
 
-function edit(product) {
-  editing = product;
+function salePreview() {
+  const f = editor.elements;
+  const cents = Math.round(f.price.valueAsNumber * 100);
+  $('#sale-price').textContent = cents > 0 && f.discount.validity.valid ?
+    usd(Math.max(1,Math.round(cents * (100 - f.discount.valueAsNumber) / 100))) : '—';
+}
+editor.oninput = salePreview;
+function edit(product, variant=false) {
+  editing = variant ? {parent_id:family(product)} : product;
   const fields = editor.elements;
   editor.reset();
+  $('#edit-title').textContent = variant ? 'Add variant' : product ? 'Edit product' : 'Add product';
+  $('#remove-photo').hidden = variant || !product?.has_photo;
+  fields.variant.required = !!editing?.parent_id;
   if (product) {
-    for (const key of ['name','origin','description','stock']) fields[key].value = product[key];
+    for (const key of ['name','origin','description','stock','category','variant','discount']) fields[key].value = product[key];
     fields.price.value = (product.cents/100).toFixed(2);
-    fields.archived.checked = product.archived;
+    fields.archived.checked = !variant && product.archived;
+    if (variant) {
+      fields.variant.value = '';
+      fields.stock.value = 0;
+    }
   }
+  salePreview();
   records.hidden = true;
   editor.hidden = false;
-  fields.name.focus();
+  (variant ? fields.variant : fields.name).focus();
 }
 $('#cancel-edit').onclick = () => execute(() => show('admin/products'));
 editor.onsubmit = event => {
   event.preventDefault();
   execute(async () => {
     const fields = editor.elements;
+    const file = fields.photo.files[0];
+    if (file && (file.size > 1048576 || !file.size || fields.remove_photo.checked)) throw Error('invalid_photo');
+    const photo = file ? await new Promise((resolve,reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = () => reject(Error('invalid_photo'));
+      reader.readAsDataURL(file);
+    }) : undefined;
     await api('/api/admin/products',{
+      photo,remove_photo:fields.remove_photo.checked,parent_id:editing?.parent_id || 0,
+      category:fields.category.value, variant:fields.variant.value, discount:fields.discount.valueAsNumber,
       id:editing?.id || 0, version:editing?.version || 0, name:fields.name.value,
       origin:fields.origin.value, description:fields.description.value,
       cents:Math.round(fields.price.valueAsNumber*100), stock:fields.stock.valueAsNumber,
@@ -151,10 +181,20 @@ editor.onsubmit = event => {
   });
 };
 
+settings.onsubmit = event => {
+  event.preventDefault();
+  execute(async () => {
+    store = await api('/api/admin/storefront',{...Object.fromEntries(new FormData(settings)),version:store.version});
+    applyStorefront(store);
+    render();
+    feedback.textContent = 'Storefront saved.';
+  });
+};
+
 function record(title, value) {
   const row = element('div','','record');
   const head = element('div','','record-head');
-  head.append(element('strong',title),element('strong',money(value)));
+  head.append(element('strong',title),element('strong',usd(value)));
   row.append(head);
   records.append(row);
   return row;
@@ -180,23 +220,34 @@ function orderRow(o) {
 
 async function show(next, before) {
   view = next;
-  editor.hidden = true;
+  editor.hidden = settings.hidden = true;
   records.hidden = false;
   for (const tab of document.querySelectorAll('[data-view]')) tab.setAttribute('aria-pressed',tab.dataset.view === view);
   if (!before) {
     records.replaceChildren();
     panel.scrollTop = 0;
   }
+  if (view === 'admin/storefront') {
+    store = await api('/api/storefront');
+    for (const field of settings.elements) if (field.name) field.value = store[field.name];
+    records.hidden = true;
+    settings.hidden = false;
+    return;
+  }
   const list = await api('/api/' + view + (before ? '?before=' + before : ''));
   if (!before) records.replaceChildren();
   else $('#older')?.remove();
   if (view === 'admin/products') {
+    $('#categories').replaceChildren(...[...new Set(list.map(p => p.category))].sort().map(name => new Option(name,name)));
+    list.sort((a,b) => family(a)-family(b) || a.id-b.id);
     records.append(button('Add product',() => edit(null)));
     for (const p of list) {
-      const row = record(p.name,p.cents);
+      const row = record(itemName(p),sale(p));
+      row.append(element('small',p.category + (p.discount ? ' · ' + p.discount + '% off ' + usd(p.cents) : '') + (p.has_photo ? ' · Photo' : '')));
       row.append(element('div',p.origin), element('small',(p.archived ? 'Archived · ' : '') + p.stock + ' in stock'));
       const actions = element('div','','options');
       actions.append(button('Edit product',() => edit(p),true));
+      if (!p.parent_id) actions.append(button('Add variant',() => edit(p,true),true));
       row.append(actions);
     }
   } else {
@@ -219,7 +270,8 @@ async function refreshStore() {
   await load();
 }
 async function start() {
-  user = await api('/auth/me');
+  [user,store] = await Promise.all([api('/auth/me'), api('/api/storefront')]);
+  applyStorefront(store);
   restoreCart();
   await refreshStore();
 }

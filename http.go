@@ -8,6 +8,22 @@
 // [Run] supports one [Mux] for ordinary handlers and [GetBoundedJSON]
 // lookups. Behind a trusted local proxy, eligible HTTP/1.1 reads can use
 // [shanraq.com/readhttp.Server]. Other requests use Go's standard server.
+//
+// # E-commerce starter
+//
+// Generate a [Tea House] storefront with a PostgreSQL catalog, account roles,
+// editable product variants, image uploads and discounted prices. Display
+// currencies use fixed sample rates. Demo orders are recorded in USD.
+//
+//	go install shanraq.com/cmd/shnrq@v0.1.0-rc.3
+//	shnrq new tea-house --template ecommerce
+//	cd tea-house
+//	bash demo.sh
+//
+// Use Go 1.27.5+, Bash and PostgreSQL tools. The script prints temporary
+// administrator credentials and removes the demo database when stopped.
+//
+// [Tea House]: https://shanraq.com/examples/shop
 package shanraq
 
 import (

@@ -22,14 +22,14 @@ financial infrastructure prototype and how to preview the settlement walkthrough
 
 **Release candidate · Go 1.27.5** · [MIT License](LICENSE)
 
-[v0.1.0-rc.2](docs/releases/v0.1.0-rc.2.md) is for evaluation with disposable data.
+[v0.1.0-rc.3](docs/releases/v0.1.0-rc.3.md) is for evaluation with disposable data.
 Maintainers can [rehearse the candidate locally](docs/releases.md#rehearse-a-release-candidate).
 
 [Quick start](#quick-start) · [Go API](https://pkg.go.dev/shanraq.com) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md) · [Contributing](CONTRIBUTING.md)
 
 ## Try one route in an existing Go app
 
-Run `go get shanraq.com@v0.1.0-rc.2` in a Go 1.27.5 module. Import
+Run `go get shanraq.com@v0.1.0-rc.3` in a Go 1.27.5 module. Import
 `net/http` and `shanraq.com`, then register a handler on your existing
 `*http.ServeMux`.
 
@@ -51,14 +51,15 @@ unexpected JSON fields.
 ## Try the shop
 
 [Try Tea House in your browser](https://shanraq.com/examples/shop). This
-walkthrough keeps demo orders in one tab. For accounts, inventory and order
-management, use the CLI from this checkout with Go 1.27.5+, Bash and PostgreSQL
-tools. The published RC2 binary predates this starter.
+walkthrough keeps demo orders in one tab. Choose a size, filter by category
+and compare display currencies. The generated store uses PostgreSQL and pgx.
+Sign in as manager to edit photos, variants, discounts and storefront settings.
+Use Go 1.27.5+, Bash and PostgreSQL tools with the Go binary directory on PATH.
 
 ```sh
-go build -o bin/shnrq ./cmd/shnrq
-./bin/shnrq new ../tea-house --template ecommerce
-cd ../tea-house
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.3
+shnrq new tea-house --template ecommerce
+cd tea-house
 bash demo.sh
 ```
 
@@ -82,7 +83,7 @@ export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
 ```
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.2
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.3
 shnrq new shop example.com/shop
 cd shop
 shnrq check
@@ -334,7 +335,7 @@ lookups. For fast, side-effect-free reads behind a trusted local proxy,
 individual routes into bounded HTTP/1.1 dispatch. The callback must bound
 its work and keep encoded responses within 1 MiB.
 
-The unified API is available on main and planned for [RC3](docs/releases/v0.1.0-rc.3.md).
+The unified API is available in [RC3](docs/releases/v0.1.0-rc.3.md).
 RC2 predates `GetBoundedJSON`. The built-in HTTP/1.1 engine is
 [`readhttp.Server`](readhttp/server.go) in `shanraq.com/readhttp`.
 On a numeric loopback listener with an explicit host allowlist and a
@@ -387,7 +388,7 @@ Choose a measurement based on what you want to learn.
 | How much does a monitored request allocate? | `PERF_BASE=bfc0024 make perf-production-pair` | [Server allocations, bytes and p99 with host checks and request IDs](docs/benchmarks/production-transport.md) |
 | What happens to the slowest requests? | `make perf-extreme` | [p99.99, server CPU and missed starts under scheduled load](docs/benchmarks/extreme-tail.md) |
 
-These commands use the development branch. The RC2 download is unchanged.
+These commands use the development branch. Record the commit with each run.
 
 Use [`shanraq.RunReadOnly`](docs/production.md#read-only-http-backend) for
 a dedicated GET/HEAD backend behind a trusted local reverse proxy.

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	shnrq "shanraq.com"
@@ -36,32 +35,10 @@ func registerStore(mux *http.ServeMux, db *sql.DB, users *auth.Sessions) {
 	mux.Handle("GET /api/account/orders", users.Require()(history(db, false)))
 	mux.Handle("GET /api/admin/orders", admin(history(db, true)))
 	mux.Handle("GET /api/admin/products", admin(catalog(db, true)))
-	mux.Handle("POST /api/admin/products", admin(shnrq.JSON(200, func(r *http.Request) (product, error) {
-		p, err := shnrq.Decode[product](r, 8192)
-		if err != nil {
-			return p, err
-		}
-		p.Name = strings.TrimSpace(p.Name)
-		p.Origin = strings.TrimSpace(p.Origin)
-		p.Description = strings.TrimSpace(p.Description)
-		if p.Name == "" || len(p.Name) > 60 || p.Origin == "" || len(p.Origin) > 100 || len(p.Description) > 1500 || strings.ContainsRune(p.Name+p.Origin+p.Description, 0) || p.Cents < 1 || p.Cents > 1000000 || p.Stock < 0 || p.Stock > 1000000 || p.ID < 0 || p.ID > 2147483647 || (p.ID == 0) != (p.Version == 0) {
-			return p, &shnrq.Problem{Status: 422, Code: "invalid_product"}
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		defer cancel()
-		if p.ID == 0 {
-			err = db.QueryRowContext(ctx, `INSERT INTO products(name,origin,description,cents,stock,archived)
-                VALUES ($1,$2,$3,$4,$5,$6) RETURNING id,version`, p.Name, p.Origin, p.Description, p.Cents, p.Stock, p.Archived).Scan(&p.ID, &p.Version)
-		} else {
-			err = db.QueryRowContext(ctx, `UPDATE products SET name=$1,origin=$2,description=$3,cents=$4,
-                stock=$5,archived=$6,version=version+1 WHERE id=$7 AND version=$8 RETURNING version`,
-				p.Name, p.Origin, p.Description, p.Cents, p.Stock, p.Archived, p.ID, p.Version).Scan(&p.Version)
-			if errors.Is(err, sql.ErrNoRows) {
-				return p, &shnrq.Problem{Status: 409, Code: "product_changed"}
-			}
-		}
-		return p, err
-	})))
+	mux.Handle("POST /api/admin/products", admin(saveProduct(db)))
+	mux.Handle("GET /api/products/{id}/photo", productPhoto(db))
+	mux.Handle("GET /api/storefront", storefrontSettings(db))
+	mux.Handle("POST /api/admin/storefront", admin(storefrontSettings(db)))
 	mux.Handle("POST /api/admin/orders", admin(shnrq.JSON(200, func(r *http.Request) (statusChange, error) {
 		change, err := shnrq.Decode[statusChange](r, 1024)
 		if err != nil {
@@ -77,7 +54,7 @@ func catalog(db *sql.DB, all bool) http.Handler {
 	return shnrq.JSON(200, func(r *http.Request) ([]product, error) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
-		rows, err := db.QueryContext(ctx, `SELECT id,name,origin,cents,stock,description,version,archived
+		rows, err := db.QueryContext(ctx, `SELECT id,name,origin,cents,stock,description,version,archived,category,coalesce(parent_id,0),variant,discount,sale_cents,photo IS NOT NULL
             FROM products WHERE $1 OR NOT archived ORDER BY id`, all)
 		if err != nil {
 			return nil, err
@@ -86,7 +63,7 @@ func catalog(db *sql.DB, all bool) http.Handler {
 		list := []product{}
 		for rows.Next() {
 			var p product
-			if err := rows.Scan(&p.ID, &p.Name, &p.Origin, &p.Cents, &p.Stock, &p.Description, &p.Version, &p.Archived); err != nil {
+			if err := rows.Scan(&p.ID, &p.Name, &p.Origin, &p.Cents, &p.Stock, &p.Description, &p.Version, &p.Archived, &p.Category, &p.Parent, &p.Variant, &p.Discount, &p.Sale, &p.HasPhoto); err != nil {
 				return nil, err
 			}
 			list = append(list, p)

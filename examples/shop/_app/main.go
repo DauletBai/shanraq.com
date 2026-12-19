@@ -31,6 +31,12 @@ import (
 var files embed.FS
 
 type product struct {
+	Category    string `json:"category"`
+	Parent      int    `json:"parent_id"`
+	Variant     string `json:"variant"`
+	Discount    int    `json:"discount"`
+	Sale        int    `json:"sale_cents"`
+	HasPhoto    bool   `json:"has_photo"`
 	Description string `json:"description"`
 	Archived    bool   `json:"archived"`
 	Version     int64  `json:"version"`
@@ -113,7 +119,7 @@ func checkout(ctx context.Context, db *sql.DB, o order) (receipt, error) {
 	for _, l := range o.Lines {
 		var price int64
 		var name string
-		err := tx.QueryRowContext(ctx, "UPDATE products SET stock=stock-$2,version=version+1 WHERE id=$1 AND stock >= $2 AND NOT archived RETURNING cents,name", l.ID, l.Quantity).Scan(&price, &name)
+		err := tx.QueryRowContext(ctx, "UPDATE products SET stock=stock-$2,version=version+1 WHERE id=$1 AND stock >= $2 AND NOT archived RETURNING sale_cents,name || ' · ' || variant", l.ID, l.Quantity).Scan(&price, &name)
 		if errors.Is(err, sql.ErrNoRows) {
 			return result, &shnrq.Problem{Status: 409, Code: "stock_unavailable"}
 		}
