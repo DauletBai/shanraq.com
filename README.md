@@ -4,7 +4,7 @@
     <img src="assets/brand/readme-pulse.svg" width="100%" alt="Red Shanraq logo with a heartbeat moving from left to right">
   </picture>
 </p>
-<h1 align="center">Shanraq Go — Web Framework</h1>
+<p align="center"><strong>Shanraq.com — Web Framework</strong></p>
 
 <p align="center">
   <a href="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml"><img src="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml/badge.svg?branch=main" alt="Shanraq CI on main"></a>
