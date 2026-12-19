@@ -9,7 +9,7 @@ delivery locations and a demo card. No payment or shipment takes place.
 
 See the [README on pkg.go.dev](https://pkg.go.dev/shanraq.com#section-readme) for the versioned installation commands.
 
-Build from the current checkout to get the order features below. The RC3
+Build from the current checkout to get the inventory, sales and order features below. The RC3
 CLI includes the earlier catalog and checkout. Use Go 1.27.5+, Bash and PostgreSQL tools on PATH (`initdb`,
 `pg_ctl`, `psql`). Run as a regular user. The first build needs access to
 the pinned pgx dependencies or a populated Go module cache.
@@ -57,6 +57,30 @@ The system theme is used until the visitor chooses a theme. The footer
 follows the visitor's local year. To rebrand the store, put your images in
 `public/` and change the favicon, header and tin sources in `public/index.html`.
 Include the reduced-motion variants. Restart after changing embedded files.
+
+## Track inventory and sales
+
+In the browser preview, open **Demo manager** below the cart. Try changing
+the count for Amber Rooibos 250 g, then place an order and choose **Sales →
+Complete**. This ends the cancellation period. Only this tab's sample data
+changes. The preview has no access to a manager account or a store database.
+
+In the generated app, sign in as a manager. Open **All orders** to start
+processing and complete orders. Only administrators can use the inventory
+and sales endpoints.
+
+- **Inventory** shows each active variant separately. Search by name or
+  size and filter by stock level. Expand a row to set the absolute count
+  and alert threshold. The default threshold is three. A positive count at
+  or below the threshold is low, and zero is sold out. The last five quantity
+  changes include checkout, cancellation and manual edits. If another action
+  changed the count, reopen Inventory and check the latest value before saving.
+- **Sales** covers the last 7, 30 or 90 UTC calendar days including today,
+  grouped by the day the order was placed. Only completed orders contribute
+  to revenue, average order value, units sold and the top five variants by
+  units. Open and cancelled orders have separate counts. Prices come from
+  receipts in USD after discounts. Changing the display currency, editing
+  prices or archiving a product leaves historical totals intact.
 
 ## Review an order
 
@@ -138,8 +162,8 @@ only when you intend to erase the demo database.
 Run `make test-shop` from the framework root or `bash demo.sh test` in a
 generated app. The test uses an empty disposable database. Never point
 `SHOP_TEST_DSN` at an existing store. The suite checks concurrent retries,
-stock contention, rollback, access control, price changes, cancellation
-and restart. `make test-shop-docker` checks the Compose deployment separately.
+stock contention, rollback, access control, price changes, cancellation, inventory history,
+sales totals and restart. `make test-shop-docker` checks the Compose deployment separately.
 
 For a browser check, start the documentation site with `go run ./cmd/site`.
 With Playwright and Chromium available, run `node scripts/test-shop-ui.cjs`.

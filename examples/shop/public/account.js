@@ -12,6 +12,8 @@ const records = $('#records'), feedback = $('#feedback');
 const settings = $('#settings');
 let registering = false, view, editing, loading = false, store;
 const errors = {
+  inventory_changed:'Stock changed. Reopen Inventory before saving a new count.',
+  invalid_inventory:'Enter whole numbers from 0 to 1,000,000.',
   unauthorized:'Check your username and password.',
   invalid_username:'Use 3–64 letters, numbers, dots, underscores or hyphens. Start with a letter or number.',
   invalid_password:'Choose a password of at least 15 characters.',
@@ -227,6 +229,18 @@ async function show(next, before) {
   if (!before) {
     records.replaceChildren();
     panel.scrollTop = 0;
+  }
+  if (view === 'admin/inventory' || view === 'admin/sales') {
+    const ops = await import('/operations.js');
+    const display = view === 'admin/inventory' ? ops.inventory : ops.sales;
+    await display(records,{
+      run:execute,
+      inventory:() => api('/api/admin/inventory'),
+      save:change => api('/api/admin/inventory',change),
+      sales:days => api('/api/admin/sales?days=' + days),
+      notify:text => { feedback.textContent = text; }
+    });
+    return;
   }
   if (view === 'admin/storefront') {
     store = await api('/api/storefront');

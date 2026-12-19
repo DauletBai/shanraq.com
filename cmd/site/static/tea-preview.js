@@ -17,9 +17,24 @@ try {
   if (saved) {
     // Refresh sample descriptions and sizes without resetting stock or receipts.
     demo.orders = saved.orders;
-    for (const p of demo.products) p.stock = saved.products.find(old => old.id === p.id)?.stock ?? p.stock;
+    for (const p of demo.products) {
+      const old = saved.products.find(old => old.id === p.id);
+      p.stock = old?.stock ?? p.stock;
+      p.low_stock = old?.low_stock;
+      p.changes = old?.changes;
+    }
   }
 } catch {}
+function persistDemo() {
+  try { sessionStorage.setItem('tea-preview',JSON.stringify(demo)); } catch {}
+}
+function setStock(p,stock) {
+  if (stock === p.stock) return;
+  const move = {at:new Date().toISOString(),before:p.stock,after:stock};
+  p.changes = [move,...(p.changes || [])].slice(0,5);
+  p.stock = stock;
+}
+
 function getCatalog() { return demo.products; }
 function submitOrder(request) {
   const prior = demo.orders.find(o => o.request_id === request.request_id);
@@ -31,7 +46,7 @@ function submitOrder(request) {
     if (!p || !Number.isInteger(line.quantity) || line.quantity < 1 || p.stock < line.quantity)
       return Response.json({error:'stock_unavailable'},{status:409});
     amount += line.quantity * p.sale_cents;
-    p.stock -= line.quantity;
+    setStock(p,p.stock-line.quantity);
   }
   if (request.expected_total_cents !== amount) return Response.json({error:'price_changed'},{status:409});
   const receipt = {id:demo.orders.length+1,total_cents:amount,request_id:request.request_id,
@@ -42,7 +57,7 @@ function submitOrder(request) {
     })};
   demo.products = updated;
   demo.orders.unshift(receipt);
-  try { sessionStorage.setItem('tea-preview',JSON.stringify(demo)); } catch {}
+  persistDemo();
   return Response.json(receipt);
 }
 
@@ -76,9 +91,10 @@ historyButton.onclick = () => {
         if (order.status !== 'placed' || !confirmCancellation(order)) return;
         order.status = 'cancelled';
         for (const line of order.lines) {
-          demo.products.find(p => p.id === line.id).stock += line.quantity;
+          const p = demo.products.find(p => p.id === line.id);
+          setStock(p,p.stock+line.quantity);
         }
-        try { sessionStorage.setItem('tea-preview',JSON.stringify(demo)); } catch {}
+        persistDemo();
         history.querySelector('.reorder-note')?.remove();
         const replacement = orderReceipt(order);
         cancel.remove();
@@ -107,3 +123,84 @@ historyButton.onclick = () => {
 window.addEventListener('pageshow',event => { if (event.persisted) location.reload(); });
 restoreCart();
 load().then(() => { message.textContent = ''; });
+
+// Rebuild reports from the tab's receipts. Legacy text-only orders lack line data.
+function demoSales(days) {
+  const today = new Date().toISOString().slice(0,10);
+  const start = new Date(Date.parse(today)-(days-1)*86400000).toISOString().slice(0,10);
+  const daily = new Map(), sold = new Map(), pending = [];
+  let cancelled = 0, units = 0;
+  for (const order of demo.orders) {
+    const day = order.created?.slice(0,10);
+    if (!day || day < start || day > today || !order.lines) continue;
+    if (order.status === 'cancelled') { cancelled++; continue; }
+    if (order.status !== 'completed') { pending.push(order); continue; }
+    const entry = daily.get(day) || {day,orders:0,cents:0};
+    entry.orders++;
+    entry.cents += order.total_cents;
+    daily.set(day,entry);
+    for (const line of order.lines) {
+      const p = sold.get(line.id) || {id:line.id,name:line.name,units:0,cents:0};
+      units += line.quantity;
+      p.units += line.quantity;
+      p.cents += line.quantity * line.cents;
+      sold.set(line.id,p);
+    }
+  }
+  return {start,open:pending.length,cancelled,pending,units,
+    daily:[...daily.values()].sort((a,b) => a.day.localeCompare(b.day)),
+    top:[...sold.values()].sort((a,b) => b.units-a.units || b.cents-a.cents || a.id-b.id).slice(0,5)};
+}
+
+const manage = element('button','Demo manager','plain');
+manage.id = 'manage';
+manage.setAttribute('aria-haspopup','dialog');
+$('aside').append(manage);
+manage.onclick = async () => {
+  const panel = element('dialog','','manager');
+  const head = element('div','','panel-head');
+  const title = element('h2','Demo manager');
+  title.id = 'manager-title';
+  panel.setAttribute('aria-labelledby',title.id);
+  const close = element('button','×','plain history-close');
+  close.setAttribute('aria-label','Close');
+  close.onclick = () => panel.close();
+  head.append(title,close);
+  const tabs = element('div','','ops-tabs');
+  const content = element('div');
+  const feedback = element('p');
+  feedback.setAttribute('role','status');
+  panel.append(head,element('p','Changes and sales stay in this tab.'),tabs,feedback,content);
+  document.body.append(panel);
+  panel.onclose = () => panel.remove();
+  panel.showModal();
+  const source = {
+    run:async task => {
+      feedback.textContent = '';
+      try { await task(); }
+      catch { feedback.textContent = 'Could not load the demo. Please reload and try again.'; }
+    },
+    notify:text => { feedback.textContent = text; },
+    inventory:() => demo.products.map(p => ({...p,name:itemName(p),changes:p.changes || [],low_stock:p.low_stock ?? 3})),
+    save:change => {
+      const p = demo.products.find(item => item.id === change.id);
+      setStock(p,change.stock);
+      p.low_stock = change.low_stock;
+      persistDemo();
+    },
+    sales:demoSales,
+    complete:order => { order.status = 'completed'; persistDemo(); }
+  };
+  await source.run(async () => {
+    const ops = await import(base + '/operations.js?v=stock-4');
+    for (const [label,display] of [['Inventory',ops.inventory],['Sales',ops.sales]]) {
+      const tab = element('button',label,'plain');
+      tab.onclick = () => source.run(async () => {
+        for (const other of tabs.children) other.setAttribute('aria-pressed',tab === other);
+        await display(content,source);
+      });
+      tabs.append(tab);
+    }
+    tabs.firstChild.click();
+  });
+};

@@ -228,3 +228,62 @@ h1,#intro,.brand { overflow-wrap:anywhere }
 .receipt-line span:last-child { flex:none }
 .reorder-note { margin:8px 0; color:var(--ink) }
 .history-return { width:100%; margin-top:6px }
+
+/* Inventory and sales share the same views in the tab preview and the starter. */
+#manage { width:100%; margin-top:16px }
+dialog.manager { width:min(610px,95%) }
+.ops-tabs,#tabs:has([data-view="admin/sales"]:not([hidden])) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:18px }
+.ops-tabs { grid-template-columns:1fr 1fr }
+.ops-tabs [aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
+.manager [role=status]:empty { display:none }
+.manager h3,#records h3 { margin:0; font-size:17px; letter-spacing:-.025em }
+.metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:14px 0 18px }
+.metrics>div { padding:12px; border-radius:12px; background:var(--bg); border:1px solid var(--line) }
+.metrics strong { display:block; font-size:clamp(17px,4vw,21px); letter-spacing:-.04em; margin-top:3px; overflow-wrap:anywhere }
+.metrics,.stock-row,.ops-line { font-variant-numeric:tabular-nums }
+.ops-tools { display:grid; grid-template-columns:minmax(0,1fr) 144px; align-items:center; gap:10px; margin-bottom:12px }
+.ops-tools select,.ops-tools input[type=search] { font-size:14px; min-height:44px }
+.stock-row { border-top:1px solid var(--line) }
+.stock-row summary { display:grid; grid-template-columns:1fr auto 80px 14px; align-items:center; gap:14px; font-size:14px; padding:13px 0; cursor:pointer }
+.stock-row summary::-webkit-details-marker { display:none }
+.stock-row summary::after { content:""; width:7px; height:7px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg); margin-bottom:4px }
+.stock-row[open] summary::after { transform:rotate(225deg); margin:4px 0 0 }
+.stock-row small,.seller small { display:block; font-weight:400; font-size:13px }
+.stock-row strong,.seller strong { overflow-wrap:anywhere }
+.stock-row b { font-size:16px }
+.stock-state { text-align:center; background:var(--bg); border:1px solid var(--line); border-radius:20px; padding:4px 0; font-size:12px; font-weight:600 }
+.stock-state[data-level="Sold out"] { background:#ffe4e1; color:#982520 }
+.stock-state[data-level="Low stock"] { background:#fff1cf; color:#7a4700 }
+[data-theme=dark] .stock-state[data-level="Sold out"] { background:#552e30; color:#ffb7ad }
+[data-theme=dark] .stock-state[data-level="Low stock"] { background:#4b3c26; color:#ffda8b }
+.stock-row[open] { padding-bottom:16px }
+.stock-row form { margin:0; border-radius:12px; background:var(--bg); padding:12px }
+.stock-row .pair { align-items:end }
+.stock-row h4 { margin:16px 0 5px; font-size:14px }
+.ops-line { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 0; font-size:14px }
+.ops-line>:last-child { flex:none }
+.seller { margin:8px 0; border-top:1px solid var(--line); padding-top:10px }
+.trend { margin-bottom:20px }
+.trend summary { cursor:pointer; font-size:14px; font-weight:600 }
+.sales-chart { display:flex; height:80px; gap:1px }
+.sales-chart progress { flex:1; width:0; height:100%; writing-mode:vertical-lr; direction:rtl; accent-color:var(--red); appearance:none; border:none; background:var(--bg) }
+.sales-chart progress::-webkit-progress-bar { background:var(--bg) }
+.sales-chart progress::-webkit-progress-value { background:var(--red); border-radius:4px 4px 0 0 }
+.sales-chart progress::-moz-progress-bar { background:var(--red) }
+@media(max-width:540px) {
+  #tabs:has([data-view="admin/sales"]:not([hidden])) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .ops-tools { grid-template-columns:minmax(0,1fr) 132px; gap:6px }
+  .metrics { gap:5px }
+  .metrics>div { padding:8px }
+  .metrics small { font-size:12px }
+  .stock-row summary { gap:8px; grid-template-columns:1fr auto 74px 12px }
+  .metrics:has(>div:nth-child(4)) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:390px) {
+  .ops-tools:has(input) { grid-template-columns:1fr }
+  .stock-row summary { grid-template-columns:minmax(0,1fr) 74px 12px; gap:3px 8px }
+  .stock-row summary strong { grid-row:1/3 }
+  .stock-row summary b { text-align:center }
+  .stock-state { grid-column:2; grid-row:2 }
+  .stock-row summary::after { grid-column:3; grid-row:1/3 }
+}

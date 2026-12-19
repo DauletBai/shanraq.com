@@ -9,7 +9,7 @@
   },
   "/cli": {
     "date": "2026-12-19",
-    "sha256": "ec4f95c3a7fc59480836013cb830dab1d731e32739e7d425521f242fb1698408"
+    "sha256": "b121c265fa2640d5321e1c0a41b6b1e25b1b85d95cd657dfffde2d6da6665d1c"
   },
   "/docs": {
     "date": "2026-12-19",
@@ -17,7 +17,7 @@
   },
   "/examples": {
     "date": "2026-12-19",
-    "sha256": "02c2a94831b5e50a43cba2686a2898df1e5de2718154358ed80a668e3a2a462e"
+    "sha256": "bc2f06fd7be8a3f18d91505946b57be49596ee1304f047d3b14b8dbc51dc7982"
   },
   "/examples/catalog": {
     "date": "2026-12-16",

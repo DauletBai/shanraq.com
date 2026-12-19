@@ -6,6 +6,9 @@ async function check(browser, width, colorScheme) {
   const page = await browser.newPage({viewport:{width,height:860},colorScheme});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    if (request.method() !== 'GET' || request.url().includes('/api/admin/')) errors.push(request.url());
+  });
   page.setDefaultTimeout(8000);
   await page.goto((process.env.SITE_ORIGIN || 'http://127.0.0.1:8080') + '/examples/shop');
   await page.waitForSelector('.variants');
@@ -56,6 +59,40 @@ async function check(browser, width, colorScheme) {
   await page.getByText('Buy again',{exact:true}).click();
   await page.waitForSelector('dialog[open]',{state:'hidden'});
   assert.equal(await page.innerText('#total'), '€32.67');
+  await page.click('#manage');
+  await page.waitForSelector('.stock-row');
+  assert.equal(await page.locator('.stock-row').count(), 6);
+  await page.getByLabel('Stock level').selectOption('Low stock');
+  assert.equal(await page.locator('.stock-row').count(), 1);
+  await page.click('.stock-row summary');
+  await page.getByLabel('Units on hand').fill('8');
+  await page.getByLabel('Alert threshold').fill('5');
+  await page.click('.stock-row button');
+  await page.waitForSelector('.stock-row',{state:'hidden'});
+  await page.getByRole('button',{name:'Sales',exact:true}).click();
+  await page.waitForSelector('text=No completed orders in this period.');
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+
+  await page.click('#checkout');
+  await page.click('#confirm');
+  await page.click('#done');
+  await page.reload();
+  await page.click('#manage');
+  await page.getByLabel('Search variants').fill('Amber Rooibos · 250');
+  await page.click('.stock-row summary');
+  assert.equal(await page.getByLabel('Units on hand').inputValue(), '8');
+  assert.equal(await page.getByLabel('Alert threshold').inputValue(), '5');
+  await page.getByRole('button',{name:'Sales',exact:true}).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button',{name:'Complete order #2'}).click();
+  await page.waitForSelector('.sales-chart');
+  assert.deepEqual(await page.locator('.metrics strong').allTextContents(), ['$36.30','1','2','$36.30','0','1']);
+  assert.equal(await page.locator('.seller').count(), 2);
+  for (const days of [7,30,90]) {
+    await page.getByLabel('Reporting period').selectOption(String(days));
+    assert.equal(await page.locator('.sales-chart progress').count(), days);
+    assert.ok(await page.locator('dialog.manager').evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
   assert.deepEqual(errors, []);
   await page.close();
   console.log(width, colorScheme, 'passed');

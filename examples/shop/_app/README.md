@@ -13,6 +13,10 @@ simulated payment and delivery. Keep it local and use only fictional data.
 Open My orders to check itemized receipts and add a purchase to your cart
 again at current prices. You can cancel before processing starts.
 
+Managers can open Inventory to set counts and low-stock thresholds by variant.
+Complete orders under All orders and check Sales for revenue and best sellers.
+Sales uses the date each completed order was placed (UTC) and its USD receipt.
+
 Open Products to add categories, variants, photos and discounts. Open
 Storefront to set the name, headline, introduction, accent and display currency.
 Display conversions use fixed example rates. Orders are recorded in USD. Edit the HTML, CSS and browser

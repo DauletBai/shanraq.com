@@ -25,9 +25,9 @@ func registerShopPreview(mux shanraq.Registrar) {
 	}
 	html = strings.NewReplacer(
 		`<body>`, `<body data-base="/examples/shop">`,
-		`href="/shop.css"`, `href="/examples/shop/shop.css?v=orders-3"`,
-		`src="/shop.js"`, `src="/examples/shop/shop.js?v=orders-3"`,
-		`src="/account.js"`, `src="/static/tea-preview.js?v=orders-3"`,
+		`href="/shop.css"`, `href="/examples/shop/shop.css?v=stock-4"`,
+		`src="/shop.js"`, `src="/examples/shop/shop.js?v=stock-4"`,
+		`src="/account.js"`, `src="/static/tea-preview.js?v=stock-4"`,
 		`class="brand" href="/"`, `class="brand" href="/examples"`,
 		`id="all" href="/"`, `id="all" href="/examples/shop"`,
 		`Practice checkout only. No payment or shipping.`, `Orders stay in this tab. No payment or shipping. <a href="/cli#ecommerce">Get the starter →</a>`,
@@ -43,5 +43,6 @@ func registerShopPreview(mux shanraq.Registrar) {
 		serve(path, "text/html; charset=utf-8", []byte(html))
 	}
 	serve("/shop.css", "text/css; charset=utf-8", read("shop.css"))
+	serve("/operations.js", "text/javascript; charset=utf-8", read("operations.js"))
 	serve("/shop.js", "text/javascript; charset=utf-8", read("shop.js"))
 }

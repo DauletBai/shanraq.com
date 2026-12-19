@@ -336,6 +336,101 @@ func TestAccountStore(t *testing.T) {
 	if err := db.QueryRow("SELECT status,stock FROM orders,products WHERE orders.id=$1 AND products.id=$2", rec.ID, p.ID).Scan(&status, &stock); err != nil || !(status == "processing" && stock == 1 || status == "cancelled" && stock == 2) {
 		t.Fatal(err, status, stock)
 	}
+	t.Run("InventoryAndSales", func(t *testing.T) {
+		checkOperations(t, db, buyer, manager, request)
+	})
 	request(buyer, "/auth/logout", "{}", 204)
 	request(buyer, history, "", 401)
+}
+
+func checkOperations(t *testing.T, db *sql.DB, buyer, manager *http.Cookie, request func(*http.Cookie, string, string, int) *httptest.ResponseRecorder) {
+	const stock = "/api/admin/inventory"
+	const sales = "/api/admin/sales"
+	const checkout = "/api/account/orders"
+	for _, path := range []string{stock, sales} {
+		request(nil, path, "", 401)
+		request(buyer, path, "", 403)
+	}
+	request(nil, stock, "{}", 401)
+	request(buyer, stock, "{}", 403)
+	request(manager, sales+"?days=-1", "", 400)
+	request(manager, stock, `{"id":4,"version":1,"stock":1}`, 422)
+	request(manager, stock, `{"id":4,"version":1,"stock":-1,"low_stock":2}`, 422)
+	request(manager, stock, `{"id":4,"version":1,"stock":4,"low_stock":1000001}`, 422)
+	item := func() inventoryItem {
+		t.Helper()
+		var list []inventoryItem
+		if err := json.Unmarshal(request(manager, stock, "", 200).Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range list {
+			if p.ID == 4 {
+				return p
+			}
+		}
+		t.Fatal("missing variant")
+		return inventoryItem{}
+	}
+	p := item()
+	update := fmt.Sprintf(`{"id":4,"version":%d,"stock":9,"low_stock":7}`, p.Version)
+	request(manager, stock, update, 200)
+	request(manager, stock, update, 409)
+	p = item()
+	if p.Stock != 9 || p.Low != 7 {
+		t.Fatal(p)
+	}
+	const lines = `{"id":4,"quantity":2},{"id":3,"quantity":1}`
+	request(buyer, checkout, strings.Replace(cart(801, lines), "{", `{"expected_total_cents":1,`, 1), 409)
+	if after := item(); after.Version != p.Version || !bytes.Equal(p.Changes, after.Changes) {
+		t.Fatal("rolled back movement")
+	}
+	var rec receipt
+	if err := json.Unmarshal(request(buyer, checkout, cart(802, lines), 200).Body.Bytes(), &rec); err != nil || rec.Total != 5910 {
+		t.Fatal(err, rec)
+	}
+	request(manager, stock, fmt.Sprintf(`{"id":4,"version":%d,"stock":9,"low_stock":0}`, p.Version), 409)
+	var changes []struct{ Before, After int }
+	p = item()
+	if err := json.Unmarshal(p.Changes, &changes); err != nil || p.Stock != 7 || len(changes) != 2 || changes[0].Before != 9 || changes[0].After != 7 {
+		t.Fatal(err, string(p.Changes))
+	}
+	transition := func(from, to string) {
+		request(manager, "/api/admin/orders", fmt.Sprintf(`{"id":%d,"from":"%s","to":"%s"}`, rec.ID, from, to), 200)
+	}
+	report := func(days, units int) {
+		t.Helper()
+		var data struct {
+			Units, Cancelled, Open int
+			Daily                  []struct{ Orders, Cents int }
+			Top                    []struct {
+				ID, Units, Cents int
+				Name             string
+			}
+		}
+		raw := request(manager, fmt.Sprintf("%s?days=%d", sales, days), "", 200).Body.Bytes()
+		if err := json.Unmarshal(raw, &data); err != nil || data.Units != units || data.Cancelled < 2 {
+			t.Fatal(err, string(raw))
+		}
+		if units == 0 {
+			if len(data.Daily) != 0 || len(data.Top) != 0 {
+				t.Fatal(string(raw))
+			}
+		} else if len(data.Daily) != 1 || data.Daily[0].Orders != 1 || data.Daily[0].Cents != 5910 || len(data.Top) != 2 || data.Top[0].ID != 4 || data.Top[0].Units != 2 || data.Top[0].Cents != 4860 || data.Top[0].Name != "Morning Assam · 250 g" {
+			t.Fatal(string(raw))
+		}
+	}
+	transition("placed", "processing")
+	report(7, 0)
+	transition("processing", "completed")
+	report(7, 3)
+	if _, err := db.Exec("UPDATE products SET cents=100,archived=true WHERE id=4"); err != nil {
+		t.Fatal(err)
+	}
+	request(manager, stock, fmt.Sprintf(`{"id":4,"version":%d,"stock":0,"low_stock":0}`, p.Version), 409)
+	if _, err := db.Exec("UPDATE orders SET created_at=now()-interval '10 days' WHERE id=$1", rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	report(7, 0)
+	report(30, 3)
+	report(90, 3)
 }

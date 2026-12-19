@@ -53,7 +53,8 @@ unexpected JSON fields.
 [Try Tea House in your browser](https://shanraq.com/examples/shop). This
 walkthrough keeps demo orders in one tab. Choose a size, filter by category
 and compare display currencies. Open Orders to review a receipt, buy again
-or cancel. The generated store uses PostgreSQL and pgx.
+or cancel. Open **Demo manager** below the cart to adjust stock or finish a
+demo order and see its effect on sales. The generated store uses PostgreSQL and pgx.
 Sign in as manager to edit photos, variants, discounts and storefront settings.
 Use Go 1.27.5+, Bash and PostgreSQL tools with the Go binary directory on PATH.
 
@@ -64,7 +65,7 @@ cd tea-house
 bash demo.sh
 ```
 
-For the latest order features, run `make review-shop` from the main branch.
+For inventory alerts, sales reports and the latest order features, run `make review-shop` from the main branch.
 The RC3 template predates itemized receipts and customer cancellation.
 Open [Tea House](http://127.0.0.1:8091/), change quantities and place a demo order.
 The launcher creates a disposable database and removes it when you stop the process.

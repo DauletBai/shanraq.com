@@ -380,7 +380,8 @@ shnrq new tea-house --template ecommerce
 cd tea-house
 bash demo.sh</code></pre>
 <p>Open <code>http://127.0.0.1:8091/</code>. Register a test customer or sign in with the temporary manager credentials printed in your terminal. Open Products to add variants, photos and discounts. Open Storefront to change the name, headline, accent and default display currency. The first run downloads pgx. Ctrl+C removes the private database. See the <a href="https://github.com/DauletBai/shanraq.com/tree/main/examples/shop">shop guide</a> to keep orders between runs.</p>
-<p>For itemized receipts, repeat purchases and customer cancellation, run <code>make review-shop</code> from the latest <a href="https://github.com/DauletBai/shanraq.com">source checkout</a>. These features are newer than RC3.</p></section>
+<p>For inventory alerts, sales reports, itemized receipts, repeat purchases and customer cancellation, run <code>make review-shop</code> from the latest <a href="https://github.com/DauletBai/shanraq.com">source checkout</a>. These features are newer than RC3.</p>
+<p>Sign in as manager. Use Inventory to set stock counts and alert thresholds for each size. Complete an order under All orders, then open Sales to see revenue, average order value and best sellers over 7, 30 or 90 days. Reports use USD receipt prices and the date each completed order was placed in UTC.</p></section>
 <section id="dev"><h2>dev</h2>
 <p>Start the local development server. Save a Go file, view or public asset to rebuild the app and refresh open pages. Each successful restart clears in-memory data.</p>
 <pre><code>shnrq dev
@@ -486,7 +487,7 @@ go test ./...</code></pre>
   <p class="lede">Explore the <a href="#rust-examples">Rust walkthrough</a> or choose a Go snippet and open its HTTP response. For a local failover exercise, run <a href="/cli#rollout">the blue-green example</a> from a source checkout.</p>
   <section id="tea-house">
     <h2>Tea House · Go</h2>
-    <p>Choose a tin size, switch currencies and try checkout. Open Orders to review the receipt, cancel a demo order or add its items to your cart again. Orders stay in this tab. See the {{template "go-readme"}} to run the store locally and manage photos, discounts and stock.</p>
+    <p>Choose a tin size, switch currencies and try checkout. Open Orders to review the receipt, cancel a demo order or add its items to your cart again. Open Demo manager below the cart to adjust stock or complete an order under Sales. Changes stay in this tab. See the {{template "go-readme"}} for installation and the <a href="/cli#ecommerce">CLI guide</a> for the latest manager tools.</p>
     <div class="actions"><a href="/examples/shop" class="btn primary">Open demo store ↗</a><a href="/cli#ecommerce" class="btn">Build your own store →</a></div>
   </section>
   {{template "playground" .}}
