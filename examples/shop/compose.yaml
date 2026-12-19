@@ -1,0 +1,30 @@
+name: shanraq-tea-demo
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: ${SHOP_PASSWORD:?Set SHOP_PASSWORD to a random hex value}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shop", "-d", "shop"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  shop:
+    build:
+      context: ../..
+      dockerfile: examples/shop/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SHOP_DATABASE_URL: postgres://shop:${SHOP_PASSWORD}@db:5432/shop?sslmode=disable
+    ports:
+      - "127.0.0.1:${SHOP_PORT:-8091}:8091"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  data:

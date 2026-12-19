@@ -18,7 +18,11 @@ unset HTTP_ALLOWED_HOSTS HTTP_DRAIN_DELAY HTTP_SHUTDOWN_TIMEOUT
 "$cli" new -local "$root" "$work/shop" example.com/shop
 cd "$work/shop"
 "$cli" page about
-"$cli" resource products name:string
+"$cli" resource products name:string price_tiyn:int64 active:bool
+"$cli" json products
+"$cli" notification report_ready
+"$cli" wire
+"$cli" doctor
 "$cli" check
 "$cli" routes > "$work/routes"
 "$cli" openapi > "$work/schema"
@@ -51,6 +55,9 @@ expect() {
   exit 1
 }
 expect "" /__shnrq/refresh.js
+expect static/shanraq.svg '@keyframes heartbeat' image/svg+xml
+expect static/shanraq-light.svg '@keyframes heartbeat' image/svg+xml
+expect static/pulse-still.svg 'Shanraq' image/svg+xml
 expect api/docs "API explorer"
 expect openapi.json '/api/v1/products' application/json
 cmp "$work/body" "$work/schema"
@@ -64,12 +71,21 @@ for path in api/products api/v1/products; do
   grep -Fq '"name":"invalid_text"' "$work/body"
 done
 expect api/products '[]' application/json
+# Run the product creation, pagination and filtering examples from the README.
+status=$(curl -q --noproxy '*' -sS --max-time 4 -o "$work/body" -w '%{http_code}' \
+  -H 'Content-Type: application/json' -d '{"name":"Tea","price_tiyn":15000,"active":true}' "$url/api/products")
+[[ $status == 201 ]]
+grep -Fq '{"id":1,"name":"Tea","price_tiyn":15000,"active":true}' "$work/body"
+expect 'api/products?after=0&limit=20' '"price_tiyn":15000' application/json
+expect 'api/v1/products?filter%5Bactive%5D=true&sort=-price_tiyn&limit=10' '"price_tiyn":15000' application/json
 printf 'package main\nfunc broken(){missingSymbol()}\n' > broken.go
 expect "" "broken.go:2:"
 if grep -q missingSymbol "$work/body"; then exit 1; fi
-expect api/products '[]' application/json
+# A failed build leaves the last good server running, including its data.
+expect api/products '"price_tiyn":15000' application/json
 printf 'package main\n' > broken.go
 expect "" /__shnrq/refresh.js
+expect api/products '[]' application/json
 printf '{{if' > views/pages/public/about.html
 expect about "views/pages/public/about.html:1"
 printf '<h1>New page</h1>' > views/pages/public/about.html

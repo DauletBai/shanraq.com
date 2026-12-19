@@ -19,6 +19,7 @@ import (
 	"text/template"
 
 	"shanraq.com/assets"
+	"shanraq.com/examples/shop"
 	"shanraq.com/internal/gotool"
 	"shanraq.com/postgres"
 	"shanraq.com/view"
@@ -55,10 +56,16 @@ func goOutput(dir string, args ...string) (string, error) {
 	return strings.TrimSpace(string(b)), nil
 }
 
-// New creates a local module linked to a checkout of the framework.
-func New(dir, module, local string) error {
+// New pins the installed module version or links the app to a local checkout.
+func New(dir, module, local, installed, kind string) error {
 	if module == "shanraq.com" {
 		return errors.New("choose a module other than shanraq.com")
+	}
+	if installed != "" && local == "" {
+		if !strings.HasPrefix(installed, "v") {
+			return errors.New("expected a versioned CLI")
+		}
+		return create(dir, module, kind, true, "-require=shanraq.com@"+installed)
 	}
 	if local == "" {
 		var err error
@@ -79,19 +86,14 @@ func New(dir, module, local string) error {
 	if path != "shanraq.com" || !found {
 		return errors.New("expected a local shanraq.com checkout")
 	}
-	return create(dir, module, false, "-go="+version, "-require=shanraq.com@v0.0.0", "-replace=shanraq.com="+root)
+	return create(dir, module, kind, false, "-go="+version, "-require=shanraq.com@v0.0.0", "-replace=shanraq.com="+root)
 }
 
-// NewModule uses the version already fetched by go install.
-func NewModule(dir, module, version string) error {
-	if module == "shanraq.com" || !strings.HasPrefix(version, "v") {
-		return errors.New("expected an application module and a versioned CLI")
-	}
-	return create(dir, module, true, "-require=shanraq.com@"+version)
-}
-
-func create(dir, module string, download bool, edits ...string) error {
+func create(dir, module, kind string, download bool, edits ...string) error {
 	err := os.Mkdir(dir, 0755)
+	if errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("choose a new project directory, existing files are preserved: %w", err)
+	}
 	if err != nil {
 		return err
 	}
@@ -111,6 +113,23 @@ func create(dir, module string, download bool, edits ...string) error {
 			_ = os.Remove(filepath.Join(dir, "go.mod"))
 		}
 	}()
+	if kind == "ecommerce" {
+		mod, e := shop.Files.ReadFile("go.mod.tmpl")
+		if e != nil {
+			return e
+		}
+		if e = os.WriteFile(filepath.Join(dir, "go.mod"), mod, 0644); e != nil {
+			return e
+		}
+		edits = append([]string{"-module=" + module, "-dropreplace=shanraq.com"}, edits...)
+		sum, e := shop.Files.ReadFile("go.sum.tmpl")
+		if e != nil {
+			return e
+		}
+		if e = os.WriteFile(filepath.Join(dir, "go.sum"), sum, 0644); e != nil {
+			return e
+		}
+	}
 	if _, err = goOutput(dir, append([]string{"mod", "edit"}, edits...)...); err != nil {
 		return err
 	}
@@ -121,6 +140,11 @@ func create(dir, module string, download bool, edits ...string) error {
 	}
 	output := map[string][]byte{
 		filepath.Join(dir, ".gitignore"): []byte("/bin/\n.env\n.env.*\n*.local\n/secrets/\n*.key\n*.pem\n"),
+	}
+	if kind == "ecommerce" {
+		err = copyShop(dir, output)
+		ok = err == nil
+		return err
 	}
 	for _, file := range []string{"main.go", "main_test.go", "routes_gen.go"} {
 		b, err := render(file, wiringData{API: true})
@@ -416,4 +440,37 @@ func Page(slug string) error {
 		_ = root.Remove(path)
 	}
 	return err
+}
+
+func copyShop(dir string, output map[string][]byte) (err error) {
+	var dirs []string
+	defer func() {
+		if err == nil {
+			return
+		}
+		// Only empty directories are removed on failure.
+		for _, path := range dirs {
+			_ = os.Remove(path)
+		}
+	}()
+	for _, name := range []string{"public", "migrations"} {
+		path := filepath.Join(dir, name)
+		if err := os.Mkdir(path, 0755); err != nil {
+			return err
+		}
+		dirs = append(dirs, path)
+	}
+	output[filepath.Join(dir, "migrations", "000000_sessions.up.sql")] = []byte(postgres.SessionsSQL)
+	output[filepath.Join(dir, "migrations", "000000_sessions_security.up.sql")] = []byte(postgres.SecuritySQL)
+	err = fs.WalkDir(shop.Files, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasSuffix(path, ".tmpl") {
+			return err
+		}
+		output[filepath.Join(dir, strings.TrimPrefix(path, "_app/"))], err = shop.Files.ReadFile(path)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return writeNew(output)
 }

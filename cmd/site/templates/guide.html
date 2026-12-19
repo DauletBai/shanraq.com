@@ -29,7 +29,7 @@
   <p>For the commercial package, see the <a href="/studio/desktop">Studio Desktop guide</a> and the <a href="/studio/admin">Shanraq Admin guide</a>.</p>
   <section id="start">
     <h2>Getting started</h2>
-    <p>Install Go 1.27.5 or later. Add your Go binary directory to PATH. Try the candidate in an empty directory with sample data.</p>
+    <p>Run <code>go version</code> in an empty directory. A checkout can select a different Go version. Use Go 1.27.5 or later and add the directory printed by <code>go env GOBIN</code> to PATH. If it is empty, use the <code>bin</code> directory under <code>go env GOPATH</code>.</p>
     <pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.2
 shnrq new shop example.com/shop
 cd shop
@@ -371,7 +371,14 @@ bin/server</code></pre>
 <pre><code>shnrq version
 shnrq version -json</code></pre></section>
 <section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a matching framework dependency. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
-cd shop</code></pre></section>
+cd shop</code></pre>
+<h3 id="ecommerce">E-commerce starter</h3>
+<p>Build the CLI from the current <a href="https://github.com/DauletBai/shanraq.com">source checkout</a> with Go 1.27.5 or later. This template is newer than the RC2 binary. Use Bash and PostgreSQL tools on your PATH.</p>
+<pre><code>go build -o bin/shnrq ./cmd/shnrq
+./bin/shnrq new ../tea-house --template ecommerce
+cd ../tea-house
+bash demo.sh</code></pre>
+<p>Open <code>http://127.0.0.1:8091/</code>. Register a test customer or sign in with the temporary manager credentials printed in your terminal. The first run downloads pgx. Ctrl+C removes the private database. See the <a href="https://github.com/DauletBai/shanraq.com/tree/main/examples/shop">shop guide</a> to keep orders between runs.</p></section>
 <section id="dev"><h2>dev</h2>
 <p>Start the local development server. Save a Go file, view or public asset to rebuild the app and refresh open pages. Each successful restart clears in-memory data.</p>
 <pre><code>shnrq dev
@@ -475,6 +482,11 @@ go test ./...</code></pre>
 <div class="examples">
   <h1>Live examples</h1>
   <p class="lede">Explore the <a href="#rust-examples">Rust walkthrough</a> or choose a Go snippet and open its HTTP response. For a local failover exercise, run <a href="/cli#rollout">the blue-green example</a> from a source checkout.</p>
+  <section id="tea-house">
+    <h2>Tea House · Go</h2>
+    <p>Find a tea, build a cart and try checkout in this tab. Run the starter locally to explore customer accounts, PostgreSQL orders and inventory management.</p>
+    <div class="actions"><a href="/examples/shop" class="btn primary">Open demo store ↗</a><a href="/cli#ecommerce" class="btn">Build your own store →</a></div>
+  </section>
   {{template "playground" .}}
   <div class="actions">{{if .Development}}<a href="/examples/realtime" class="btn primary">Real-time orders ↗</a>{{end}}<a href="/examples/catalog" class="btn">Tea menu ↗</a><a class="btn" href="/api/menu">JSON response ↗</a></div>
   <section id="rust-examples">

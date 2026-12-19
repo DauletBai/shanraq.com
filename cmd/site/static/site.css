@@ -1214,6 +1214,9 @@ article pre {
   padding-inline: 5%
 }
 
+#tea-house { margin: 36px auto 48px; max-width: 780px }
+#tea-house p { color: var(--ink-soft); max-width: 64ch; margin-bottom: 22px }
+
 .examples .btn {
   white-space: nowrap
 }

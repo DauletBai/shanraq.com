@@ -65,6 +65,12 @@ jobs:
         env:
           GOPROXY: https://proxy.golang.org
           GOTOOLCHAIN: local
+      - name: Check the example shop on PostgreSQL and in Docker, then verify the catalog adapters
+        if: matrix.target == 'test-postgres'
+        run: make test-shop test-shop-docker review-catalog
+        env:
+          GOPROXY: https://proxy.golang.org
+          GOTOOLCHAIN: local
       - name: Measure concurrent reads and committed writes on a private cluster
         if: matrix.target == 'test-postgres'
         run: make perf-postgres-scale

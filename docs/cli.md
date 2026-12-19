@@ -1,5 +1,10 @@
 # shnrq CLI reference
 
+Check `go version` from an empty directory first. Go may select a different
+toolchain inside an existing module. If the CLI reports an older local
+toolchain, put Go 1.27.5 or newer on PATH and run `go version` again.
+Use `command -v shnrq` and `shnrq version -json` to confirm the binary in use.
+
 Install the candidate from any directory with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.2`.
 Put the Go binary directory on PATH. New applications pin the installed version
 in go.mod and record its checksums in go.sum. Keep the local module cache
@@ -40,6 +45,26 @@ deployment files and `bin/server -check`.
 
 Run the remaining project commands from the application root.
 `shnrq ready`, `shnrq rollout`, `shnrq supervise` and `shnrq failover` accept targets from any directory.
+
+## E-commerce starter
+
+Build the CLI from the current source checkout. The installed RC2 binary
+predates this template. From the root with the freshly built CLI on PATH, run
+
+```sh
+shnrq new ../tea-house --template ecommerce
+cd ../tea-house
+bash demo.sh
+```
+
+Set a custom module with `shnrq new shop example.org/shop --template ecommerce`.
+The CLI generates a standalone app with its own server, routes, tests, public
+assets and PostgreSQL migrations. A local build links to the checkout.
+The launcher needs Bash and PostgreSQL tools. Its first build needs pgx in
+the module cache or network access. Use the [shop guide](../examples/shop/README.md)
+for persistent data and the [browser preview](https://shanraq.com/examples/shop)
+for a quick, tab-local walkthrough. The standard starter's development and
+wiring commands below do not apply to the shop.
 
 ## Development commands
 

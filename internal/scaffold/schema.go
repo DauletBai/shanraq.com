@@ -34,13 +34,22 @@ func parse(name string, specs []string) (schema, error) {
 	var columns, params, updates, values []string
 	example := map[string]any{}
 	for i, spec := range specs {
-		key, kind, _ := strings.Cut(spec, ":")
+		key, kind, found := strings.Cut(spec, ":")
+		if !found || kind == "" {
+			return s, fmt.Errorf("missing type for %q, use FIELD:TYPE (for example, name:string)", key)
+		}
 		switch key {
 		case "tableoid", "xmin", "cmin", "xmax", "cmax", "ctid":
 			return s, fmt.Errorf("field %q is a PostgreSQL system column", key)
 		}
-		if _, dup := example[key]; dup || !identifier.MatchString(key) || key == "id" || len(key) > 63 {
-			return s, fmt.Errorf("invalid, duplicate or reserved field %q", key)
+		if key == "id" {
+			return s, fmt.Errorf("remove the id field, Shanraq generates it automatically")
+		}
+		if _, dup := example[key]; dup {
+			return s, fmt.Errorf("duplicate field %q, specify each field once", key)
+		}
+		if !identifier.MatchString(key) || len(key) > 63 {
+			return s, fmt.Errorf("invalid field %q, use lowercase snake_case up to 63 characters", key)
 		}
 		f := field{Name: key, Type: kind}
 		for _, part := range strings.Split(key, "_") {

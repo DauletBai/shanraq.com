@@ -18,3 +18,7 @@ p code { color: var(--accent); }
   .instructions div { flex-wrap: wrap; padding: .7rem .9rem; }
   .instructions code { font-size: .75rem; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .brand img { content: url(/static/pulse-still.svg); object-fit: cover; }
+  .brand .mark-white { filter: brightness(0) invert(1); }
+}

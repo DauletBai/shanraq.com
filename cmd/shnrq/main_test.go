@@ -150,3 +150,49 @@ func TestProject(t *testing.T) {
 		t.Error("ignored custom wiring")
 	}
 }
+
+func TestFirstProjectDiagnostics(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, tc := range []struct {
+		args []string
+		hint string
+	}{
+		{[]string{"new", "shop"}, "example.com/shop"},
+		{[]string{"resource", "products"}, "price_tiyn:int64"},
+		{[]string{"resource", "products", "name"}, "name:string"},
+		{[]string{"resource", "products", "id:int64"}, "automatically"},
+		{[]string{"resource", "products", "name:string", "name:bool"}, "duplicate field"},
+		{[]string{"resource", "products", "unitPrice:int64"}, "snake_case"},
+	} {
+		if err := run(tc.args); err == nil || !strings.Contains(err.Error(), tc.hint) {
+			t.Errorf("%v: expected %q, got %v", tc.args, tc.hint, err)
+		}
+	}
+}
+
+func TestShopTemplate(t *testing.T) {
+	checkout, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"new", "tea", "--template", "ecommerce"}, {"new", "--template=ecommerce", "store", "shop.example/store"}} {
+		if err := run(append([]string{"new", "-local", checkout}, args[1:]...)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{"main.go", "store.go", "public/shop.js", "public/account.js", "migrations/000000_sessions.up.sql", "migrations/002_accounts.up.sql", "go.sum", "demo.sh"} {
+		if _, err := os.Stat(filepath.Join("tea", path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for dir, module := range map[string]string{"tea": "example.com/tea", "store": "shop.example/store"} {
+		data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+		if err != nil || !strings.Contains(string(data), "module "+module+"\n") || !strings.Contains(string(data), "github.com/jackc/pgx/v5") {
+			t.Fatal(err, string(data))
+		}
+	}
+	if run([]string{"new", "-local", checkout, "tea", "--template=ecommerce"}) == nil || run([]string{"new", "bad", "--template", "unknown"}) == nil {
+		t.Fatal("invalid template or overwrite accepted")
+	}
+}

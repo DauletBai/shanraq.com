@@ -1,0 +1,111 @@
+# Tea House · Shanraq Go
+
+[Try the storefront](https://shanraq.com/examples/shop) or generate an editable
+Go application. The browser preview simulates orders in one tab. The full
+starter runs against a dedicated PostgreSQL database. Both use fictional
+delivery locations and a demo card. No payment or shipment takes place.
+
+## Start locally
+
+Use the current source checkout. The published RC2 binary predates this
+template. Use Go 1.27.5+, Bash and PostgreSQL tools on PATH (`initdb`,
+`pg_ctl`, `psql`). Run as a regular user. The first build needs access to
+the pinned pgx dependencies or a populated Go module cache.
+
+From the framework root, run `make review-shop` for a disposable copy.
+To keep the application files, generate your own project instead.
+
+```sh
+go build -o bin/shnrq ./cmd/shnrq
+export PATH="$PWD/bin:$PATH"
+shnrq new ../tea-house --template ecommerce
+cd ../tea-house
+bash demo.sh
+```
+
+The default module is `example.com/tea-house`. Pass a module after the
+directory to override it. A local CLI links the new project to the source
+checkout. Keep that directory in place. Outside the checkout, use
+`shnrq new -local /path/to/shanraq.com shop --template ecommerce`.
+The shop has its own routes and launcher. Use `go test ./...` and `bash demo.sh`
+here. The default starter's resource and wiring commands target a different layout.
+
+Open [Tea House](http://127.0.0.1:8091/). For a port conflict, set
+`HTTP_ADDR=127.0.0.1:8095` before running the script. Each launch uses a
+private Unix socket and a fresh local database. Ctrl+C removes that database.
+Use synthetic accounts only. Do not reuse a real password.
+
+## Walk through a sale
+
+1. Filter by availability, sort by price or search for Jasmine. Open a product
+   and return to the catalog. Add one Morning Assam and one Jasmine Mist.
+   Reload the page. With browser storage available the cart still shows **$26.50**.
+2. Sign in and choose **Create an account**. Use a test username and a demo
+   password with at least 15 characters. A new account inherits the guest
+   cart when it has no saved cart. Guest orders stay separate.
+3. Choose **Place demo order**. Escape and **Back to cart** leave stock
+   unchanged. Choose pickup or demo delivery and **Confirm demo order**.
+   Check the receipt under **Account → My orders** and sign out.
+4. Sign in as `manager` using the randomly generated password printed in
+   your terminal. Open **Products** to create, edit, archive or restore a tea.
+   Open **All orders** to process, complete or cancel an open order.
+   Cancellation returns items to stock once. Completed orders are final.
+
+The system theme is used until the visitor chooses a theme. The footer
+follows the visitor's local year. To rebrand the store, put your images in
+`public/` and change the favicon, header and tin sources in `public/index.html`.
+Include the reduced-motion variants. Restart after changing embedded files.
+
+## Keep data between restarts
+
+In a generated project, set `SHOP_DATABASE_URL` to a **dedicated** PostgreSQL
+database with schema creation privileges. Start with an empty database.
+Startup applies the embedded migrations in order and checks their digests.
+Add new migration files instead of changing applied files.
+
+```sh
+go run . -init
+go run . -create-admin manager
+go run .
+```
+
+Run the second command once in a private terminal. It creates a fresh admin
+and prints a random password. It refuses to elevate an existing account.
+Sign in over HTTPS or a browser that supports secure cookies on loopback.
+The server binds to `127.0.0.1:8091` by default. Keep this learning example
+local. It does not include real billing, address collection or production
+operations. Carts and pending retries are kept in the same browser. Avoid
+concurrent checkout in multiple tabs and clear site data on shared devices.
+
+## Docker Compose from the framework checkout
+
+Use Docker Engine and Compose v2+ from the framework root.
+
+```sh
+export SHOP_PASSWORD="$(openssl rand -hex 24)"
+docker compose -f examples/shop/compose.yaml up --build -d --wait
+curl -fsS http://127.0.0.1:8091/healthz
+docker compose -f examples/shop/compose.yaml exec shop /shop -create-admin manager
+```
+
+Keep the same database password for later runs. Stop with
+`docker compose -f examples/shop/compose.yaml down`. Add `--volumes`
+only when you intend to erase the demo database.
+
+## Tests and implementation
+
+Run `make test-shop` from the framework root or `bash demo.sh test` in a
+generated app. The test uses an empty disposable database. Never point
+`SHOP_TEST_DSN` at an existing store. The suite checks concurrent retries,
+stock contention, rollback, access control, price changes, cancellation
+and restart. `make test-shop-docker` checks the Compose deployment separately.
+
+- [Checkout](_app/main.go) uses strict input decoding, integer USD cents,
+  ordered row locks and a request UUID for idempotent retries.
+- [Store routes](_app/store.go) check the authenticated identity and role.
+  Product versions protect against concurrent stock updates. Order lines
+  preserve purchased names and prices.
+- [Browser code](public/shop.js) and [account views](public/account.js) use
+  the same origin. Signed-in orders are scoped to the current user.
+- [Tests](_app/main_test.go) exercise the generated handlers. The CLI copies
+  the Go files from `_app/` into the application root.

@@ -48,10 +48,38 @@ run [two executable examples](example_test.go) from this checkout with
 unexpected JSON fields.
 [Tell us where you got stuck](https://github.com/DauletBai/shanraq.com/issues/new?template=first-run.md).
 
+## Try the shop
+
+[Try Tea House in your browser](https://shanraq.com/examples/shop). This
+walkthrough keeps demo orders in one tab. For accounts, inventory and order
+management, use the CLI from this checkout with Go 1.27.5+, Bash and PostgreSQL
+tools. The published RC2 binary predates this starter.
+
+```sh
+go build -o bin/shnrq ./cmd/shnrq
+./bin/shnrq new ../tea-house --template ecommerce
+cd ../tea-house
+bash demo.sh
+```
+
+For a disposable copy, run `make review-shop` from the framework root instead.
+Open [Tea House](http://127.0.0.1:8091/), change quantities and place a demo order.
+The launcher creates a disposable database and removes it when you stop the process.
+See the [Docker option and checkout tests](examples/shop/README.md) or
+[review the catalog on four Go frameworks](scripts/review/README.md).
+
 ## Install the release candidate
 
-Use Go 1.27.5 or later. Add the Go binary directory (`go env GOBIN`, or
-`$(go env GOPATH)/bin` when unset) to PATH. Run in an empty working directory.
+Check `go version` **in the empty directory where you will install the CLI**.
+The version inside this checkout can differ because Go reads its go.mod.
+Use Go 1.27.5 or later. On macOS or Linux, put the install directory on PATH
+in the current shell.
+
+```sh
+go version
+bin=$(go env GOBIN)
+export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
+```
 
 ```sh
 go install shanraq.com/cmd/shnrq@v0.1.0-rc.2

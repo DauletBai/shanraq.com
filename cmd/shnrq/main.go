@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"shanraq.com/internal/dev"
@@ -19,6 +20,7 @@ const usage = `Shanraq.com — Web Framework
 
   shnrq version [-json]  Print the CLI version, revision and build platform
   shnrq new [-local /path/to/shanraq.com] DIR MODULE
+  shnrq new [-local PATH] DIR [MODULE] --template ecommerce
   shnrq dev [-addr 127.0.0.1:8080]  Rebuild and refresh the browser on save
   shnrq doctor     Diagnose module, configuration, wiring and startup
   shnrq routes     List registered HTTP patterns without listening
@@ -84,15 +86,29 @@ func run(args []string) error {
 	case "new":
 		fs := flag.NewFlagSet("new", flag.ContinueOnError)
 		local := fs.String("local", "", "framework checkout")
-		if err := fs.Parse(args[1:]); err != nil {
-			return err
-		}
-		if fs.NArg() == 2 {
-			if v := installedVersion(); v != "" && *local == "" {
-				return scaffold.NewModule(fs.Arg(0), fs.Arg(1), v)
+		kind := fs.String("template", "", "starter template (ecommerce)")
+		// Allow template flags before or after the project path.
+		var paths []string
+		for rest := args[1:]; len(rest) > 0; {
+			if err := fs.Parse(rest); err != nil {
+				return err
 			}
-			return scaffold.New(fs.Arg(0), fs.Arg(1), *local)
+			if fs.NArg() == 0 {
+				break
+			}
+			paths = append(paths, fs.Arg(0))
+			rest = fs.Args()[1:]
 		}
+		if *kind != "" && *kind != "ecommerce" {
+			return fmt.Errorf("unknown template %q, choose ecommerce", *kind)
+		}
+		if len(paths) == 1 && *kind == "ecommerce" {
+			paths = append(paths, "example.com/"+filepath.Base(filepath.Clean(paths[0])))
+		}
+		if len(paths) != 2 {
+			return errors.New("usage: shnrq new [-local PATH] DIR MODULE\nExample: shnrq new shop example.com/shop or shnrq new shop --template ecommerce")
+		}
+		return scaffold.New(paths[0], paths[1], *local, installedVersion(), *kind)
 	case "page":
 		if len(args) == 2 {
 			return scaffold.Page(args[1])
@@ -109,6 +125,7 @@ func run(args []string) error {
 		if len(args) >= 3 {
 			return scaffold.Resource(args[1], args[2:])
 		}
+		return errors.New("usage: shnrq resource NAME FIELD:TYPE ...\nExample: shnrq resource products name:string price_tiyn:int64 active:bool")
 	case "migrate", "seed":
 		if len(args) == 1 {
 			dir := "migrations"

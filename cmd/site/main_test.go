@@ -90,3 +90,26 @@ func TestPrivateFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestTeaPreview(t *testing.T) {
+	h := routes(t.Context(), new(shanraq.Mux))
+	for _, path := range []string{"/examples/shop", "/examples/shop/products/1", "/examples/shop/products/2", "/examples/shop/products/3", "/examples/shop/shop.css", "/examples/shop/shop.js", "/static/tea-preview.js"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 || w.Body.Len() == 0 {
+			t.Fatal(path, w.Code)
+		}
+		if strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+			if w.Header().Get("X-Robots-Tag") != "noindex" || strings.Contains(w.Body.String(), "account.js") || strings.Contains(w.Body.String(), "password") || !strings.Contains(w.Body.String(), "/static/tea-preview.js") {
+				t.Fatal("unexpected preview markup", path)
+			}
+		}
+	}
+	for _, path := range []string{"/examples/shop/account.js", "/examples/shop/_app/main.go", "/examples/shop/products/4"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 404 {
+			t.Fatal(path, w.Code)
+		}
+	}
+}

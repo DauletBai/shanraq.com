@@ -264,3 +264,18 @@ perf-production:
 .PHONY: perf-lifecycle
 perf-lifecycle:
 	go test -run '^$$' -bench '^BenchmarkRequestLifecycle$$' -benchmem -benchtime=300ms -count=7 -cpu=4 ./readhttp
+
+.PHONY: review-shop test-shop
+review-shop:
+	bash scripts/review-shop.sh serve
+
+test-shop:
+	bash scripts/review-shop.sh test
+
+.PHONY: test-shop-docker
+test-shop-docker:
+	bash scripts/test-shop-docker.sh
+
+.PHONY: review-catalog
+review-catalog:
+	bash scripts/review-catalog.sh

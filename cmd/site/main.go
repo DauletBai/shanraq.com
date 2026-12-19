@@ -198,6 +198,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	})
 	const catalogPath = "/examples/catalog"
 	menu.Register(mux, catalogPath)
+	registerShopPreview(mux)
 	registerDiscovery(mux, append(indexable, catalogPath))
 	handler := view.WithNotFound(mux, shanraq.HTML(pages, "layout", func(*http.Request) (pageData, error) {
 		return pageData{"missing", "Page not found · Shanraq", samples, !production}, nil
