@@ -12,7 +12,8 @@ mkdir -p "$proxy"
 echo "$v" > "$proxy/list"
 printf '{"Version":"%s","Time":"2026-12-16T00:00:00Z"}\n' "$v" > "$proxy/$v.info"
 cp go.mod "$proxy/$v.mod"
-git archive --format=zip --prefix="shanraq.com@$v/" HEAD > "$proxy/$v.zip"
+# Go module zips omit nested modules. The review harness is built separately.
+git archive --format=zip --prefix="shanraq.com@$v/" HEAD -- . ':(exclude)scripts/review' > "$proxy/$v.zip"
 cd "$work"
 go install "shanraq.com/cmd/shnrq@$v"
 export GOPROXY=off
