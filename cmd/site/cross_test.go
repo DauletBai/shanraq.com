@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+func TestBenchmarkPageLayout(t *testing.T) {
+	h := benchmarkSite(t.Context())
+	for _, path := range []string{"/benchmarks", "/rust/benchmarks"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		html := w.Body.String()
+		for _, want := range []string{`/static/benchmarks.css`, `class="wrap benchmarks"`, `class="bench-intro"`, `class="bench-files"`} {
+			if !strings.Contains(html, want) {
+				t.Errorf("%s missing shared benchmark layout %q", path, want)
+			}
+		}
+		if strings.Contains(html, "/static/benchmarks.js") != (path == "/benchmarks") {
+			t.Errorf("%s should load the interactive report only for Go", path)
+		}
+	}
+}
+
 func TestRustBenchmarkSummary(t *testing.T) {
 	h := benchmarkSite(t.Context())
 	get := func(path string) *httptest.ResponseRecorder {

@@ -1,10 +1,15 @@
 {{define "rustbenchmarks"}}
-<section class="wrap features" id="benchmarks" aria-labelledby="financial-title">
-    <div class="section-head" id="cross">
-      <h1 id="financial-title">Rust benchmarks<em>.</em></h1>
-      <a class="more" href="https://github.com/DauletBai/shanraq-rust/blob/b0726e8442b033c695f235aefa8d5f7803e951c8/benchmarks/results/xliii/README.md">XLIII on GitHub {{template "arrow"}}</a>
+<section class="wrap benchmarks" id="benchmarks" aria-labelledby="financial-title">
+    <div class="bench-intro" id="cross">
+      <div>
+        <h1 id="financial-title">Rust benchmarks<span>.</span></h1>
+        <p>6 adapters · 128 warm HTTP/1.1 connections · One Mac</p>
+      </div>
+      <div class="bench-files">
+        <a class="btn" href="https://github.com/DauletBai/shanraq-rust/blob/b0726e8442b033c695f235aefa8d5f7803e951c8/benchmarks/results/xliii/README.md">XLIII on GitHub {{template "arrow"}}</a>
+      </div>
     </div>
-    <p><strong>19 Dec 2026 · Apple M2 · Rust 1.99.0 · Battery power · Low Power Mode off</strong><br>XLIII · 128 warm HTTP/1.1 connections on one Mac. Each figure is the median of 12 rounds across two series with reversed adapter order.</p>
+    <p><strong>19 Dec 2026 · Apple M2 · Rust 1.99.0 · Battery power · Low Power Mode off</strong><br>Each figure is the median of 12 rounds across two series with reversed adapter order.</p>
     <p>Compare six HTTP adapters serving JSON receipts and synthetic payments. Shanraq Native uses our HTTP/1.1 transport. Shanraq Hyper runs the same router on Hyper. Direct Hyper matches the routes by hand.</p>
     <div class="rust-summary">
       <table>
