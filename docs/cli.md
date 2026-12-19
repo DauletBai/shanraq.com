@@ -48,6 +48,8 @@ Run the remaining project commands from the application root.
 
 ## E-commerce starter
 
+The [README on pkg.go.dev](https://pkg.go.dev/shanraq.com#section-readme) covers the latest published module.
+
 Use the RC3 CLI or a matching source build. From an empty workspace, run
 
 ```sh

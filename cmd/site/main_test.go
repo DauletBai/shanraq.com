@@ -56,6 +56,12 @@ func TestWebsite(t *testing.T) {
 			if w.Header().Get("X-Request-ID") == "" {
 				t.Error("missing request ID")
 			}
+			switch path {
+			case "/go", "/docs", "/cli", "/examples":
+				if strings.Count(w.Body.String(), `href="https://pkg.go.dev/shanraq.com#section-readme"`) != 1 {
+					t.Error("expected one direct link to the Go package README")
+				}
+			}
 			if path == "/" || path == "/go" || path == "/rust" {
 				beforeTitle, _, found := strings.Cut(w.Body.String(), "<h1>")
 				if !found || !strings.Contains(beforeTitle, `<picture class="brand-pulse"`) ||

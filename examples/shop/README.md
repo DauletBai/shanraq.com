@@ -7,6 +7,8 @@ delivery locations and a demo card. No payment or shipment takes place.
 
 ## Start locally
 
+See the [README on pkg.go.dev](https://pkg.go.dev/shanraq.com#section-readme) for the versioned installation commands.
+
 Use the RC3 CLI or build from the current checkout. Use Go 1.27.5+, Bash and PostgreSQL tools on PATH (`initdb`,
 `pg_ctl`, `psql`). Run as a regular user. The first build needs access to
 the pinned pgx dependencies or a populated Go module cache.
