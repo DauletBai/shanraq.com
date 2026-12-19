@@ -9,7 +9,7 @@ delivery locations and a demo card. No payment or shipment takes place.
 
 See the [README on pkg.go.dev](https://pkg.go.dev/shanraq.com#section-readme) for the versioned installation commands.
 
-Build from the current checkout to get the inventory, sales and order features below. The RC3
+Build from the current checkout to get the rewards, inventory, sales and order features below. The RC3
 CLI includes the earlier catalog and checkout. Use Go 1.27.5+, Bash and PostgreSQL tools on PATH (`initdb`,
 `pg_ctl`, `psql`). Run as a regular user. The first build needs access to
 the pinned pgx dependencies or a populated Go module cache.
@@ -81,6 +81,38 @@ and sales endpoints.
   units. Open and cancelled orders have separate counts. Prices come from
   receipts in USD after discounts. Changing the display currency, editing
   prices or archiving a product leaves historical totals intact.
+
+## Promotions and customer loyalty
+
+In the preview, apply `TEA10` to a $12 tin for a total of $10.80. Choose
+**Demo manager → Sales → Complete**, then open **Orders**. Spend the 10
+points on your next order for $0.10 off. The preview treats this tab as
+one demo member. The sample code lasts through the UTC date shown under
+**Promotions** and only exists in the preview.
+
+In the generated store, sign in as manager and open **Promotions**. Create
+a code with 3–24 letters, digits, underscores or hyphens. Choose 1–90% off,
+a minimum subtotal in USD and an inclusive expiration date (UTC). Codes are
+case insensitive and reusable. Pause or resume them as needed. Choose a
+new code to change the terms. Guests may enter a code. Sign in before
+ordering to earn or spend points.
+
+- The subtotal already includes product discounts. The higher of the promo
+  and member rates applies once. The discount rounds down to whole cents.
+- Completed orders earn one point per full USD after all savings. At $100
+  in completed purchases, members save 5% on subsequent purchases. At
+  $250, they save 10%. **My orders** shows progress and available points.
+- At checkout, opt in to spend available points at $0.01 each, leaving at
+  least $0.01 due. Confirmation debits the balance. Cancellation returns
+  those points once. Pending and cancelled orders earn nothing.
+- The server checks the code and balance again at checkout. Receipts keep
+  the original prices and savings. Sales reports allocate discounts and
+  points across the order lines so their totals reconcile.
+
+Migration `006_rewards.up.sql` credits existing signed-in customers for
+their completed purchases once. Back up a persistent database before
+upgrading. Generated projects are independent copies, so update the
+application, migrations and browser files together.
 
 ## Review an order
 

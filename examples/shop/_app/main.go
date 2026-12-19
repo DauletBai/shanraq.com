@@ -51,6 +51,8 @@ type line struct {
 	Quantity int `json:"quantity"`
 }
 type order struct {
+	Promo     string `json:"promo"`
+	Redeem    int64  `json:"redeem"`
 	Delivery  string `json:"delivery"`
 	Expected  *int64 `json:"expected_total_cents"`
 	RequestID string `json:"request_id"`
@@ -75,6 +77,10 @@ func checkout(ctx context.Context, db *sql.DB, o order) (receipt, error) {
 	if !uuid.MatchString(o.RequestID) || len(o.Lines) == 0 || len(o.Lines) > 20 {
 		return result, &shnrq.Problem{Status: 422, Code: "invalid_order"}
 	}
+	o.Promo = normalize(o.Promo)
+	if o.Promo != "" && !codePattern.MatchString(o.Promo) {
+		return result, &shnrq.Problem{Status: 422, Code: "invalid_promotion"}
+	}
 	// Always lock products in the same order, even for overlapping carts.
 	slices.SortFunc(o.Lines, func(a, b line) int { return cmp.Compare(a.ID, b.ID) })
 	for i, l := range o.Lines {
@@ -92,7 +98,7 @@ func checkout(ctx context.Context, db *sql.DB, o order) (receipt, error) {
 		// A concurrent insert waits for the original checkout. Replays must match it.
 		rows, err := tx.QueryContext(ctx, `SELECT o.id,o.total_cents,l.product_id,l.quantity
             FROM orders o JOIN order_lines l ON o.id=l.order_id
-            WHERE o.request_id=$1 AND COALESCE(o.customer,'')=$2 AND o.delivery=$3 ORDER BY l.product_id`, o.RequestID, buyer.Username, o.Delivery)
+            WHERE o.request_id=$1 AND COALESCE(o.customer,'')=$2 AND o.delivery=$3 AND o.promo=$4 AND o.redeemed=$5 ORDER BY l.product_id`, o.RequestID, buyer.Username, o.Delivery, o.Promo, o.Redeem)
 		if err != nil {
 			return result, err
 		}
@@ -116,6 +122,12 @@ func checkout(ctx context.Context, db *sql.DB, o order) (receipt, error) {
 	if err != nil {
 		return result, err
 	}
+	type pricedLine struct {
+		line
+		name  string
+		price int64
+	}
+	items := make([]pricedLine, 0, len(o.Lines))
 	for _, l := range o.Lines {
 		var price int64
 		var name string
@@ -126,15 +138,30 @@ func checkout(ctx context.Context, db *sql.DB, o order) (receipt, error) {
 		if err != nil {
 			return result, err
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO order_lines(order_id,product_id,quantity,cents,product_name) VALUES ($1,$2,$3,$4,$5)", result.ID, l.ID, l.Quantity, price, name); err != nil {
-			return result, err
-		}
+		items = append(items, pricedLine{l, name, price})
 		result.Total += int64(l.Quantity) * price
 	}
+	subtotal := result.Total
+	percent, discount, err := applyRewards(ctx, tx, buyer.Username, o, subtotal)
+	if err != nil {
+		return result, err
+	}
+	result.Total -= discount + o.Redeem
 	if o.Expected != nil && result.Total != *o.Expected {
 		return result, &shnrq.Problem{Status: 409, Code: "price_changed"}
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE orders SET total_cents=$1 WHERE id=$2", result.Total, result.ID); err != nil {
+	// Allocate savings by cumulative line value so the last cent always reconciles.
+	var gross, allocated int64
+	for _, l := range items {
+		gross += int64(l.Quantity) * l.price
+		next := gross * (subtotal - result.Total) / subtotal
+		if _, err = tx.ExecContext(ctx, `INSERT INTO order_lines(order_id,product_id,quantity,cents,product_name,savings)
+            VALUES ($1,$2,$3,$4,$5,$6)`, result.ID, l.ID, l.Quantity, l.price, l.name, next-allocated); err != nil {
+			return result, err
+		}
+		allocated = next
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE orders SET total_cents=$1,promo=$3,percent=$4,discount_cents=$5,redeemed=$6 WHERE id=$2", result.Total, result.ID, o.Promo, percent, discount, o.Redeem); err != nil {
 		return result, err
 	}
 	return result, tx.Commit()

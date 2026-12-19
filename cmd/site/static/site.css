@@ -840,8 +840,12 @@ article p {
 
 .community {
   padding: 32px max(4.5%, (100% - 1080px) / 2);
-  background: var(--surface-2);
+  background: #f3eaea;
   border-top: 1px solid var(--line)
+}
+
+[data-theme=dark] .community {
+  background: #312829
 }
 
 .community h2 {

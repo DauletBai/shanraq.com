@@ -233,7 +233,24 @@ h1,#intro,.brand { overflow-wrap:anywhere }
 #manage { width:100%; margin-top:16px }
 dialog.manager { width:min(610px,95%) }
 .ops-tabs,#tabs:has([data-view="admin/sales"]:not([hidden])) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:18px }
-.ops-tabs { grid-template-columns:1fr 1fr }
+#tabs:has([data-view="admin/promotions"]:not([hidden])) button:last-child { grid-column:1/-1 }
+.ops-tabs { grid-template-columns:1fr 1fr 1.25fr }
+.ops-tabs button { padding-inline:4px }
+.rewards-card { display:grid; gap:5px; background:var(--bg); padding:14px; margin:14px 0; border:1px solid var(--line); border-radius:12px }
+.promotion-form { margin:12px 0 18px }
+.promotion-form input { box-sizing:border-box }
+.promotion-form small:empty,#offers small:empty { display:none }
+.code-entry { display:flex; gap:8px }
+.code-entry button { min-width:78px }
+#offers { display:grid; gap:5px; padding-bottom:12px }
+#spend-row { display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer }
+#spend { margin:0; width:18px; height:18px; accent-color:var(--red) }
+#savings small { display:block; margin:0 0 8px; font-weight:600; color:var(--ink) }
+#base-total { margin-bottom:12px }
+@media(max-width:390px) {
+  .ops-tabs button { font-size:13px }
+  .promotion-form .pair { align-items:end }
+}
 .ops-tabs [aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 .manager [role=status]:empty { display:none }
 .manager h3,#records h3 { margin:0; font-size:17px; letter-spacing:-.025em }

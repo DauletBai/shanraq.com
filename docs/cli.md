@@ -64,7 +64,7 @@ Set a custom module with `shnrq new shop example.org/shop --template ecommerce`.
 The CLI generates a standalone app with its own server, routes, tests, public
 assets and PostgreSQL migrations. A local build links to the checkout.
 Managers can edit products, variants, photos, discounts and storefront settings.
-For the latest **Inventory** and **Sales** views, use a CLI built from main
+For **Promotions**, member rewards, **Inventory** and **Sales**, use a CLI built from main
 or run `make review-shop` in the checkout. Set low-stock alerts for each
 variant and review completed sales over 7, 30 or 90 days.
 The launcher needs Bash and PostgreSQL tools. Its first build needs pgx in

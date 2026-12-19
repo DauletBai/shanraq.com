@@ -339,6 +339,7 @@ func TestAccountStore(t *testing.T) {
 	t.Run("InventoryAndSales", func(t *testing.T) {
 		checkOperations(t, db, buyer, manager, request)
 	})
+	checkRewards(t, db, h, other, manager, request)
 	request(buyer, "/auth/logout", "{}", 204)
 	request(buyer, history, "", 401)
 }
@@ -433,4 +434,91 @@ func checkOperations(t *testing.T, db *sql.DB, buyer, manager *http.Cookie, requ
 	report(7, 0)
 	report(30, 3)
 	report(90, 3)
+}
+
+func checkRewards(t *testing.T, db *sql.DB, h http.Handler, buyer, manager *http.Cookie, request func(*http.Cookie, string, string, int) *httptest.ResponseRecorder) {
+	const promos = "/api/admin/promotions"
+	const orders = "/api/account/orders"
+	const balance = "/api/account/rewards"
+	const code = `{"code":"Tea10","percent":10,"minimum_cents":3000,"expires":"2099-12-31","active":true}`
+	request(nil, balance, "", 401)
+	request(buyer, promos, "", 403)
+	request(buyer, promos, code, 403)
+	request(manager, promos, strings.Replace(code, "2099", "2001", 1), 422)
+	request(manager, promos, code, 200)
+	request(manager, promos, strings.Replace(code, ":10,", ":20,", 1), 409)
+	request(nil, "/api/promotion", `{"code":"tea10"}`, 200)
+	check := func(points, spent int64) {
+		t.Helper()
+		var b rewards
+		if err := json.Unmarshal(request(buyer, balance, "", 200).Body.Bytes(), &b); err != nil || b.Points != points || b.Spent != spent {
+			t.Fatal(b, err)
+		}
+	}
+	check(0, 0)
+	const small = `{"id":6,"quantity":1}`
+	with := func(body, fields string) string { return strings.Replace(body, "{", "{"+fields+",", 1) }
+	request(buyer, orders, with(cart(903, small), `"promo":"TEA10"`), 422)
+	request(nil, "/api/orders", with(cart(904, small), `"redeem":1`), 422)
+	body := with(cart(905, `{"id":5,"quantity":3},{"id":6,"quantity":1}`), `"promo":"tea10","expected_total_cents":10890`)
+	var rec receipt
+	buy := func(body string) {
+		t.Helper()
+		if err := json.Unmarshal(request(buyer, orders, body, 200).Body.Bytes(), &rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	transition := func(from, to string, status int) {
+		request(manager, "/api/admin/orders", fmt.Sprintf(`{"id":%d,"from":%q,"to":%q}`, rec.ID, from, to), status)
+	}
+	buy(body)
+	check(0, 0)
+	transition("placed", "processing", 200)
+	transition("processing", "completed", 200)
+	transition("processing", "completed", 409)
+	check(108, 10890)
+	request(manager, promos, strings.Replace(code, "true", "false", 1), 200)
+	request(nil, "/api/promotion", `{"code":"TEA10"}`, 422)
+	buy(body)
+	request(buyer, orders, strings.Replace(body, "tea10", "OTHER", 1), 409)
+	request(buyer, orders, with(cart(906, small), `"redeem":109`), 422)
+	spend := with(cart(907, small), `"redeem":108,"expected_total_cents":2125`)
+	request(buyer, orders, strings.Replace(spend, "2125", "2124", 1), 409)
+	check(108, 10890)
+	buy(spend)
+	buy(spend)
+	check(0, 10890)
+	request(buyer, orders, with(cart(908, small), `"redeem":1`), 422)
+	transition("placed", "cancelled", 200)
+	transition("placed", "cancelled", 409)
+	check(108, 10890)
+	// Different products must still serialize redemption of the same balance.
+	statuses := make(chan int, 2)
+	for i, lines := range []string{small, `{"id":5,"quantity":1}`} {
+		body := with(cart(920+i, lines), `"redeem":108`)
+		go func() {
+			r := httptest.NewRequest("POST", orders, strings.NewReader(body))
+			r.AddCookie(buyer)
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("X-Shanraq-Request", "1")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			statuses <- w.Code
+		}()
+	}
+	a, b := <-statuses, <-statuses
+	if min(a, b) != 200 || max(a, b) != 422 {
+		t.Fatal("parallel redemption", a, b)
+	}
+	check(0, 10890)
+	if _, err := db.Exec("UPDATE promotions SET active=true,expires=current_date-2"); err != nil {
+		t.Fatal(err)
+	}
+	request(nil, "/api/promotion", `{"code":"TEA10"}`, 422)
+	request(buyer, orders, with(cart(909, small), `"promo":"TEA10"`), 422)
+	var mismatch int
+	if err := db.QueryRow(`SELECT count(*) FROM orders o WHERE total_cents <>
+        (SELECT sum(quantity*cents-savings) FROM order_lines WHERE order_id=o.id)`).Scan(&mismatch); err != nil || mismatch != 0 {
+		t.Fatal(mismatch, err)
+	}
 }

@@ -168,6 +168,8 @@ function orderReceipt(order) {
     line.append(name,element('span',usd(item.quantity * item.cents)));
     row.append(line);
   }
+  if (order.discount_cents) row.append(element('small','Discount · '+order.percent+'%  −'+usd(order.discount_cents)));
+  if (order.redeemed) row.append(element('small','Points  −'+usd(order.redeemed)+(order.status==='cancelled' ? ' · returned' : '')));
   return row;
 }
 
@@ -353,7 +355,7 @@ function render() {
   $('#total').textContent = currency === 'USD' ? usd(total) : currencyFormat.format(converted / 100);
   checkout.disabled = busy || !total;
   checkout.textContent = busy ? 'Placing order…' : pending ? 'Retry same order' : 'Place demo order';
-  $('#confirm').disabled = busy;
+  $('#confirm').disabled = busy || checking;
   $('#confirm').textContent = busy ? 'Placing order…' : pending ? 'Retry same order' : 'Confirm demo order';
   $('#back').disabled = busy;
   $('#back').textContent = pending ? 'Close' : 'Back to cart';
@@ -378,6 +380,111 @@ async function load() {
   render();
 }
 
+function memberRate(balance) {
+  return balance?.spent >= 25000 ? 10 : balance?.spent >= 10000 ? 5 : 0;
+}
+
+function rewardCard(balance) {
+  const card = element('div','','rewards-card');
+  const rate = memberRate(balance);
+  card.append(element('strong',balance.points+' points · '+usd(balance.points)),
+    element('small',usd(balance.spent)+' in completed orders'+(rate ? ' · '+rate+'% off' : '')),
+    element('small','Earn 1 point per full dollar. Save 5% after $100 and 10% after $250. The higher of your member and promo discounts applies.'));
+  return card;
+}
+
+function offerPrice(subtotal, member, offer, spend) {
+  const percent = Math.max(memberRate(member),offer?.percent || 0);
+  const discount_cents = Math.floor(subtotal * percent / 100);
+  const limit = Math.min(member?.points || 0,subtotal-discount_cents-1);
+  const redeemed = spend ? limit : 0;
+  return {percent,discount_cents,limit,redeemed,total_cents:subtotal-discount_cents-redeemed};
+}
+
+const promo = $('#promo'), applyCode = $('#apply-code'), spend = $('#spend');
+let member, offer, pricing, checking = false, reviewID = 0;
+function showPrice() {
+  pricing = pending?.pricing || offerPrice(total,member,offer,spend.checked);
+  const {percent,discount_cents,limit,redeemed,total_cents} = pricing;
+  $('#spend-row').hidden = !limit;
+  $('#spend-row span').textContent = 'Use '+limit+' points (−'+usd(limit)+')';
+  $('#reward-balance').textContent = member ? member.points+' points · Earn '+Math.floor(total_cents/100)+' on completion' :
+    'Sign in before checkout to earn points.';
+  const better = offer && memberRate(member) > offer.percent;
+  let hint = '';
+  if (base) hint = demoHint();
+  $('#promo-hint').textContent = offer ? (better ? 'Your member discount is higher.' : '') : hint;
+  const savings = $('#savings');
+  savings.replaceChildren();
+  if (discount_cents) savings.append(element('small',(offer && !better ? offer.code : 'Member')+' · '+percent+'% off  −'+usd(discount_cents)));
+  if (redeemed && pending) savings.append(element('small','Points  −'+usd(redeemed)));
+  $('#due').textContent = total_cents === total ? $('#total').textContent : money(total_cents);
+  $('#base-total').hidden = currency === 'USD';
+  $('#base-total').textContent = 'Demo rate · Order total in USD '+usd(total_cents);
+  promo.disabled = !!offer || checking;
+  applyCode.disabled = checking;
+  applyCode.textContent = offer ? 'Remove' : 'Apply';
+  $('#confirm').disabled = checking || busy;
+}
+
+async function startOffers() {
+  const id = ++reviewID;
+  member = offer = null;
+  $('#offers').hidden = !!pending;
+  if (pending) {
+    offer = pending.offer;
+    checking = false;
+    showPrice();
+    return;
+  }
+  checking = !!user;
+  showPrice();
+  try {
+    const balance = await getRewards();
+    if (id !== reviewID) return;
+    member = balance;
+    checking = false;
+    showPrice();
+  } catch {
+    if (id === reviewID) notice.textContent = 'Could not load points. Reopen checkout to try again.';
+  }
+}
+
+spend.onchange = showPrice;
+promo.onkeydown = event => {
+  if (event.key === 'Enter') { event.preventDefault(); applyCode.click(); }
+};
+applyCode.onclick = async () => {
+  if (checking || pending || busy) return;
+  notice.textContent = '';
+  const id = reviewID;
+  if (offer) {
+    offer = null;
+    promo.value = '';
+    showPrice();
+    promo.focus();
+    return;
+  }
+  const code = promo.value.trim().toUpperCase();
+  checking = true;
+  showPrice();
+  try {
+    if (!/^[A-Z0-9_-]{3,24}$/.test(code)) throw Error('invalid_promotion');
+    const p = await findOffer(code);
+    if (id !== reviewID) return;
+    if (total < p.minimum_cents) notice.textContent = 'This code requires a subtotal of '+usd(p.minimum_cents)+'.';
+    else { offer = p; promo.value = code; }
+  } catch (e) {
+    if (id === reviewID) notice.textContent = e.message === 'invalid_promotion' ? 'Code not found, paused or expired.' : 'Could not check this code. Please try again.';
+  } finally {
+    if (id === reviewID) {
+      checking = false;
+      showPrice();
+      if (!offer) promo.focus();
+    }
+  }
+};
+
 function destination() {
   $('#destination').textContent = review.elements.delivery.value === 'Store pickup'
     ? storeName + ' · 10 Market Square' : 'Sample address · 24 Jasmine Lane';
@@ -389,7 +496,7 @@ checkout.onclick = () => {
     notice.textContent = '';
   }
   if (pending) review.elements.delivery.value = pending.delivery;
-  $('#review-note').textContent = (user ? 'Ordering as ' + user.username : 'Guest checkout') + ' · No real payment or shipping.';
+  $('#review-note').textContent = (user ? 'Ordering as ' + user.username : base ? 'Demo member' : 'Guest checkout') + ' · No real payment or shipping.';
   destination();
   const summary = $('#summary');
   summary.replaceChildren();
@@ -403,9 +510,7 @@ checkout.onclick = () => {
     row.append(q + ' × ' + itemName(p), price);
     summary.append(row);
   }
-  $('#due').textContent = $('#total').textContent;
-  $('#base-total').hidden = currency === 'USD';
-  $('#base-total').textContent = 'Demo rate · Order total in USD ' + usd(total);
+  startOffers();
   review.hidden = false;
   $('#receipt').hidden = true;
   dialog.setAttribute('aria-labelledby', 'order-title');
@@ -421,15 +526,20 @@ dialog.onclose = () => {
 
 review.onsubmit = async event => {
   event.preventDefault();
-  if (busy) return;
+  if (busy || checking) return;
+  if (!pending && !offer && promo.value.trim()) {
+    await applyCode.onclick();
+    return;
+  }
   pending ??= {request_id: crypto.randomUUID(), delivery:review.elements.delivery.value,
-    expected_total_cents:total, snapshot:cartProducts(), lines: [...cart].filter(([,q]) => q > 0).map(([id,quantity]) => ({id,quantity}))};
+    expected_total_cents:pricing.total_cents, promo:offer?.code || '', redeem:pricing.redeemed,
+    pricing, offer, snapshot:cartProducts(), lines: [...cart].filter(([,q]) => q > 0).map(([id,quantity]) => ({id,quantity}))};
   saveCart();
   busy = true;
   message.textContent = notice.textContent = '';
   render();
   try {
-    const {snapshot,...order} = pending;
+    const {snapshot,pricing,offer,...order} = pending;
     const res = await submitOrder(order);
     const data = await res.json();
     if (res.ok) {
@@ -445,7 +555,9 @@ review.onsubmit = async event => {
       location.reload();
       return;
     } else if (res.status === 409 || res.status === 422) {
-      message.textContent = data.error === 'price_changed' ? 'Prices changed. Review your cart before confirming.' :
+      message.textContent = data.error === 'price_changed' ? 'Prices or rewards changed. Review your total before confirming.' :
+        data.error === 'invalid_points' ? 'Points changed. Reopen checkout for the latest balance.' :
+        ['invalid_promotion','promotion_minimum'].includes(data.error) ? 'This code no longer applies. Reopen checkout.' :
         data.error === 'stock_unavailable' ? 'Stock changed. Please review your cart.' : 'Order changed. Please check your order history.';
       pending = null;
       saveCart();

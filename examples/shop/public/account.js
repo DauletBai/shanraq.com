@@ -1,5 +1,7 @@
 function cartStorage() { return localStorage; }
 async function getCatalog() { return api('/api/products'); }
+function getRewards() { return user ? api('/api/account/rewards') : null; }
+function findOffer(code) { return api('/api/promotion',{code}); }
 function submitOrder(order) {
   return fetch(user ? '/api/account/orders' : '/api/orders', {
     method:'POST',headers:{'Content-Type':'application/json','X-Shanraq-Request':'1','X-Shop-Account':user?.username || ''},
@@ -12,6 +14,8 @@ const records = $('#records'), feedback = $('#feedback');
 const settings = $('#settings');
 let registering = false, view, editing, loading = false, store;
 const errors = {
+  code_taken:'This code already has different terms. Choose a new code.',
+  invalid_promotion:'Check the code, percentage, minimum and expiration date.',
   inventory_changed:'Stock changed. Reopen Inventory before saving a new count.',
   invalid_inventory:'Enter whole numbers from 0 to 1,000,000.',
   unauthorized:'Check your username and password.',
@@ -230,11 +234,13 @@ async function show(next, before) {
     records.replaceChildren();
     panel.scrollTop = 0;
   }
-  if (view === 'admin/inventory' || view === 'admin/sales') {
+  if (view === 'admin/inventory' || view === 'admin/sales' || view === 'admin/promotions') {
     const ops = await import('/operations.js');
-    const display = view === 'admin/inventory' ? ops.inventory : ops.sales;
+    const display = ops[view.slice(6)];
     await display(records,{
       run:execute,
+      promotions:() => api('/api/admin/promotions'),
+      offer:p => api('/api/admin/promotions',p),
       inventory:() => api('/api/admin/inventory'),
       save:change => api('/api/admin/inventory',change),
       sales:days => api('/api/admin/sales?days=' + days),
@@ -266,7 +272,8 @@ async function show(next, before) {
       row.append(actions);
     }
   } else {
-    if (!list.length && !before) records.textContent = 'No orders yet. Your signed-in purchases will appear here.';
+    if (!before && view === 'account/orders') records.append(rewardCard(await getRewards()));
+    if (!list.length && !before) records.append(element('p','No orders yet.'));
     list.forEach(orderRow);
     if (list.length === 20) {
       const older = button('Older orders',() => show(view,list.at(-1).id),true);

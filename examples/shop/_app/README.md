@@ -17,6 +17,12 @@ Managers can open Inventory to set counts and low-stock thresholds by variant.
 Complete orders under All orders and check Sales for revenue and best sellers.
 Sales uses the date each completed order was placed (UTC) and its USD receipt.
 
+Managers can create, pause or resume codes under Promotions. Set a percentage,
+minimum subtotal and final UTC day. Sign in before checkout to earn one point
+per full USD on completion. Each point saves $0.01. Completed spending of
+$100 or $250 unlocks 5% or 10% off. The better of the code and member rates
+applies. My orders shows the balance. Cancellation restores spent points.
+
 Open Products to add categories, variants, photos and discounts. Open
 Storefront to set the name, headline, introduction, accent and display currency.
 Display conversions use fixed example rates. Orders are recorded in USD. Edit the HTML, CSS and browser

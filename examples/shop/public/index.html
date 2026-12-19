@@ -81,6 +81,16 @@
     <h2 id="order-title">Demo checkout</h2>
     <p id="review-note">Review your order. No payment or shipping will take place.</p>
     <div id="summary"></div>
+    <div id="offers">
+      <div class="code-entry">
+        <input id="promo" aria-label="Promo code" placeholder="Promo code" maxlength="24" autocomplete="off" autocapitalize="characters">
+        <button type="button" class="plain" id="apply-code">Apply</button>
+      </div>
+      <small id="promo-hint"></small>
+      <small id="reward-balance"></small>
+      <label id="spend-row" hidden><input type="checkbox" id="spend"> <span></span></label>
+    </div>
+    <div id="savings" aria-live="polite"></div>
     <div class="sum">Total <strong id="due"></strong></div>
     <small id="base-total" hidden></small>
     <fieldset>
@@ -128,6 +138,7 @@
       <button data-view="admin/orders" hidden>All orders</button>
       <button data-view="admin/inventory" hidden>Inventory</button>
       <button data-view="admin/sales" hidden>Sales</button>
+      <button data-view="admin/promotions" hidden>Promotions</button>
       <button data-view="admin/storefront" hidden>Storefront</button>
     </nav>
     <form id="settings" method="post" class="fields" hidden>

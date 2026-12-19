@@ -25,6 +25,8 @@ test -s tea/migrations/003_merchandising.up.sql
 test -s tea/migrations/004_tea_sizes.up.sql
 test -s tea/migrations/005_inventory.up.sql
 test -s tea/operations.go
+test -s tea/rewards.go
+test -s tea/migrations/006_rewards.up.sql
 test -s tea/merchandising.go
 "$GOBIN/shnrq" new shop example.com/shop
 cd shop

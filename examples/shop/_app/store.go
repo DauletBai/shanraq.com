@@ -32,6 +32,10 @@ func registerStore(mux *http.ServeMux, db *sql.DB, users *auth.Sessions) {
 		}
 		http.ServeFileFS(w, r, files, "public/index.html")
 	})
+	mux.Handle("GET /api/admin/promotions", admin(listPromotions(db)))
+	mux.Handle("POST /api/admin/promotions", admin(savePromotion(db)))
+	mux.Handle("POST /api/promotion", checkPromotion(db))
+	mux.Handle("GET /api/account/rewards", users.Require()(accountRewards(db)))
 	mux.Handle("GET /api/products", catalog(db, false))
 	mux.Handle("GET /api/account/orders", users.Require()(history(db, false)))
 	mux.Handle("GET /api/admin/orders", admin(history(db, true)))
@@ -85,6 +89,10 @@ func catalog(db *sql.DB, all bool) http.Handler {
 }
 
 type purchase struct {
+	Promo    string          `json:"promo"`
+	Percent  int64           `json:"percent"`
+	Discount int64           `json:"discount_cents"`
+	Redeemed int64           `json:"redeemed"`
 	ID       int64           `json:"id"`
 	Customer string          `json:"customer"`
 	Delivery string          `json:"delivery"`
@@ -108,7 +116,7 @@ func history(db *sql.DB, all bool) http.Handler {
 				return nil, &shnrq.Problem{Status: 400, Code: "invalid_cursor"}
 			}
 		}
-		rows, err := db.QueryContext(ctx, `SELECT o.id,coalesce(o.customer,''),o.delivery,o.status,o.created_at,o.total_cents,
+		rows, err := db.QueryContext(ctx, `SELECT o.id,coalesce(o.customer,''),o.delivery,o.status,o.created_at,o.total_cents,o.promo,o.percent,o.discount_cents,o.redeemed,
             receipt.items,receipt.lines
             FROM (SELECT * FROM orders WHERE ($1 OR customer=$2) AND ($3::bigint=0 OR id<$3)
                   ORDER BY id DESC LIMIT 20) o
@@ -125,7 +133,7 @@ func history(db *sql.DB, all bool) http.Handler {
 		list := []purchase{}
 		for rows.Next() {
 			var p purchase
-			if err := rows.Scan(&p.ID, &p.Customer, &p.Delivery, &p.Status, &p.Created, &p.Total, &p.Items, &p.Lines); err != nil {
+			if err := rows.Scan(&p.ID, &p.Customer, &p.Delivery, &p.Status, &p.Created, &p.Total, &p.Promo, &p.Percent, &p.Discount, &p.Redeemed, &p.Items, &p.Lines); err != nil {
 				return nil, err
 			}
 			list = append(list, p)
@@ -168,6 +176,11 @@ func (c statusChange) apply(ctx context.Context, db *sql.DB, admin bool) error {
             WHERE l.order_id=$1 ORDER BY p.id FOR UPDATE OF p
         ) UPDATE products p SET stock=p.stock+l.quantity,version=p.version+1
           FROM locked l WHERE p.id=l.id`, id); err != nil {
+			return err
+		}
+	}
+	if c.To == "completed" || c.To == "cancelled" {
+		if err := settleRewards(ctx, tx, id); err != nil {
 			return err
 		}
 	}

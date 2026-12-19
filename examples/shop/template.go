@@ -5,8 +5,10 @@
 // upload photos, add options with separate inventory, set discounts and
 // customize the storefront. Inventory tracks counts and low-stock thresholds.
 // Sales reports summarize completed orders by placement date in UTC.
-// Customers can view receipts, reorder at current
-// prices and cancel before processing. Payment and delivery are simulated.
+// Managers can schedule expiration dates and pause promo codes. Members
+// earn points on completed orders and unlock discounts as spending grows.
+// Customers can review receipts, reorder at current prices and cancel
+// before processing. Payment and delivery are simulated.
 //
 // See the [setup guide] for a persistent database and Docker Compose.
 //

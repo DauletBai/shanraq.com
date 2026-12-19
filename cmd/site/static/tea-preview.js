@@ -11,12 +11,15 @@ demoTeas.push(
   {...demoTeas[1],id:5,parent_id:2,variant:'250 g',cents:3250,sale_cents:3250,stock:4},
   {...demoTeas[2],id:6,parent_id:3,variant:'250 g',cents:2350,sale_cents:2350,stock:3}
 );
-let demo = {orders:[], products:demoTeas};
+let demo = {orders:[], products:demoTeas, promotions:[
+  {code:'TEA10',percent:10,minimum_cents:0,expires:new Date(Date.now()+30*86400000).toISOString().slice(0,10),active:true}
+]};
 try {
   const saved = JSON.parse(sessionStorage.getItem('tea-preview'));
   if (saved) {
     // Refresh sample descriptions and sizes without resetting stock or receipts.
     demo.orders = saved.orders;
+    if (saved.promotions) demo.promotions = saved.promotions;
     for (const p of demo.products) {
       const old = saved.products.find(old => old.id === p.id);
       p.stock = old?.stock ?? p.stock;
@@ -35,6 +38,30 @@ function setStock(p,stock) {
   p.stock = stock;
 }
 
+function getRewards() {
+  const balance = {spent:0,points:0};
+  for (const order of demo.orders) {
+    if (!order.lines || order.status === 'cancelled') continue;
+    balance.points -= order.redeemed || 0;
+    if (order.status === 'completed') {
+      balance.spent += order.total_cents;
+      balance.points += Math.floor(order.total_cents/100);
+    }
+  }
+  return balance;
+}
+
+function findOffer(code) {
+  const p = demo.promotions.find(p => p.code === code);
+  if (!p?.active || p.expires < new Date().toISOString().slice(0,10)) throw Error('invalid_promotion');
+  return p;
+}
+
+function demoHint() {
+  try { findOffer('TEA10'); return 'Try TEA10 for 10% off.'; }
+  catch { return ''; }
+}
+
 function getCatalog() { return demo.products; }
 function submitOrder(request) {
   const prior = demo.orders.find(o => o.request_id === request.request_id);
@@ -48,12 +75,23 @@ function submitOrder(request) {
     amount += line.quantity * p.sale_cents;
     setStock(p,p.stock-line.quantity);
   }
-  if (request.expected_total_cents !== amount) return Response.json({error:'price_changed'},{status:409});
-  const receipt = {id:demo.orders.length+1,total_cents:amount,request_id:request.request_id,
+  let promotion;
+  try { if (request.promo) promotion = findOffer(request.promo); }
+  catch { return Response.json({error:'invalid_promotion'},{status:422}); }
+  if (amount < promotion?.minimum_cents) return Response.json({error:'promotion_minimum'},{status:422});
+  const quote = offerPrice(amount,getRewards(),promotion,!!request.redeem);
+  if (quote.redeemed !== (request.redeem || 0)) return Response.json({error:'invalid_points'},{status:422});
+  if (request.expected_total_cents !== quote.total_cents) return Response.json({error:'price_changed'},{status:409});
+  let gross = 0, allocated = 0;
+  const receipt = {id:demo.orders.length+1,...quote,promo:request.promo,request_id:request.request_id,
     status:'placed', created:new Date().toISOString(), delivery:request.delivery,
-    lines:request.lines.map(line => {
+    lines:[...request.lines].sort((a,b) => a.id-b.id).map(line => {
       const p = updated.find(p => p.id === line.id);
-      return {...line,name:itemName(p),cents:sale(p)};
+      gross += line.quantity*sale(p);
+      const next = Math.floor(gross*(amount-quote.total_cents)/amount);
+      const savings = next-allocated;
+      allocated = next;
+      return {...line,name:itemName(p),cents:sale(p),savings};
     })};
   demo.products = updated;
   demo.orders.unshift(receipt);
@@ -78,7 +116,8 @@ historyButton.onclick = () => {
   const note = document.createElement('p');
   note.textContent = demo.orders.length ? 'Visible only in this tab.' : 'No orders yet. Try checkout to see a receipt here.';
   note.setAttribute('role','status');
-  history.append(head,note);
+  const card = rewardCard(getRewards());
+  history.append(head,note,card);
   for (const order of demo.orders) {
     const row = orderReceipt(order);
     history.append(row);
@@ -95,6 +134,7 @@ historyButton.onclick = () => {
           setStock(p,p.stock+line.quantity);
         }
         persistDemo();
+        card.replaceChildren(...rewardCard(getRewards()).childNodes);
         history.querySelector('.reorder-note')?.remove();
         const replacement = orderReceipt(order);
         cancel.remove();
@@ -143,7 +183,7 @@ function demoSales(days) {
       const p = sold.get(line.id) || {id:line.id,name:line.name,units:0,cents:0};
       units += line.quantity;
       p.units += line.quantity;
-      p.cents += line.quantity * line.cents;
+      p.cents += line.quantity * line.cents - (line.savings || 0);
       sold.set(line.id,p);
     }
   }
@@ -188,12 +228,19 @@ manage.onclick = async () => {
       p.low_stock = change.low_stock;
       persistDemo();
     },
+    promotions:() => demo.promotions,
+    offer:offer => {
+      const current = demo.promotions.find(p => p.code === offer.code);
+      if (current) current.active = offer.active;
+      else demo.promotions.unshift(offer);
+      persistDemo();
+    },
     sales:demoSales,
     complete:order => { order.status = 'completed'; persistDemo(); }
   };
   await source.run(async () => {
-    const ops = await import(base + '/operations.js?v=stock-4');
-    for (const [label,display] of [['Inventory',ops.inventory],['Sales',ops.sales]]) {
+    const ops = await import(base + '/operations.js?v=rewards-5');
+    for (const [label,display] of [['Inventory',ops.inventory],['Sales',ops.sales],['Promotions',ops.promotions]]) {
       const tab = element('button',label,'plain');
       tab.onclick = () => source.run(async () => {
         for (const other of tabs.children) other.setAttribute('aria-pressed',tab === other);

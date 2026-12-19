@@ -104,7 +104,7 @@ func sales(db *sql.DB) http.Handler {
             FROM period WHERE status='completed' GROUP BY day
         ), sold AS (
             SELECT l.product_id AS id, sum(l.quantity) AS units,
-                   sum(l.quantity::bigint*l.cents) AS cents, max(l.order_id) AS latest
+                   sum(l.quantity::bigint*l.cents-l.savings) AS cents, max(l.order_id) AS latest
             FROM period o JOIN order_lines l ON o.id=l.order_id
             WHERE o.status='completed' GROUP BY l.product_id
         ), leaders AS (

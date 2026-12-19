@@ -180,3 +180,64 @@ export async function sales(target,source) {
   await refresh(7);
   target.replaceChildren(head,content);
 }
+
+export async function promotions(target,source) {
+  const today = new Date().toISOString().slice(0,10);
+  const form = element('form','','fields promotion-form');
+  const inputs = element('div','','pair');
+  function field(parent,label,attrs) {
+    const wrap = element('label',label);
+    const input = element('input');
+    Object.assign(input,{required:true,...attrs});
+    input.defaultValue = input.value;
+    wrap.append(input);
+    parent.append(wrap);
+    return input;
+  }
+  const code = field(form,'Promo code',{placeholder:'e.g. SPRING15',maxLength:24,pattern:'[a-zA-Z0-9_\\-]{3,24}',title:'3–24 letters, numbers, underscores or hyphens'});
+  const percent = field(inputs,'Discount (%)',{type:'number',min:1,max:90,value:10});
+  const minimum = field(inputs,'Min. USD',{type:'number',min:0,max:10000,step:0.01,value:0});
+  form.append(inputs);
+  const expiry = field(form,'Valid through (UTC)',{type:'date',min:today,max:'9999-12-31',
+    value:new Date(Date.now()+30*86400000).toISOString().slice(0,10)});
+  const submit = element('button','Create code');
+  const note = element('small','');
+  note.setAttribute('role','alert');
+  form.append(submit,note);
+  const rows = element('div');
+  let list;
+  async function refresh() {
+    list = await source.promotions();
+    rows.replaceChildren();
+    for (const p of list) {
+      const line = element('div','','ops-line seller');
+      const name = element('strong',p.code+' · '+p.percent+'% off');
+      name.append(element('small',(p.minimum_cents ? usd(p.minimum_cents)+' minimum · ' : '')+'Through '+p.expires+' UTC'));
+      const toggle = element('button',p.active ? 'Pause' : 'Resume','plain');
+      toggle.onclick = () => source.run(async () => {
+        await source.offer({...p,active:!p.active});
+        await refresh();
+      });
+      line.append(name,p.expires < today ? element('small','Expired') : toggle);
+      rows.append(line);
+    }
+    if (!list.length) rows.textContent = 'No promo codes yet.';
+  }
+  form.onsubmit = event => {
+    event.preventDefault();
+    const key = code.value.toUpperCase();
+    if (list.some(p => p.code === key)) {
+      note.textContent = 'That code already exists. Choose a new one.';
+      code.focus();
+      return;
+    }
+    source.run(async () => {
+      await source.offer({code:key,percent:percent.valueAsNumber,minimum_cents:Math.round(minimum.valueAsNumber*100),expires:expiry.value,active:true});
+      form.reset();
+      note.textContent = key+' created.';
+      await refresh();
+    });
+  };
+  await refresh();
+  target.replaceChildren(element('h3','Promotions'),form,rows);
+}
