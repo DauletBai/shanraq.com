@@ -76,6 +76,9 @@ There are no real charges or refunds.
 
 ## Customize the store
 
+Each sample tea has a 100 g and a 250 g tin. Selecting a size changes the price,
+stock and product link. Products with one available variant show a plain label.
+
 In **Account → Products**, enter a category or choose an existing one. Use
 **Add variant** on a base product for another size. Each option has a unique
 label within its family, separate stock, price, photo and archive status.

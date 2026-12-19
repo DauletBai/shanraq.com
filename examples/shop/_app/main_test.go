@@ -181,10 +181,25 @@ func TestAccountStore(t *testing.T) {
 	request(nil, products, "", 401)
 	request(other, products, "{}", 403)
 	request(other, admin, "", 403)
-	request(manager, products, `{"name":"Sample","origin":"Japan","cents":900,"stock":2}`, 200)
-	request(nil, "/products/5", "", 200)
+	var catalog []product
+	if err := json.Unmarshal(request(nil, "/api/products", "", 200).Body.Bytes(), &catalog); err != nil || len(catalog) != 6 {
+		t.Fatal(err, catalog)
+	}
+	for i, price := range []int{2430, 3250, 2350} {
+		base, large := catalog[i], catalog[i+3]
+		if base.Variant != "100 g" || large.Parent != base.ID || large.Variant != "250 g" || large.Sale != price || large.Stock < 1 {
+			t.Fatal(base, large)
+		}
+	}
+	var sample product
+	created := request(manager, products, `{"name":"Sample","origin":"Japan","cents":900,"stock":2}`, 200)
+	if err := json.Unmarshal(created.Body.Bytes(), &sample); err != nil || sample.ID == 0 {
+		t.Fatal(err, sample)
+	}
+	path := fmt.Sprintf("/products/%d", sample.ID)
+	request(nil, path, "", 200)
 	request(nil, "/products/999", "", 404)
-	body := cart(999, `{"id":5,"quantity":2}`)
+	body := cart(999, fmt.Sprintf(`{"id":%d,"quantity":2}`, sample.ID))
 	request(buyer, history, strings.Replace(body, "{", `{"expected_total_cents":100,`, 1), 409)
 	order := request(buyer, history, body, 200)
 	var rec receipt
@@ -199,7 +214,7 @@ func TestAccountStore(t *testing.T) {
 	if !strings.Contains(request(buyer, history, "", 200).Body.String(), "Sample") {
 		t.Fatal("missing order")
 	}
-	const stale = `{"id":5,"version":1,"name":"Updated","origin":"Japan","stock":2,"cents":1000}`
+	stale := fmt.Sprintf(`{"id":%d,"version":1,"name":"Updated","origin":"Japan","stock":2,"cents":1000}`, sample.ID)
 	request(manager, products, stale, 409)
 	change := fmt.Sprintf(`{"id":%d,"from":"placed","to":"cancelled"}`, rec.ID)
 	request(buyer, admin, change, 403)
@@ -207,12 +222,12 @@ func TestAccountStore(t *testing.T) {
 	request(manager, admin, change, 200)
 	request(manager, admin, change, 409)
 	var stock int
-	if err := db.QueryRow("SELECT stock FROM products WHERE id=5").Scan(&stock); err != nil || stock != 2 {
+	if err := db.QueryRow("SELECT stock FROM products WHERE id=$1", sample.ID).Scan(&stock); err != nil || stock != 2 {
 		t.Fatal("restock", stock, err)
 	}
-	request(manager, products, `{"id":5,"version":3,"name":"Updated","origin":"Japan","stock":2,"cents":1000,"archived":true}`, 200)
-	request(nil, "/products/5", "", 404)
-	request(buyer, history, cart(998, `{"id":5,"quantity":1}`), 409)
+	request(manager, products, fmt.Sprintf(`{"id":%d,"version":3,"name":"Updated","origin":"Japan","stock":2,"cents":1000,"archived":true}`, sample.ID), 200)
+	request(nil, path, "", 404)
+	request(buyer, history, cart(998, fmt.Sprintf(`{"id":%d,"quantity":1}`, sample.ID)), 409)
 	if got := request(buyer, history, "", 200).Body.String(); !strings.Contains(got, "Sample") || !strings.Contains(got, "cancelled") {
 		t.Fatal("order history changed", got)
 	}

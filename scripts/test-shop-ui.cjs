@@ -9,9 +9,20 @@ async function check(browser, width, colorScheme) {
   page.setDefaultTimeout(8000);
   await page.goto((process.env.SITE_ORIGIN || 'http://127.0.0.1:8080') + '/examples/shop');
   await page.waitForSelector('.variants');
+  const sizes = page.locator('.variants');
+  assert.equal(await sizes.count(), 3);
+  for (const [i, price] of ['$24.30','$32.50','$23.50'].entries()) {
+    const select = sizes.nth(i);
+    assert.equal(await select.inputValue(), String(i+1));
+    await select.selectOption(String(i+4));
+    const card = page.locator('article').nth(i);
+    assert.ok((await card.locator('.info strong').innerText()).endsWith(price));
+    assert.equal(await card.locator('a').getAttribute('href'), '/examples/shop/products/' + (i+4));
+    await select.selectOption(String(i+1));
+  }
   await page.selectOption('#currency','EUR');
   await page.click('article button');
-  await page.selectOption('.variants','4');
+  await sizes.first().selectOption('4');
   await page.selectOption('#sort','name');
 
   // The arrow needs both an inset from the border and clearance from the longest option.
@@ -29,7 +40,7 @@ async function check(browser, width, colorScheme) {
   assert.deepEqual(failures, [], 'Clipped controls at ' + width);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
-  await page.click('article:has(.variants) button');
+  await page.click('article:has([aria-label="Variant of Morning Assam"]) button');
   assert.equal(await page.innerText('#total'), '€32.67');
   await page.click('#checkout');
   await page.click('#confirm');

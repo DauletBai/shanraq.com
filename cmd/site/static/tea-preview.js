@@ -6,14 +6,20 @@ const demoTeas = [
   {id:3,name:'Amber Rooibos',origin:'South Africa · Herbal',cents:1050,stock:5,description:'Naturally caffeine-free with a honeyed finish. Steep for 5 minutes at 100°C.'}
 ];
 demoTeas.forEach((p,i) => Object.assign(p,{category:['Black tea','Green tea','Herbal'][i],variant:'100 g',sale_cents:p.cents}));
-const large = {...demoTeas[0],id:4,parent_id:1,variant:'250 g',cents:2700,sale_cents:2430,discount:10,stock:4};
-demoTeas.push(large);
+demoTeas.push(
+  {...demoTeas[0],id:4,parent_id:1,variant:'250 g',cents:2700,sale_cents:2430,discount:10,stock:4},
+  {...demoTeas[1],id:5,parent_id:2,variant:'250 g',cents:3250,sale_cents:3250,stock:4},
+  {...demoTeas[2],id:6,parent_id:3,variant:'250 g',cents:2350,sale_cents:2350,stock:3}
+);
 let demo = {orders:[], products:demoTeas};
-try { demo = JSON.parse(sessionStorage.getItem('tea-preview')) || demo; } catch {}
-// Upgrade open demo tabs once, keeping their existing stock and receipts.
-if (demo.products.some(p => !p.category) || !demo.products.some(p => p.id === large.id)) {
-  demo.products = demoTeas.map(p => ({...p,stock:demo.products.find(old => old.id === p.id)?.stock ?? p.stock}));
-}
+try {
+  const saved = JSON.parse(sessionStorage.getItem('tea-preview'));
+  if (saved) {
+    // Refresh sample descriptions and sizes without resetting stock or receipts.
+    demo.orders = saved.orders;
+    for (const p of demo.products) p.stock = saved.products.find(old => old.id === p.id)?.stock ?? p.stock;
+  }
+} catch {}
 function getCatalog() { return demo.products; }
 function submitOrder(request) {
   const prior = demo.orders.find(o => o.request_id === request.request_id);

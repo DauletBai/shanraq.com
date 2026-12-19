@@ -39,7 +39,7 @@ func registerShopPreview(mux shanraq.Registrar) {
 			w.Write(data)
 		})
 	}
-	for _, path := range []string{"", "/products/1", "/products/2", "/products/3", "/products/4"} {
+	for _, path := range []string{"", "/products/1", "/products/2", "/products/3", "/products/4", "/products/5", "/products/6"} {
 		serve(path, "text/html; charset=utf-8", []byte(html))
 	}
 	serve("/shop.css", "text/css; charset=utf-8", read("shop.css"))

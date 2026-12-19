@@ -22,6 +22,7 @@ export GOPROXY=off
 grep -F "shanraq.com $v" tea/go.mod
 if grep -q replace tea/go.mod; then exit 1; fi
 test -s tea/migrations/003_merchandising.up.sql
+test -s tea/migrations/004_tea_sizes.up.sql
 test -s tea/merchandising.go
 "$GOBIN/shnrq" new shop example.com/shop
 cd shop
