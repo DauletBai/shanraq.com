@@ -50,7 +50,9 @@ Run the remaining project commands from the application root.
 
 The [README on pkg.go.dev](https://pkg.go.dev/shanraq.com#section-readme) covers the latest published module.
 
-Use the RC3 CLI or a matching source build. From an empty workspace, run
+Use a CLI built from the main branch for itemized receipts, repeat purchases
+and cancellation before processing. RC3 includes the earlier catalog and checkout.
+From an empty workspace, run
 
 ```sh
 shnrq new ../tea-house --template ecommerce

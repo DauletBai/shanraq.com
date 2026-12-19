@@ -10,6 +10,9 @@ run `go run . -create-admin manager` once in a private terminal and start
 the app with `go run .`. Startup applies the migrations. The store uses
 simulated payment and delivery. Keep it local and use only fictional data.
 
+Open My orders to check itemized receipts and add a purchase to your cart
+again at current prices. You can cancel before processing starts.
+
 Open Products to add categories, variants, photos and discounts. Open
 Storefront to set the name, headline, introduction, accent and display currency.
 Display conversions use fixed example rates. Orders are recorded in USD. Edit the HTML, CSS and browser

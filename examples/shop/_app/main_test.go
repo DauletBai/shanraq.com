@@ -266,7 +266,14 @@ func TestAccountStore(t *testing.T) {
 	if err := json.Unmarshal(got.Body.Bytes(), &rec); err != nil || rec.Total != 190 {
 		t.Fatal(rec, err)
 	}
-	request(manager, admin, fmt.Sprintf(`{"id":%d,"from":"placed","to":"cancelled"}`, rec.ID), 200)
+	const cancel = history + "/cancel"
+	change = fmt.Sprintf(`{"id":%d,"from":"placed","to":"cancelled"}`, rec.ID)
+	request(nil, cancel, change, 401)
+	request(other, cancel, change, 409)
+	request(buyer, cancel, strings.Replace(change, "cancelled", "processing", 1), 422)
+	request(buyer, cancel, change, 200)
+	request(buyer, cancel, change, 409)
+	request(manager, admin, change, 409)
 	if err := db.QueryRow("SELECT stock,version FROM products WHERE id=$1", p.ID).Scan(&p.Stock, &p.Version); err != nil || p.Stock != 2 {
 		t.Fatal(p, err)
 	}
@@ -275,6 +282,44 @@ func TestAccountStore(t *testing.T) {
 	save(productEdit{product: p}, 200)
 	if !strings.Contains(request(buyer, history, "", 200).Body.String(), "Morning Assam · Trial") || request(buyer, history, buy, 200).Body.String() != got.Body.String() {
 		t.Fatal("receipt changed after edit")
+	}
+	var purchases []purchase
+	if err := json.Unmarshal(request(buyer, history, "", 200).Body.Bytes(), &purchases); err != nil || len(purchases) != 2 {
+		t.Fatal(err, purchases)
+	}
+	var lines []struct {
+		ID, Quantity, Cents int
+		Name                string
+	}
+	if err := json.Unmarshal(purchases[0].Lines, &lines); err != nil || len(lines) != 1 || lines[0].ID != p.ID || lines[0].Quantity != 2 || lines[0].Cents != 95 || lines[0].Name != "Morning Assam · Trial" {
+		t.Fatal(err, string(purchases[0].Lines))
+	}
+	// Processing and cancellation must have exactly one winner.
+	again := cart(778, fmt.Sprintf(`{"id":%d,"quantity":1}`, p.ID))
+	if err := json.Unmarshal(request(buyer, history, again, 200).Body.Bytes(), &rec); err != nil {
+		t.Fatal(err)
+	}
+	change = fmt.Sprintf(`{"id":%d,"from":"placed","to":"cancelled"}`, rec.ID)
+	results := make(chan int, 2)
+	race := func(cookie *http.Cookie, path, body string) {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Shanraq-Request", "1")
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		results <- w.Code
+	}
+	go race(buyer, cancel, change)
+	go race(manager, admin, strings.Replace(change, "cancelled", "processing", 1))
+	if a, b := <-results, <-results; !(a == 200 && b == 409 || a == 409 && b == 200) {
+		t.Fatal(a, b)
+	}
+	request(buyer, cancel, change, 409)
+	request(buyer, cancel, strings.Replace(change, "placed", "processing", 1), 422)
+	var status string
+	if err := db.QueryRow("SELECT status,stock FROM orders,products WHERE orders.id=$1 AND products.id=$2", rec.ID, p.ID).Scan(&status, &stock); err != nil || !(status == "processing" && stock == 1 || status == "cancelled" && stock == 2) {
+		t.Fatal(err, status, stock)
 	}
 	request(buyer, "/auth/logout", "{}", 204)
 	request(buyer, history, "", 401)

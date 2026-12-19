@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -39,15 +40,23 @@ func registerStore(mux *http.ServeMux, db *sql.DB, users *auth.Sessions) {
 	mux.Handle("GET /api/products/{id}/photo", productPhoto(db))
 	mux.Handle("GET /api/storefront", storefrontSettings(db))
 	mux.Handle("POST /api/admin/storefront", admin(storefrontSettings(db)))
-	mux.Handle("POST /api/admin/orders", admin(shnrq.JSON(200, func(r *http.Request) (statusChange, error) {
+	mux.Handle("POST /api/admin/orders", admin(updateOrder(db, true)))
+	mux.Handle("POST /api/account/orders/cancel", users.Require()(updateOrder(db, false)))
+}
+
+func updateOrder(db *sql.DB, admin bool) http.Handler {
+	return shnrq.JSON(200, func(r *http.Request) (statusChange, error) {
 		change, err := shnrq.Decode[statusChange](r, 1024)
 		if err != nil {
 			return change, err
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		return change, change.apply(ctx, db)
-	})))
+		if !admin && (change.From != "placed" || change.To != "cancelled") {
+			return change, &shnrq.Problem{Status: 422, Code: "invalid_transition"}
+		}
+		return change, change.apply(ctx, db, admin)
+	})
 }
 
 func catalog(db *sql.DB, all bool) http.Handler {
@@ -73,13 +82,14 @@ func catalog(db *sql.DB, all bool) http.Handler {
 }
 
 type purchase struct {
-	ID       int64     `json:"id"`
-	Customer string    `json:"customer"`
-	Delivery string    `json:"delivery"`
-	Status   string    `json:"status"`
-	Created  time.Time `json:"created"`
-	Total    int64     `json:"total_cents"`
-	Items    string    `json:"items"`
+	ID       int64           `json:"id"`
+	Customer string          `json:"customer"`
+	Delivery string          `json:"delivery"`
+	Status   string          `json:"status"`
+	Created  time.Time       `json:"created"`
+	Total    int64           `json:"total_cents"`
+	Items    string          `json:"items"`
+	Lines    json.RawMessage `json:"lines"`
 }
 
 func history(db *sql.DB, all bool) http.Handler {
@@ -96,10 +106,15 @@ func history(db *sql.DB, all bool) http.Handler {
 			}
 		}
 		rows, err := db.QueryContext(ctx, `SELECT o.id,coalesce(o.customer,''),o.delivery,o.status,o.created_at,o.total_cents,
-            (SELECT string_agg(l.quantity || ' × ' || l.product_name, ', ' ORDER BY l.product_id)
-             FROM order_lines l WHERE l.order_id=o.id)
-            FROM orders o WHERE ($1 OR o.customer=$2) AND ($3::bigint=0 OR o.id<$3)
-            ORDER BY o.id DESC LIMIT 20`, all, buyer.Username, before)
+            receipt.items,receipt.lines
+            FROM (SELECT * FROM orders WHERE ($1 OR customer=$2) AND ($3::bigint=0 OR id<$3)
+                  ORDER BY id DESC LIMIT 20) o
+            CROSS JOIN LATERAL (
+                SELECT string_agg(quantity || ' × ' || product_name, ', ' ORDER BY product_id) AS items,
+                       json_agg(json_build_object('id',product_id,'name',product_name,
+                                'quantity',quantity,'cents',cents) ORDER BY product_id) AS lines
+                FROM order_lines WHERE order_id=o.id
+            ) receipt ORDER BY o.id DESC`, all, buyer.Username, before)
 		if err != nil {
 			return nil, err
 		}
@@ -107,7 +122,7 @@ func history(db *sql.DB, all bool) http.Handler {
 		list := []purchase{}
 		for rows.Next() {
 			var p purchase
-			if err := rows.Scan(&p.ID, &p.Customer, &p.Delivery, &p.Status, &p.Created, &p.Total, &p.Items); err != nil {
+			if err := rows.Scan(&p.ID, &p.Customer, &p.Delivery, &p.Status, &p.Created, &p.Total, &p.Items, &p.Lines); err != nil {
 				return nil, err
 			}
 			list = append(list, p)
@@ -122,7 +137,7 @@ type statusChange struct {
 	To   string `json:"to"`
 }
 
-func (c statusChange) apply(ctx context.Context, db *sql.DB) error {
+func (c statusChange) apply(ctx context.Context, db *sql.DB, admin bool) error {
 	if !(c.From == "placed" && (c.To == "processing" || c.To == "cancelled") ||
 		c.From == "processing" && (c.To == "completed" || c.To == "cancelled")) {
 		return &shnrq.Problem{Status: 422, Code: "invalid_transition"}
@@ -133,7 +148,10 @@ func (c statusChange) apply(ctx context.Context, db *sql.DB) error {
 	}
 	defer tx.Rollback()
 	var id int64
-	err = tx.QueryRowContext(ctx, "UPDATE orders SET status=$1 WHERE id=$2 AND status=$3 RETURNING id", c.To, c.ID, c.From).Scan(&id)
+	// Claim the transition and verify ownership in the same row update.
+	buyer, _ := auth.Current(ctx)
+	err = tx.QueryRowContext(ctx, `UPDATE orders SET status=$1
+		WHERE id=$2 AND status=$3 AND ($4 OR customer=$5) RETURNING id`, c.To, c.ID, c.From, admin, buyer.Username).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &shnrq.Problem{Status: 409, Code: "order_changed"}
 	}

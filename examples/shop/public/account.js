@@ -18,7 +18,7 @@ const errors = {
   username_taken:'This username is taken. Try another one.',
   too_many_attempts:'Please wait a minute before trying again.',
   product_changed:'The product or stock changed. Reopen Products to get the latest version.',
-  order_changed:'This order changed. Reopen All orders to refresh it.',
+  order_changed:'This order changed. Reopen your orders to refresh the status.',
   duplicate_variant:'This option already exists. Choose another variant label.',
   invalid_settings:'Check the store name, headline and introduction.',
   settings_changed:'Storefront settings changed. Reopen Storefront to refresh.',
@@ -114,12 +114,6 @@ $('#logout').onclick = () => execute(async () => {
   location.reload();
 });
 
-function element(tag, text, className='') {
-  const node = document.createElement(tag);
-  node.className = className;
-  node.textContent = text;
-  return node;
-}
 function button(label, task, plain=false) {
   const node = element('button',label,plain ? 'plain' : '');
   node.onclick = () => execute(task);
@@ -200,22 +194,29 @@ function record(title, value) {
   return row;
 }
 function orderRow(o) {
-  const row = record('Order #' + o.id + ' · ' + o.status,o.total_cents);
-  row.append(element('div',o.items),element('small',new Date(o.created).toLocaleString('en-US') + ' · ' + o.delivery));
-  if (view !== 'admin/orders') return;
-  row.append(element('small',o.customer || 'Guest'));
-  if (!['placed','processing'].includes(o.status)) return;
+  const admin = view === 'admin/orders';
+  const row = orderReceipt(o);
+  records.append(row);
+  if (admin) row.append(element('small',o.customer || 'Guest'));
   const actions = element('div','','options');
   async function transition(to) {
-    if (to === 'cancelled' && !confirm('Cancel order #' + o.id + ' and return its items to stock?')) return;
-    await api('/api/admin/orders',{id:o.id,from:o.status,to});
+    const path = admin ? '/api/admin/orders' : '/api/account/orders/cancel';
+    await api(path,{id:o.id,from:o.status,to});
     await show(view);
-    if (to === 'cancelled') await load();
+    if (to === 'cancelled') {
+      message.textContent = feedback.textContent = 'Order #' + o.id + ' cancelled.';
+      await load();
+    }
   }
+  if (!admin) actions.append(buyAgain(o,panel));
   const start = o.status === 'placed';
-  actions.append(button(start ? 'Start processing' : 'Complete order',() => transition(start?'processing':'completed')),
-    button('Cancel order',() => transition('cancelled'),true));
-  row.append(actions);
+  if (admin && (start || o.status === 'processing')) {
+    actions.append(button(start ? 'Start processing' : 'Complete order',() => transition(start?'processing':'completed')));
+  }
+  if (start || (admin && o.status === 'processing')) {
+    actions.append(button('Cancel order',() => confirmCancellation(o) && transition('cancelled'),true));
+  }
+  if (actions.childElementCount) row.append(actions);
 }
 
 async function show(next, before) {

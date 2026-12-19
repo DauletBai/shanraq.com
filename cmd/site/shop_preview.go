@@ -25,9 +25,9 @@ func registerShopPreview(mux shanraq.Registrar) {
 	}
 	html = strings.NewReplacer(
 		`<body>`, `<body data-base="/examples/shop">`,
-		`href="/shop.css"`, `href="/examples/shop/shop.css"`,
-		`src="/shop.js"`, `src="/examples/shop/shop.js"`,
-		`src="/account.js"`, `src="/static/tea-preview.js"`,
+		`href="/shop.css"`, `href="/examples/shop/shop.css?v=orders-3"`,
+		`src="/shop.js"`, `src="/examples/shop/shop.js?v=orders-3"`,
+		`src="/account.js"`, `src="/static/tea-preview.js?v=orders-3"`,
 		`class="brand" href="/"`, `class="brand" href="/examples"`,
 		`id="all" href="/"`, `id="all" href="/examples/shop"`,
 		`Practice checkout only. No payment or shipping.`, `Orders stay in this tab. No payment or shipping. <a href="/cli#ecommerce">Get the starter →</a>`,

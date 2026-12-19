@@ -3,7 +3,8 @@
 // Run shnrq new tea-house --template ecommerce and then bash demo.sh in
 // the generated directory. The manager can organize products by category,
 // upload photos, add options with separate inventory, set discounts and
-// customize the storefront. Orders use simulated payment and delivery.
+// customize the storefront. Customers can view receipts, reorder at current
+// prices and cancel before processing. Payment and delivery are simulated.
 //
 // See the [setup guide] for a persistent database and Docker Compose.
 //

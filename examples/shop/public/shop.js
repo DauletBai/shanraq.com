@@ -140,6 +140,95 @@ $('#reset').onclick = () => {
   render();
 };
 
+function element(tag, text, className='') {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+// Receipts keep the USD amounts paid, even if the catalog or currency changes.
+function orderReceipt(order) {
+  const row = element('div','','record');
+  const head = element('div','','record-head');
+  head.append(element('strong','Order #' + order.id),element('strong',usd(order.total_cents)));
+  row.append(head);
+  if (!order.lines) {
+    row.append(element('div',order.items)); // Earlier preview receipts were text only.
+    return row;
+  }
+  const date = new Date(order.created).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
+  row.append(element('small',date + ' · ' + order.delivery));
+  const status = element('span',order.status,'order-status');
+  status.dataset.status = order.status;
+  head.firstChild.append(status);
+  for (const item of order.lines) {
+    const line = element('div','','receipt-line');
+    const name = element('span',item.name);
+    name.append(element('small',item.quantity + ' × ' + usd(item.cents)));
+    line.append(name,element('span',usd(item.quantity * item.cents)));
+    row.append(line);
+  }
+  return row;
+}
+
+function confirmCancellation(order) {
+  return confirm('Cancel order #' + order.id + ' and return its items to stock?');
+}
+
+function buyAgain(order, modal) {
+  const add = element('button','Buy again');
+  add.disabled = !!pending || busy;
+  add.onclick = async () => {
+    if (pending || busy) return;
+    add.disabled = true;
+    modal.querySelector('.reorder-note')?.remove();
+    const warn = text => {
+      const warning = element('p',text,'reorder-note');
+      warning.setAttribute('role','alert');
+      add.parentElement.after(warning);
+      warning.scrollIntoView({block:'nearest'});
+    };
+    try {
+      const latest = await getCatalog();
+      if (modal.open && add.isConnected && !pending && !busy) reorder(order,modal,latest,warn);
+    } catch {
+      warn('Could not check the catalog. Please try again.');
+    } finally {
+      add.disabled = false;
+    }
+  };
+  return add;
+}
+
+function reorder(order, modal, latest, warn) {
+  // Check every SKU before updating the cart. Never substitute another size.
+  const next = new Map(cart);
+  let changed = false;
+  for (const item of order.lines) {
+    const product = latest.find(p => p.id === item.id);
+    const quantity = (next.get(item.id) || 0) + item.quantity;
+    if (!product || quantity > Math.min(20,product.stock) || (!next.has(item.id) && next.size >= 20)) {
+      const reason = !product || quantity > product.stock ? 'Unavailable in this quantity' : 'Cart limit reached';
+      return warn(reason + ' · ' + item.name + '. Your cart is unchanged.');
+    }
+    if (sale(product) !== item.cents || itemName(product) !== item.name) changed = true;
+    next.set(item.id,quantity);
+  }
+  for (const [id,quantity] of cart) {
+    const product = latest.find(p => p.id === id);
+    if (!product || quantity > product.stock) return warn('Stock changed in your cart. Reload to review it before adding more.');
+  }
+  products = latest;
+  for (const [id,quantity] of next) cart.set(id,quantity);
+  saveCart();
+  render();
+  modal.close();
+  message.textContent = 'Added items from order #' + order.id + '. ' +
+    (changed ? 'Some details or prices changed. Review your cart.' : 'Review your cart before checkout.');
+  checkout.focus();
+  message.scrollIntoView({block:'nearest'});
+}
+
 function cartProducts() {
   return pending?.snapshot || products.filter(p => cart.has(p.id));
 }

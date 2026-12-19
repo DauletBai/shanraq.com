@@ -60,7 +60,7 @@ fieldset { min-width:0; border:0; padding:0; margin:0 }
 legend { padding:0; font-weight:600; font-size:14px }
 fieldset label,.payment { display:flex; align-items:center; gap:8px; font-size:14px }
 fieldset label { border:1px solid var(--line); border-radius:10px; padding:12px; margin-top:8px; cursor:pointer }
-label:has(:checked) { border-color:var(--red); background:color-mix(in srgb,var(--red) 5%,var(--paper)) }
+fieldset label:has(input:checked) { border-color:var(--red); background:color-mix(in srgb,var(--red) 5%,var(--paper)) }
 label small,.payment span { margin-left:auto }
 input[type=radio] { margin:0; accent-color:var(--red); width:16px; height:16px }
 #destination { display:block; margin-top:8px }
@@ -135,7 +135,7 @@ select { text-overflow:ellipsis; cursor:pointer }
 .detail h1 { font-size:clamp(2.1rem,4.5vw,3.6rem) }
 #panel:has(#dashboard:not([hidden])) { width:min(610px,95%) }
 .panel-head,.userbar,#tabs,.pair,.record-head,.options { display:flex; align-items:center; justify-content:space-between; gap:10px }
-#dismiss { font-size:22px; min-width:42px }
+#dismiss,.history-close { font-size:22px; min-width:42px }
 .userbar { margin:10px 0; overflow-wrap:anywhere }
 .userbar button { flex:none }
 #tabs { gap:6px; margin:12px 0 18px; flex-wrap:wrap }
@@ -219,3 +219,12 @@ h1,#intro,.brand { overflow-wrap:anywhere }
   #account { padding-inline:8px }
   .tin { transform:scale(.66) }
 }
+
+.order-status { display:inline-block; margin-left:8px; padding:3px 9px; font-size:12px; text-transform:capitalize; border-radius:20px; color:var(--muted); background:var(--bg); border:1px solid var(--line) }
+.order-status:is([data-status=placed],[data-status=completed]) { color:#126547; background:#e5f6ed; border-color:transparent }
+[data-theme=dark] .order-status:is([data-status=placed],[data-status=completed]) { color:#96ecc6; background:#214438 }
+.receipt-line { display:flex; justify-content:space-between; gap:12px; margin:12px 0; font-variant-numeric:tabular-nums }
+.receipt-line small { margin-top:1px }
+.receipt-line span:last-child { flex:none }
+.reorder-note { margin:8px 0; color:var(--ink) }
+.history-return { width:100%; margin-top:6px }

@@ -9,7 +9,8 @@ delivery locations and a demo card. No payment or shipment takes place.
 
 See the [README on pkg.go.dev](https://pkg.go.dev/shanraq.com#section-readme) for the versioned installation commands.
 
-Use the RC3 CLI or build from the current checkout. Use Go 1.27.5+, Bash and PostgreSQL tools on PATH (`initdb`,
+Build from the current checkout to get the order features below. The RC3
+CLI includes the earlier catalog and checkout. Use Go 1.27.5+, Bash and PostgreSQL tools on PATH (`initdb`,
 `pg_ctl`, `psql`). Run as a regular user. The first build needs access to
 the pinned pgx dependencies or a populated Go module cache.
 
@@ -56,6 +57,22 @@ The system theme is used until the visitor chooses a theme. The footer
 follows the visitor's local year. To rebrand the store, put your images in
 `public/` and change the favicon, header and tin sources in `public/index.html`.
 Include the reduced-motion variants. Restart after changing embedded files.
+
+## Review an order
+
+Open **Orders** in the preview or **Account → My orders** in a signed-in
+store. Receipts show the original variant, quantity, unit price, subtotal,
+delivery method and date. Preview orders stay in this tab. Older text-only
+preview receipts remain readable.
+
+**Buy again** adds all the original variants to your existing cart at
+current prices. If a variant is unavailable or a cart limit would be
+exceeded, the cart stays unchanged. Review the cart and confirm separately.
+
+**Cancel order** returns the items to stock once. A customer can cancel
+their own order only while its status is **Placed**. Once processing starts,
+only a manager can cancel it. The preview simulates cancellation in this tab.
+There are no real charges or refunds.
 
 ## Customize the store
 
@@ -120,6 +137,11 @@ generated app. The test uses an empty disposable database. Never point
 `SHOP_TEST_DSN` at an existing store. The suite checks concurrent retries,
 stock contention, rollback, access control, price changes, cancellation
 and restart. `make test-shop-docker` checks the Compose deployment separately.
+
+For a browser check, start the documentation site with `go run ./cmd/site`.
+With Playwright and Chromium available, run `node scripts/test-shop-ui.cjs`.
+Set `CHROME_PATH` to use an existing Chrome binary. The check uses isolated
+browser contexts and keeps demo purchases in memory.
 
 - [Checkout](_app/main.go) uses strict input decoding, integer USD cents,
   ordered row locks and a request UUID for idempotent retries.
