@@ -192,66 +192,25 @@
 #benchmarks p > strong { text-wrap: balance }
 #benchmarks summary { cursor: pointer; font-weight: 600 }
 #benchmarks details a { color: var(--accent); text-decoration: underline }
-.financial {
-  min-width: 0;
-  margin: 28px 0 0;
-  padding: 14px clamp(14px, 2.5vw, 32px);
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 18px;
-  box-shadow: 0 12px 26px -22px rgb(35 35 35 / 25%)
+.rust-summary { display: grid; gap: 18px; margin: 24px 0; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.rust-summary table {
+  width: 100%; border-spacing: 0; border: 1px solid var(--line-strong); border-radius: 18px;
+  padding: 8px 18px; background: var(--surface); text-align: right; font-variant-numeric: tabular-nums;
+  box-shadow: 0 12px 26px -22px rgb(35 35 35 / 25%); font-size: .93rem
 }
-.cross td strong { color: var(--accent); text-decoration: underline; text-underline-offset: 3px }
-.financial legend { font-size: .92rem; font-weight: 600; padding: 0 6px }
-.financial input { position: absolute; width: 1px; height: 1px; opacity: 0 }
-.financial label {
-  display: inline-block; text-align: center; padding: 10px 24px;
-  background: var(--wash); border-radius: 9px; font-weight: 600; cursor: pointer
-}
-.financial input:checked + label { color: white; background: #cf2b28 }
-.financial input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 3px }
-.financial table { margin-top: 16px; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .94rem }
-.financial input[id$="-Cold"]:checked ~ table[id$="-Warm"],
-.financial input[id$="-Warm"]:checked ~ table[id$="-Cold"] { display: none }
-.financial th, .financial td { text-align: right; padding: 13px 0 }
-.financial tbody tr { border-top: 1px solid var(--line) }
-.financial th:first-child { text-align: left }
-.financial th { font-weight: 600 }
-.financial td:first-of-type { font-weight: 700 }
-.financial small, .financial thead { color: var(--ink-soft) }
-.financial small { display: block; font-size: .82rem; font-weight: 400 }
-@media (max-width: 880px) {
-  .financial table, .financial tbody { display: block }
-  .financial thead { position: absolute; clip-path: inset(100%); width: 1px; overflow: hidden }
-  .financial tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 0 }
-  .financial th, .financial td { text-align: left; padding: 0 }
-  .financial td { font-size: clamp(.78rem, 3.5vw, .94rem) }
-  .financial td:nth-of-type(2) { grid-column: span 2 }
-  .delivery td:nth-of-type(2) { grid-column: auto }
-  .financial th { grid-column: 1 / -1 }
-  .financial small { display: inline; margin-left: 8px }
-  .financial td::before { content: attr(data-label); display: block; font-size: .78rem; color: var(--ink-soft); font-weight: 400 }
-}
-@media (forced-colors: active) {
-  .financial input:checked + label { outline: 2px solid Highlight; outline-offset: -4px }
-}
-
-/* Independent controls for the Rust HTTP comparison. */
-.cross label { padding: 9px 14px; margin-bottom: 4px; font-size: .9rem }
-.cross > small { margin-top: 10px }
-.cross-break { display: inline-block; width: 14px }
-#cross-json:checked ~ table[data-profile="payment"],
-#cross-payment:checked ~ table[data-profile="json"],
-#cross-warm:checked ~ table[data-mode="cold"],
-#cross-cold:checked ~ table[data-mode="warm"],
-#cross-1:checked ~ table:not([data-clients="1"][data-connection="keep"]),
-#cross-16:checked ~ table:not([data-clients="16"][data-connection="keep"]),
-#cross-128:checked ~ table:not([data-clients="128"][data-connection="keep"]),
-#cross-64:checked ~ table:not([data-clients="64"][data-connection="keep"]),
-#cross-close:checked ~ table:not([data-connection="close"]) { display: none }
-@media (max-width: 880px) {
-  .cross-break { display: block; height: 8px }
-  .cross label { width: calc(50% - 4px); padding: 10px 4px }
-  .cross #cross-close + label { width: 100% }
-  .cross td:last-child { grid-column: span 2 }
+.rust-summary caption { text-align: left; padding: 0 0 12px; font-weight: 650; font-size: 1.22rem }
+.rust-summary th, .rust-summary td { padding: 11px 3px; border-bottom: 1px solid var(--line) }
+.rust-summary tr:last-child > td, .rust-summary tbody tr:last-child > th { border: 0 }
+.rust-summary th:first-child { text-align: left }
+.rust-summary th { font-weight: 550 }
+.rust-summary thead { color: var(--ink-soft); font-size: .86em }
+.rust-summary td:first-of-type { font-weight: 700; width: 25% }
+.rust-summary meter { display: block; width: 100%; height: 8px; margin-top: 3px; border: 0; background: transparent }
+.rust-summary meter::-webkit-meter-bar { border: 0; background: var(--line); height: 4px }
+.rust-summary meter::-webkit-meter-optimum-value { background: var(--accent); border-radius: 4px }
+.rust-summary meter::-moz-meter-bar { background: var(--accent); border-radius: 4px }
+@media (max-width: 960px) { .rust-summary { grid-template-columns: 1fr } }
+@media (max-width: 520px) {
+  .rust-summary table { padding: 6px; font-size: clamp(.74rem, 3.4vw, .88rem) }
+  .rust-summary th, .rust-summary td { padding: 10px 2px }
 }

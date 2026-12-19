@@ -53,7 +53,7 @@ for result in results {
     println!("{result:?}");
 }</code></pre>
       <p>This fragment assumes an open mirrored day and a transfer with ID <code>PAY-42</code>. For multiple callers, use a bounded channel and one <code>commit_next</code> writer. Set a cap and a collection window. A zero window drains ready requests without waiting to fill the group.</p>
-      <p>Each changed group syncs both copies before syncing the log. Only then can the writer send replies. Each command retains its own digest. <a href="/rust/benchmarks#group-commit">Compare group sizes →</a></p>
+      <p>Each changed group syncs both copies before syncing the log. Only then can the writer send replies. Each command retains its own digest.</p>
     </section>
     <section id="consensus">
       <h2>Distributed settlement</h2>
@@ -101,7 +101,7 @@ let results = leader.submit_batch(
 )?;</code></pre>
       <p>With the <code>mtls</code> feature enabled, each voter has a dedicated worker. The coordinator waits for each active worker to reply or report a failure. It needs two valid votes to apply the commands. A slow voter can still delay the round.</p>
       <p>Check every result. One payment can settle while another is queued or rejected. A crash can leave a partial batch. On <code>UnknownOutcome</code>, stop the writer, elect a new leader with a higher ballot and reconcile the original payment IDs before retrying.</p>
-      <p><a href="/rust/benchmarks#parallel">Compare delivery modes</a> at the same batch size or <a href="/rust/cli#parallel">run the experiment</a>.</p>
+      <p>Compare delivery modes at the same batch size when you <a href="/rust/cli#parallel">run the experiment</a>.</p>
     </section>
     <section id="pipeline">
       <h2>Pipelined consensus</h2>
@@ -121,7 +121,7 @@ let results = leader.submit_ready(
 )?;</code></pre>
       <p>The adaptive limit starts at 8. It rounds the ready count up to a power of two between 8 and 64 and grows by at most one doubling per call. Three calls with 128 commands use limits of 16, 32 and 64. A lone command resets the limit to 8 and goes out immediately. Use <code>Pipeline::fixed(32)?</code> for a constant limit.</p>
       <p>If the leader loses its majority, it stops sending batches and drains pending replies. Later batches may already be on disk. Before retrying, elect a leader with a higher ballot and reconcile every original ID, including those in later batches.</p>
-      <p><a href="/rust/cli#pipeline">Run the pipeline test</a> or <a href="/rust/benchmarks#pipeline">compare fixed and adaptive batches</a>.</p>
+      <p><a href="/rust/cli#pipeline">Run the pipeline test</a>.</p>
     </section>
     <section id="io">
       <h2>Consensus I/O</h2>
@@ -139,7 +139,7 @@ let results = leader.submit_ready(
       <pre><code>let copied = leader
     .catch_up_batched(&amp;mut links, 2)?;</code></pre>
       <p>If a reply is lost, keep the voter out of the majority. Retry recovery to verify the saved prefix and copy only the missing suffix. The voter can rejoin after verification and a final majority check. If that check loses quorum, the writer steps down.</p>
-      <p><a href="/rust/cli#io">Run the comparison</a> or <a href="/rust/benchmarks#io">inspect latency and recovery times</a>.</p>
+      <p><a href="/rust/cli#io">Run the comparison</a>.</p>
     </section>
     <section id="restart">
       <h2>Recovery and retries</h2>
@@ -152,14 +152,14 @@ let results = leader.submit_ready(
       <p>The first accepted XML request binds the message ID and payment details. A conflicting retry is rejected. An observer can read the original posting and balances with <code>GET /v1/receipts/1</code>. Receipt numbers start at one in each book.</p>
       <p>By default the sandbox keeps payments in memory. In <a href="/rust/cli#engine">replicated mode</a>, three local journals preserve the postings and XML references. If the quorum response is lost, reopen the same book before retrying. An unfunded payment is rejected immediately.</p>
       <p>The single-use writer takes up to 16 ready jobs. With keep-alive, the grouped local writer can collect 64 payments by default or 128 when enabled. It uses the size of the previous group and the backlog before replies to estimate demand. A group of 82 with 46 jobs waiting can set a target of 128. The estimate expires after 2 ms.</p>
-      <p>An isolated payment without a recent burst starts immediately. The collection deadline is 2 ms for targets up to 64 and 4 ms above that. New arrivals never extend the deadline. A larger window can save a second disk sync, but the end of a burst can wait longer. <a href="/rust/benchmarks#writer">Compare the two policies</a>.</p>
+      <p>An isolated payment without a recent burst starts immediately. The collection deadline is 2 ms for targets up to 64 and 4 ms above that. New arrivals never extend the deadline. A larger window can save a second disk sync, but the end of a burst can wait longer.</p>
       <p>Two persistent workers handle one local journal each. The writer handles the third and collects both replies before starting another group. It checks funds in order and writes eligible groups to three journals in parallel. A read ends the group. If the group includes a retry or a failed check, the writer processes requests individually in order.</p>
-      <p>Each payment has its own outcome. A stop during a write can leave a prefix of a group on disk. Recover the same book before retrying uncertain IDs. <a href="/rust/benchmarks#commit">Compare both commit modes</a>.</p>
+      <p>Each payment has its own outcome. A stop during a write can leave a prefix of a group on disk. Recover the same book before retrying uncertain IDs.</p>
     </section>
     <section id="cross">
       <h2>HTTP comparison</h2>
-      <p>The sandbox defaults to Shanraq Hyper. Set <code>SHANRAQ_HTTP_ENGINE=native</code> to try the experimental HTTP/1.1 transport on loopback. Add <code>SHANRAQ_HTTP_KEEP_ALIVE=1</code> to either transport for up to 64 simultaneous sockets. To test larger groups, also set <code>SHANRAQ_HTTP_MAX_SESSIONS=128</code>. Without keep-alive, that setting prevents startup. The <a href="/rust/benchmarks#cross">comparison</a> also runs Hyper directly, Axum, Laravel Rust and Actix Web. Each adapter serves the same generated JSON and calls the same payment handler.</p>
-      <p>After serialization, Native passes the response header and the original payload to the socket together. If the socket accepts only part of the response, Native resumes from the next byte. Serialization, request parsing and kernel I/O can still allocate or copy data. <a href="/rust/benchmarks#native-delivery">Compare Native builds</a>.</p>
+      <p>Shanraq Native is the focus of new transport optimization. The sandbox defaults to Shanraq Hyper for compatibility. We keep it as a regression control alongside direct Hyper. Set <code>SHANRAQ_HTTP_ENGINE=native</code> to try the experimental HTTP/1.1 transport on loopback. Add <code>SHANRAQ_HTTP_KEEP_ALIVE=1</code> to either transport for up to 64 simultaneous sockets. To test larger groups, also set <code>SHANRAQ_HTTP_MAX_SESSIONS=128</code>. Without keep-alive, that setting prevents startup. The <a href="/rust/benchmarks#cross">comparison</a> also runs Hyper directly, Axum, Laravel Rust and Actix Web. Each adapter serves the same generated JSON and calls the same payment handler.</p>
+      <p>After serialization, Native passes the response header and the original payload to the socket together. If the socket accepts only part of the response, Native resumes from the next byte. Serialization, request parsing and kernel I/O can still allocate or copy data.</p>
       <p>Use JSON to study request handling. Choose Payments to include bearer authentication, account limits, audit records and writes to three local journals. Only the benchmark process serves generated receipts without authentication. The payment sandbox still requires a reader token.</p>
       <p><a href="/rust/cli#cross">Run the comparison locally</a> and inspect every round before drawing conclusions from small differences.</p>
     </section>
@@ -168,7 +168,7 @@ let results = leader.submit_ready(
       <p>The optional <code>cluster</code> feature keeps the HTTP API on loopback. Three separate voters each hold an original journal. The writer contacts them in parallel over mutually authenticated TLS 1.3. By default it waits for every response or failure before checking the majority.</p>
       <p>In normal operation two votes suffice. After a quorum loss, stop the writer. Reopen each stopped voter with its original journal and start a writer with a higher ballot. Retry uncertain payments with their original IDs. The HTTP example requires manual leadership changes.</p>
       <p>Use <code>--cluster-quorum</code> to return receipts after two matching, durable votes. The third voter continues in order. After four outstanding replies the writer waits for space. Balance and receipt reads wait for pending votes before checking the current ballot.</p>
-      <p>Both <a href="/rust/benchmarks#quorum">reply policies</a> require all three replies before a benchmark round passes. A disconnected voter invalidates a timed run. <a href="/rust/cli#distributed">Run the drill</a> or <a href="/rust/benchmarks#distributed">inspect local results</a>.</p>
+      <p>Both reply policies require all three replies before a benchmark round passes. A disconnected voter invalidates a timed run. <a href="/rust/cli#distributed">Run the drill</a>.</p>
     </section>
     <section id="http-restart">
       <h2>HTTP restart</h2>
@@ -227,7 +227,7 @@ cargo run <span>--locked</span> <span>--offline</span> -p shanraq-rtgs <span>--e
 
 cargo test <span>--locked</span> <span>--offline</span> \
   -p shanraq-http <span>--test</span> loopback</code></pre>
-      <p>Compare <a href="/rust/benchmarks#commit">individual and grouped writes</a> on macOS or Linux with Python 3.9 or later. Keep the capacity drill separate from the two five-round series.</p>
+      <p>Compare individual and grouped writes on macOS or Linux with Python 3.9 or later. Keep the capacity drill separate from the two five-round series.</p>
       <pre><code>python3 benchmarks/engine.py \
   <span>--compare</span> <span>--smoke</span>
 
@@ -250,13 +250,8 @@ python3 benchmarks/engine.py \
 rustup toolchain install 1.99.0 --profile minimal
 export RUSTUP_TOOLCHAIN=1.99.0
 cargo fetch --locked
-python3 run.py --sessions --burst <span>--smoke</span>
-python3 run.py --sessions --burst &gt; first.json
-python3 run.py --sessions --burst --reverse &gt; repeat.json
-python3 compare.py --local first.json repeat.json</code></pre>
-      <p>For the <a href="/rust/benchmarks#writer">journal latency study</a>, use the <a href="https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxviii">paired study instructions</a> in a fresh shell with Rust 1.97.0. Check the archived table from the repository root with <code>python3 -B benchmarks/results/xxxviii/review.py</code>. The temporary builds raise the posting limit and socket deadline for both versions.</p>
-      <p>To compare the archived XXXIII and XXXIV Native builds, follow the <a href="https://github.com/DauletBai/shanraq-rust/blob/13d3be1267e28b8afee941a6b7a529e5be77a6b8/benchmarks/results/xxxiv/verification.md">paired test instructions</a>. Keep these rounds separate from the six-adapter comparison.</p>
-      <p>The published series used battery power with Low Power Mode off. On macOS, <code>--local</code> permits a matched pair on battery. For a mains-only comparison, add <code>--require-ac</code> to each timed command and omit <code>--local</code>. Compare both series with the <a href="/rust/benchmarks#cross">published results</a>. Keep smoke tests separate from timed runs.</p>
+python3 -B paired.py --burst <span>--local</span></code></pre>
+      <p>The published series used battery power with Low Power Mode off. On macOS, <code>--local</code> permits a matched pair on battery. Omit <code>--local</code> to require AC power on macOS. The paired runner builds in temporary storage, compares executable hashes and prints the two series with a warning when the leader changes. <a href="/rust/benchmarks#cross">Read the XLIII summary</a>.</p>
     </section>
     <section id="distributed">
       <h2>Distributed payments</h2>
@@ -290,7 +285,7 @@ python3 benchmarks/distributed.py \
   day.img "$slots" "$digest"
 
 "$bin" <span>--full-replay</span> ./voters demo-day-01</code></pre>
-      <p><a href="/rust/docs#http-restart">Check the recovery rules</a> or <a href="/rust/benchmarks#http-restart">compare restart times</a>.</p>
+      <p><a href="/rust/docs#http-restart">Check the recovery rules</a>.</p>
     </section>
     <section id="messages"><h2>ISO 20022</h2>
       <p>Parse a fixture and inspect the status reports. Choose a fresh output path for every run. The second example compares confirmation and cancellation.</p>
@@ -328,7 +323,7 @@ cargo run <span>--locked</span> <span>--offline</span> -p shanraq-recovery <span
       <pre><code>python3 benchmarks/cluster.py <span>--smoke</span>
 python3 benchmarks/cluster.py <span>--rounds</span> 5 &gt; cluster-1.json
 python3 benchmarks/cluster.py <span>--rounds</span> 5 &gt; cluster-2.json</code></pre>
-      <p>Compare <a href="/rust/benchmarks#cluster">fresh and reused TLS connections</a>. Each case verifies receipts and tests <a href="/rust/docs#replication">replica recovery</a> on loopback. The dedicated connection mode occupies a serial listener. Keep the default one-frame mode for competing candidates.</p>
+      <p>Compare fresh and reused TLS connections. Each case verifies receipts and tests <a href="/rust/docs#replication">replica recovery</a> on loopback. The dedicated connection mode occupies a serial listener. Keep the default one-frame mode for competing candidates.</p>
     </section>
     <section id="parallel"><h2>Parallel replication</h2>
       <p>Use the <a href="#cluster">cluster setup</a>. Start with a short correctness check, then collect two full series without other builds running.</p>
@@ -336,7 +331,7 @@ python3 benchmarks/cluster.py <span>--rounds</span> 5 &gt; cluster-2.json</code>
 python3 benchmarks/cluster.py <span>--parallel</span> <span>--rounds</span> 5 &gt; parallel-1.json
 python3 benchmarks/cluster.py <span>--parallel</span> <span>--rounds</span> 5 &gt; parallel-2.json</code></pre>
       <p>Each file contains one series. Combine the two arrays and group rounds by case and temperature. Compare sequential and parallel delivery at 1 or 32 payments per batch. The 8-payment case measures parallel delivery only.</p>
-      <p>Read the <a href="/rust/docs#parallel">batch recovery rules</a> and compare <a href="/rust/benchmarks#parallel">throughput and batch latency</a>.</p>
+      <p>Read the <a href="/rust/docs#parallel">batch recovery rules</a> and compare throughput and batch latency.</p>
     </section>
     <section id="pipeline"><h2>Pipelined consensus</h2>
       <p>Use the same setup as <a href="#cluster">three-voter replication</a>. Run the smoke check first. Keep the power settings unchanged for both measured series.</p>
@@ -344,7 +339,7 @@ python3 benchmarks/cluster.py <span>--parallel</span> <span>--rounds</span> 5 &g
 python3 benchmarks/cluster.py <span>--pipeline</span> <span>--rounds</span> 5 &gt; pipeline-1.json
 python3 benchmarks/cluster.py <span>--pipeline</span> <span>--rounds</span> 5 &gt; pipeline-2.json</code></pre>
       <p>Combine both JSON arrays. Group by case and temperature and use all ten round rates. Compare fixed limits of 32 and 64 with their respective controls. Only the two mixed cases use arrivals of 1, 15, 32 and 80 commands per window.</p>
-      <p>Read the <a href="/rust/docs#pipeline">ordering and retry rules</a> and inspect the <a href="/rust/benchmarks#pipeline">results and raw samples</a>.</p>
+      <p>Read the <a href="/rust/docs#pipeline">ordering and retry rules</a>.</p>
     </section>
     <section id="io"><h2>Consensus I/O</h2>
       <p>Use the <a href="#cluster">three-voter setup</a> on one host. Keep power settings and storage unchanged across both series. The smoke test checks the setup before timing.</p>
@@ -352,18 +347,18 @@ python3 benchmarks/cluster.py <span>--pipeline</span> <span>--rounds</span> 5 &g
 python3 benchmarks/cluster.py <span>--io</span> <span>--rounds</span> 5 &gt; io-1.json
 python3 benchmarks/cluster.py <span>--io</span> <span>--rounds</span> 5 &gt; io-2.json</code></pre>
       <p>Combine both arrays. Group by name and temperature. Compare ten rates at each matching batch limit. Check <code>p99_ns</code> for the slowest window of each round and <code>repair_ns</code> for the separate recovery of 16 missed commands.</p>
-      <p>Read about <a href="/rust/docs#io">pacing and recovery</a> or <a href="/rust/benchmarks#io">compare the published runs</a>.</p>
+      <p>Read about <a href="/rust/docs#io">pacing and recovery</a>.</p>
     </section>
     <section id="test"><h2>Test the workspace</h2>
       <pre><code>cargo test <span>--locked</span> <span>--offline</span> -p shanraq-recovery
 cargo test <span>--locked</span> <span>--offline</span> <span>--workspace</span> <span>--all-features</span></code></pre>
     </section>
     <section id="measure"><h2>Run benchmarks</h2>
-      <p>Use Python 3.9+ on macOS or Linux. The smoke test verifies correctness. Run two separate five-round series to reproduce the <a href="/rust/benchmarks#group-commit">group commit comparison</a>.</p>
+      <p>Use Python 3.9+ on macOS or Linux. The smoke test verifies correctness. Use two separate five-round series to compare group sizes.</p>
       <pre><code>python3 benchmarks/run.py <span>--groups</span> <span>--smoke</span>
 python3 benchmarks/run.py <span>--groups</span> <span>--rounds</span> 5 &gt; first.json
 python3 benchmarks/run.py <span>--groups</span> <span>--rounds</span> 5 &gt; repeat.json</code></pre>
-      <p>Omit <code>--groups</code> for the <a href="/rust/benchmarks">financial benchmark suite</a>. Keep every round and compare identical workloads and power settings.</p>
+      <p>Omit <code>--groups</code> for the local financial benchmark suite. Keep every round and compare identical workloads and power settings.</p>
     </section>
   </article>
 </div>
@@ -397,7 +392,7 @@ python3 benchmarks/run.py <span>--groups</span> <span>--rounds</span> 5 &gt; rep
   <div class="capabilities">
     <article>{{template "icon-bank"}}<h3>Financial core</h3><p>Explore integer money, double-entry accounting, holds and liquidity queues in the <a href="/rust/docs">core guide</a>.</p></article>
     <article>{{template "icon-start"}}<h3>Local examples</h3><p>Follow the <a href="/rust/cli">Cargo instructions</a> to try synthetic messaging, settlement and recovery on your computer.</p></article>
-    <article>{{template "icon-performance"}}<h3>Measurement tools</h3><p>Reproduce the <a href="/rust/benchmarks">published measurements</a> and compare the cost of posting and writing payments on your hardware.</p></article>
+    <article>{{template "icon-performance"}}<h3>Measurement tools</h3><p>Run the <a href="/rust/cli#cross">paired comparison</a> and measure HTTP requests and synthetic payments on your hardware.</p></article>
   </div>
 </section>
 {{end}}

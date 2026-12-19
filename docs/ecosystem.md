@@ -13,7 +13,7 @@ go run ./cmd/site
 | [Rust](http://127.0.0.1:8080/rust) | Financial core, philosophy, tested snippets and development roadmap | Research prototype |
 | [Settlement example](http://127.0.0.1:8080/examples/settlement) | Step through a recorded interbank payment | Synthetic data |
 | [Rust documentation](http://127.0.0.1:8080/rust/docs) | Settlement, persistence and retry semantics | Core guide |
-| [Rust benchmarks](http://127.0.0.1:8080/rust/benchmarks) | HTTP adapters, durable payments, quorum and recovery | Local experiments |
+| [Rust benchmarks](http://127.0.0.1:8080/rust/benchmarks) | HTTP adapters and synthetic payments at 128 warm connections | Local experiments |
 | [Rust CLI](http://127.0.0.1:8080/rust/cli) | Build and run examples with Cargo | Local commands |
 
 Documentation, Examples, CLI, Benchmarks, Studio and Store each offer Go and Rust destinations. Rust Studio is planned. The store links to the free MIT core.
@@ -134,35 +134,24 @@ For each Rust release, review the [framework overview](http://127.0.0.1:8080/rus
 
 ## Financial performance
 
-The dedicated [Rust benchmark page](http://127.0.0.1:8080/rust/benchmarks) uses two complete series of local library measurements, separate from the Go HTTP comparison. Run the [benchmark driver](https://github.com/DauletBai/shanraq-rust/tree/main/benchmarks) twice with 9 and 5 rounds respectively. Record all rounds on the same machine with the same compiler, source digest and power settings. The site embeds both JSON reports as an array in `cmd/site/static/rust-financial.json`. Update the hardware, methodology and date in the template when the reference environment changes. Run the site generator and reporting tests before publishing.
+The [XLIII summary](https://shanraq.com/rust/benchmarks#cross) compares six HTTP adapters on JSON receipts and synthetic payments at 128 warm connections. Only the aggregate tables were retained. See the [published methodology](https://github.com/DauletBai/shanraq-rust/tree/main/benchmarks/results/xliii) and [paired runner](https://shanraq.com/rust/cli#cross). Do not infer production capacity from this loopback test.
 
-A round starts a new process. Warm runs execute a prefix before recording. Cold runs skip the prefix and retain OS caches. Neither includes process start. Rates count complete operations, so a queue cycle includes two postings while a retry includes none. The table takes medians across 14 individual rounds and shows the range of observed rates. Tail columns summarize the per-round percentiles. The memory column is median whole-worker peak RSS. These results say nothing about regulated readiness, network throughput or ranking against other systems.
+New transport optimizations target Native. The Hyper-backed sandbox default remains a compatibility and regression control. Direct Hyper is a separate baseline. Keep the [Go comparison](https://shanraq.com/benchmarks) separate.
 
 ## Durable RTGS
 
-Run `python3 benchmarks/run.py --groups --rounds 5` twice from the Rust workspace. Keep both full reports as an array in `cmd/site/static/rust-groups.json`. The [group comparison](http://127.0.0.1:8080/rust/benchmarks#group-commit) covers 512 timed payments per round with groups of 1, 8, 32 or 128. Compare each group with the single-payment queue control. The direct mirrored benchmark uses a different submission path.
-
-Each group shares synchronization of the primary, standby and witness. Commands still settle individually in order. After interruption a committed prefix may survive. Reopen and retry with the original IDs. A full group of 128 gives only four sync cycles per round, so these burst measurements cannot predict tail latency at low arrival rates.
+Each group shares synchronization of the primary, standby and witness. Commands still settle individually in order. After interruption a committed prefix may survive. Reopen and retry with the original IDs.
 
 ## Distributed settlement drill
 
-Use the [consensus guide](http://127.0.0.1:8080/rust/docs#consensus) and [local command](http://127.0.0.1:8080/rust/cli#quorum) for the three-process exercise. Each voter stores its own promises and accepted commands. The single-host transport exercises quorum loss and recovery with synthetic money. The [cluster benchmark](http://127.0.0.1:8080/rust/benchmarks#cluster) measures serial replication separately from single-writer storage. The [recovery guide](http://127.0.0.1:8080/rust/docs#replication) covers explicit catch-up with the original journal.
+Use the [consensus guide](http://127.0.0.1:8080/rust/docs#consensus) and [local command](http://127.0.0.1:8080/rust/cli#quorum) for the three-process exercise. Each voter stores its own promises and accepted commands. The single-host transport exercises quorum loss and recovery with synthetic money. The [recovery guide](http://127.0.0.1:8080/rust/docs#replication) covers explicit catch-up with the original journal.
 
-[Pipelined consensus](http://127.0.0.1:8080/rust/docs#pipeline) lets a voter work on the next batch while another voter completes the previous one. The adaptive policy sizes batches by ready demand without waiting for arrivals. [Run the comparison](http://127.0.0.1:8080/rust/cli#pipeline) and inspect [128-payment window timings](http://127.0.0.1:8080/rust/benchmarks#pipeline). Compare matching limits for steady arrivals and compare the two mixed cases separately.
+[Pipelined consensus](http://127.0.0.1:8080/rust/docs#pipeline) lets a voter work on the next batch while another voter completes the previous one. The adaptive policy sizes batches by ready demand without waiting for arrivals.
 
-[Consensus I/O](http://127.0.0.1:8080/rust/docs#io) limits a writer to one outstanding round when pacing is enabled. Voters still work in parallel. Grouped recovery syncs up to 128 missing commands at once on the returning voter. [Run both series](http://127.0.0.1:8080/rust/cli#io) and [compare matching batch limits](http://127.0.0.1:8080/rust/benchmarks#io). Recovery is timed separately. These results cover one shared filesystem.
+[Consensus I/O](http://127.0.0.1:8080/rust/docs#io) limits a writer to one outstanding round when pacing is enabled. Voters still work in parallel. Grouped recovery syncs up to 128 missing commands at once on the returning voter.
 
-[Parallel replication](http://127.0.0.1:8080/rust/docs#parallel) shares a disk sync per voter across up to 128 ready commands. Each command keeps its own outcome. [Run both benchmark series](http://127.0.0.1:8080/rust/cli#parallel) and compare [equal batch sizes](http://127.0.0.1:8080/rust/benchmarks#parallel). Throughput counts payments. Percentiles measure whole batches after collection. The four processes share one machine and filesystem.
+[Parallel replication](http://127.0.0.1:8080/rust/docs#parallel) shares a disk sync per voter across up to 128 ready commands. Each command keeps its own outcome.
 
 The [automatic exercise](http://127.0.0.1:8080/rust/cli#automatic) adds two candidates and mutual TLS on loopback. Run `python3 crates/shanraq-recovery/examples/automatic.py` from the Rust repository root. Verify that the replacement recovers the first posting, confirms a second payment and steps down without a majority. The cold restart must report two postings and USD 75 per account. This exercise does not measure cross-host availability.
 
 Each Go and Rust menu destination has a separate path. Keep old fragment redirects in the client because the server never sees URL fragments. The Rust product pages describe [Studio availability](http://127.0.0.1:8080/rust/studio) and the [free MIT core](http://127.0.0.1:8080/rust/store).
-
-
-## Rust HTTP reports
-
-The [payment journal study](https://shanraq.com/rust/benchmarks#writer) compares XXXVII and XXXVIII separately on Hyper and Native. It uses synthetic payments, three journals on one disk and four balanced rounds per case on battery with Low Power Mode off. The additional Hyper rotation measures repeated fresh books and includes a separate wall rate for launch and rotation overhead. Keep both experiments separate from the older six-adapter ranking. In the [Rust revision](https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxviii), check the archive sums and run `python3 -B benchmarks/results/xxxviii/review.py --json` to regenerate `cmd/site/static/rust-writer.json`. Compare identical workloads and use all paired rounds.
-
-The [HTTP comparison](https://shanraq.com/rust/benchmarks#cross) uses two complete mirrored six-round series with <code>--sessions --burst</code> (battery, Low Power Mode off) from the [isolated Rust workspace](https://github.com/DauletBai/shanraq-rust/tree/main/benchmarks/cross). Use [the archived report generator](https://github.com/DauletBai/shanraq-rust/tree/a7e1df21d5069f40dbea009d511391a41532efb8/benchmarks/results/xxxix) with `--json` for `cmd/site/static/rust-cross.json` and `--history` for `cmd/site/static/rust-hyper-history.json`. The latter contains direct Hyper timings for the 16 workloads shared with XXXIV. Check matching source digests, versions, clients, power samples, order rotation and correctness before combining results. For the [Native comparison](https://shanraq.com/rust/benchmarks#native-delivery), use the pinned XXXIV archive’s export.py to regenerate `cmd/site/static/rust-delivery.json` from paired timings. Report the host power state and separate long payments from the shorter workload. Keep the separate Go comparison at `/benchmarks`.
-
-The Rust sandbox supports grouped durable payments, cross-format retries, verified recovery and an optional mTLS cluster. The [quorum report](https://shanraq.com/rust/benchmarks#quorum) distinguishes receipt latency from full completion on three voters. All current reports use synthetic data on a single machine.

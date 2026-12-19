@@ -41,12 +41,12 @@ function followAnchor() {
   const moved = {
     '/rust#benchmarks': '/rust/benchmarks',
     '/rust#financial-title': '/rust/benchmarks',
-    '/rust#group-commit': '/rust/benchmarks',
+    '/rust#group-commit': '/rust/docs',
     '/studio#rust-studio': '/rust/studio',
     '/store#rust-core': '/rust/store'
   }[location.pathname + location.hash];
   if (moved) {
-    location.replace(moved + location.search + (location.hash === '#group-commit' ? location.hash : ''));
+    location.replace(moved + location.search + (location.hash === '#group-commit' ? '#groups' : ''));
     return;
   }
   // The original Go overview used these fragments on the root page.

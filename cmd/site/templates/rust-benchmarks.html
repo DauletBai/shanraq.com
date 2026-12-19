@@ -1,226 +1,43 @@
 {{define "rustbenchmarks"}}
 <section class="wrap features" id="benchmarks" aria-labelledby="financial-title">
-    <div class="section-head">
-      <h1 id="financial-title">Financial benchmarks<em>.</em></h1>
-
+    <div class="section-head" id="cross">
+      <h1 id="financial-title">Rust benchmarks<em>.</em></h1>
+      <a class="more" href="https://github.com/DauletBai/shanraq-rust/blob/b0726e8442b033c695f235aefa8d5f7803e951c8/benchmarks/results/xliii/README.md">XLIII on GitHub {{template "arrow"}}</a>
     </div>
-    <p class="lede">Shanraq Rust · Compare <a href="#writer">payment writers</a>, <a href="#cross">HTTP adapters</a>, the <a href="#core">financial core</a>, the <a href="#commit">HTTP payment engine</a>, local operations, <a href="#group-commit">durable group commit</a>, <a href="#cluster">three-voter replication</a>, <a href="#parallel">parallel replication</a>, <a href="#pipeline">pipelined consensus</a> and <a href="#io">consensus I/O</a>. Compare <a href="#quorum">quorum latency</a>, <a href="#distributed">three-process payments</a> and <a href="#http-restart">HTTP restart times</a>. All payments are synthetic.</p>
-    {{template "rust-cross" .}}
-    <div class="section-head" id="writer">
-      <h2>Payment journal latency<em>.</em></h2>
-      <a class="more" href="/static/rust-writer.json" download>Download paired data {{template "arrow"}}</a>
-    </div>
-    <p>With 128 warm connections, both Shanraq transports processed more payments per second and reduced p99 latency. Shanraq Hyper processed fewer payments per second in the short cold test at the same concurrency. Shanraq Hyper remains the default. Shanraq Native is experimental.</p>
-    <p><strong>Apple M2 · Battery power · Low Power Mode off</strong><br>18 Dec 2026 · Rust 1.97.0 · Four rounds per row · Three journals on one disk</p>
-    <div class="financial delivery">
-      <table aria-label="Payment throughput and p99 latency by transport, client count and start">
-        <thead><tr><th scope="col">Transport · clients · start</th><th scope="col">XXXVII/s</th><th scope="col">XXXVIII/s</th><th scope="col">Change</th><th scope="col">Old p99</th><th scope="col">New p99</th><th scope="col">Wins</th></tr></thead>
-        <tbody>{{range writerRows}}<tr>
-          <th scope="row">Shanraq {{.Workload}}</th>
-          <td data-label="XXXVII/s">{{.Before}}</td><td data-label="XXXVIII/s">{{.After}}</td>
-          <td data-label="Change">{{.Change}}</td><td data-label="Old p99">{{.OldTail}}</td><td data-label="New p99">{{.NewTail}}</td><td data-label="Wins">{{.Wins}}/4</td>
-        </tr>{{end}}</tbody>
-      </table>
-    </div>
-    <p>Each row compares median payments per second and median round p99. Wins count rounds in which XXXVIII completed the same work faster. A round’s p99 is the time within which 99% of its payments finished.</p>
-    <p><strong>Repeated full books.</strong> Shanraq Hyper processed 1,507,328 payments in 23 fresh books with 128 clients. Throughput was 12,179/s during 123.76 seconds of requests and 11,620/s including rotations. Median book p99 was 15.51 ms. No full one-second interval aligned to a book’s start reached 15,000/s.</p>
-    <details><summary>What changed and how to reproduce it</summary>
-      <p>XXXVIII reserves space for votes before writing. It allows up to 4 ms to collect groups targeting more than 64 payments. Smaller groups keep the previous 2 ms window. Both builds use the same client, authorization, audit, accounting and disk synchronization.</p>
-      <p>Cold runs include connection setup and 8,192 payments. Warm runs time 64,512 payments after 1,024 untimed transfers. The 64 paired runs rotate the order of both builds and transports. Each loopback connection has one request in flight. Test builds allow 65,536 payments per book and 90 seconds per socket.</p>
-      <p>After stopping the process, we checked all three journal chains and verified every receipt after restart. Recovery is outside timing. The rotation uses fresh processes and books, with gaps between them. These tests exclude network replication and power failures.</p>
-      <p>Explore <a href="https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxv">short bursts</a>, <a href="https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxvi">full books</a>, <a href="https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxvii">queue adaptation</a> and the <a href="https://github.com/DauletBai/shanraq-rust/tree/972dff41120a2d16860149024f00f20abbb560e9/benchmarks/results/xxxviii">paired timings, ranges and reproduction steps</a>.</p>
-    </details>
-    <div class="section-head" id="core"><h2>Financial core<em>.</em></h2><a class="more" href="/static/rust-financial.json" download>Download JSON {{template "arrow"}}</a></div>
-    <p>Apple M2 · 18 Dec 2026 · One writer · 14 rounds per scenario · 0 errors</p>
-    {{template "financial-table" financialPanels}}
-    <p>Each row measures a different operation. A retry returns an existing receipt. Only mirrored RTGS syncs each new payment to two files and a separate commit log.</p>
-    <details><summary>How to read and reproduce the results</summary>
-      <p>Each round starts a new process. Cold skips warm-up. Warm runs an untimed prefix first. Timings exclude launch and setup. OS caches stay intact. Recovery uses 128 commands, including a hold and a queued payment.</p>
-      <p>We combined nine rounds and a five-round repeat. Each latency column shows the median of the 14 round percentiles. Peak memory is the median whole-process peak RSS, including checks. The JSON contains first-call times, operation counts and every round.</p>
-      <p>Local recovery varied across runs. In the warm failover test, the two series had medians of 71 and 106 rebuilds per second. The slowest warm rebuild took 61.64 ms.</p>
-      <p>Rust 1.97.0 · macOS 26.5.2 · Release build · AC power. Synthetic data only. These tests exclude HTTP, network replication and real payment systems. <a href="https://github.com/DauletBai/shanraq-rust/tree/d00c8e9ebcc7fed590ab3a6985b0a0bd4064fd76/benchmarks">Run the suite locally ↗</a></p>
-    </details>
-    <div class="section-head" id="quorum">
-      <h2>Quorum latency<em>.</em></h2>
-      <a class="more" href="/static/rust-quorum-http.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>How much sooner can a client receive a receipt when the writer waits for two durable votes? Both policies send the same grouped payments to all three voters.</p>
-    <p>Apple M2 · One Mac · 16 clients · 8 rounds of 64 payments per case</p>
-    {{template "financial-table" quorumPanels}}
-    <p>Client latency ends at the HTTP response. Full run measures the entire set of 64 payments, from launching the load client through a balance check that waits for all three voters.</p>
-    <p>Warm results with a delayed voter varied most. Quorum reached 732 payments/s in the first series and 1,205 in the second, compared with 626 and 579 when waiting for all replies. These short bursts do not establish sustained capacity.</p>
-    <details><summary>What we measured and verified</summary>
-      <p>Each round uses fresh journals and the same release binary. The cases alternate order. Cold starts after election and a balance check. Warm adds 16 untimed payments and waits for every reply. OS caches stay intact.</p>
-      <p>One local TCP relay adds either zero or 4 ms per return read from voter 2. All voters use mutual TLS 1.3 and sync their journals. The writer can carry up to four outstanding third replies. Rates, round percentiles and full run times are medians across two series of four rounds each. With 64 requests, nearest-rank p99 is the slowest request in each round.</p>
-      <p>Every timed run requires all three journals to agree. After restarting the writer, we retry payments in the other format and verify each receipt. A separate crash test recovered eight payments with one original confirming voter and one stale voter.</p>
-      <p>18 Dec 2026 · AC power · Low Power Mode off · Synthetic data on shared storage. <a href="/rust/cli#distributed">Run this comparison</a>.</p>
-    </details>
-    <div class="section-head" id="distributed">
-      <h2>Three-process replication<em>.</em></h2>
-      <a class="more" href="/static/rust-distributed-http.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>One HTTP writer sends payments to three voter processes on the same Mac. How does a slower reply from one voter affect the whole group?</p>
-    <p>Apple M2 · 16 clients · 4 rounds per case · 64 timed payments per round</p>
-    {{template "financial-table" distributedPanels}}
-    <p>Every timed payment required all three voters. In a separate failure drill, the writer continued with two voters, refused reads and payments with one, then recovered all 16 receipts after a restart.</p>
-    <details><summary>How we tested a slow voter</summary>
-      <p>Each round uses fresh journals, the same release binary and a mix of JSON and pacs.009 payments. TLS 1.3 connections authenticate both ends. The same TCP relay forwards voter 2’s traffic in each case. The delayed case adds a 4 ms wait per return read. This simulates a slower link on one host and one disk. It does not measure independent servers.</p>
-      <p>Cold begins after election and a balance check. Warm adds 16 untimed payments. Throughput covers the timed set. Latency runs from HTTP connection to end of reply. With 64 samples, p99 is the slowest request in a round. Columns show medians across rounds and the full throughput range.</p>
-      <p>Restart measures a new writer taking office and replaying the entire book over TLS. It includes the warm-up entries. We check all three journal chains before restart and retry each ID in the other format afterwards. These checks and restart times are outside the throughput measurement.</p>
-      <p>18 Dec 2026 · Release build · AC power · Low Power Mode off. <a href="/rust/cli#distributed">Reproduce the experiment</a> or read the <a href="/rust/docs#distributed">quorum rules</a>.</p>
-    </details>
-    <div class="section-head" id="http-restart">
-      <h2>HTTP restart<em>.</em></h2>
-      <a class="more" href="/static/rust-engine-recovery.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>How quickly can a writer reopen a full book after a forced stop? Each method starts from identical copies of three local journals. Lower times are better.</p>
-    <p>Apple M2 · 18 Dec 2026 · 1,024 synthetic payments · 8 restarts per method</p>
-    {{with restartResults}}
-    <div class="financial">
-      <table aria-label="HTTP restart times and total journal growth">
-        <thead><tr><th scope="col">Recovery method</th><th scope="col">Median</th><th scope="col">Min – max</th><th scope="col">Bytes added</th></tr></thead>
-        <tbody>{{range .Rows}}<tr>
-          <th scope="row">{{.Method}}</th>
-          <td data-label="Median">{{.Median}}</td><td data-label="Min – max">{{.Range}}</td><td data-label="Bytes added">{{.Added}}</td>
-        </tr>{{end}}</tbody>
-      </table>
-    </div>
-    <p>Automatic restart checks the entire history and avoids writing matching votes again. Saving the latest snapshot took a separate median of {{.Export}}, including a new election, disk sync and readback.</p>
-    {{end}}
-    <details><summary>What the timer includes</summary>
-      <p>Two four-round series rotated the order so each method ran first twice. Each round used one release binary. SHA-256 checks verified every copy. The timer starts at process launch and stops when the server announces its address. It includes reading all three logs and acquiring a new ballot. The OS cache stays warm.</p>
-      <p>Full replay repeats every vote. The latest snapshot covers the entire book. The earlier snapshot covers 1,008 slots. Journal growth counts the new promise and repeated votes across three files. Copying files and checking all receipts, balances and cross-format retries happen outside the timer.</p>
-      <p>One Mac, one disk · Rust 1.97.0 · Battery power with Low Power Mode off. These figures measure local process recovery. They do not measure payment throughput, power loss or failover across hosts. <a href="/rust/cli#http-restart">Run the drill</a>.</p>
-    </details>
-    <div class="section-head" id="commit">
-      <h2>HTTP group commit<em>.</em></h2>
-      <a class="more" href="/static/rust-engine-commit.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>How much time can payments save by sharing a disk sync? Both modes use the same HTTP server, three local voter journals and a separate receipt for every payment.</p>
-    <p>Apple M2 · 18 Dec 2026 · 10 rounds per case · 128 payments per round</p>
-    {{$commits := commitPanels}}
-    {{template "financial-table" $commits}}
-    {{with (index $commits.Panels 0).Rows}}
-    {{$single := index . 4}}{{$group := index . 5}}
-    <p>With 16 clients in warm runs, the median rose from {{$single.Median}} to {{$group.Median}} payments/s. The median p99 fell from {{$single.P99}} to {{$group.P99}}.</p>
-    {{end}}
-    <details><summary>What happened at capacity?</summary>
-      <p>In a separate run, 16 clients filled each book with 1,024 payments. Both modes rejected the next new payment and returned all 1,024 receipts on cross-format retries. The three voter files occupied 879,546 bytes in either mode.</p>
-      <p>Full recovery after a forced stop took 8.11 seconds for individual writes and 8.42 seconds for grouped writes. Each figure comes from one restart with full replay. These earlier runs used full replay. <a href="#http-restart">Compare the current restart modes</a>.</p>
-    </details>
-    <details><summary>How to reproduce this comparison</summary>
-      <p>One writer processes a ready group of up to 16 independent requests. Individual mode writes each payment separately. Grouped mode sends eligible groups to three journals in parallel. A single ready payment takes the individual path immediately.</p>
-      <p>Each round starts a fresh process. Cold starts at the first payment. Warm adds 16 untimed payments. Each client sends one request at a time over a new HTTP/1 loopback connection. The mix is half JSON and half pacs.009. Each payment moves KZT 0.01 between synthetic accounts.</p>
-      <p>The median and range cover two series of five rounds. Latency runs from connect to the complete reply. The p95 and p99 columns show medians of the round percentiles. Peak memory covers the initial server process. The client then kills that process, reopens the book and verifies every receipt after a retry in the other format.</p>
-      <p>Rust 1.97.0 · macOS 26.5.2 · Release build · Battery power with Low Power Mode off. These measurements include both grouping and parallel writes on one disk. They do not measure independent hosts or TLS. <a href="/rust/cli#engine">Run the comparison</a> or inspect the <a href="/static/rust-engine-commit-capacity.json" download>full-book test</a>.</p>
-    </details>
-    <div class="section-head" id="engine">
-      <h2>HTTP storage baseline<em>.</em></h2>
-      <a class="more" href="/static/rust-engine.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>This earlier run compares memory with individual journal writes before HTTP grouping. Each round sends 128 new payments through the authorized HTTP sandbox. Half arrive as JSON and half as pacs.009. Retries are timed separately.</p>
-    <p>Apple M2 · 18 Dec 2026 · 10 rounds per case · 0 unexpected errors</p>
-    {{template "financial-table" enginePanels}}
-    <p>With three journals, increasing the load from 1 to 16 clients raised warm throughput from 117 to 124 payments/s. The p99 wait rose from 11.19 to 145.35 ms. All voters share one process and one disk.</p>
-    <p>One round stood out. With 16 clients and three journals, the slowest warm round handled 46 payments/s and its p99 reached 704 ms. The table includes that round in the range and median.</p>
-    <details><summary>Full book and restart</summary>
-      <p>In a separate <a href="/static/rust-engine-capacity.json" download>capacity test</a>, 16 clients filled each book with 1,024 payments. The sandbox rejected payment 1,025. All 1,024 IDs in each book could be retried in the other format with no second posting.</p>
-      <p>After a forced stop, reopening the three journals took 8.05 seconds in this single run. That includes process startup, election and full replay. The client then checked every receipt against the two account balances. This test does not use a leader snapshot.</p>
-    </details>
-    <details><summary>Measurement method and limits</summary>
-      <p>Two series of five rounds use a fresh process per case. Cold starts with the first payment. Warm adds 16 untimed payments. Each client sends one request at a time over a fresh HTTP/1 loopback connection. Timing runs from TCP connect to the end of the reply. OS caches stay intact.</p>
-      <p>Each column shows the median of ten round values, with the full range for throughput. Percentiles use nearest rank. Peak MiB covers the original server process. In memory this includes retries. For replicated runs the new process has a separate memory reading in the download.</p>
-      <p>Rust 1.97.0 · macOS 26.5.2 · Release build · Battery power with Low Power Mode off · Synthetic KZT 0.01 transfers. These short runs exclude TLS and inter-host networking. <a href="/rust/cli#engine">Run the suite</a> or <a href="/rust/docs#engine">review the settlement rules</a>.</p>
-    </details>
-    <div class="section-head" id="group-commit">
-      <h2>Durable group commit<em>.</em></h2>
-      <a class="more" href="/static/rust-groups.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>One writer processes 512 funded payments per round. A ready group shares three disk syncs. Each payment keeps its own receipt. At 128 per group the warm median reached 14,158 payments/s, up from 128 with one payment per group.</p>
-    <p>Apple M2 · 18 Dec 2026 · AC power · 10 rounds per case · 0 errors</p>
-    {{template "financial-table" groupPanels}}
-    <p>The driver fills one group at a time. Latency includes queueing through receipt verification. At 128 payments there are just four sync cycles per round, so the tail estimates are less precise. Sparse traffic and network replication are outside this test.</p>
-    <details><summary>How to reproduce group commit</summary>
-      <p>Both five-round series use the same writer, local files and commit log. Warm runs start with 128 extra payments. Every round reopens the book, reconciles both balances and retries every payment ID outside the timer. The single-payment control uses the same queue as the larger groups. The earlier mirrored test above calls the writer directly.</p>
-      <p>See the <a href="/rust/docs#groups">commit contract</a>, <a href="/rust/cli#measure">commands</a> and <a href="https://github.com/DauletBai/shanraq-rust/tree/0650e35cd698ea881b3723a800f79ae76e498d60/benchmarks">tested source ↗</a>. Each throughput range covers all ten rounds. Median p95, p99 and peak RSS use the same calculation as the library table.</p>
-    </details>
-    <div class="section-head" id="cluster">
-      <h2>Three-voter replication<em>.</em></h2>
-      <a class="more" href="/static/rust-cluster.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>One coordinator sends each payment to three voters in sequence. Each voter writes to its own journal and syncs it to disk before replying. All four processes share one Mac and communicate over loopback with mutual TLS 1.3.</p>
-    <p>Apple M2 · 18 Dec 2026 · AC power · 10 rounds per case · 256 payments per round · 0 errors</p>
-    {{template "financial-table" clusterPanels}}
-    <p>Catch-up measures how long one voter took to recover 16 missing commands after a simulated connection loss. We timed this separately, then disconnected a different voter and verified a new payment and a duplicate retry.</p>
-    <details><summary>What changes between the two transports?</summary>
-      <p>Fresh TLS opens a connection per exchange. Reused TLS keeps one connection per voter for up to 256 exchanges. The benchmark requires all three replies for every measured payment. Ordinary settlement requires a majority.</p>
-      <p>Cold starts just after the election, when a reusable connection may already be open. Warm adds 32 untimed payments. Both exclude process launch, credential setup and the initial election. OS caches stay intact.</p>
-      <p>Each column reports the median across two five-round series, with the full range for throughput. Each round’s p99 is its third slowest payment. These tests measure one payment at a time on a single machine. Network latency between hosts and independent disk failures remain untested.</p>
-      <p>Read the <a href="/rust/docs#replication">recovery rules</a>, <a href="/rust/cli#cluster">run the benchmark</a> or inspect the <a href="https://github.com/DauletBai/shanraq-rust/tree/ac0e3d2b834cdd2f5628bccf37a3974f1d6aeffa/benchmarks#three-voter-replication">tested source ↗</a>.</p>
-    </details>
-    <div class="section-head" id="parallel">
-      <h2>Parallel replication<em>.</em></h2>
-      <a class="more" href="/static/rust-parallel.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>With 32 payments per batch, contacting all three voters at once raised warm median throughput from 3,486 to 5,419 payments/s (+55.5%). Each voter syncs its journal once per batch, and the benchmark checks all three replies.</p>
-    <p>Apple M2 · 18 Dec 2026 · Battery · Low Power Mode off · 10 rounds per case · 0 errors</p>
-    {{template "financial-table" parallelPanels}}
-    <p>Throughput counts payments. The p95 and p99 columns measure a ready batch from command creation through the last receipt check. They exclude the wait to fill a batch. With 32 payments per batch, p99 is the slowest of just 32 batches per round.</p>
-    <details><summary>How to reproduce parallel replication</summary>
-      <p>We ran the sequential controls again under the same conditions. One writer sends 1,024 synthetic USD 0.01 payments per round over reusable mutual TLS 1.3 connections. The coordinator and three voters share one Mac, its filesystem and loopback network. Results do not establish capacity across hosts.</p>
-      <p>Cold starts after election. Warm adds 32 untimed payments. OS caches stay intact. The table combines two five-round series and shows median throughput, the full range and the median of each round’s latency percentiles. Catch-up times cover a separate 16-command gap. Each round then checks a new majority and a duplicate retry.</p>
-      <p>Read the <a href="/rust/docs#parallel">batch rules</a>, <a href="/rust/cli#parallel">run the experiment</a> or inspect the <a href="https://github.com/DauletBai/shanraq-rust/tree/9393060fe1451bd1d8ee0d72697839cb95a3f72b/benchmarks#parallel-replication">tested source ↗</a>.</p>
-    </details>
-    <div class="section-head" id="pipeline">
-      <h2>Pipelined consensus<em>.</em></h2>
-      <a class="more" href="/static/rust-pipeline.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>With mixed arrivals, adaptive batching raised warm median throughput from 3,132 to 3,832 payments/s (+22%) compared with a fixed pipeline limit of 32. With steady arrivals, waiting for each batch was faster at both fixed sizes. The best warm median was 9,185 payments/s at 64 payments per batch.</p>
-    <p>Apple M2 · 18 Dec 2026 · Battery · Low Power Mode off · 10 rounds per case · 0 errors</p>
-    {{template "financial-table" pipelinePanels}}
-    <p>Compare each pipeline with its matching “Wait per batch” control. Both contact all three voters in parallel. The first five rows use 128 ready payments at a time. Only the last two split that window into bursts of 1, 15, 32 and 80. Adaptive batching takes five exchanges per voter instead of six for these bursts.</p>
-    <p>Latency covers a window of 128 payments from command creation through the last receipt check. It excludes time waiting for arrivals. With 32 windows per round, p99 is the slowest window. Each column shows the median across ten rounds, with the full throughput range.</p>
-    <details><summary>How to reproduce pipelined consensus</summary>
-      <p>Two five-round series use one writer and three voter processes on the same Mac, sharing a filesystem and reusable mutual TLS 1.3 connections over loopback. Each voter syncs once per batch. The test requires all three replies. These measurements do not predict performance across hosts.</p>
-      <p>Each round measures 4,096 synthetic USD 0.01 payments. Cold starts after election. Warm adds 256 untimed payments. OS caches stay intact. After timing, the test measures catch-up for 16 missed commands, switches the majority and checks a duplicate retry, balances and journal chains.</p>
-      <p>Read the <a href="/rust/docs#pipeline">ordering rules</a>, <a href="/rust/cli#pipeline">repeat the experiment</a> or inspect the <a href="https://github.com/DauletBai/shanraq-rust/tree/6f231471eade3d61cc9835a99732d768dfcf133a/benchmarks#pipelined-consensus">tested source ↗</a>.</p>
-    </details>
-    <div class="section-head" id="io">
-      <h2>Consensus I/O<em>.</em></h2>
-      <a class="more" href="/static/rust-io.json" download>Download JSON {{template "arrow"}}</a>
-    </div>
-    <p>On a shared disk, pacing batches of 32 raised warm median throughput from 4,354 to 4,888 payments/s (+12%) versus the default pipeline. Median p99 fell from 36.31 to 33.99 ms per 128 payments. At 128, both methods took one round per window and the warm medians were close (18,486 and 18,542 payments/s).</p>
-    <p>Apple M2 · 18 Dec 2026 · Battery · Low Power Mode off · 10 rounds per case · 0 errors</p>
-    {{template "financial-table" ioPanels}}
-    <p>Compare rows at the same batch size. “Wait per batch” sends each chunk separately. “Pipeline” submits a full window with up to four rounds in flight. “Paced” submits the same window and waits after each round. All three voters work in parallel and sync once per batch.</p>
-    <p>Catch-up runs separately after timing. The paced rows also use grouped recovery. With batches of 32, recovering 16 missed commands took 27.99 ms with one grouped write versus 65.40 ms with 16 individual writes in the warm pipeline case. Either recovery method works with either schedule.</p>
-    <details><summary>How to reproduce consensus I/O</summary>
-      <p>Two series of five rounds alternate case order. Each round starts one coordinator and three voter processes with separate journals on one filesystem. They reuse mutual TLS 1.3 connections over loopback. The test requires all three replies. Results describe this host only.</p>
-      <p>Cold timing begins after election. Warm adds 256 untimed payments. OS caches stay intact. Each round times 4,096 synthetic USD 0.01 payments in 32 windows, from command creation through receipt verification. Each p99 is the slowest window in its round. Columns show medians across ten rounds and the full rate range.</p>
-      <p>After recovery the test changes the majority, retries a payment and checks IDs, balances and journal chains. See the <a href="/rust/docs#io">recovery rules</a>, <a href="/rust/cli#io">run commands</a> and <a href="https://github.com/DauletBai/shanraq-rust/tree/73e092ad6c16e88a98c07d9bc76ff7349331e6cd/benchmarks#consensus-io">tested source ↗</a>.</p>
-    </details>
-</section>
-{{end}}
-
-{{define "financial-table"}}
-    {{$parallel := or (eq .ID "parallel") (eq .ID "pipeline") (eq .ID "io")}}
-    {{$network := or $parallel (eq .ID "cluster")}}
-    <fieldset class="financial">
-      <legend>{{if or .Grouped $network (eq .ID "engine" "commit" "distributed" "quorum")}}Payments per second{{else}}Operations per second{{end}}</legend>
-      {{range $i, $panel := .Panels}}
-      <input id="mode-{{$.ID}}-{{.Mode}}" type="radio" name="{{$.ID}}-mode" aria-controls="table-{{$.ID}}-{{.Mode}}" {{if eq $i 0}}checked{{end}}>
-      <label for="mode-{{$.ID}}-{{.Mode}}">{{.Mode}}</label>
-      {{end}}
-      {{range .Panels}}
-      <table id="table-{{$.ID}}-{{.Mode}}" aria-label="{{.Mode}} {{$.ID}} benchmarks">
-        <thead><tr><th scope="col">{{if eq $.ID "quorum"}}Reply policy{{else if eq $.ID "commit" "distributed"}}Commit{{else if eq $.ID "engine"}}Storage{{else if $parallel}}Delivery{{else if eq $.ID "cluster"}}Connection{{else if $.Grouped}}Burst size{{else}}Operation{{end}}</th><th scope="col">Median/s</th><th scope="col">Min – max/s</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">{{if eq $.ID "quorum"}}Full run{{else if eq $.ID "distributed"}}Restart{{else if $network}}Catch-up{{else}}Peak MiB{{end}}</th></tr></thead>
+    <p><strong>19 Dec 2026 · Apple M2 · Rust 1.99.0 · Battery power · Low Power Mode off</strong><br>XLIII · 128 warm HTTP/1.1 connections on one Mac. Each figure is the median of 12 rounds across two series with reversed adapter order.</p>
+    <p>Compare six HTTP adapters serving JSON receipts and synthetic payments. Shanraq Native uses our HTTP/1.1 transport. Shanraq Hyper runs the same router on Hyper. Direct Hyper matches the routes by hand.</p>
+    <div class="rust-summary">
+      <table>
+        <caption>JSON receipts</caption>
+        <thead><tr><th scope="col">Adapter</th><th scope="col">Requests/s</th><th scope="col">p99 ms</th> <th scope="col">Peak MiB</th></tr></thead>
         <tbody>
-        {{range .Rows}}<tr>
-          <th scope="row">{{.Label}}<small>{{.Unit}}</small></th>
-          <td data-label="Median/s">{{.Median}}</td><td data-label="Min – max/s">{{.Range}}</td><td data-label="p95">{{.P95}}</td><td data-label="p99">{{.P99}}</td>{{if eq $.ID "quorum"}}<td data-label="Full run">{{.Repair}}</td>{{else if eq $.ID "distributed"}}<td data-label="Restart">{{.Repair}}</td>{{else if $network}}<td data-label="Catch-up">{{.Repair}}</td>{{else}}<td data-label="Peak MiB">{{.Peak}}</td>{{end}}
-        </tr>{{end}}
+          <tr><th scope="row">Shanraq Native</th><td>213,451<meter aria-hidden="true" min="0" max="213451" value="213451"></meter></td><td>0.863</td><td>10.59</td></tr>
+          <tr><th scope="row">Shanraq Hyper</th><td>212,274<meter aria-hidden="true" min="0" max="213451" value="212274"></meter></td><td>0.883</td><td>10.96</td></tr>
+          <tr><th scope="row">Hyper</th><td>212,042<meter aria-hidden="true" min="0" max="213451" value="212042"></meter></td><td>0.895</td><td>10.94</td></tr>
+          <tr><th scope="row">Axum</th><td>192,044<meter aria-hidden="true" min="0" max="213451" value="192044"></meter></td><td>0.950</td><td>11.14</td></tr>
+          <tr><th scope="row">Actix Web</th><td>154,287<meter aria-hidden="true" min="0" max="213451" value="154287"></meter></td><td>1.085</td><td>11.36</td></tr>
+          <tr><th scope="row">Laravel Rust</th><td>97,442<meter aria-hidden="true" min="0" max="213451" value="97442"></meter></td><td>1.499</td><td>15.69</td></tr>
         </tbody>
       </table>
-      {{end}}
-    </fieldset>
+      <table>
+        <caption>Synthetic payments</caption>
+        <thead><tr><th scope="col">Adapter</th><th scope="col">Payments/s</th><th scope="col">p99 ms</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Axum</th><td>18,536<meter aria-hidden="true" min="0" max="18536" value="18536"></meter></td><td>7.448</td></tr>
+          <tr><th scope="row">Shanraq Native</th><td>18,455<meter aria-hidden="true" min="0" max="18536" value="18455"></meter></td><td>7.882</td></tr>
+          <tr><th scope="row">Hyper</th><td>17,844<meter aria-hidden="true" min="0" max="18536" value="17844"></meter></td><td>7.893</td></tr>
+          <tr><th scope="row">Shanraq Hyper</th><td>17,619<meter aria-hidden="true" min="0" max="18536" value="17619"></meter></td><td>7.884</td></tr>
+          <tr><th scope="row">Laravel Rust</th><td>16,800<meter aria-hidden="true" min="0" max="18536" value="16800"></meter></td><td>7.876</td></tr>
+          <tr><th scope="row">Actix Web</th><td>16,448<meter aria-hidden="true" min="0" max="18536" value="16448"></meter></td><td>8.224</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><strong>The throughput leader changed in 11 of 20 scenarios.</strong> Shanraq Native and direct Hyper were within 0.7% on warm JSON throughput at 128 connections. Axum and Native were within 0.5% on payments. These small gaps do not establish a consistent winner.</p>
+    <details>
+      <summary>XLIII methodology and limits</summary>
+      <p>Across 20 scenarios, 1,440 runs completed 1,695,744 timed requests with zero errors. We checked 248,832 receipts including warmup. The tables show two scenarios. Each round warmed up with 128 requests, then measured 4,096 JSON requests or 896 payments.</p>
+      <p>One HTTP worker served each adapter over loopback. All six payment adapters used the same Shanraq engine, authorization checks and three local journals on one disk. Receipt verification ran outside the timed window. Peak memory is process RSS in MiB. Each rate bar is relative to the highest median in its table.</p>
+      <p>Only aggregate results are available for XLIII. <a href="/rust/cli#cross">Run a new paired comparison</a>.</p>
+    </details>
+</section>
 {{end}}
