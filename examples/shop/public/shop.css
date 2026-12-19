@@ -22,7 +22,7 @@ h1 span { color:var(--red) }
 .brand img,.tin img { display:block; margin:auto }
 main { display:grid; grid-template-columns:1fr 305px; gap:30px; padding-block:clamp(32px,6vw,86px); align-items:start }
 h1,h2,p { margin:0 }
-h1 { font-size:clamp(2.3rem,5vw,4.5rem); letter-spacing:-.065em; line-height:1.1 }
+h1 { font-size:clamp(2.3rem,5vw,4.5rem); letter-spacing:-.045em; line-height:1.1 }
 h2 { font-size:1.15rem; letter-spacing:-.035em }
 p,small { color:var(--muted) }
 p { margin:10px 0 28px }
@@ -78,7 +78,7 @@ input[type=radio] { margin:0; accent-color:var(--red); width:16px; height:16px }
 @media(max-width:720px) {
   #shelf { grid-template-columns:1fr }
   article { grid-template-columns:30% 1fr }
-  .display { min-height:0 }
+  .display { min-height:0; grid-template-columns:minmax(0,1fr) }
   .tin { transform:scale(.73) }
   .info { padding:14px 10px }
   button { padding-inline:10px }
@@ -106,6 +106,19 @@ input:not([type=radio],[type=checkbox]),textarea,select {
   background:var(--paper); color:var(--ink); border-radius:10px; font:400 16px system-ui
 }
 textarea { resize:vertical }
+select { text-overflow:ellipsis; cursor:pointer }
+/* Keep native menus and keyboard controls. Use the system arrow in high contrast. */
+@media (forced-colors:none) {
+  select {
+    appearance:none;
+    padding-right:34px;
+    background-image:linear-gradient(45deg,transparent 40%,currentColor 43% 62%,transparent 65%),
+                     linear-gradient(-45deg,transparent 40%,currentColor 43% 62%,transparent 65%);
+    background-size:6px 6px;
+    background-position:right 18px center,right 12px center;
+    background-repeat:no-repeat;
+  }
+}
 #filters { display:grid; grid-template-columns:minmax(0,1fr) 155px 124px 135px; gap:10px; margin-bottom:20px }
 #filters select { font-size:14px }
 #search::placeholder { color:var(--muted); opacity:1 }
@@ -159,10 +172,10 @@ h1,#intro,.brand { overflow-wrap:anywhere }
 .brand { min-width:0; flex:1 }
 .brand picture { flex:none }
 #store-name { font-weight:inherit }
-#currency { width:auto; font-size:14px; font-weight:600; border-radius:30px; padding:8px; min-height:38px }
+#currency { width:auto; font-size:14px; font-weight:600; border-radius:30px; padding-block:8px; min-height:38px }
 #shelf article { display:flex; flex-direction:column }
 #shelf .info { flex:auto; display:flex; flex-direction:column; align-items:stretch }
-.info .variants,.info .single { margin:12px 0; min-height:36px; font-size:14px; padding:6px 8px }
+.info .variants,.info .single { margin:12px 0; min-height:36px; font-size:14px; padding-block:6px }
 .info .single { display:flex; align-items:center; padding-inline:0 }
 .info del { display:block; font-size:12px; color:var(--muted); font-weight:400 }
 .info p { margin-bottom:0 }
@@ -173,16 +186,15 @@ h1,#intro,.brand { overflow-wrap:anywhere }
 .detail #shelf article { display:grid }
 #editor h3 { margin:0 }
 #sale-price { display:flex; align-items:center; min-height:44px; font-size:16px }
-.fields select { text-overflow:ellipsis }
 @media(max-width:720px) {
-  #filters select { padding-inline:6px; font-size:13px }
+  #filters select { padding-left:9px; font-size:13px }
   #shelf article { display:grid }
   .info .variants,.info .single { margin:7px 0; min-height:28px }
   .info .variants { min-height:36px }
   .info div { gap:6px }
   .deal { top:6px; left:6px; font-size:12px }
   header .tools { gap:5px }
-  #currency { padding-inline:5px; font-size:13px }
+  #currency { padding-left:10px; font-size:13px }
 }
 @media(max-width:540px) {
   .brand span { display:none }
@@ -190,11 +202,20 @@ h1,#intro,.brand { overflow-wrap:anywhere }
   .brand img { width:30px; height:30px }
   .info button { padding-inline:8px }
 }
-@media(max-width:390px) {
+@media(max-width:460px) {
   #filters { grid-template-columns:1fr 1fr }
   #category { grid-column:1/-1 }
+}
+@media(max-width:390px) {
   #theme { width:34px }
   #store-name { font-size:14px }
   .info button { font-size:13px }
   .info .variants { font-size:13px }
+}
+@media(max-width:350px) {
+  .brand { gap:3px }
+  .brand img { width:26px; height:26px }
+  #store-name { font-size:13px }
+  #account { padding-inline:8px }
+  .tin { transform:scale(.66) }
 }
