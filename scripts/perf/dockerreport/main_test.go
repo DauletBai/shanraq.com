@@ -19,7 +19,7 @@ func checkMatrix(t *testing.T, s suite) {
 		for _, route := range routes {
 			for _, n := range s.connections {
 				for i, rate := range []int{400, 100, 250, 150} {
-					fmt.Fprintf(&b, "%d,%s,%s,%s,%s,%d,1,2,3,190,45,350,0\n", i+1, name, route, n, s.requests, rate)
+					fmt.Fprintf(&b, "%d,%s,%s,%s,%s,%d,1,2,3,%.2f,45,350,4,8.5,0\n", i+1, name, route, n, s.requests, rate, float64(rate)*8.5/10000)
 				}
 			}
 		}
@@ -41,7 +41,7 @@ func checkMatrix(t *testing.T, s suite) {
 		t.Fatalf("unexpected scenario count, got %d", len(data))
 	}
 	row := summarize(servers[0], data[scenario{"json", "8", servers[0]}])
-	if row.min != 100 || row.max != 400 || row.median[0] != 200 {
+	if row.min != 100 || row.max != 400 || row.median[0] != 200 || row.median[7] != 4 || row.median[8] != 8.5 {
 		t.Fatal(row)
 	}
 	_, body, _ := strings.Cut(csv, "\n")
@@ -50,9 +50,12 @@ func checkMatrix(t *testing.T, s suite) {
 		"partial":        header + "\n" + rest,
 		"duplicate":      csv + first + "\n",
 		"missing server": strings.Replace(csv, servers[0], "unknown", 1),
-		"error":          strings.Replace(csv, ",350,0", ",350,1", 1),
+		"error":          strings.Replace(csv, ",8.5,0", ",8.5,1", 1),
 		"requests":       strings.Replace(csv, ","+s.requests+",", ",100,", 1),
 		"nan":            strings.Replace(csv, ",400,", ",NaN,", 1),
+		"tail":           strings.Replace(csv, ",350,4,", ",350,2,", 1),
+		"cpu":            strings.Replace(csv, ",8.5,0", ",0,0", 1),
+		"cpu units":      strings.Replace(csv, ",8.5,0", ",8500,0", 1),
 		"percentiles":    strings.Replace(csv, ",1,2,3,", ",1,3,2,", 1),
 	} {
 		if _, err := s.read(strings.NewReader(txt)); err == nil {

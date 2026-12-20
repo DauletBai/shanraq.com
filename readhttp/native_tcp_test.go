@@ -139,6 +139,7 @@ func benchmarkNativeTCP(b *testing.B, workers, depth int, batch bool) {
 		b.Fatal("request transferred to net/http")
 	}
 	slices.Sort(samples)
+	b.ReportMetric(float64(samples[(999*b.N-1)/1000])/1e3, "p99.9-us")
 	b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "req/s")
 	for _, p := range []int{50, 95, 99} {
 		b.ReportMetric(float64(samples[(p*b.N-1)/100])/1e3, fmt.Sprintf("p%d-us", p))

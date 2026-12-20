@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-const header = "round,server,route,connections,requests,req_s,p50_us,p95_us,p99_us,server_cpu_pct,rss_mib,client_cpu_pct,errors"
+const header = "round,server,route,connections,requests,req_s,p50_us,p95_us,p99_us,server_cpu_pct,rss_mib,client_cpu_pct,p999_us,server_cpu_us_per_request,errors"
 
 var servers = []string{
 	"Echo-v5.5.0", "Gin-v1.12.0", "Fiber-v3.7.0", "Chi-v5.5.0", "Goravel-Gin-v1.18.1",
@@ -33,7 +33,7 @@ var standard = suite{[]string{"8", "128"}, "131072"}
 var latency = suite{[]string{"1", "2", "4", "8", "16", "32", "64", "128", "256", "512"}, "32768"}
 
 type scenario struct{ route, workers, server string }
-type values [7]float64
+type values [9]float64
 type series [4]values
 
 func (s suite) read(in io.Reader) (map[scenario]series, error) {
@@ -55,7 +55,7 @@ func (s suite) read(in io.Reader) (map[scenario]series, error) {
 		round, err := strconv.Atoi(row[0])
 		if err != nil || round < 1 || round > 4 ||
 			!slices.Contains(servers, key.server) || !slices.Contains(routes, key.route) ||
-			!slices.Contains(s.connections, key.workers) || row[4] != s.requests || row[12] != "0" {
+			!slices.Contains(s.connections, key.workers) || row[4] != s.requests || row[14] != "0" {
 			return nil, fmt.Errorf("unexpected scenario, sample size or errors in row %d", i)
 		}
 		rounds := data[key]
@@ -70,8 +70,15 @@ func (s suite) read(in io.Reader) (map[scenario]series, error) {
 			}
 			v[j] = x
 		}
-		if v[1] > v[2] || v[2] > v[3] {
+		if v[1] > v[2] || v[2] > v[3] || v[3] > v[7] {
 			return nil, fmt.Errorf("invalid percentiles in row %d", i)
+		}
+		// The two CPU columns use the same process-time delta. Allow
+		// half a unit of rounding in each of the three CSV fields.
+		rate, pct, cost := v[0], v[4], v[8]
+		tolerance := 0.005 + (0.005*cost+0.0005*rate+0.005*0.0005)/10000
+		if math.Abs(rate*cost/10000-pct) > tolerance {
+			return nil, fmt.Errorf("inconsistent CPU time in row %d", i)
 		}
 		data[key] = rounds
 	}
@@ -128,11 +135,11 @@ func main() {
 			}
 			slices.SortStableFunc(rows, func(a, b summary) int { return cmp.Compare(b.median[0], a.median[0]) })
 			fmt.Printf("\n### %s · %s connections\n\n", route, workers)
-			fmt.Println("| Server | req/s | min–max req/s | p50 µs | p95 µs | p99 µs | CPU % | RSS MiB | Client CPU % |")
-			fmt.Println("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+			fmt.Println("| Server | req/s | min–max req/s | p50 µs | p95 µs | p99 µs | p99.9 µs | CPU µs/req | CPU % | RSS MiB | Client CPU % |")
+			fmt.Println("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
 			for _, r := range rows {
 				v := r.median
-				fmt.Printf("| %s | %.0f | %.0f–%.0f | %.1f | %.1f | %.1f | %.1f | %.1f | %.1f |\n", r.server, v[0], r.min, r.max, v[1], v[2], v[3], v[4], v[5], v[6])
+				fmt.Printf("| %s | %.0f | %.0f–%.0f | %.1f | %.1f | %.1f | %.1f | %.2f | %.1f | %.1f | %.1f |\n", r.server, v[0], r.min, r.max, v[1], v[2], v[3], v[7], v[8], v[4], v[5], v[6])
 			}
 		}
 	}

@@ -36,10 +36,15 @@ These numbers include routing, encoding, monitoring and I/O.
   Rotate scenario order so each visits all four positions. The report
   requires all 160 measurements and uses the middle two values for each
   median. Latency columns show medians of per-round nearest-rank client
-  percentiles, including validation time.
+  percentiles, including validation time. p99.9 is the observation at
+  rank `ceil(0.999 × requests)` in the sorted sample. Short runs have few
+  observations in this tail, so inspect individual rounds as well.
 * CPU is process user plus system time over elapsed wall time, with
-  100% per core. Server CPU uses two out-of-band snapshots bracketing
-  the interval. RSS is resident process memory sampled after timing,
+  100% per core. CPU µs/req divides each round's server CPU time by
+  completed requests before computing medians. Server CPU uses two
+  out-of-band snapshots bracketing the interval. The report checks that
+  CPU percent agrees with req/s × CPU µs/req divided by 10,000 within
+  CSV rounding. RSS is resident process memory sampled after timing,
   including common dependencies. It is neither peak memory nor allocations
   per request. Inspect client CPU too. Near 400% the driver can limit
   measured throughput.
@@ -68,6 +73,20 @@ Revision, compiler, executable checksum, adapter progress and macOS power
 source go to stderr. A dirty revision includes local edits. Keep Docker
 Desktop results separate from runs on independent hosts and from the
 smaller two-transport check below.
+
+### Profile the readhttp server in Docker
+
+Run `make perf-docker-profile` for eight connections or
+`make perf-docker-profile BENCH_CONNECTIONS=128` for the high-concurrency
+control. Both use the same monitored server, client validation and container
+limits as the comparison. The server records its CPU profile during preflight
+and four passes (single item, list, list, single item), each with 8,192
+warmup requests and 262,144 timed requests. The profile travels over a
+dedicated connection on the existing internal control port. No HTTP profiling
+route is installed. The command discards instrumented rates, prints the top
+functions and saves a unique profile in `bin/perf`. Inspect cumulative costs
+with `go tool pprof -top -cum <profile>`. Parent and child costs overlap.
+Always measure performance in separate runs with profiling disabled.
 
 ## Two-container HTTP check
 
@@ -110,7 +129,7 @@ four single-use contexts initially, another 28 if needed, then groups of
 `NativeTCP` doubles persistent loopback connections from 1 to 512 with one
 outstanding request each. Each client warms up once before timing and
 checks the status, request ID, length and alternating JSON body. A transfer
-to the standard server fails this benchmark. Throughput and p50, p95 and p99 include
+to the standard server fails this benchmark. Throughput and p50, p95, p99 and p99.9 include
 client work. The client and server share the same CPU budget. For a paired
 comparison, alternate which binary runs first, report the median of all
 runs at each concurrency, and keep the in-memory results separate.

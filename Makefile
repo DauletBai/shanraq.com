@@ -186,9 +186,16 @@ perf-fiber:
 perf-native-check:
 	bash scripts/perf/frameworks.sh --native-check
 
-.PHONY: perf-docker-check perf-docker perf-docker-latency
+.PHONY: perf-docker-check perf-docker perf-docker-latency perf-docker-profile
 perf-docker-check:
 	@bash scripts/perf/frameworks.sh --docker --check
+
+perf-docker-profile:
+	@set -e; mkdir -p bin/perf; profile=$$(mktemp bin/perf/readhttp.cpu.XXXXXXXX); \
+		trap 'rm -f "$$profile"' EXIT; \
+		bash scripts/perf/frameworks.sh --docker --profile > "$$profile"; \
+		go tool pprof -top -nodecount=20 "$$profile"; \
+		trap - EXIT; echo "CPU profile saved to $$profile"
 
 perf-docker-latency: docker_args = --latency
 perf-docker perf-docker-latency:

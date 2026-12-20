@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"runtime/pprof"
 	"slices"
 	"strconv"
 	"sync"
@@ -77,8 +79,29 @@ func serveDocker(name string) {
 	must(err)
 	control, err := net.Listen("tcp4", "0.0.0.0:8081")
 	must(err)
+	if os.Getenv("BENCH_DOCKER_SUITE") == "profile" {
+		// Reserve the first control connection for the profile. This keeps
+		// the HTTP router and all subsequent monitor snapshots unchanged.
+		c, err := control.Accept()
+		must(err)
+		go serveProfile(c)
+	}
 	go stats(control, m)
 	must(t.server.Serve(ln))
+}
+
+func serveProfile(c net.Conn) {
+	defer c.Close()
+	must(c.SetDeadline(time.Now().Add(time.Minute)))
+	var data bytes.Buffer
+	must(pprof.StartCPUProfile(&data))
+	_, err := c.Write([]byte{1})
+	must(err)
+	var stop [1]byte
+	_, err = io.ReadFull(c, stop[:])
+	pprof.StopCPUProfile()
+	must(err)
+	must(json.NewEncoder(c).Encode(data.Bytes()))
 }
 
 func dial(port string) net.Conn {
@@ -147,7 +170,7 @@ func preflight(tests []workload, probe workload) {
 	validate(before, readStats(), uint64(n-3), 3, uint64(size))
 }
 
-func measure(name string, round int, test workload, workers, count int) {
+func measure(out io.Writer, name string, round int, test workload, workers, count int) {
 	const warm = 8192
 	var ready, done, clients sync.WaitGroup
 	ready.Add(workers)
@@ -191,9 +214,11 @@ func measure(name string, round int, test workload, workers, count int) {
 	close(finished)
 	clients.Wait() // Close every socket before warming the next scenario.
 	validate(before, after, uint64(count), 0, uint64(count*len(test.want)))
-	s := summarize(times, elapsed)
-	fmt.Printf("%d,%s,%s,%d,%d,%.2f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,0\n", round+1, name, test.name, workers, count, s.RPS, s.P50, s.P95, s.P99,
-		100*float64(after.CPU-before.CPU)/float64(elapsed), float64(after.RSS)/(1<<20), 100*float64(client)/float64(elapsed))
+	s := summarize(times, elapsed) // Sorts times in place.
+	p999 := float64(times[(999*len(times)-1)/1000]) / float64(time.Microsecond)
+	cpuPerRequest := float64(after.CPU-before.CPU) / float64(count) / 1e3
+	fmt.Fprintf(out, "%d,%s,%s,%d,%d,%.2f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,0\n", round+1, name, test.name, workers, count, s.RPS, s.P50, s.P95, s.P99,
+		100*float64(after.CPU-before.CPU)/float64(elapsed), float64(after.RSS)/(1<<20), 100*float64(client)/float64(elapsed), p999, cpuPerRequest)
 }
 
 func main() {
@@ -215,6 +240,29 @@ func main() {
 	must(err)
 	tests, probe, err := benchmarkCases()
 	must(err)
+	if os.Getenv("BENCH_DOCKER_SUITE") == "profile" {
+		workers, err := strconv.Atoi(os.Getenv("BENCH_CONNECTIONS"))
+		if err != nil || (workers != 8 && workers != 128) {
+			log.Fatal("profile requires 8 or 128 connections")
+		}
+		c := dial("8081")
+		defer c.Close()
+		var ready [1]byte
+		_, err = io.ReadFull(c, ready[:])
+		must(err)
+		preflight(tests, probe)
+		// Discard rates from instrumented runs. Only the profile goes to stdout.
+		for _, index := range []int{0, 1, 1, 0} {
+			measure(io.Discard, name, round, tests[index], workers, 262144)
+		}
+		_, err = c.Write([]byte{0})
+		must(err)
+		var data []byte
+		must(json.NewDecoder(io.LimitReader(c, 8<<20)).Decode(&data))
+		_, err = os.Stdout.Write(data)
+		must(err)
+		return
+	}
 	preflight(tests, probe)
 	if round == -1 {
 		return
@@ -236,7 +284,7 @@ func main() {
 				i = len(levels) - 1 - i
 			}
 			for j := range 2 {
-				measure(name, round, tests[j^(round/2)], levels[i], 32768)
+				measure(os.Stdout, name, round, tests[j^(round/2)], levels[i], 32768)
 			}
 		}
 		return
@@ -244,6 +292,6 @@ func main() {
 	// Each scenario visits each position once per adapter.
 	for i := range 4 {
 		x := (i + round) % 4
-		measure(name, round, tests[x/2], []int{8, 128}[x%2], 131072)
+		measure(os.Stdout, name, round, tests[x/2], []int{8, 128}[x%2], 131072)
 	}
 }
