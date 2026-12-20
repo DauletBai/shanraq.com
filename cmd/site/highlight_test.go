@@ -52,7 +52,7 @@ func TestSyntaxHighlighting(t *testing.T) {
 				`<span class="kw">return</span>`, `<span class="fn">Handle</span>`,
 				`<span class="type">Request</span>`, `<span class="value">nil</span>`,
 				`<span class="str">"GET /version"</span>`,
-				`<pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.3`, `<pre><code>shnrq resource`, `<pre><code>shnrq notification report_ready`, `<section id="storage">`, `<section id="cache">`,
+				`<pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.4`, `<pre><code>shnrq resource`, `<pre><code>shnrq notification report_ready`, `<section id="storage">`, `<section id="cache">`,
 				`<section id="ratelimit">`, `href="/docs#ratelimit"`,
 				`<section id="observe">`, `href="/docs#observe"`,
 				`<section id="cluster">`, `href="/docs#cluster"`, `<span class="fn">StartClusterExport</span>`,
@@ -60,7 +60,7 @@ func TestSyntaxHighlighting(t *testing.T) {
 				`<section id="security">`, `href="/docs#security"`,
 				`<section id="production">`, `href="/docs#production"`, `bin/server -check`,
 				`<section id="http-engine">`, `href="/docs#http-engine"`, `readhttp.Server`, `readhttp.NewMixed`,
-				`http.ReadRequest`, `HTTP_NATIVE=0`, `fasthttp.Server`,
+				`http.ReadRequest`, `readhttp.NewPublic`, `HTTP_PUBLIC_NATIVE=1`, `href="/benchmarks#docker"`, `HTTP_NATIVE=0`, `fasthttp.Server`,
 				`<section id="performance">`, `href="/docs#performance"`,
 			} {
 				if !strings.Contains(html.UnescapeString(body), part) {

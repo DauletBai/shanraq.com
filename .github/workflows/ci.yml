@@ -184,9 +184,13 @@ jobs:
           done
           url="https://pkg.go.dev/shanraq.com@$tag"
           echo "[Go documentation]($url)" >> "$GITHUB_STEP_SUMMARY"
+          echo "[readhttp]($url/readhttp)" >> "$GITHUB_STEP_SUMMARY"
           for attempt in {1..15}; do
             if curl -fsSL --max-time 10 "$url" -o package.html &&
-               grep -Fq "Version: $tag" package.html; then
+               grep -Fq "Version: $tag" package.html &&
+               curl -fsSL --max-time 10 "$url/readhttp" -o engine.html &&
+               grep -Fq "Version: $tag" engine.html &&
+               grep -Fq 'id="NewPublic"' engine.html; then
               echo "Documentation available for $tag"
               exit 0
             fi

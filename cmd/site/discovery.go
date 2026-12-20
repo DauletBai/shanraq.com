@@ -24,11 +24,11 @@ var publicPages = map[string]*pageMetadata{
 	"ruststore":      {"/rust/store", "Get the free MIT-licensed Shanraq Rust workspace, review the included financial modules and check availability of commercial extensions."},
 	"rustcli":        {"/rust/cli", "Run Shanraq Rust examples, test automatic failover with mutual TLS and measure consensus latency and grouped recovery locally."},
 	"settlement":     {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
-	"go":             {"/go", "Build APIs and server-rendered apps with Shanraq, a Go framework with typed routes, standard HTTP handlers, PostgreSQL, jobs and request metrics."},
+	"go":             {"/go", "Build APIs and websites in Go. Shanraq serves bounded reads with its readhttp engine and standard net/http handlers on one port."},
 	"docs":           {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
 	"examples":       {"/examples", "Try live Go handlers and compare an HTML tea menu with its JSON API. Step through a recorded Shanraq Rust settlement."},
 	"cli":            {"/cli", "Use shnrq to generate a Go project, run tests, verify readiness, roll out a canary release and recover failed replicas."},
-	"benchmarks":     {"/benchmarks", "Compare eight HTTP servers and a separate transport check on Apple M2. Inspect cold starts, warm throughput, memory per request and separate Linux HTTP/2 results."},
+	"benchmarks":     {"/benchmarks", "Compare ten HTTP configurations in Docker and eight servers on Apple M2. Explore readhttp, net/http, Fiber, fasthttp and Linux HTTP/2 results."},
 	"studio":         {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
 	"desktop":        {"/studio/desktop", "Generate a marketplace, manage a SaaS subscription, rehearse a deployment and prepare a client handover with Shanraq Studio Desktop."},
 	"admin":          {"/studio/admin", "Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery."},
@@ -138,7 +138,8 @@ Shanraq Rust is a financial infrastructure prototype with payment reservations, 
 - [Rust source](https://github.com/DauletBai/shanraq-rust): MIT-licensed financial core, local sandbox and examples for synthetic data.
 - [Go source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
 - [Releases](https://github.com/DauletBai/shanraq.com/releases): Match the CLI and framework versions.
-- [HTTP engine in RC3](https://shanraq.com/docs#http-engine): Shanraq selects readhttp.Server for eligible bounded HTTP/1.1 reads behind a trusted local proxy. Other requests use net/http. Selection depends on configuration and the request, regardless of load. RC2 predates this API.
+- [HTTP engine in RC4](https://shanraq.com/docs#http-engine): Shanraq’s readhttp.Server serves marked HTTP/1.1 reads at any load. RC4 adds experimental support for non-loopback backends behind a trusted proxy. Other requests use net/http.
+- [Docker benchmarks](https://shanraq.com/benchmarks#docker): Compare ten configurations on two JSON routes with 8 and 128 connections.
 - [Monitored HTTP measurements](https://shanraq.com/benchmarks): Compare eight servers with host checks, request IDs and metrics. A separate check runs the same Shanraq app using only net/http.
 - [Benchmark methodology](https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md): Compare the same route, host and workload. Keep cold and warm samples separate.
 `)

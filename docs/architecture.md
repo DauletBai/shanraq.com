@@ -107,14 +107,14 @@ Ordinary handlers, intervening middleware and paths with an explicit
 Shanraq's built-in HTTP/1.1 engine is [`readhttp.Server`](../readhttp/server.go)
 in the `shanraq.com/readhttp` package. [`Run` and `RunWithMonitor`](../run.go)
 choose the transport at startup. Applications can keep their existing
-entry point, handlers and host policy. The mixed path is available in RC3.
+entry point, handlers and host policy. RC3 introduced the mixed path.
 
 1. With the default configuration, a direct `*shanraq.Mux` containing a
    marked read, a numeric loopback listener and a host allowlist enable
    [`readhttp.NewMixed`](../readhttp/native.go). Its `(*Server).Serve`
    accepts connections behind a trusted local HTTP/1.1 proxy. Direct
-   TLS and public listeners use Go's `http.Server` by default. In this
-   checkout [explicit public mode](production.md#non-loopback-native-http)
+   TLS and public listeners use Go's `http.Server` by default. In RC4,
+   [explicit public mode](production.md#non-loopback-native-http)
    permits marked HTTP/1.1 reads on a separate network interface.
 2. On a new connection the engine checks whether the complete first GET
    or HEAD header is buffered. It uses `http.ReadRequest` to parse that

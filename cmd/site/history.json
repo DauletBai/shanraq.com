@@ -5,15 +5,15 @@
   },
   "/benchmarks": {
     "date": "2026-12-20",
-    "sha256": "9d3a0954c1bb6f931a6a1cda284fa67f8a4e0f8fa39183ba0672691e80a8cfa2"
+    "sha256": "892f036e850bca02d17ec20d7be3f93ecd2d226eac11c685fb0e14c865a096f4"
   },
   "/cli": {
     "date": "2026-12-20",
-    "sha256": "9e934f06b5e3b0a2f07d6d06fede3a5a7edb56dd63a16c27ad1971c0119c6431"
+    "sha256": "cfab66f8d82f8d50fd65dbe8e76c48198067d04898ecdfe5816cf8bca9c050cd"
   },
   "/docs": {
     "date": "2026-12-20",
-    "sha256": "04e466177bb15d7b5cfb022a1120d9e1a1d20ab667dcce61c3fa4e784bc6dc2e"
+    "sha256": "95737ae5dae0650a51aaf0a3fbd40a224abe8f61c99fef947daa060ed9afe91d"
   },
   "/examples": {
     "date": "2026-12-20",
@@ -29,7 +29,7 @@
   },
   "/go": {
     "date": "2026-12-20",
-    "sha256": "df05d7b5deafb22b073ef2e50dc8cbb245f3df3eae90032218c325df0748ee42"
+    "sha256": "8ecf6f76499f1d49f8f939092988017a260a0ca3201193d91966e95b0c3b69bb"
   },
   "/rust": {
     "date": "2026-12-20",

@@ -9,8 +9,7 @@ delivery locations and a demo card. No payment or shipment takes place.
 
 See the [README on pkg.go.dev](https://pkg.go.dev/shanraq.com#section-readme) for the versioned installation commands.
 
-Build from the current checkout to get the rewards, inventory, sales and order features below. The RC3
-CLI includes the earlier catalog and checkout. Use Go 1.27.5+, Bash and PostgreSQL tools on PATH (`initdb`,
+Install the RC4 CLI or build it from the matching checkout for all the features below. Use Go 1.27.5+, Bash and PostgreSQL tools on PATH (`initdb`,
 `pg_ctl`, `psql`). Run as a regular user. The first build needs access to
 the pinned pgx dependencies or a populated Go module cache.
 

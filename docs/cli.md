@@ -5,7 +5,7 @@ toolchain inside an existing module. If the CLI reports an older local
 toolchain, put Go 1.27.5 or newer on PATH and run `go version` again.
 Use `command -v shnrq` and `shnrq version -json` to confirm the binary in use.
 
-Install the candidate from any directory with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.3`.
+Install the candidate from any directory with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.4`.
 Put the Go binary directory on PATH. New applications pin the installed version
 in go.mod and record its checksums in go.sum. Keep the local module cache
 available. After moving an app to a new machine, run `go mod download` once
@@ -50,8 +50,8 @@ Run the remaining project commands from the application root.
 
 The [README on pkg.go.dev](https://pkg.go.dev/shanraq.com#section-readme) covers the latest published module.
 
-Use a CLI built from the main branch for itemized receipts, repeat purchases
-and cancellation before processing. RC3 includes the earlier catalog and checkout.
+RC4 includes itemized receipts, repeat purchases, cancellation before
+processing, inventory alerts, sales reports, promotions and loyalty points.
 From an empty workspace, run
 
 ```sh
@@ -131,7 +131,7 @@ Use `go test -race ./...` for an additional concurrency check.
 
 ### Deployment check
 
-Use `shnrq` from RC2 or a matching source checkout. Run it from any directory against a running instance.
+Use the same version of `shnrq` and the framework. Run it from any directory against a running instance.
 
 ```sh
 shnrq ready https://app.example.com

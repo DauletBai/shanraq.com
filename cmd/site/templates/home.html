@@ -2,10 +2,10 @@
 <div class="showcase">
   <section class="hero">
     <div class="intro">
-      <div class="version"><i></i> v0.1.0-rc.3 <span></span> Go 1.27.5</div>
+      <div class="version"><i></i> v0.1.0-rc.4 <span></span> Go 1.27.5</div>
       {{template "brand-pulse"}}
       <h1>A web framework<br>built in <em>pure Go.</em></h1>
-      <p>Build APIs, real-time services and server-rendered apps.<br class="wide"> Shanraq uses only the Go standard library.</p>
+      <p>Build APIs and websites with Go’s standard library.<br class="wide"> Shanraq’s readhttp engine and net/http serve one app.</p>
       <div class="actions">
         <a class="btn primary" href="/docs#start">Get started {{template "arrow"}}</a>
         <a class="btn" href="/examples">{{template "icon-examples"}}View examples</a>
@@ -101,7 +101,7 @@
     </div>
     <div class="terminal">
       <div class="editor-head"><span>{{template "icon-cli"}}Terminal</span>{{template "copy"}}</div>
-      <pre tabindex="0"><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.3
+      <pre tabindex="0"><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.4
 shnrq new shop example.com/shop
 cd shop
 shnrq resource products name:string
@@ -114,8 +114,9 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
 <section class="wrap split operations" aria-labelledby="operations">
   <div>
     <h2 id="operations">Run in production<em>.</em></h2>
-    <p>With <a href="/docs#start">RC3</a>, test a release on a small share of traffic, roll it back if checks fail and replace unhealthy replicas. <a href="/docs#cluster">Cluster reports</a> show which nodes can serve requests and which PostgreSQL pool accepts writes.</p>
-    <p>In RC3, <a href="/docs#http-engine">Shanraq’s HTTP engine</a> uses <code>readhttp.Server</code> for eligible HTTP/1.1 reads behind a local proxy. The same app serves ordinary routes through <code>net/http</code>.</p>
+    <p>With <a href="/docs#start">RC4</a>, test a release on a small share of traffic, roll it back if checks fail and replace unhealthy replicas. <a href="/docs#cluster">Cluster reports</a> show which nodes can serve requests and which PostgreSQL pool accepts writes.</p>
+    <p><a href="/docs#http-engine">Shanraq’s HTTP/1.1 engine</a> serves bounded reads through <code>readhttp.Server</code>. Other requests use Go’s <code>net/http</code>. RC4 adds an experimental option for backends on a separate network interface.</p>
+    <p><a href="/benchmarks#docker">Compare ten Docker configurations</a> on the same two JSON routes, including both Shanraq transports, Fiber and standalone fasthttp.</p>
     <p>{{template "current-ranges"}} <a href="/benchmarks">Compare eight HTTP servers</a>.</p>
     <p>See <a href="/benchmarks#production-transport">memory per request with monitoring enabled</a> and how large transfers affect small responses on shared HTTP/2 connections. <a href="/benchmarks#linux-http2">Explore the Linux results</a>.</p>
     <a class="more" href="/docs#production">Deployment guide {{template "arrow"}}</a>

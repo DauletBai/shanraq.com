@@ -12,7 +12,7 @@ version=dev-${commit:0:12}
 targets=(-host)
 if [[ $# -gt 0 ]]; then
   if [[ $# != 1 || $1 != --candidate || ! ${CANDIDATE:-} =~ ^v[01]\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$ ]]; then
-    echo "Expected make candidate CANDIDATE=v0.1.0-rc.3" >&2
+    echo "Expected make candidate CANDIDATE=v0.1.0-rc.4" >&2
     exit 2
   fi
   version=$CANDIDATE

@@ -10,7 +10,12 @@
   <a href="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml"><img src="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml/badge.svg?branch=main" alt="Shanraq CI on main"></a>
 </p>
 
-Build JSON APIs, live dashboards and server-rendered websites in Go.
+Shanraq Go is a web framework for JSON APIs, real-time services and
+server-rendered websites. Its built-in HTTP/1.1 engine,
+[`readhttp.Server`](https://pkg.go.dev/shanraq.com/readhttp#Server),
+serves bounded GET and HEAD routes alongside Go’s `net/http` on one port.
+[See how a connection moves between engines](https://shanraq.com/docs#http-engine).
+
 Start with a typed handler on your existing `net/http` mux or use `shnrq`
 to generate a service with tests and PostgreSQL migrations. Add sessions,
 background jobs, health checks and request metrics as you need them.
@@ -22,14 +27,14 @@ financial infrastructure prototype and how to preview the settlement walkthrough
 
 **Release candidate · Go 1.27.5** · [MIT License](LICENSE)
 
-[v0.1.0-rc.3](docs/releases/v0.1.0-rc.3.md) is for evaluation with disposable data.
+[v0.1.0-rc.4](docs/releases/v0.1.0-rc.4.md) is for evaluation with disposable data.
 Maintainers can [rehearse the candidate locally](docs/releases.md#rehearse-a-release-candidate).
 
 [Quick start](#quick-start) · [Go API](https://pkg.go.dev/shanraq.com) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md) · [Contributing](CONTRIBUTING.md)
 
 ## Try one route in an existing Go app
 
-Run `go get shanraq.com@v0.1.0-rc.3` in a Go 1.27.5 module. Import
+Run `go get shanraq.com@v0.1.0-rc.4` in a Go 1.27.5 module. Import
 `net/http` and `shanraq.com`, then register a handler on your existing
 `*http.ServeMux`.
 
@@ -61,15 +66,14 @@ Sign in as manager to edit photos, variants, discounts and storefront settings.
 Use Go 1.27.5+, Bash and PostgreSQL tools with the Go binary directory on PATH.
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.3
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.4
 shnrq new tea-house --template ecommerce
 cd tea-house
 bash demo.sh
 ```
 
-For promo codes, loyalty points, inventory alerts, sales reports and order
-history, run `make review-shop` from the main branch.
-The RC3 template predates itemized receipts and customer cancellation.
+RC4 includes promo codes, loyalty points, inventory alerts, sales reports,
+itemized receipts, repeat purchases and cancellation before processing.
 Open [Tea House](http://127.0.0.1:8091/), change quantities and place a demo order.
 The launcher creates a disposable database and removes it when you stop the process.
 See the [Docker option and checkout tests](examples/shop/README.md) or
@@ -89,7 +93,7 @@ export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
 ```
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.3
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.4
 shnrq new shop example.com/shop
 cd shop
 shnrq check
@@ -341,8 +345,7 @@ lookups. For fast, side-effect-free reads behind a trusted local proxy,
 individual routes into bounded HTTP/1.1 dispatch. The callback must bound
 its work and keep encoded responses within 1 MiB.
 
-The unified API is available in [RC3](docs/releases/v0.1.0-rc.3.md).
-RC2 predates `GetBoundedJSON`. The built-in HTTP/1.1 engine is
+The unified API arrived in RC3. The built-in HTTP/1.1 engine is
 [`readhttp.Server`](readhttp/server.go) in `shanraq.com/readhttp`.
 On a numeric loopback listener with an explicit host allowlist and a
 directly mounted mux containing a marked route, `Run` builds it with
@@ -353,7 +356,7 @@ A first eligible `GET /catalog/42` can use the fast path. A cookie, an
 authorization header or a write transfers the connection to Go's
 `net/http` before the handler runs. Later requests stay there until the
 connection closes. Direct TLS always uses Go's server. Non-loopback TCP
-listeners also use it by default. This checkout adds experimental
+listeners also use it by default. [RC4](docs/releases/v0.1.0-rc.4.md) adds experimental
 [`HTTP_PUBLIC_NATIVE=1`](docs/production.md#non-loopback-native-http)
 for marked reads on an allowlisted HTTP/1.1 listener. Leave
 `HTTP_PUBLIC_NATIVE` unset and set `HTTP_NATIVE=0` to force the standard
@@ -368,6 +371,12 @@ for public JSON lookups. Its fast path requires a direct mount without
 middleware. All configurations belong to the same Go module.
 
 ## Test performance
+
+[Compare ten HTTP configurations in Docker](https://shanraq.com/benchmarks#docker),
+including both Shanraq transports, Fiber and standalone fasthttp. These
+single-machine tests use separate client and server containers. See the
+[measurement protocol](docs/performance.md#docker-cross-framework-benchmarks)
+for hardware, CPU limits, latency percentiles and server profiling.
 
 [Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks)
 for eight servers on Apple M2. Run `make perf-native` in a clean

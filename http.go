@@ -1,22 +1,29 @@
-// Package shanraq provides typed JSON handlers, bounded request decoding
-// and HTML rendering for Go HTTP applications.
+// Package shanraq is a Go web framework with typed JSON handlers, HTML
+// rendering and a built-in HTTP/1.1 engine for bounded reads.
 //
 // Register a [JSON] handler on an existing [http.ServeMux]. Use [Decode]
 // for strict JSON input and return a [Problem] for an explicit client error.
 // The shnrq command is optional.
 //
-// [Run] supports one [Mux] for ordinary handlers and [GetBoundedJSON]
-// lookups. Eligible HTTP/1.1 reads can use [shanraq.com/readhttp.Server]
-// on loopback or, with HTTP_PUBLIC_NATIVE=1 and an explicit host list,
-// on a separate backend interface. Other requests use Go's standard server.
+// # One application, two HTTP transports
+//
+// [Run] and [RunWithMonitor] accept a [Mux] with ordinary handlers and
+// [GetBoundedJSON] lookups. Shanraq’s [shanraq.com/readhttp.Server] handles
+// eligible GET and HEAD requests at any load. Use a numeric loopback address
+// and an explicit host allowlist behind a trusted proxy. RC4 also offers
+// experimental HTTP_PUBLIC_NATIVE=1 for a separate backend interface.
+//
+// A request outside the contract transfers the connection to [http.Server]
+// before dispatch. The connection stays there until close. [RunTLS] uses
+// Go’s standard server. See the [HTTP engine guide] for limits and examples.
 //
 // # E-commerce starter
 //
 // Generate a [Tea House] storefront with a PostgreSQL catalog, account roles,
-// editable product variants, image uploads and discounted prices. Display
+// product variants, promotions, loyalty points and sales reports. Display
 // currencies use fixed sample rates. Demo orders are recorded in USD.
 //
-//	go install shanraq.com/cmd/shnrq@v0.1.0-rc.3
+//	go install shanraq.com/cmd/shnrq@v0.1.0-rc.4
 //	shnrq new tea-house --template ecommerce
 //	cd tea-house
 //	bash demo.sh
@@ -24,6 +31,7 @@
 // Use Go 1.27.5+, Bash and PostgreSQL tools. The script prints temporary
 // administrator credentials and removes the demo database when stopped.
 //
+// [HTTP engine guide]: https://shanraq.com/docs#http-engine
 // [Tea House]: https://shanraq.com/examples/shop
 package shanraq
 

@@ -497,7 +497,7 @@ IDs and metrics run on both paths.
 
 ### Non-loopback native HTTP
 
-This checkout adds an experimental option for a container or a separate
+RC4 adds an experimental option for a container or a separate
 backend host. Use a trusted network and terminate TLS at the edge.
 A Host allowlist does not authenticate clients. Restrict ingress to your
 proxy or test driver. A wildcard address listens on every interface.

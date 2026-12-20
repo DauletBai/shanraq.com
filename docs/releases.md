@@ -80,12 +80,12 @@ the first set. In a generated application, `make release` builds the
 ## Rehearse a release candidate
 
 Start from a clean, reviewed commit with notes at
-`docs/releases/<version>.md`. See the [third candidate notes](releases/v0.1.0-rc.3.md).
+`docs/releases/<version>.md`. See the [fourth candidate notes](releases/v0.1.0-rc.4.md).
 Run this on a supported macOS or Linux host with Bash, Git, Go, unzip and
 either shasum or sha256sum. Allow space for six Go build caches.
 
 ```sh
-make candidate CANDIDATE=v0.1.0-rc.3
+make candidate CANDIDATE=v0.1.0-rc.4
 ```
 
 The script creates a temporary clone and tags the selected commit only
@@ -107,7 +107,7 @@ before publication.
 
 Each new version tag runs the Go documentation job after the main checks
 and native builds pass. It downloads the exact module through the public Go
-proxy with checksum verification and waits for the matching version on
+proxy with checksum verification and waits for the matching module and readhttp package on
 [pkg.go.dev](https://pkg.go.dev/shanraq.com). If indexing takes longer, retry
 only that job. Never move or reuse a published tag. Branch changes remain
 in development until the next tag. See [Go module publishing](https://go.dev/doc/modules/publishing).
