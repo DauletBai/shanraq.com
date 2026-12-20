@@ -1,0 +1,690 @@
+{
+  "meta": {
+    "date": "2026-12-20",
+    "host": "Apple M2, Docker Desktop Linux arm64, battery",
+    "go": "1.27.5",
+    "server_cpus": 2,
+    "client_cpus": 4,
+    "rounds": 4,
+    "warmup": 8192,
+    "statistic": "Medians of per-round metrics, rounded. Original round files unavailable.",
+    "source": "3f2271eb48f4a7f2ee3bf8aed04b611ebf58819d",
+    "sha256": "572bb6a5f171d08add77eac531f5435bcb51340e376eddcdf8edab794ea389e6"
+  },
+  "comparison": [
+    {
+      "route": "/items/42",
+      "connections": 8,
+      "requests": 131072,
+      "rows": [
+        {
+          "server": "shanraq readhttp",
+          "rps": 142272,
+          "p50_us": 51.0,
+          "p99_us": 155.3,
+          "cpu_pct": 164.8
+        },
+        {
+          "server": "Fiber v3.7.0",
+          "rps": 114985,
+          "p50_us": 67.8,
+          "p99_us": 153.1,
+          "cpu_pct": 126.1
+        },
+        {
+          "server": "fasthttp v1.78.0",
+          "rps": 114473,
+          "p50_us": 67.9,
+          "p99_us": 155.3,
+          "cpu_pct": 124.6
+        },
+        {
+          "server": "shanraq net/http",
+          "rps": 113087,
+          "p50_us": 64.2,
+          "p99_us": 231.1,
+          "cpu_pct": 164.1
+        },
+        {
+          "server": "net/http",
+          "rps": 111261,
+          "p50_us": 65.1,
+          "p99_us": 237.3,
+          "cpu_pct": 166.2
+        },
+        {
+          "server": "Gin v1.12.0",
+          "rps": 109854,
+          "p50_us": 65.2,
+          "p99_us": 246.3,
+          "cpu_pct": 166.3
+        },
+        {
+          "server": "Echo v5.5.0",
+          "rps": 109523,
+          "p50_us": 65.3,
+          "p99_us": 241.2,
+          "cpu_pct": 165.6
+        },
+        {
+          "server": "Chi v5.5.0",
+          "rps": 107226,
+          "p50_us": 66.3,
+          "p99_us": 250.3,
+          "cpu_pct": 167.4
+        },
+        {
+          "server": "Goravel · Gin v1.18.1",
+          "rps": 101537,
+          "p50_us": 68.3,
+          "p99_us": 275.1,
+          "cpu_pct": 174.1
+        },
+        {
+          "server": "Laravel Go v0.3.0",
+          "rps": 80887,
+          "p50_us": 76.8,
+          "p99_us": 374.7,
+          "cpu_pct": 189.4
+        }
+      ]
+    },
+    {
+      "route": "/items",
+      "connections": 8,
+      "requests": 131072,
+      "rows": [
+        {
+          "server": "shanraq readhttp",
+          "rps": 143671,
+          "p50_us": 50.6,
+          "p99_us": 155.4,
+          "cpu_pct": 166.4
+        },
+        {
+          "server": "Fiber v3.7.0",
+          "rps": 115759,
+          "p50_us": 66.9,
+          "p99_us": 161.1,
+          "cpu_pct": 138.8
+        },
+        {
+          "server": "fasthttp v1.78.0",
+          "rps": 115575,
+          "p50_us": 67.3,
+          "p99_us": 161.6,
+          "cpu_pct": 137.4
+        },
+        {
+          "server": "shanraq net/http",
+          "rps": 112635,
+          "p50_us": 64.4,
+          "p99_us": 232.3,
+          "cpu_pct": 165.6
+        },
+        {
+          "server": "Gin v1.12.0",
+          "rps": 105250,
+          "p50_us": 67.4,
+          "p99_us": 261.2,
+          "cpu_pct": 171.5
+        },
+        {
+          "server": "net/http",
+          "rps": 104904,
+          "p50_us": 67.6,
+          "p99_us": 254.8,
+          "cpu_pct": 170.9
+        },
+        {
+          "server": "Echo v5.5.0",
+          "rps": 104622,
+          "p50_us": 67.8,
+          "p99_us": 259.4,
+          "cpu_pct": 172.1
+        },
+        {
+          "server": "Chi v5.5.0",
+          "rps": 104305,
+          "p50_us": 67.8,
+          "p99_us": 261.2,
+          "cpu_pct": 172.4
+        },
+        {
+          "server": "Goravel · Gin v1.18.1",
+          "rps": 97863,
+          "p50_us": 69.8,
+          "p99_us": 288.8,
+          "cpu_pct": 178.1
+        },
+        {
+          "server": "Laravel Go v0.3.0",
+          "rps": 77579,
+          "p50_us": 78.6,
+          "p99_us": 389.0,
+          "cpu_pct": 191.8
+        }
+      ]
+    },
+    {
+      "route": "/items/42",
+      "connections": 128,
+      "requests": 131072,
+      "rows": [
+        {
+          "server": "shanraq readhttp",
+          "rps": 326361,
+          "p50_us": 308.4,
+          "p99_us": 1785.9,
+          "cpu_pct": 190.1
+        },
+        {
+          "server": "Fiber v3.7.0",
+          "rps": 272785,
+          "p50_us": 371.6,
+          "p99_us": 1982.8,
+          "cpu_pct": 192.5
+        },
+        {
+          "server": "fasthttp v1.78.0",
+          "rps": 266318,
+          "p50_us": 373.5,
+          "p99_us": 1937.9,
+          "cpu_pct": 191.7
+        },
+        {
+          "server": "shanraq net/http",
+          "rps": 156051,
+          "p50_us": 625.9,
+          "p99_us": 2888.7,
+          "cpu_pct": 195.8
+        },
+        {
+          "server": "Echo v5.5.0",
+          "rps": 152334,
+          "p50_us": 655.4,
+          "p99_us": 2941.0,
+          "cpu_pct": 196.1
+        },
+        {
+          "server": "net/http",
+          "rps": 151685,
+          "p50_us": 650.7,
+          "p99_us": 2960.2,
+          "cpu_pct": 195.7
+        },
+        {
+          "server": "Gin v1.12.0",
+          "rps": 151318,
+          "p50_us": 652.8,
+          "p99_us": 2891.4,
+          "cpu_pct": 195.3
+        },
+        {
+          "server": "Chi v5.5.0",
+          "rps": 141928,
+          "p50_us": 681.4,
+          "p99_us": 3068.2,
+          "cpu_pct": 195.8
+        },
+        {
+          "server": "Goravel · Gin v1.18.1",
+          "rps": 128285,
+          "p50_us": 770.6,
+          "p99_us": 3364.1,
+          "cpu_pct": 196.8
+        },
+        {
+          "server": "Laravel Go v0.3.0",
+          "rps": 89150,
+          "p50_us": 976.2,
+          "p99_us": 9165.6,
+          "cpu_pct": 196.7
+        }
+      ]
+    },
+    {
+      "route": "/items",
+      "connections": 128,
+      "requests": 131072,
+      "rows": [
+        {
+          "server": "shanraq readhttp",
+          "rps": 319830,
+          "p50_us": 311.9,
+          "p99_us": 1831.4,
+          "cpu_pct": 190.7
+        },
+        {
+          "server": "Fiber v3.7.0",
+          "rps": 230223,
+          "p50_us": 443.2,
+          "p99_us": 2096.0,
+          "cpu_pct": 194.6
+        },
+        {
+          "server": "fasthttp v1.78.0",
+          "rps": 225706,
+          "p50_us": 444.2,
+          "p99_us": 2148.3,
+          "cpu_pct": 194.3
+        },
+        {
+          "server": "shanraq net/http",
+          "rps": 158943,
+          "p50_us": 630.4,
+          "p99_us": 2801.1,
+          "cpu_pct": 196.3
+        },
+        {
+          "server": "net/http",
+          "rps": 138135,
+          "p50_us": 725.4,
+          "p99_us": 3140.8,
+          "cpu_pct": 197.1
+        },
+        {
+          "server": "Echo v5.5.0",
+          "rps": 136794,
+          "p50_us": 733.5,
+          "p99_us": 3197.1,
+          "cpu_pct": 197.3
+        },
+        {
+          "server": "Gin v1.12.0",
+          "rps": 135311,
+          "p50_us": 732.2,
+          "p99_us": 3187.0,
+          "cpu_pct": 197.1
+        },
+        {
+          "server": "Chi v5.5.0",
+          "rps": 133554,
+          "p50_us": 742.7,
+          "p99_us": 3261.5,
+          "cpu_pct": 196.7
+        },
+        {
+          "server": "Goravel · Gin v1.18.1",
+          "rps": 119691,
+          "p50_us": 841.1,
+          "p99_us": 3519.8,
+          "cpu_pct": 197.4
+        },
+        {
+          "server": "Laravel Go v0.3.0",
+          "rps": 85127,
+          "p50_us": 1074.3,
+          "p99_us": 9068.5,
+          "cpu_pct": 197.0
+        }
+      ]
+    }
+  ],
+  "paired": [
+    {
+      "route": "/items/42",
+      "connections": 1,
+      "requests": 32768,
+      "before": {
+        "rps": 19843,
+        "p50_us": 50.7,
+        "p99_us": 69.4
+      },
+      "after": {
+        "rps": 19831,
+        "p50_us": 50.7,
+        "p99_us": 70.0
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 1,
+      "requests": 32768,
+      "before": {
+        "rps": 19837,
+        "p50_us": 50.8,
+        "p99_us": 69.0
+      },
+      "after": {
+        "rps": 19843,
+        "p50_us": 50.9,
+        "p99_us": 68.8
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 2,
+      "requests": 32768,
+      "before": {
+        "rps": 31771,
+        "p50_us": 63.5,
+        "p99_us": 101.1
+      },
+      "after": {
+        "rps": 31708,
+        "p50_us": 63.4,
+        "p99_us": 103.8
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 2,
+      "requests": 32768,
+      "before": {
+        "rps": 31649,
+        "p50_us": 63.8,
+        "p99_us": 101.0
+      },
+      "after": {
+        "rps": 31402,
+        "p50_us": 64.1,
+        "p99_us": 103.5
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 4,
+      "requests": 32768,
+      "before": {
+        "rps": 56296,
+        "p50_us": 70.4,
+        "p99_us": 117.4
+      },
+      "after": {
+        "rps": 56260,
+        "p50_us": 70.4,
+        "p99_us": 117.6
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 4,
+      "requests": 32768,
+      "before": {
+        "rps": 56426,
+        "p50_us": 70.0,
+        "p99_us": 117.0
+      },
+      "after": {
+        "rps": 56314,
+        "p50_us": 70.0,
+        "p99_us": 118.0
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 8,
+      "requests": 32768,
+      "before": {
+        "rps": 107854,
+        "p50_us": 71.4,
+        "p99_us": 156.3,
+        "cpu_us_per_request": 10.3
+      },
+      "after": {
+        "rps": 141245,
+        "p50_us": 51.1,
+        "p99_us": 161.4,
+        "cpu_us_per_request": 11.68
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 8,
+      "requests": 32768,
+      "before": {
+        "rps": 108138,
+        "p50_us": 70.9,
+        "p99_us": 158.2,
+        "cpu_us_per_request": 10.42
+      },
+      "after": {
+        "rps": 140217,
+        "p50_us": 51.4,
+        "p99_us": 162.3,
+        "cpu_us_per_request": 11.76
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 16,
+      "requests": 32768,
+      "before": {
+        "rps": 227433,
+        "p50_us": 56.8,
+        "p99_us": 241.4
+      },
+      "after": {
+        "rps": 230427,
+        "p50_us": 55.1,
+        "p99_us": 242.9
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 16,
+      "requests": 32768,
+      "before": {
+        "rps": 225491,
+        "p50_us": 56.8,
+        "p99_us": 237.4
+      },
+      "after": {
+        "rps": 225002,
+        "p50_us": 56.7,
+        "p99_us": 245.4
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 32,
+      "requests": 32768,
+      "before": {
+        "rps": 305114,
+        "p50_us": 83.6,
+        "p99_us": 438.4
+      },
+      "after": {
+        "rps": 304582,
+        "p50_us": 83.1,
+        "p99_us": 458.5
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 32,
+      "requests": 32768,
+      "before": {
+        "rps": 299351,
+        "p50_us": 84.9,
+        "p99_us": 447.9
+      },
+      "after": {
+        "rps": 294876,
+        "p50_us": 86.4,
+        "p99_us": 458.3
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 64,
+      "requests": 32768,
+      "before": {
+        "rps": 321714,
+        "p50_us": 155.6,
+        "p99_us": 1071.4
+      },
+      "after": {
+        "rps": 319082,
+        "p50_us": 155.1,
+        "p99_us": 1101.5
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 64,
+      "requests": 32768,
+      "before": {
+        "rps": 311109,
+        "p50_us": 160.9,
+        "p99_us": 1054.3
+      },
+      "after": {
+        "rps": 307950,
+        "p50_us": 163.0,
+        "p99_us": 1055.3
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 128,
+      "requests": 32768,
+      "before": {
+        "rps": 324667,
+        "p50_us": 298.4,
+        "p99_us": 1721.4
+      },
+      "after": {
+        "rps": 322316,
+        "p50_us": 297.3,
+        "p99_us": 1746.6
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 128,
+      "requests": 32768,
+      "before": {
+        "rps": 317958,
+        "p50_us": 312.6,
+        "p99_us": 1752.6
+      },
+      "after": {
+        "rps": 321713,
+        "p50_us": 304.8,
+        "p99_us": 1739.9
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 256,
+      "requests": 32768,
+      "before": {
+        "rps": 327112,
+        "p50_us": 640.1,
+        "p99_us": 2573.6
+      },
+      "after": {
+        "rps": 318966,
+        "p50_us": 635.5,
+        "p99_us": 2818.6
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 256,
+      "requests": 32768,
+      "before": {
+        "rps": 317995,
+        "p50_us": 657.6,
+        "p99_us": 2628.8
+      },
+      "after": {
+        "rps": 316934,
+        "p50_us": 653.6,
+        "p99_us": 2879.3
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 512,
+      "requests": 32768,
+      "before": {
+        "rps": 317506,
+        "p50_us": 1363.5,
+        "p99_us": 4712.2
+      },
+      "after": {
+        "rps": 315815,
+        "p50_us": 1395.0,
+        "p99_us": 4255.6
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 512,
+      "requests": 32768,
+      "before": {
+        "rps": 308861,
+        "p50_us": 1429.1,
+        "p99_us": 4901.5
+      },
+      "after": {
+        "rps": 300728,
+        "p50_us": 1485.1,
+        "p99_us": 4496.8
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 256,
+      "requests": 262144,
+      "before": {
+        "rps": 334362,
+        "p50_us": 645.1,
+        "p99_us": 2606.0
+      },
+      "after": {
+        "rps": 336925,
+        "p50_us": 640.2,
+        "p99_us": 2674.3
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 256,
+      "requests": 262144,
+      "before": {
+        "rps": 324124,
+        "p50_us": 688.8,
+        "p99_us": 2670.5
+      },
+      "after": {
+        "rps": 329738,
+        "p50_us": 672.0,
+        "p99_us": 2754.3
+      }
+    },
+    {
+      "route": "/items/42",
+      "connections": 512,
+      "requests": 262144,
+      "before": {
+        "rps": 323582,
+        "p50_us": 1418.3,
+        "p99_us": 4299.0
+      },
+      "after": {
+        "rps": 320802,
+        "p50_us": 1431.2,
+        "p99_us": 4362.7
+      }
+    },
+    {
+      "route": "/items",
+      "connections": 512,
+      "requests": 262144,
+      "before": {
+        "rps": 312807,
+        "p50_us": 1467.8,
+        "p99_us": 4566.9
+      },
+      "after": {
+        "rps": 309443,
+        "p50_us": 1483.3,
+        "p99_us": 4795.8
+      }
+    }
+  ]
+}

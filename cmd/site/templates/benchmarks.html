@@ -3,6 +3,13 @@
   <div class="bench-intro">
     <div>
       <h1 id="bench-title">HTTP benchmarks<span>.</span></h1>
+      <p class="bench-reports"><a href="#docker">Docker</a> · <a href="#loopback">Loopback &amp; CI</a> · <a href="/rust/benchmarks">Rust →</a></p>
+    </div>
+  </div>
+  {{template "docker-results" dockerSnapshot}}
+  <div class="bench-intro" id="loopback">
+    <div>
+      <h2>Loopback &amp; CI</h2>
       <p><span id="bench-source">8 servers + 1 transport check · 36 rounds per scenario</span> · Two JSON routes</p>
     </div>
     <div class="bench-files">
@@ -15,7 +22,7 @@
     </div>
   </div>
 
-  <p class="bench-reports"><a href="/benchmarks" id="bench-monitored">Monitored</a> · <a href="/benchmarks?sample=basic" id="bench-basic">Basic</a> · <a href="/benchmarks?sample=ci" id="bench-ci">Linux CI</a> · <a href="#html-rc2">RC2 · HTML ↓</a> · <a href="#linux-http2">Linux · HTTP/2 ↓</a> · <a href="/rust/benchmarks">Rust financial benchmarks →</a></p>
+  <p class="bench-reports"><a href="/benchmarks#loopback" id="bench-monitored">Monitored</a> · <a href="/benchmarks?sample=basic" id="bench-basic">Basic</a> · <a href="/benchmarks?sample=ci" id="bench-ci">Linux CI</a> · <a href="#html-rc2">RC2 · HTML ↓</a> · <a href="#linux-http2">Linux · HTTP/2 ↓</a></p>
   <details class="bench-archive"><summary>Earlier measurements · 15–17 December</summary>
     <p class="bench-reports"><a href="/benchmarks?sample=current" id="bench-current">17 Dec · Six runs</a> · <a href="/benchmarks?sample=dec16" id="bench-dec16">16 Dec</a> · 15 Dec · <a href="/benchmarks?sample=peak" id="bench-peak">All six runs</a> · <a href="/benchmarks?sample=latest" id="bench-latest">Runs 3–6</a> · <a href="/benchmarks?sample=m2-first" id="bench-m2-first">Run 1</a> · <a href="/benchmarks?sample=m2" id="bench-m2">Run 2</a></p>
     <p>{{template "archived-ranges"}}</p>

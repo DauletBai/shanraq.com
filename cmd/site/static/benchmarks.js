@@ -171,7 +171,7 @@
       else settings.set('sample', id);
       if (matched(report) && matchedSamples.includes(id) && peaks) settings.set('run', 'peaks');
       else settings.delete('run');
-      document.querySelector('#bench-' + id).href = '/benchmarks?' + settings;
+      document.querySelector('#bench-' + id).href = '/benchmarks?' + settings + '#loopback';
     }
     if (updateURL && report === published) history.replaceState(null, '', '?' + params + location.hash);
   }

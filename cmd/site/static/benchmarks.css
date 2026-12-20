@@ -538,3 +538,25 @@
   .rust-summary table { padding: 6px; font-size: clamp(.74rem, 3.4vw, .88rem) }
   .rust-summary th, .rust-summary td { padding: 10px 2px }
 }
+
+#docker, #loopback { scroll-margin-top: 100px }
+.docker-results { margin: 24px 0 40px }
+.docker-results details { border-top: 1px solid var(--line) }
+.docker-results summary { cursor: pointer; padding: 15px 0; font-weight: 600 }
+.docker-results summary:is(:hover, :focus-visible), .docker-results details[open] summary { color: var(--accent) }
+.docker-results .network-table { margin: 0 0 14px }
+.docker-results .network-table tr > :nth-child(2) { position: static }
+.docker-results .network-table th:first-child { width: auto; min-width: 0 }
+@media (max-width: 600px) {
+  .docker-results .network-table th:first-child { white-space: normal; min-width: 7rem; max-width: 8rem }
+}
+.docker-method { color: var(--accent); text-decoration: underline }
+@media (max-width: 600px) {
+  .docker-grid thead { position: absolute; clip-path: inset(50%) }
+  .docker-grid tbody, .docker-grid { display: block }
+  .docker-grid tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); padding: 12px 0 }
+  .docker-results .docker-grid tr > :is(th, td) { border: 0; padding: 2px 0; text-align: left; position: static }
+  .docker-results .docker-grid tr th:first-child { max-width: none; grid-column: span 2 }
+  .docker-results .docker-grid tr td:nth-child(2) { text-align: right }
+  .docker-grid td[data-label]::before { content: attr(data-label); display: block; font-size: .78rem; color: var(--ink-soft) }
+}

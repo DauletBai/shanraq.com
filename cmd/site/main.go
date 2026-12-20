@@ -122,6 +122,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	}
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{
+		"dockerSnapshot":  dockerSnapshot,
 		"branchMenus":     func() []branchMenu { return branchMenus },
 		"metadata":        func(section string) *pageMetadata { return publicPages[section] },
 		"settlement":      settlementSteps,
