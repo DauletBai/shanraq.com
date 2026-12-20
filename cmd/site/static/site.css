@@ -896,6 +896,18 @@ article p {
   object-fit: contain
 }
 
+.community-grid .org-mark {
+  gap: 6px;
+  color: #242326;
+  font-size: clamp(1rem, 2.4vw, 1.45rem);
+  font-weight: 640;
+  letter-spacing: -.04em
+}
+
+.community-grid .org-mark img {
+  width: min(21%, 36px)
+}
+
 .community-grid .gov-mark {
   max-height: 32px
 }

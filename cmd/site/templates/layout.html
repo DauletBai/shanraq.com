@@ -26,7 +26,7 @@
   <link rel="icon" href="/assets/brand/shanraq.svg">
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/theme.css">
-  <link rel="stylesheet" href="/static/site.css?v=community-5">
+  <link rel="stylesheet" href="/static/site.css?v=community-6">
   {{if eq .Section "home" "rust" "ruststudio" "ruststore" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css?v=finance-12">{{end}}
   {{if eq .Section "settlement"}}<script defer src="/static/settlement.js?v=rtgs-1"></script>{{end}}
   {{if eq .Section "benchmarks" "rustbenchmarks"}}<link rel="stylesheet" href="/static/benchmarks.css?v=rank-v5">{{end}}
@@ -110,7 +110,7 @@
   {{else}}{{template "cli" .}}{{end}}
 </main>
 <section class="community" aria-labelledby="community-title">
-  <h2 id="community-title">Community, tools &amp; sponsorship</h2>
+  <h2 id="community-title">Community &amp; sponsorship</h2>
   <div class="community-grid">
     <a href="https://astanahub.com/en/">
       <span><img src="/static/community/astana-hub.png" width="567" height="383" loading="lazy" alt="Astana Hub"></span>
@@ -120,9 +120,9 @@
       <span><img class="gov-mark" src="/static/community/gov-kz.svg" width="270" height="87" loading="lazy" alt="GOV.KZ"></span>
       Kazakhstan’s AI ministry
     </a>
-    <a href="https://openai.com/codex/">
-      <span><img src="/static/community/openai.svg" width="1212" height="542" loading="lazy" alt="OpenAI"></span>
-      Built with help from Codex
+    <a href="https://shanraq.org/">
+      <span class="org-mark"><img src="/static/community/shanraq-org.svg" width="36" height="36" loading="lazy" alt="">Shanraq.org</span>
+      Information support
     </a>
     <a class="sponsor" href="https://github.com/DauletBai/shanraq.com/issues/new?title=Shanraq%20sponsorship">
       <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Become a sponsor</span>

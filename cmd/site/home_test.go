@@ -150,7 +150,17 @@ func TestHomeNavigation(t *testing.T) {
 			if !strings.Contains(community, "Become a sponsor") || strings.Count(community, `loading="lazy"`) != 3 {
 				t.Error("expected a sponsorship invitation and three lazy logos above the menu")
 			}
-			for _, file := range []string{"astana-hub.png", "gov-kz.svg", "openai.svg"} {
+			for _, path := range []string{"/", "/go", "/rust", "/docs"} {
+				_, section, _ := strings.Cut(get(path), `<section class="community"`)
+				section, _, _ = strings.Cut(section, "</section>")
+				_, banner, found := strings.Cut(section, `<a href="https://shanraq.org/">`)
+				banner, _, _ = strings.Cut(banner, "</a>")
+				if !found || !strings.Contains(banner, "Shanraq.org") || !strings.Contains(banner, "Information support") ||
+					!strings.Contains(banner, "shanraq-org.svg") || strings.Contains(section, "openai.com") {
+					t.Errorf("unexpected information support link on %s", path)
+				}
+			}
+			for _, file := range []string{"astana-hub.png", "gov-kz.svg", "shanraq-org.svg"} {
 				path := "/static/community/" + file
 				if !strings.Contains(community, `src="`+path+`"`) || get(path) == "" {
 					t.Errorf("missing footer asset %s", path)
