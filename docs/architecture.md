@@ -113,7 +113,9 @@ entry point, handlers and host policy. The mixed path is available in RC3.
    marked read, a numeric loopback listener and a host allowlist enable
    [`readhttp.NewMixed`](../readhttp/native.go). Its `(*Server).Serve`
    accepts connections behind a trusted local HTTP/1.1 proxy. Direct
-   TLS and public listeners use Go's `http.Server`.
+   TLS and public listeners use Go's `http.Server` by default. In this
+   checkout [explicit public mode](production.md#non-loopback-native-http)
+   permits marked HTTP/1.1 reads on a separate network interface.
 2. On a new connection the engine checks whether the complete first GET
    or HEAD header is buffered. It uses `http.ReadRequest` to parse that
    header and learns the exact wire layout of allowed fields. Subsequent

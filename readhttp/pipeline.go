@@ -26,6 +26,14 @@ func (p *requestStream) dispatch(w *response, route *publicRoute, value string, 
 	return err == nil
 }
 
+func (p *requestStream) serveRequest(h http.Handler, w *response, r *http.Request, m requestMatch, size int) {
+	r.RemoteAddr = p.remote
+	w.head = r.Method == http.MethodHead
+	if p.scopes.serve(h, w, r) && size != 0 && m.pathEnd >= 0 {
+		p.headers.release(r)
+	}
+}
+
 // Flush before any blocking read, fallback or return, including a panic
 // in a subsequent callback. The outer loop keeps the connection busy.
 func (p *requestStream) sendBatch(s *Server, c net.Conn, w *response) (keep bool) {
@@ -43,8 +51,28 @@ func (p *requestStream) sendBatch(s *Server, c net.Conn, w *response) (keep bool
 		if n == 0 {
 			break
 		}
-		route, value := p.public.match(m)
-		if route == nil || s.stopping.Load() {
+		var r *http.Request
+		var route *publicRoute
+		var value string
+		if s.native != nil {
+			// scan matched a complete, previously admitted block. lookup
+			// still checks route precedence and eligibility. A miss leaves
+			// all unread bytes for handoff after flushing earlier replies.
+			var err error
+			r, _, err = s.native.lookup(p, m, n)
+			if err != nil {
+				return false
+			}
+			if r == nil {
+				break
+			}
+		} else {
+			route, value = p.public.match(m)
+			if route == nil {
+				break
+			}
+		}
+		if s.stopping.Load() {
 			break
 		}
 		if p.out == nil {
@@ -57,7 +85,9 @@ func (p *requestStream) sendBatch(s *Server, c net.Conn, w *response) (keep bool
 		if s.stopping.Load() {
 			return false
 		}
-		if !p.dispatch(w, route, value, m, n) {
+		if r != nil {
+			p.serveRequest(s.Handler, w, r, m, n)
+		} else if !p.dispatch(w, route, value, m, n) {
 			return false
 		}
 	}

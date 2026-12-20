@@ -77,50 +77,59 @@ type requestMatch struct {
 	pathEnd int // -1 delegates path decoding to net/url
 }
 
+// Only slash and RFC 3986 unreserved bytes can bypass net/url decoding.
+var simplePathByte = func() [256]bool {
+	var table [256]bool
+	for _, c := range []byte("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-._~") {
+		table[c] = true
+	}
+	return table
+}()
+
 // scan checks one buffered GET or HEAD without consuming input or allocating.
-// A changed or partial header block always goes through http.ReadRequest.
+// A changed or partial header block always goes through the ordinary parser.
 func (h *headerBlock) scan(buf []byte) (requestMatch, int) {
-	line, tail, ok := bytes.Cut(buf, []byte("\r\n"))
-	if !ok || h.wire == "" || len(tail) < len(h.wire) || string(tail[:len(h.wire)]) != h.wire {
-		return requestMatch{}, 0
-	}
-	method, target, ok := bytes.Cut(line, []byte(" "))
-	if !ok {
-		return requestMatch{}, 0
-	}
+	const version = " HTTP/1.1\r\n"
 	var m requestMatch
-	switch string(method) {
-	case http.MethodGet:
+	switch {
+	case bytes.HasPrefix(buf, []byte("GET /")):
 		m.method = http.MethodGet
-	case http.MethodHead:
+	case bytes.HasPrefix(buf, []byte("HEAD /")):
 		m.method = http.MethodHead
 	default:
 		return requestMatch{}, 0
 	}
-	target, ok = bytes.CutSuffix(target, []byte(" HTTP/1.1"))
-	if !ok || len(target) == 0 || target[0] != '/' {
+	start := len(m.method) + 1
+	end := bytes.IndexByte(buf[start:], ' ')
+	if end < 0 || h.wire == "" {
 		return requestMatch{}, 0
 	}
-	m.target, m.pathEnd = target, len(target)
-	// Only slash and RFC 3986 unreserved path bytes are already in
-	// canonical form. Query bytes stay opaque, including further '?'.
-	for i, c := range target {
+	end += start
+	tail := end + len(version)
+	size := tail + len(h.wire)
+	if size > len(buf) || string(buf[end:tail]) != version || string(buf[tail:size]) != h.wire {
+		return requestMatch{}, 0
+	}
+	m.target = buf[start:end]
+	m.pathEnd = len(m.target)
+	for i, c := range m.target {
+		if simplePathByte[c] {
+			continue
+		}
 		if c <= ' ' || c == 0x7f {
 			return requestMatch{}, 0
 		}
-		if m.pathEnd != len(target) {
-			continue
-		}
-		switch {
-		case c == '?':
-			m.pathEnd = i
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9',
-			c == '/', c == '-', c == '.', c == '_', c == '~':
-		default:
-			m.pathEnd = -1
+		// Query bytes stay opaque, including further '?'. Still check
+		// for controls throughout the target, even on the decoding path.
+		if m.pathEnd == len(m.target) {
+			if c == '?' {
+				m.pathEnd = i
+			} else {
+				m.pathEnd = -1
+			}
 		}
 	}
-	return m, len(line) + 2 + len(h.wire)
+	return m, size
 }
 
 var errUnsupported = errors.New("readhttp: unsupported request")

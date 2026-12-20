@@ -1,0 +1,38 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"testing"
+
+	"shanraq.com/readhttp"
+)
+
+// Rotate all adapters through each position, including a separate opt-in
+// Shanraq variant. Keep the unmodified production default as a control.
+func BenchmarkMatchedPipeline(b *testing.B) {
+	offset, err := strconv.Atoi(os.Getenv("PIPELINE_ROUND"))
+	if err != nil || offset < 0 {
+		b.Fatal("set PIPELINE_ROUND to a nonnegative integer")
+	}
+	const clients = 128
+	const batch = "Shanraq-batch"
+	names := append([]string{batch}, serverNames...)
+	for _, depth := range []int{1, 16} {
+		for i := range names {
+			name := names[(i+offset)%len(names)]
+			b.Run(fmt.Sprintf("depth=%d/%s", depth, name), func(b *testing.B) {
+				key := name
+				if key == batch {
+					key = "Shanraq"
+				}
+				server := benchmarkServer(key)
+				if name == batch {
+					server.server.(*readhttp.Server).NativeBatchWrites = true
+				}
+				runPipeline(b, clients, depth, server)
+			})
+		}
+	}
+}

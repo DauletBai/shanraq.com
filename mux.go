@@ -55,10 +55,10 @@ func GetJSON[T any](m Registrar, path string, fn func(context.Context, string) (
 }
 
 // GetBoundedJSON registers a side-effect-free GetJSON route that can also
-// run behind a trusted local HTTP/1.1 proxy. Bound downstream work and
-// encoded responses (1 MiB maximum). On the local fast path a peer
-// disconnect does not cancel a running callback. Public listeners, TLS,
-// middleware and requests with credentials retain standard HTTP dispatch.
+// use readhttp on loopback or an explicitly enabled PublicNativeHTTP
+// listener. Bound downstream work and encoded responses (1 MiB maximum).
+// A disconnect does not cancel a running native callback. TLS, wrapped
+// routers and requests with credentials retain standard HTTP dispatch.
 func GetBoundedJSON[T any](m Registrar, path string, fn func(context.Context, string) (T, error)) {
 	route := respond.NewLookup(path, fn, WriteError)
 	route.Bounded = true

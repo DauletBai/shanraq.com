@@ -17,13 +17,16 @@ type HTTP struct {
 	Addr         string
 	AllowedHosts []string
 	AccessLog    bool
-	// NativeHTTP opts every GetJSON route into bounded loopback reads.
-	// Leave both switches unset for automatic per-route selection.
+	// Leave transport switches unset for automatic per-route selection.
 	// StandardHTTP disables even explicitly marked bounded reads.
-	StandardHTTP    bool
-	NativeHTTP      bool
-	DrainDelay      time.Duration
-	ShutdownTimeout time.Duration
+	StandardHTTP bool
+	// NativeHTTP opts every GetJSON route into bounded loopback reads.
+	NativeHTTP bool
+	// PublicNativeHTTP enables marked HTTP/1.1 reads on an explicit IP,
+	// including a non-loopback interface. It requires a host allowlist.
+	PublicNativeHTTP bool
+	DrainDelay       time.Duration
+	ShutdownTimeout  time.Duration
 }
 
 // LoadHTTP reads the process environment once. Errors name the setting
@@ -75,6 +78,15 @@ func loadHTTP(lookup func(string) (string, bool)) (HTTP, error) {
 		}
 		cfg.StandardHTTP = !cfg.NativeHTTP
 	}
+	cfg.PublicNativeHTTP, err = strconv.ParseBool(get("HTTP_PUBLIC_NATIVE", "0"))
+	if err != nil {
+		return HTTP{}, errors.New("HTTP_PUBLIC_NATIVE: expected a boolean")
+	}
+	if cfg.PublicNativeHTTP {
+		if err := cfg.ValidatePublicNativeHTTP(); err != nil {
+			return HTTP{}, err
+		}
+	}
 	if cfg.NativeHTTP {
 		if err := cfg.ValidateNativeHTTP(); err != nil {
 			return HTTP{}, err
@@ -96,6 +108,27 @@ func (cfg HTTP) ValidateNativeHTTP() error {
 	addr, err := netip.ParseAddrPort(cfg.Addr)
 	if err != nil || !addr.Addr().IsLoopback() || addr.Addr().Zone() != "" {
 		return errors.New("HTTP_NATIVE: HTTP_ADDR must be a numeric loopback address and port")
+	}
+	return nil
+}
+
+// ValidatePublicNativeHTTP checks the explicit listener and host policy
+// even for applications that construct HTTP directly.
+func (cfg HTTP) ValidatePublicNativeHTTP() error {
+	if cfg.StandardHTTP || cfg.NativeHTTP {
+		return errors.New("HTTP_PUBLIC_NATIVE: leave HTTP_NATIVE unset")
+	}
+	addr, err := netip.ParseAddrPort(cfg.Addr)
+	if err != nil || addr.Addr().Zone() != "" {
+		return errors.New("HTTP_PUBLIC_NATIVE: HTTP_ADDR must be a numeric IP and port")
+	}
+	if len(cfg.AllowedHosts) == 0 {
+		return errors.New("HTTP_PUBLIC_NATIVE: HTTP_ALLOWED_HOSTS is required")
+	}
+	for _, host := range cfg.AllowedHosts {
+		if !ValidAuthority(host) {
+			return errors.New("HTTP_PUBLIC_NATIVE: invalid HTTP_ALLOWED_HOSTS")
+		}
 	}
 	return nil
 }

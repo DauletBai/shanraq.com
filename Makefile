@@ -186,6 +186,16 @@ perf-fiber:
 perf-native-check:
 	bash scripts/perf/frameworks.sh --native-check
 
+.PHONY: perf-docker-check perf-docker perf-docker-latency
+perf-docker-check:
+	@bash scripts/perf/frameworks.sh --docker --check
+
+perf-docker-latency: docker_args = --latency
+perf-docker perf-docker-latency:
+	@set -e; results=$$(mktemp); trap 'rm -f "$$results"' EXIT; \
+		bash scripts/perf/frameworks.sh --docker $(docker_args) > "$$results"; \
+		go run ./scripts/perf/dockerreport $(docker_args) < "$$results"
+
 perf-native: perf-power
 	mkdir -p bin/perf
 	bash scripts/perf/frameworks.sh --native

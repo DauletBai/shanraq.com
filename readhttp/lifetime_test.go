@@ -49,6 +49,32 @@ func TestRetainedScopesAcrossBatches(t *testing.T) {
 	}
 }
 
+func TestNativeScopeGrowth(t *testing.T) {
+	var kept []context.Context
+	var ids []string
+	type item struct {
+		ID string `json:"id"`
+	}
+	route := respond.NewLookup("/items/{id}", func(ctx context.Context, id string) (item, error) {
+		kept = append(kept, ctx)
+		ids = append(ids, observe.RequestID(ctx))
+		return item{id}, nil
+	}, nil)
+	h, mux := monitorRoute(route)
+	s := NewNative(&http.Server{Handler: h}, mux)
+	s.native.Close()
+	const count = 2*scopeSlots + 1
+	replayServer(t, s, count)
+	if len(kept) != count {
+		t.Fatal("missing callbacks")
+	}
+	for i, ctx := range kept {
+		if ctx.Err() != context.Canceled || ids[i] == "" || observe.RequestID(ctx) != ids[i] {
+			t.Fatalf("retained context %d changed", i)
+		}
+	}
+}
+
 func TestRetainedRequestsAcrossBatches(t *testing.T) {
 	const count = 2 * scopeSlots
 	var kept []*http.Request

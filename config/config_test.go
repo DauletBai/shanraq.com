@@ -113,3 +113,25 @@ func TestRedaction(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicNativeHTTP(t *testing.T) {
+	for _, addr := range []string{"0.0.0.0:8080", "[::]:80", "10.0.0.2:8000", "127.0.0.1:0"} {
+		cfg, err := from(map[string]string{"HTTP_PUBLIC_NATIVE": "1", "HTTP_ADDR": addr, "HTTP_ALLOWED_HOSTS": "example.test,example.test:8080"})
+		if err != nil || !cfg.PublicNativeHTTP || cfg.NativeHTTP || cfg.StandardHTTP {
+			t.Fatalf("%q: %+v %v", addr, cfg, err)
+		}
+	}
+	for _, env := range []map[string]string{
+		{"HTTP_PUBLIC_NATIVE": "maybe"},
+		{"HTTP_PUBLIC_NATIVE": "true"},
+		{"HTTP_PUBLIC_NATIVE": "true", "HTTP_ALLOWED_HOSTS": "*"},
+		{"HTTP_PUBLIC_NATIVE": "true", "HTTP_ALLOWED_HOSTS": "example.test", "HTTP_ADDR": ":8080"},
+		{"HTTP_PUBLIC_NATIVE": "1", "HTTP_ALLOWED_HOSTS": "example.test", "HTTP_ADDR": "localhost:8080"},
+		{"HTTP_PUBLIC_NATIVE": "1", "HTTP_ALLOWED_HOSTS": "example.test", "HTTP_NATIVE": "0"},
+		{"HTTP_PUBLIC_NATIVE": "1", "HTTP_ALLOWED_HOSTS": "example.test", "HTTP_NATIVE": "1"},
+	} {
+		if _, err := from(env); err == nil {
+			t.Errorf("accepted %v", env)
+		}
+	}
+}

@@ -453,14 +453,15 @@ Load `cfg` with `config.LoadHTTP()`. Match the host forwarded by your proxy.
 export APP_ENV=production
 export HTTP_ADDR=127.0.0.1:8080
 export HTTP_ALLOWED_HOSTS=example.com
-unset HTTP_NATIVE
+unset HTTP_NATIVE HTTP_PUBLIC_NATIVE
 ```
 
 | Setting | Effect |
 | --- | --- |
-| Unset | Only marked reads on a numeric loopback listener with an explicit host allowlist qualify. An unmarked route hands the connection to Go. |
+| Both flags unset | Only marked reads on a numeric loopback listener with an explicit host allowlist qualify. An unmarked route hands the connection to Go. |
 | `HTTP_NATIVE=0` | Force `net/http` for the entire application. In Go set `StandardHTTP: true`. |
 | `HTTP_NATIVE=1` | Compatibility mode for applications where **all** typed lookups meet the bounded contract. Requires numeric loopback. In Go set `NativeHTTP: true`. |
+| `HTTP_PUBLIC_NATIVE=1` | Experimental [non-loopback mode](#non-loopback-native-http) for marked reads. Leave `HTTP_NATIVE` unset. |
 
 With automatic dispatch, `shanraq.Run` can start a [`readhttp.Server`](../readhttp/server.go)
 using [`readhttp.NewMixed`](../readhttp/native.go). The server accepts TCP
@@ -493,6 +494,34 @@ IDs and metrics run on both paths.
 * Test with the headers your proxy actually sends. Check first-response
   latency, memory per request and sustained throughput separately. Set
   `HTTP_NATIVE=0` and restart to return to the standard transport.
+
+### Non-loopback native HTTP
+
+This checkout adds an experimental option for a container or a separate
+backend host. Use a trusted network and terminate TLS at the edge.
+A Host allowlist does not authenticate clients. Restrict ingress to your
+proxy or test driver. A wildcard address listens on every interface.
+
+```sh
+export HTTP_ADDR=0.0.0.0:8080
+export HTTP_ALLOWED_HOSTS=example.com
+unset HTTP_NATIVE
+export HTTP_PUBLIC_NATIVE=1
+```
+
+Set `config.HTTP.PublicNativeHTTP` for the same behavior in Go. Use
+`Run` or `RunWithMonitor` with a direct mux and at least one
+`GetBoundedJSON` route. Startup rejects a missing host list, a hostname
+in place of an IP, conflicting transport flags, a wrapped router, direct
+TLS or read-only mode. The same host checks and monitoring cover both
+paths. The first native probe uses the server header timeout (5 seconds
+by default). After transfer Go applies its own timeouts. Batch writes
+remain disabled. Direct `readhttp.Server`, `NewMixed`, `NewNative` and
+`RunReadOnly` retain the loopback restriction.
+
+[Run the two-container check](performance.md#two-container-http-check)
+before enabling this option. To roll back, unset `HTTP_PUBLIC_NATIVE`,
+set `HTTP_NATIVE=0` and restart.
 
 ### Follow one connection
 
@@ -638,6 +667,7 @@ are read. Restart with updated settings to apply changes.
 | HTTP_ADDR | 127.0.0.1:8080 | Listen address with a numeric port. Port 0 requests an available port |
 | HTTP_ALLOWED_HOSTS | Unset | Comma-separated literal hosts, including any explicit ports. Required in production |
 | HTTP_ACCESS_LOG | 0 | Enable JSON request logs with 1 or true |
+| HTTP_PUBLIC_NATIVE | 0 | Opt into [marked non-loopback reads](#non-loopback-native-http) with an explicit host list. |
 | HTTP_NATIVE | unset | [Automatic dispatch](#mixed-http-backend) for marked reads on allowlisted loopback listeners. Set 0 to force net/http or 1 for all eligible typed reads. |
 | HTTP_DRAIN_DELAY | 0s | Time to keep serving traffic after readiness fails. Set this to cover upstream probe propagation |
 | HTTP_SHUTDOWN_TIMEOUT | 10s | Positive deadline for active HTTP connections after the drain delay |

@@ -199,6 +199,33 @@ func TestScanBoundaries(t *testing.T) {
 	}
 }
 
+func TestScanTargetBytes(t *testing.T) {
+	h := learned(t)
+	// Include controls after a query separator and after a character that
+	// already requires net/url decoding. Neither may end validation early.
+	for _, prefix := range []string{"/", "/x?", "/%2F"} {
+		for c := range 256 {
+			target := prefix + string([]byte{byte(c)}) + "z"
+			input := "HEAD " + target + " HTTP/1.1\r\n" + publicHeaders
+			m, n := h.scan([]byte(input))
+			if c <= ' ' || c == 0x7f {
+				if n != 0 {
+					t.Fatalf("accepted control or space in %q", target)
+				}
+				continue
+			}
+			want, err := http.ReadRequest(bufio.NewReader(strings.NewReader(input)))
+			if n != len(input) || string(m.target) != target {
+				t.Fatalf("wrong boundary for %q", target)
+			}
+			got := h.request(m)
+			if (err != nil && got != nil) || (err == nil && !reflect.DeepEqual(got, want)) {
+				t.Fatalf("target %q differs from net/http: got %#v, want %#v (%v)", target, got, want, err)
+			}
+		}
+	}
+}
+
 func TestRequestTargetParity(t *testing.T) {
 	h := learned(t)
 	for _, target := range []string{"/", "//other/path", "/~name/a_b-3.txt", "/x?", "/x??", "/x?q=?", "/x?a=b&c=+%20", "/x?a=%ZZ", "/x?y=#z", "/a%2Fb?x=1", "/қала", "/a;b", "/a#b", "/a+b", "/a:b"} {

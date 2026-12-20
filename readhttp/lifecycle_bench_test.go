@@ -93,6 +93,10 @@ func monitoredLookup() (http.Handler, *http.ServeMux) {
 	route := respond.NewLookup("/items/{id}", func(_ context.Context, id string) (item, error) {
 		return item{id}, nil
 	}, nil)
+	return monitorRoute(route)
+}
+
+func monitorRoute(route *respond.Lookup) (http.Handler, *http.ServeMux) {
 	mux := http.NewServeMux()
 	mux.Handle(route.Pattern, route)
 	var index respond.LookupIndex

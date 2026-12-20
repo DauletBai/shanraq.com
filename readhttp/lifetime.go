@@ -85,12 +85,14 @@ func (s *requestScope) finish(parent *scopeState) bool {
 // old groups: a handler may still hold any previous context.
 const scopeSampleInterval = 8
 const scopeSlots = 32
+const initialMonitoredSlots = 4
 
 type requestScopes struct {
 	parent    *scopeState
 	unused    []requestScope
 	monitored []monitoredScope
-	eager     int
+	issued    uint8 // ramp up to one full batch, then saturate
+	eager     uint8
 	input     webpolicy.TransportRequest
 }
 
@@ -135,7 +137,19 @@ func (b *requestScopes) begin() (context.Context, context.CancelFunc) {
 	}
 	if b.input.Match.Route != nil && b.input.Headers != nil {
 		if len(b.monitored) == 0 {
-			b.monitored = make([]monitoredScope, scopeSlots)
+			// Most short connections need only a handful of identities.
+			// Fill the rest of the first batch on demand, never by growing
+			// a slice containing a previously issued context.
+			n := scopeSlots
+			switch b.issued {
+			case 0:
+				n = initialMonitoredSlots
+				b.issued = initialMonitoredSlots
+			case initialMonitoredSlots:
+				n -= initialMonitoredSlots
+				b.issued = scopeSlots
+			}
+			b.monitored = make([]monitoredScope, n)
 		}
 		s := &b.monitored[0]
 		b.monitored = b.monitored[1:]

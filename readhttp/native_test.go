@@ -263,7 +263,7 @@ func TestNativeLiteralStorage(t *testing.T) {
 // Each operation opens a fresh simulated connection. Include setup and
 // shutdown, verify alternating IDs and report bytes per connection.
 func BenchmarkNativeBurst(b *testing.B) {
-	for _, requests := range []int{1, 4, 128} {
+	for _, requests := range []int{1, 4, 5, 32, 128} {
 		b.Run(strconv.Itoa(requests), func(b *testing.B) {
 			h, mux := monitoredLookup()
 			s := NewNative(&http.Server{Handler: h}, mux)

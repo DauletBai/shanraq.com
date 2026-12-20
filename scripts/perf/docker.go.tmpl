@@ -1,0 +1,249 @@
+// The driver and all adapters share one Linux binary. Each server starts
+// in a fresh container. No measurement endpoint is added to the router.
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"slices"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+
+	"shanraq.com/observe"
+)
+
+var profile, contract string
+
+type settings struct{ Workers, Warmup, Requests int }
+
+type snapshot struct {
+	Monitor observe.Snapshot
+	CPU     int64
+	RSS     int64
+}
+
+func must(err error) {
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func cpu() int64 {
+	var usage syscall.Rusage
+	must(syscall.Getrusage(syscall.RUSAGE_SELF, &usage))
+	return usage.Utime.Nano() + usage.Stime.Nano()
+}
+
+func stats(ln net.Listener, m *observe.Monitor) {
+	for {
+		c, err := ln.Accept()
+		must(err)
+		buf, err := os.ReadFile("/proc/self/statm")
+		must(err)
+		var total, resident int64
+		_, err = fmt.Sscan(string(buf), &total, &resident)
+		must(err)
+		must(json.NewEncoder(c).Encode(snapshot{m.Snapshot(), cpu(), resident * int64(os.Getpagesize())}))
+		c.Close()
+	}
+}
+
+func serveDocker(name string) {
+	var t target
+	var m *observe.Monitor
+	if name == fastName {
+		t, m = fastTarget(items())
+	} else {
+		// Only install this hook on the fallback, where it must never run.
+		var hook func(net.Conn, http.ConnState)
+		if name == "Shanraq" {
+			hook = func(_ net.Conn, state http.ConnState) {
+				if state == http.StateNew {
+					log.Fatal("unexpected native transfer to net/http")
+				}
+			}
+		}
+		t, m = matchedListener(name, items(), hook, true)
+	}
+	ln, err := net.Listen("tcp4", "0.0.0.0:8080")
+	must(err)
+	control, err := net.Listen("tcp4", "0.0.0.0:8081")
+	must(err)
+	go stats(control, m)
+	must(t.server.Serve(ln))
+}
+
+func dial(port string) net.Conn {
+	c, err := net.DialTimeout("tcp4", "server:"+port, 5*time.Second)
+	must(err)
+	must(c.SetDeadline(time.Now().Add(60 * time.Second)))
+	return c
+}
+
+func readStats() snapshot {
+	c := dial("8081")
+	defer c.Close()
+	var v snapshot
+	must(json.NewDecoder(c).Decode(&v))
+	return v
+}
+
+func validate(before, after snapshot, ok, bad, size uint64) {
+	a, b := before.Monitor, after.Monitor
+	if b.InFlight != 0 || b.Requests-a.Requests != ok+bad || b.Status[2]-a.Status[2] != ok || b.Status[4]-a.Status[4] != bad || b.Bytes-a.Bytes != size || b.Panics != 0 || b.Aborted != 0 || b.DurationSeconds <= a.DurationSeconds {
+		log.Fatalf("unexpected monitor delta %+v -> %+v", a, b)
+	}
+}
+
+func request(c net.Conn, r *bufio.Reader, wire, want, last string, status int) string {
+	_, err := io.WriteString(c, wire)
+	must(err)
+	resp, err := http.ReadResponse(r, nil)
+	must(err)
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	must(err)
+	if err = checkResponse(resp, body, want); err != nil || resp.StatusCode != status {
+		log.Fatalf("expected %d %q, got %d %q %v (%v)", status, want, resp.StatusCode, body, resp.Header, err)
+	}
+	id := resp.Header.Get("X-Request-Id")
+	if id == last {
+		log.Fatal("request ID reused")
+	}
+	return id
+}
+
+func wire(path, host string) string {
+	return "GET " + path + " HTTP/1.1\r\nHost: " + host + "\r\n\r\n"
+}
+
+func preflight(tests []workload, probe workload) {
+	before := readStats()
+	n := 0
+	size := 0
+	for _, host := range []string{productionHost, "EXAMPLE.TEST", "wrong.test"} {
+		c := dial("8080")
+		r := bufio.NewReader(c)
+		var last string
+		for _, test := range []workload{tests[0], probe, tests[1]} {
+			status, want := 200, test.want
+			if host == "wrong.test" {
+				status, want = 421, `{"error":"invalid_host"}`
+			}
+			last = request(c, r, wire(test.path, host), want, last, status)
+			n++
+			size += len(want)
+		}
+		c.Close()
+	}
+	validate(before, readStats(), uint64(n-3), 3, uint64(size))
+}
+
+func measure(name string, round int, test workload, workers, count int) {
+	const warm = 8192
+	var ready, done, clients sync.WaitGroup
+	ready.Add(workers)
+	done.Add(workers)
+	start := make(chan struct{})
+	finished := make(chan struct{})
+	times := make([]time.Duration, count)
+	beforeWarm := readStats()
+	for i := range workers {
+		part := times[i*count/workers : (i+1)*count/workers]
+		clients.Go(func() {
+			c := dial("8080")
+			defer c.Close()
+			br := bufio.NewReader(c)
+			w := wire(test.path, productionHost)
+			last := ""
+			for range warm / workers {
+				last = request(c, br, w, test.want, last, 200)
+			}
+			ready.Done()
+			<-start
+			for j := range part {
+				now := time.Now()
+				last = request(c, br, w, test.want, last, 200)
+				part[j] = time.Since(now)
+			}
+			done.Done()
+			<-finished
+		})
+	}
+	ready.Wait()
+	before := readStats()
+	validate(beforeWarm, before, warm, 0, uint64(warm*len(test.want)))
+	beginCPU := cpu()
+	now := time.Now()
+	close(start)
+	done.Wait()
+	elapsed := time.Since(now)
+	client := cpu() - beginCPU
+	after := readStats()
+	close(finished)
+	clients.Wait() // Close every socket before warming the next scenario.
+	validate(before, after, uint64(count), 0, uint64(count*len(test.want)))
+	s := summarize(times, elapsed)
+	fmt.Printf("%d,%s,%s,%d,%d,%.2f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,0\n", round+1, name, test.name, workers, count, s.RPS, s.P50, s.P95, s.P99,
+		100*float64(after.CPU-before.CPU)/float64(elapsed), float64(after.RSS)/(1<<20), 100*float64(client)/float64(elapsed))
+}
+
+func main() {
+	if profile != "monitored" || len(os.Args) < 3 {
+		log.Fatal("expected monitored server or client")
+	}
+	name := os.Args[2]
+	if !slices.Contains(serverNames, name) && name != fastName {
+		log.Fatal("unexpected server")
+	}
+	if os.Args[1] == "server" {
+		serveDocker(name)
+		return
+	}
+	if os.Args[1] != "client" || len(os.Args) != 4 {
+		log.Fatal("expected client NAME ROUND")
+	}
+	round, err := strconv.Atoi(os.Args[3])
+	must(err)
+	tests, probe, err := benchmarkCases()
+	must(err)
+	preflight(tests, probe)
+	if round == -1 {
+		return
+	}
+	if round < 0 || round >= 4 {
+		log.Fatal("bad round")
+	}
+	switch name {
+	case "Shanraq":
+		name = "shanraq readhttp"
+	case "Shanraq (net/http)":
+		name = "shanraq net/http"
+	}
+	if os.Getenv("BENCH_DOCKER_SUITE") == "latency" {
+		// Reverse each sweep and swap route order in the second pair.
+		levels := [...]int{1, 2, 4, 8, 16, 32, 64, 128, 256, 512}
+		for i := range levels {
+			if round%2 != 0 {
+				i = len(levels) - 1 - i
+			}
+			for j := range 2 {
+				measure(name, round, tests[j^(round/2)], levels[i], 32768)
+			}
+		}
+		return
+	}
+	// Each scenario visits each position once per adapter.
+	for i := range 4 {
+		x := (i + round) % 4
+		measure(name, round, tests[x/2], []int{8, 128}[x%2], 131072)
+	}
+}

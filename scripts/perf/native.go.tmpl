@@ -115,6 +115,10 @@ func adapter(name string, list []item) target {
 // The untimed preflight observes connections accepted by net/http. The
 // measured server installs no test hooks.
 func matchedTarget(name string, list []item, onState func(net.Conn, http.ConnState)) (target, *observe.Monitor) {
+	return matchedListener(name, list, onState, false)
+}
+
+func matchedListener(name string, list []item, onState func(net.Conn, http.ConnState), external bool) (target, *observe.Monitor) {
 	var m *observe.Monitor
 	if profile == "monitored" {
 		m = observe.New(observe.Options{})
@@ -144,6 +148,10 @@ func matchedTarget(name string, list []item, onState func(net.Conn, http.ConnSta
 		h = frameworkAdapter(key, list, true, m != nil).server.(*http.Server).Handler
 	}
 	cfg := config.HTTP{Production: true, AllowedHosts: []string{productionHost}, Addr: "127.0.0.1:0", StandardHTTP: name == "Shanraq (net/http)"}
+	if external {
+		cfg.Addr = "0.0.0.0:8080"
+		cfg.PublicNativeHTTP = name == "Shanraq"
+	}
 	s, err := shanraq.BenchmarkServer(cfg, h, m, onState)
 	if err != nil {
 		panic(err)

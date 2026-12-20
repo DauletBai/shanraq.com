@@ -10,10 +10,19 @@ suite=frameworks
 module=example.com/compare
 flags=(-mod=mod)
 pipeline=false
+docker_suite=false
+if [[ ${1:-} == --docker ]]; then
+  docker_suite=true
+  source "$root/scripts/perf/docker.sh"
+  docker_prepare
+  set -- --native "${@:2}"
+fi
 if [[ ${1:-} == --fiber ]]; then suite=fiber_only; fi
 check_only=false
 if [[ ${1:-} == --native-check ]]; then check_only=true; fi
-if [[ ${1:-} == --native || $check_only == true ]]; then
+native_pipeline=false
+if [[ ${1:-} == --native-pipeline ]]; then native_pipeline=true; fi
+if [[ ${1:-} == --native || $native_pipeline == true || $check_only == true ]]; then
   suite=native
   module=shanraq.com/compare
   flags+=(-tags=shanraq_perf)
@@ -23,7 +32,12 @@ if [[ ${1:-} == --public ]]; then suite=public; fi
 if [[ ${1:-} == --pipeline ]]; then suite=public; pipeline=true; fi
 if [[ ${1:-} == --independent || $suite != frameworks ]]; then
   shift
-  cp "$root/scripts/perf/independent.go.tmpl" "$work/main.go"
+  if $docker_suite; then
+    cp "$root/scripts/perf/docker.go.tmpl" "$work/main.go"
+    cp "$root/scripts/perf/fasthttp.go.tmpl" "$work/fast.go"
+  else
+    cp "$root/scripts/perf/independent.go.tmpl" "$work/main.go"
+  fi
   cp "$root/scripts/perf/items.go.tmpl" "$work/items.go"
   BENCH_REVISION=$(git -C "$root" rev-parse HEAD)
   if [[ -n $(git -C "$root" status --porcelain) ]]; then
@@ -64,6 +78,10 @@ fi
     done
     go mod edit -replace=go.opentelemetry.io/otel/log=go.opentelemetry.io/otel/log@v0.20.0
   fi
+  if $docker_suite; then
+    pins+=(github.com/valyala/fasthttp@v1.78.0)
+    export GOOS=linux GOARCH="$docker_arch" CGO_ENABLED=0
+  fi
   for pin in "${pins[@]}"; do go mod edit -require="$pin"; done
   go build "${flags[@]}" -p 2 -ldflags="-s -w" -o compare .
   if [[ ${BENCH_FRAMEWORK:-} != "" ]]; then
@@ -86,6 +104,10 @@ fi
     done
   fi
 )
+if $docker_suite; then
+  docker_compare "$@"
+  exit 0
+fi
 if [[ ${pipeline:-} == true ]]; then
   cp "$root/cmd/perf/pipeline_test.go" "$work/"
   cp "$root/scripts/perf/pipeline_test.go.tmpl" "$work/fiber_test.go"
@@ -148,6 +170,19 @@ if [[ $suite == native ]]; then
     fi
   }
   check_power
+  if [[ $native_pipeline == true ]]; then
+    cp "$root/cmd/perf/pipeline_test.go" "$work/"
+    cp "$root/scripts/perf/native_pipeline_test.go.tmpl" "$work/matched_pipeline_test.go"
+    cd "$work"
+    go test "${flags[@]}" -p 2 -c -o matched.test .
+    export BENCH_NATIVE_PROFILE=monitored
+    for round in {0..9}; do
+      check_power
+      PIPELINE_ROUND=$round ./matched.test -test.run '^$' -test.bench '^BenchmarkMatchedPipeline$' -test.cpu=4 -test.benchtime=65536x
+    done
+    check_power
+    exit 0
+  fi
   for mode in basic monitored; do
     BENCH_NATIVE_PROFILE=$mode "$work/compare" -scale "$work/matched-$mode.json"
     check_power

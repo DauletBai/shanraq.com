@@ -66,6 +66,8 @@ func (p routePlan) monitored(cfg config.HTTP, monitor *observe.Monitor) http.Han
 // at any load. Other requests transfer the connection to the standard
 // server before dispatch. It stays there until close. Set cfg.StandardHTTP
 // to use Go's standard server for the entire application.
+// Set cfg.PublicNativeHTTP to opt into marked reads on a non-loopback
+// address with an explicit host allowlist. This requires a direct *Mux.
 func Run(ctx context.Context, cfg config.HTTP, routes http.Handler) error {
 	return RunWithMonitor(ctx, cfg, routes, nil)
 }
@@ -105,7 +107,19 @@ type runOptions struct {
 
 func (o runOptions) server(cfg config.HTTP, routes http.Handler) (httpEngine, error) {
 	plan := planRoutes(routes)
+	if cfg.PublicNativeHTTP {
+		return plan.publicEngine(cfg, o, nil)
+	}
 	return plan.engine(cfg, o, NewServer(plan.monitored(cfg, o.monitor)))
+}
+
+func (p routePlan) publicEngine(cfg config.HTTP, o runOptions, onState func(net.Conn, http.ConnState)) (httpEngine, error) {
+	if o.tls != nil || o.readOnly || !p.bounded {
+		return nil, errors.New("shanraq: HTTP_PUBLIC_NATIVE requires Run with a direct Mux and GetBoundedJSON routes")
+	}
+	standard := NewServer(p.handler)
+	standard.ConnState = onState
+	return readhttp.NewPublic(standard, cfg, o.monitor)
 }
 
 func (p routePlan) engine(cfg config.HTTP, o runOptions, s *http.Server) (httpEngine, error) {

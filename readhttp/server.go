@@ -1,5 +1,6 @@
-// Package readhttp provides Shanraq's buffered HTTP/1.1 engine for trusted
-// local reverse proxies. Applications normally start it through [shanraq.com.Run].
+// Package readhttp provides Shanraq's buffered HTTP/1.1 engine.
+// Listeners are loopback-only unless created by [NewPublic].
+// Applications normally start it through [shanraq.com.Run].
 //
 // [NewMixed] builds a [Server] for marked GET and HEAD lookups. It uses
 // [http.ReadRequest] for the first complete eligible header block and
@@ -18,6 +19,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -29,7 +31,7 @@ const (
 	defaultMaxConnections = 512
 )
 
-// Server accepts one loopback TCP listener. A connection runs a single
+// Server accepts one TCP listener. A connection runs a single
 // handler at a time. Context cancellation follows handler return or Close,
 // not a peer disconnect. Handlers must bound their own downstream work.
 type Server struct {
@@ -39,14 +41,21 @@ type Server struct {
 	// Zero uses 512. Excess connections are closed before parsing.
 	MaxConnections int
 
-	native   *fallback
-	open     int // includes sockets transferred to the standard server
-	bodies   bodyCache
-	mu       sync.Mutex
-	ln       net.Listener
-	active   map[*connection]struct{}
-	stopping atomic.Bool
-	drained  chan struct{}
+	// NativeBatchWrites lets NewNative and NewMixed group up to eight
+	// already buffered lookups per write. Enable only for fast, independent
+	// handlers: later work can delay earlier replies. No waiting for a batch.
+	NativeBatchWrites bool
+
+	native    *fallback
+	open      int // includes sockets transferred to the standard server
+	bodies    bodyCache
+	mu        sync.Mutex
+	ln        net.Listener
+	active    map[*connection]struct{}
+	stopping  atomic.Bool
+	drained   chan struct{}
+	procs     int // scheduler width at startup, zero outside public Linux mode
+	yieldRead atomic.Bool
 }
 
 type connection struct {
@@ -57,7 +66,19 @@ type connection struct {
 
 func (s *Server) Serve(ln net.Listener) (serveErr error) {
 	addr, ok := ln.Addr().(*net.TCPAddr)
-	if !ok || !addr.IP.IsLoopback() || s.Handler == nil {
+	if !ok || addr == nil || s.Handler == nil {
+		return errors.New("readhttp: expected a TCP listener and a handler")
+	}
+	if s.native != nil && s.native.publicAddr.IsValid() {
+		want, got := s.native.publicAddr, addr.AddrPort()
+		if !got.IsValid() || (want.Port() != 0 && want.Port() != got.Port()) ||
+			(want.Addr().Unmap() != got.Addr().Unmap() && !(want.Addr().IsUnspecified() && got.Addr().IsUnspecified())) {
+			return errors.New("readhttp: listener does not match HTTP_ADDR")
+		}
+		if s.NativeBatchWrites {
+			return errors.New("readhttp: public listeners do not support batch writes")
+		}
+	} else if !addr.IP.IsLoopback() {
 		return errors.New("readhttp: expected a loopback TCP listener and a handler")
 	}
 	limit := s.MaxConnections
@@ -78,6 +99,9 @@ func (s *Server) Serve(ln net.Listener) (serveErr error) {
 		return http.ErrServerClosed
 	}
 	s.ln = ln
+	if runtime.GOOS == "linux" && s.native != nil && s.native.publicAddr.IsValid() {
+		s.procs = runtime.GOMAXPROCS(0)
+	}
 	s.active = make(map[*connection]struct{})
 	s.mu.Unlock()
 	if f := s.native; f != nil {
@@ -118,9 +142,38 @@ func (s *Server) Serve(ln net.Listener) (serveErr error) {
 		c := &connection{Conn: conn, cancel: cancel}
 		s.active[c] = struct{}{}
 		s.open++
-		s.bodies.setConnections(len(s.active))
+		s.updateConnections()
 		s.mu.Unlock()
 		go s.serveConn(ctx, c)
+	}
+}
+
+// Called with mu held. Few sockets per P do not justify extra CPU. With
+// many ready peers the normal blocking read already schedules enough work.
+func (s *Server) updateConnections() {
+	n := len(s.active)
+	s.bodies.setConnections(n)
+	if s.procs > 1 {
+		yield := n >= 3*s.procs && n < 16
+		if s.yieldRead.Load() != yield {
+			s.yieldRead.Store(yield)
+		}
+	}
+}
+
+// Give other runnable connections a short turn before parking for input.
+// Only do this on fast keep-alive exchanges, after the reply has gone out.
+// A single yield may take longer than the budget under contention.
+func yieldBeforeRead(requestStart time.Time) {
+	start := time.Now()
+	if start.Sub(requestStart) >= 250*time.Microsecond {
+		return
+	}
+	for range 32 {
+		runtime.Gosched()
+		if time.Since(start) >= 8*time.Microsecond {
+			break
+		}
 	}
 }
 
@@ -201,7 +254,7 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 			s.open--
 		}
 		delete(s.active, c)
-		s.bodies.setConnections(len(s.active))
+		s.updateConnections()
 		if s.drained != nil && len(s.active) == 0 {
 			s.finishDrain()
 		}
@@ -227,13 +280,22 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 			}
 		}()
 	}
+	handler := s.Handler
+	firstProbe := s.native != nil && s.native.publicAddr.IsValid()
+	if firstProbe {
+		handler = s.native.server.Handler
+	}
 	var refreshed int64
 	for !s.stopping.Load() {
 		// Count bytes already read ahead for the next request against its limit.
 		limited.N = headerLimit - int64(stream.reader.Buffered())
 		// Amortize deadline updates across busy keep-alive requests.
 		now := time.Now()
-		if now.Unix() != refreshed {
+		if firstProbe {
+			if c.SetReadDeadline(now.Add(s.native.server.ReadHeaderTimeout)) != nil {
+				return
+			}
+		} else if now.Unix() != refreshed {
 			if c.SetDeadline(now.Add(15*time.Second)) != nil {
 				return
 			}
@@ -268,6 +330,13 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 				return
 			}
 		}
+		if firstProbe {
+			// The short header deadline must not consume the response budget.
+			if c.SetDeadline(time.Now().Add(15*time.Second)) != nil {
+				return
+			}
+			firstProbe = false
+		}
 		// Publish busy before checking the stop flag. Shutdown either
 		// sees an active writer or prevents dispatch, even on read-ahead.
 		c.busy.Store(true)
@@ -280,15 +349,11 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 				return
 			}
 		} else {
-			r.RemoteAddr = stream.remote
-			w.head = r.Method == http.MethodHead
 			closeAfter = r.Close
-			unexposed := stream.scopes.serve(s.Handler, &w, r)
-			if unexposed && size != 0 && m.pathEnd >= 0 {
-				stream.headers.release(r)
-			}
+			stream.serveRequest(handler, &w, r, m, size)
 		}
-		if route != nil && stream.public.BatchWrites && stream.reader.Buffered() > 0 {
+		batch := (route != nil && stream.public.BatchWrites) || (s.native != nil && s.NativeBatchWrites)
+		if batch && stream.reader.Buffered() > 0 {
 			if !stream.sendBatch(s, c.Conn, &w) {
 				return
 			}
@@ -298,6 +363,9 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 		// Release application header values before waiting for another request.
 		w.reset()
 		c.busy.Store(false)
+		if s.yieldRead.Load() && stream.reader.Buffered() == 0 {
+			yieldBeforeRead(now)
+		}
 	}
 }
 

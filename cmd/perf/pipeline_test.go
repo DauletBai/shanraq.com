@@ -60,12 +60,16 @@ func runPipeline(b *testing.B, clients, depth int, server target) {
 	if err != nil {
 		b.Fatal(err)
 	}
+	host := productionHost
+	if host == "" {
+		host = "test"
+	}
 	var payload []byte
 	var ends []int
 	var bodies []string
 	for i := range depth {
 		id := fmt.Sprint(42 + i)
-		payload = append(payload, "GET /items/"+id+" HTTP/1.1\r\nHost: test\r\n\r\n"...)
+		payload = append(payload, "GET /items/"+id+" HTTP/1.1\r\nHost: "+host+"\r\n\r\n"...)
 		ends = append(ends, len(payload))
 		bodies = append(bodies, `{"id":"`+id+`"}`)
 	}
@@ -78,8 +82,14 @@ func runPipeline(b *testing.B, clients, depth int, server target) {
 			if err != nil {
 				return err
 			}
-			body, err := io.ReadAll(r.Body)
+			body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 			r.Body.Close()
+			if checkResponse != nil && err == nil && r.StatusCode == http.StatusOK {
+				if err := checkResponse(r, body, want); err != nil {
+					return err
+				}
+				continue
+			}
 			media, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
 			if err != nil || r.StatusCode != 200 || media != "application/json" || string(body) != want {
 				return fmt.Errorf("unexpected response %s %q %q for %q (%v)", r.Status, media, body, want, err)

@@ -352,8 +352,12 @@ entry point. Traffic volume plays no role in the selection.
 A first eligible `GET /catalog/42` can use the fast path. A cookie, an
 authorization header or a write transfers the connection to Go's
 `net/http` before the handler runs. Later requests stay there until the
-connection closes. Public listeners and direct TLS use Go's server from
-the start. Set `HTTP_NATIVE=0` to force it for comparison. See the
+connection closes. Direct TLS always uses Go's server. Non-loopback TCP
+listeners also use it by default. This checkout adds experimental
+[`HTTP_PUBLIC_NATIVE=1`](docs/production.md#non-loopback-native-http)
+for marked reads on an allowlisted HTTP/1.1 listener. Leave
+`HTTP_PUBLIC_NATIVE` unset and set `HTTP_NATIVE=0` to force the standard
+transport for comparison. See the
 [request flow](docs/architecture.md#how-readhttpserver-works) and the
 [deployment example](docs/production.md#mixed-http-backend).
 

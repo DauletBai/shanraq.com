@@ -4,6 +4,146 @@ Measure the smallest realistic operation before changing a hot path. Check
 correctness, time and allocations together. Inspect distributions across
 multiple runs before attributing changes to a specific optimization.
 
+## Docker cross-framework benchmarks
+
+Use `make perf-docker-check` to verify the ten monitored adapters without
+timing. Run `make perf-docker` on an idle host for four tables of medians.
+The runner needs a local Linux Docker engine on arm64 or amd64 with cgroup
+v2 and enough CPU for a two-core server and a four-core client. It builds
+one static Linux binary in a temporary Go module, imports it directly
+and uses an internal Docker network without publishing host ports.
+Each process has a 512 MiB limit. Images, networks, containers and temporary
+reports created for the run are removed on exit.
+
+The comparison covers Shanraq readhttp (explicit public mode), Shanraq
+net/http, Go net/http with ServeMux, Fiber, raw fasthttp, Echo, Gin,
+Chi, Goravel with Gin and Laravel Go. The framework adapters share the
+monitored profile from the loopback suite. The fasthttp baseline matches
+the two routes by hand and uses the same fasthttp version as Fiber.
+Each adapter encodes JSON per request with its own implementation.
+These numbers include routing, encoding, monitoring and I/O.
+
+* Before timing, probe two different IDs, the list of 20 items, mixed-case
+  Host and a rejected host. Verify status, exact body, framing, request
+  IDs, security headers and monitor totals. Any fallback to net/http on
+  the readhttp server fails the run.
+* Use 8 and 128 persistent HTTP/1.1 connections, one outstanding GET
+  per socket. Measure `/items/42` (json) and `/items` (list) separately.
+  Warm up with 8,192 requests per scenario, then time 131,072.
+  Validate every response. Transport failures or mismatches stop the run.
+* Start each server in a fresh container per round. Reverse the adapter
+  order in rounds two and four and shift the second pair by five places.
+  Rotate scenario order so each visits all four positions. The report
+  requires all 160 measurements and uses the middle two values for each
+  median. Latency columns show medians of per-round nearest-rank client
+  percentiles, including validation time.
+* CPU is process user plus system time over elapsed wall time, with
+  100% per core. Server CPU uses two out-of-band snapshots bracketing
+  the interval. RSS is resident process memory sampled after timing,
+  including common dependencies. It is neither peak memory nor allocations
+  per request. Inspect client CPU too. Near 400% the driver can limit
+  measured throughput.
+
+Use `make perf-docker-latency` for a separate sweep of all ten adapters.
+It doubles the number of persistent connections from 1 through 512.
+Each of the four rounds measures both routes at every level, warming
+8,192 requests and timing 32,768 per case. The sweep reverses direction
+in even rounds and swaps route order for rounds three and four.
+The report requires 800 measurements. Use `--latency` on both the
+runner and reporter for raw CSV. Keep the two sample sizes separate.
+
+On Linux the public native listener can yield to other runnable goroutines
+after sending a fast keep-alive response. This applies when at least three
+native sockets per Go scheduler processor are open, with fewer than 16 in
+total and more than one processor at startup. The count includes idle sockets.
+Buffered follow-up requests and exchanges taking 250 µs or longer skip it.
+The loop checks an 8 µs budget after each yield, up to 32 times. This is
+a scheduling hint, not a hard time limit. It can trade CPU time for lower
+median latency. Check p99 and server CPU time per request as well as req/s.
+Neither the process scheduler width nor the HTTP policy changes.
+
+For a manual audit, pipe `bash scripts/perf/frameworks.sh --docker` into
+`go run ./scripts/perf/dockerreport` or capture the CSV on stdout.
+Revision, compiler, executable checksum, adapter progress and macOS power
+source go to stderr. A dirty revision includes local edits. Keep Docker
+Desktop results separate from runs on independent hosts and from the
+smaller two-transport check below.
+
+## Two-container HTTP check
+
+Run `scripts/perf/public-http.sh` from the repository root on an idle
+machine with a local Linux Docker engine. It imports a single statically
+linked binary, uses a temporary internal network and publishes no ports.
+The server and client each get a limit of two CPUs and 256 MiB. They
+share hardware and, on Docker Desktop, a Linux VM. This is a local
+transport comparison, not an independent multi-host benchmark.
+
+The same binary, marked route, host policy and monitor run in both modes.
+`stdlib` selects `HTTP_NATIVE=0`. `native` selects `HTTP_PUBLIC_NATIVE=1`.
+Each response includes a six-byte marker so a fallback invalidates the
+native run. Every request checks the status, body, security header and
+request ID. Four rounds per mode run in ABBA then BAAB order. Each
+uses 8 then 128 persistent connections, one outstanding GET per socket,
+16,384 warm-up and 524,288 timed requests per concurrency level.
+CSV shows end-to-end throughput and nearest-rank p50 and p99 in ms,
+including client validation. Compare medians across all rounds at each
+concurrency. Client CPU and VM scheduling may limit both measurements.
+
+## Measuring the readhttp lookup path
+
+Run these checks separately on an idle machine. Use the same Go version,
+processor count, workload and test code for both builds.
+
+```sh
+GOMAXPROCS=4 go test ./readhttp -run '^$' -bench '^Benchmark(Scan|NativeLookupLifecycle|NativeConcurrent|NativeBurst)$' -benchmem -count=8
+GOMAXPROCS=4 go test ./readhttp -run '^$' -bench '^BenchmarkNativeTCP$' -benchtime=250000x -count=8
+```
+
+`Scan` measures a repeated public header block. `NativeLookupLifecycle`
+and `NativeConcurrent` replay alternating item IDs through routing,
+policy checks, monitoring and JSON serialization in memory. `NativeBurst`
+reports time and bytes per simulated connection. Its 4- and 5-request
+cases straddle the first allocation boundary. Monitored lookups reserve
+four single-use contexts initially, another 28 if needed, then groups of
+32. Continuing past four costs one extra allocation per connection.
+
+`NativeTCP` doubles persistent loopback connections from 1 to 512 with one
+outstanding request each. Each client warms up once before timing and
+checks the status, request ID, length and alternating JSON body. A transfer
+to the standard server fails this benchmark. Throughput and p50, p95 and p99 include
+client work. The client and server share the same CPU budget. For a paired
+comparison, alternate which binary runs first, report the median of all
+runs at each concurrency, and keep the in-memory results separate.
+
+### HTTP/1.1 pipelining
+
+Set `server.NativeBatchWrites = true` on a server returned by
+`readhttp.NewMixed` or `readhttp.NewNative` before serving to coalesce
+small replies for fast, independent lookups. The default is off. Requests
+still execute sequentially per connection. Only complete, already buffered
+requests can join a group of up to eight. A slow handler can delay earlier
+replies. Avoid this option on routes that depend on earlier responses being
+delivered first. Ordinary keep-alive alone does not create a pipeline.
+
+```sh
+GOMAXPROCS=4 go test ./readhttp -run '^$' -bench '^BenchmarkNativePipeline$' -benchtime=200000x -count=8
+GOTOOLCHAIN=go1.27.5 bash scripts/perf/frameworks.sh --native-pipeline
+```
+
+The first command measures individual response latency from the start of a
+16-request write. The second uses the matched monitored profile, rotating
+ten configurations through every position. It measures 65,536 requests
+per configuration and depth on 128 persistent connections, after one warm-up
+request per socket. Each timed group contains one or 16 lookups. Here p99
+covers the **whole group** through validation of its last response. Compare
+medians across rounds at the same depth. Record power source and CPU limits.
+On macOS, battery runs require an explicit `BENCH_ALLOW_BATTERY=1`.
+
+These are local diagnostics. For the separate six-route Web Frameworks
+Benchmark contract see the [submission candidate](../scripts/benchmarker/README.md).
+
+## Comparing servers
+
 Run `PERF_BASE=<commit> make perf-production-pair` to compare
 [server allocations and latency with the production middleware](benchmarks/production-transport.md).
 The default server and the loopback-only read backend are measured separately.
@@ -731,11 +871,14 @@ storage only when none of these objects reached user code. Changed, incomplete,
 authenticated or cookie-bearing requests go through the standard parser.
 Measure these workloads separately.
 
-Use this experimental server only on a trusted host behind a local proxy
+The following limits describe the standalone read-only server. For the
+mixed server on a container network, see [non-loopback native HTTP](production.md#non-loopback-native-http).
+
+Use the read-only server only on a trusted host behind a local proxy
 that terminates TLS, validates HTTP framing, strips hop-by-hop headers and
 forwards origin-form HTTP/1.1 requests. Any local process can connect to
 the listener. Keep authorization in the application. Register only bounded,
-read-only handlers. The standard server remains the default for all apps.
+read-only handlers. Applications must explicitly opt into read-only mode.
 
 Use [`shanraq.RunReadOnly`](production.md#read-only-http-backend) to run
 a separate service with the same production host checks, monitor and

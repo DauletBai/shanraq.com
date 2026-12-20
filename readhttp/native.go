@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -41,6 +42,7 @@ type fallback struct {
 	server     *http.Server
 	routes     *http.ServeMux
 	markedOnly bool
+	publicAddr netip.AddrPort
 	readers    sync.Pool
 	addr       net.Addr
 	queue      chan net.Conn

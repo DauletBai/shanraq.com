@@ -6,8 +6,9 @@
 // The shnrq command is optional.
 //
 // [Run] supports one [Mux] for ordinary handlers and [GetBoundedJSON]
-// lookups. Behind a trusted local proxy, eligible HTTP/1.1 reads can use
-// [shanraq.com/readhttp.Server]. Other requests use Go's standard server.
+// lookups. Eligible HTTP/1.1 reads can use [shanraq.com/readhttp.Server]
+// on loopback or, with HTTP_PUBLIC_NATIVE=1 and an explicit host list,
+// on a separate backend interface. Other requests use Go's standard server.
 //
 // # E-commerce starter
 //
