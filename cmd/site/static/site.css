@@ -877,7 +877,8 @@ article p {
   height: 100%;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: rgb(255 255 255 / 50%)
+  background: rgb(255 255 255 / 50%);
+  box-shadow: 0 12px 26px -22px rgba(38, 28, 28, 0.3);
 }
 
 .community-grid a:is(:hover, :focus-visible) {
