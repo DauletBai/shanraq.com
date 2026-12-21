@@ -1,0 +1,11 @@
+--- a/src/net/http/routing_tree.go
++++ b/src/net/http/routing_tree.go
+@@ -180,7 +180,7 @@
+ 	// those with a multi wildcard.
+ 	// We skip this step if the segment is a trailing slash, because single wildcards
+ 	// don't match trailing slashes.
+-	if seg != "/" {
++	if seg != "/" && n.emptyChild != nil {
+ 		if n, m := n.emptyChild.matchPath(rest, append(matches, seg)); n != nil {
+ 			return n, m
+ 		}

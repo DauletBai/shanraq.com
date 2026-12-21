@@ -1,0 +1,38 @@
+--- a/src/net/http/serve_test.go
++++ b/src/net/http/serve_test.go
+@@ -690,6 +690,35 @@
+ 	mux := NewServeMux()
+ 	newClientServerTest(t, mode, mux)
+ 	mux.HandleFunc("/", func(w ResponseWriter, r *Request) {})
++}
++
++func BenchmarkServeMuxPathValues(b *testing.B) {
++	routes := []struct{ name, pattern, path string }{
++		{"literal", "GET /items", "/items"},
++		{"single", "GET /items/{id}", "/items/42"},
++		{"double", "GET /orgs/{org}/items/{id}", "/orgs/abc/items/42"},
++		{"rest", "GET /files/{rest...}", "/files/go/a%20b"},
++	}
++	for _, tc := range routes {
++		mux := NewServeMux()
++		mux.HandleFunc(tc.pattern, func(ResponseWriter, *Request) {})
++		r := httptest.NewRequest("GET", tc.path, nil)
++		b.Run("Handler/"+tc.name, func(b *testing.B) {
++			b.ReportAllocs()
++			for b.Loop() {
++				_, p := mux.Handler(r)
++				if p != tc.pattern {
++					b.Fatal(p)
++				}
++			}
++		})
++		b.Run("ServeHTTP/"+tc.name, func(b *testing.B) {
++			b.ReportAllocs()
++			for b.Loop() {
++				mux.ServeHTTP(nil, r)
++			}
++		})
++	}
+ }
+ 
+ func BenchmarkServeMux(b *testing.B)           { benchmarkServeMux(b, true) }

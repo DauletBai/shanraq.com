@@ -1,0 +1,41 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+)
+
+func main() {
+	sets := [][]string{
+		{"GET /items/{id}", "GET /items/all", "GET /items/{id}/edit", "POST /items/{id}", "GET example.org/items/{id}"},
+		{"GET /files/{rest...}", "GET /files/index", "GET /files/{id}/item", "GET /files/fixed/other"},
+		{"GET /files/{rest...}", "GET /items/", "HEAD /files/{id}"},
+		{"CONNECT /files/{rest...}", "CONNECT example.org/files/{id}", "GET /files/{$}"},
+		{"/{id}/item", "/files/other", "/{rest...}"},
+	}
+	for i, patterns := range sets {
+		mux := http.NewServeMux()
+		for _, pattern := range patterns {
+			mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprintf(w, "%q %q %q %q", pattern, r.Pattern, r.PathValue("id"), r.PathValue("rest"))
+			})
+		}
+		for _, host := range []string{"example.org", "example.org:8080", "other.test"} {
+			for _, method := range []string{"GET", "POST", "HEAD", "PUT", "CONNECT", "OPTIONS"} {
+				for _, prefix := range []string{"/items", "/files", "/unmatched"} {
+					for _, suffix := range []string{"", "/", "/all", "/index", "/fixed/other", "/fixed/item", "/a/edit", "/go/a%20b", "/a%2Fb/item", "/a%2Fb", "/abc/", "/abc/item", "/123?query=hello", "/abc//item", "/./x", "/x/../a", "/%E2%82%AC", "/other"} {
+						r := httptest.NewRequest(method, prefix+suffix, nil)
+						r.Host = host
+						r.SetPathValue("id", "preset")
+						_, p := mux.Handler(r)
+						w := httptest.NewRecorder()
+						fmt.Printf("%d %q %q %q %q %q %q ", i, host, method, prefix+suffix, p, r.Pattern, r.PathValue("id"))
+						mux.ServeHTTP(w, r)
+						fmt.Printf("%d %q %q %q\n", w.Code, w.Header().Get("Allow"), w.Header().Get("Location"), w.Body.String())
+					}
+				}
+			}
+		}
+	}
+}

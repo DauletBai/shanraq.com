@@ -1,0 +1,71 @@
+package mux_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+var routes = []struct{ name, pattern, path string }{
+	{"literal", "GET /items", "/items"},
+	{"single", "GET /items/{id}", "/items/42"},
+	{"double", "GET /orgs/{org}/items/{id}", "/orgs/abc/items/42"},
+	{"plain", "GET /docs/{rest...}", "/docs/go/abc"},
+	{"rest", "GET /files/{rest...}", "/files/go/a%20b"},
+}
+
+func BenchmarkLookup(b *testing.B) {
+	for _, tc := range routes {
+		mux := http.NewServeMux()
+		mux.HandleFunc(tc.pattern, func(http.ResponseWriter, *http.Request) {})
+		r := httptest.NewRequest("GET", tc.path, nil)
+		b.Run("Handler/"+tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_, p := mux.Handler(r)
+				if p != tc.pattern {
+					b.Fatal(p)
+				}
+			}
+		})
+		b.Run("ServeHTTP/"+tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				mux.ServeHTTP(nil, r)
+			}
+		})
+	}
+}
+
+func TestDispatch(t *testing.T) {
+	m := http.NewServeMux()
+	for _, tc := range routes {
+		m.HandleFunc(tc.pattern, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Pattern", r.Pattern)
+			w.Header().Set("Values", r.PathValue("org")+"|"+r.PathValue("id")+"|"+r.PathValue("rest"))
+		})
+	}
+	for _, tc := range []struct {
+		method, path, pattern, values string
+		code                          int
+	}{
+		{"GET", "/items", "GET /items", "||", 200},
+		{"HEAD", "/items/42", "GET /items/{id}", "|42|", 200},
+		{"GET", "/orgs/a%2Fb/items/42", "GET /orgs/{org}/items/{id}", "a/b|42|", 200},
+		{"GET", "/files/go/a%20b", "GET /files/{rest...}", "||go/a b", 200},
+		{"GET", "/files", "GET /files/{rest...}", "", 307},
+		{"POST", "/items", "", "", 405},
+		{"GET", "/missing", "", "", 404},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		_, pattern := m.Handler(r)
+		if pattern != tc.pattern || r.Pattern != "" || r.PathValue("id") != "" {
+			t.Errorf("lookup %s: %q", tc.path, pattern)
+		}
+		w := httptest.NewRecorder()
+		m.ServeHTTP(w, r)
+		if w.Code != tc.code || w.Header().Get("Values") != tc.values || tc.code == 200 && w.Header().Get("Pattern") != tc.pattern {
+			t.Errorf("%s: %d %v", tc.path, w.Code, w.Header())
+		}
+	}
+}

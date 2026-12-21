@@ -1,0 +1,63 @@
+name: ServeMux guard on Linux amd64
+on:
+  push:
+    branches: ["bench/servemux-amd64-0066243b"]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOMAXPROCS: '2'
+      GOFLAGS: '-p=2'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Check runner and build pinned Go
+        working-directory: mux
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ARCH" = X64
+          test "$(uname -sm)" = 'Linux x86_64'
+          test "$(go env GOHOSTARCH)" = amd64
+          lscpu | tee cpu.txt
+          export GOBIN="$RUNNER_TEMP/bin" GOROOT_BOOTSTRAP="$(go env GOROOT)"
+          go install golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce
+          rev=$(cut -f1 tip.txt)
+          git init -q "$RUNNER_TEMP/go"
+          git -C "$RUNNER_TEMP/go" fetch --depth=1 https://go.googlesource.com/go "$rev"
+          git -C "$RUNNER_TEMP/go" checkout --detach FETCH_HEAD
+          cd "$RUNNER_TEMP/go/src"
+          ./make.bash
+      - name: Compare stock Go and the one-line guard
+        working-directory: mux
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          sh reproduce.sh "$RUNNER_TEMP/go" guard "$RUNNER_TEMP/results"
+          cd "$RUNNER_TEMP/results"
+          test "$(wc -l < original.out)" -eq 4860
+          cmp original.out modified.out
+          cat tests.txt environment.txt benchstat.txt
+          wc -l original.out
+          sha256sum original.out modified.out log
+          base64 -w 160 log | sed 's/^/MUXDATA /'
+          mkdir "$GITHUB_WORKSPACE/report"
+          cp base.txt change.txt benchstat.txt log environment.txt tests.txt "$GITHUB_WORKSPACE/report/"
+          cp "$GITHUB_WORKSPACE/mux/"{tip.txt,cpu.txt,guard.patch} "$GITHUB_WORKSPACE/report/"
+          wc -l original.out > "$GITHUB_WORKSPACE/report/corpus.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: servemux-linux-amd64
+          path: report/
+          if-no-files-found: error
