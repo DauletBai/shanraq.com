@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shanraq Go · Журнал испытаний</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f6f4;--card:white;--ink:#222329;--muted:#606571;--line:#e1e2e5;--red:#c4292d;--green:#067357;--soft:#fbefed}
+@media(prefers-color-scheme:dark){:root{--bg:#18191c;--card:#222428;--ink:#f5f5f7;--muted:#bec0c7;--line:#3c3f46;--red:#ff8581;--green:#62dfbb;--soft:#42292c}}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:14px/1.5 system-ui;margin:0 auto;padding:28px clamp(14px,4vw,68px);max-width:1550px}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{margin-bottom:20px}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3vw,38px);letter-spacing:-.04em}h2{font-size:18px;letter-spacing:-.02em}
+small,p,label,summary{color:var(--muted)}strong,a,.down{color:var(--red)}a{font-weight:600;text-underline-offset:4px}.up{color:var(--green)}
+section{margin:14px 0;padding:clamp(14px,2vw,24px);background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 26px -22px #23232340}
+.scroll{overflow:auto;max-height:560px;margin:14px 0}table{white-space:nowrap;border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;font-size:13px}
+th,td{text-align:right;padding:9px 13px;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:var(--card);color:var(--muted);font-size:12px}td:first-child,th:first-child{text-align:left}tr:hover{background:var(--soft)}
+button,input,select{color:inherit;font:inherit;border:1px solid var(--line);background:var(--card);padding:8px 10px;border-radius:8px;max-width:100%}button,select,summary{cursor:pointer}button:hover,button[aria-pressed=true]{background:var(--soft);color:var(--red)}button:disabled{opacity:.5}
+#controls{display:grid;grid-template-columns:1.4fr 1.3fr .7fr 1.2fr 1fr 1fr;gap:10px;margin:15px 0}label{min-width:0;font-size:12px}select,input{display:block;width:100%;color:var(--ink);font-size:14px;margin-top:4px}
+.bar{display:grid;grid-template-columns:minmax(110px,20%) 1fr minmax(70px,14%);gap:8px;align-items:center;margin:8px 0;font-size:13px;font-variant-numeric:tabular-nums}.bar b{text-align:right}.bar span{overflow-wrap:anywhere}.bar div{background:var(--line);border-radius:6px}.bar i{display:block;height:10px;border-radius:6px}#hint{font-size:12px;margin-top:10px}
+#graph{overflow:auto}svg{display:block;width:100%;min-width:670px;color:var(--muted)}svg text{fill:currentColor;font:12px system-ui}svg circle{cursor:crosshair}
+#detail{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}nav{justify-content:start;margin-top:10px}#legend{display:flex;gap:15px;flex-wrap:wrap;font-size:12px}
+@media(max-width:920px){#controls{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){#controls{grid-template-columns:repeat(2,minmax(0,1fr))}body{padding-top:15px}section{border-radius:12px}header nav{margin:0}}
+@media(max-width:680px){
+body{padding-inline:12px}header nav{font-size:12px;gap:10px}
+#top th,#top td{font-size:11px;padding:7px 3px}
+#top :is(th,td):nth-child(4),#top :is(th,td):nth-child(n+7){display:none}
+#top th{white-space:normal;line-height:1.35}
+#top :is(th,td):nth-child(1){white-space:normal;overflow-wrap:anywhere}
+#top td:nth-child(5) b{font-size:11px}
+#graph svg{min-width:620px}#note{font-size:12px}
+}
+.rankings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:16px;margin:16px 0}
+.rankings article{min-width:0}
+.rankings .scroll{max-height:none;margin:8px 0}
+.rankings :is(th,td){padding:7px 5px}
+.rankings td.selected{font-weight:650}
+.rankings .ours{background:var(--soft);color:var(--red)}
+.rankings h2{margin-bottom:3px}
+.rankings th button{font-size:inherit;padding:4px 6px}
+.rankings td:first-child span{color:var(--muted);display:inline-block;min-width:26px}
+@media(max-width:600px){.rankings table{font-size:12px}.rankings :is(th,td){padding:6px 2px}.rankings td:first-child span{min-width:24px}.rankings th button{font-size:11px}}
+</style>
+<header><div><strong>SHANRAQ / GO</strong><h1>Журнал испытаний</h1><p>RAW_COUNT записей · локальный стенд · время по Костанаю</p></div>
+<nav><a href="measurements.csv">Все замеры CSV</a><a href="summary.csv">Медианы CSV</a><a href="issues.txt">Ошибки импорта · ISSUE_COUNT</a></nav></header>
+<section>
+<div class="row"><h2>CRUD · полный состав</h2><small>Docker · один хост · 2 vCPU сервера и 4 vCPU клиента</small></div>
+<div class="row">
+<label>Показатель для обеих таблиц<select id="score">
+<option value="value">CRUD · операций/с</option>
+<option value="cpu_us">CPU сервера · мкс/оп</option>
+<option value="bytes_req">Выделено · байт/оп</option>
+<option value="allocs_req">Выделений памяти/оп</option>
+<option value="GET">GET · p99, мкс</option>
+<option value="POST">POST · p99, мкс</option>
+<option value="PUT">PUT · p99, мкс</option>
+<option value="PATCH">PATCH · p99, мкс</option>
+<option value="DELETE">DELETE · p99, мкс</option>
+</select></label>
+<p>Для сортировки нажмите на число активных соединений.</p>
+</div>
+<div class="rankings"><article id="ram"></article><article id="pg"></article></div>
+<p>Медиана 4 раундов. POST, GET, PUT, PATCH и DELETE выполнялись отдельными фазами с равным числом запросов. GET8 вынесен отдельно. JetHTTP и JetHTTP Batch используют один движок. У ReadHTTP запись обслуживает net/http.</p>
+</section>
+<section id="top"><details><summary>Архив · отдельный тест GET без БД с внутренним адаптером JetHTTP</summary>
+<div class="row"><h2>JetHTTP и опубликованный ReadHTTP</h2><small>GET без БД · 131 072 запроса × 4 раунда · запросов/с</small></div>
+<div class="scroll"><table><thead><tr><th>Маршрут</th><th>Клиенты</th><th>ReadHTTP 20.12</th><th>ReadHTTP сейчас</th><th>JetHTTP</th><th>Δ к 20.12</th><th>Δ к ReadHTTP</th><th>Fiber 3.7.0</th><th>Δ к Fiber</th></tr></thead><tbody id="base"></tbody></table></div>
+<p id="note"></p></details></section>
+<section>
+<h2>Динамика измерений</h2>
+<nav id="tabs"></nav>
+<div id="controls">
+<label>Нагрузка<select id="suite"></select></label><label>Операция<select id="scenario"></select></label><label>Клиенты<select id="clients"></select></label>
+<label>Показатель<select id="metric"></select></label><label>Статус<select id="status"></select></label>
+<label>Поиск<input type="search" id="filter" placeholder="Сервер, дата, файл"></label>
+</div>
+<div id="graph"></div><div id="legend"></div><p id="hint"></p>
+<div class="scroll"><table><thead id="cols"></thead><tbody id="body"></tbody></table></div>
+<div class="row"><p id="count"></p><div><button id="prev">← Назад</button> <button id="next">Далее →</button></div></div>
+<section id="detail" hidden></section>
+<details><summary>Как читать журнал</summary>
+<p>Дата взята из времени изменения файла. Архив 20 декабря содержит округлённые медианы. Для отдельных серий источник питания неизвестен. График показывает последовательность серий с равным шагом. Разные режимы и питание могут влиять на результат. Для оценки изменений кода используйте парные измерения в одном запуске.</p>
+<p>CRUD — медиана гармонических средних POST, GET, PUT, PATCH и DELETE каждого раунда. GET8 показывается отдельно. Общий p99 для пяти раздельных фаз не вычисляется. В смешанном тесте задержки чтения и записи раздельные. Активные соединения и размер пула БД — разные параметры.</p>
+<p>Δ к контролю — разница медиан в одном запуске относительно указанного сервера. В разделе «16 пар» объединены раунды из двух серий, уже представленные по отдельности. В диагностике HTTP сборки baseline и compare могли меняться между запусками. Столбец Δ пред. сравнивает скорость или основное значение с предыдущей серией того же профиля, нагрузки, адаптера, объёма, состава участников, числа раундов и питания. Точные сборки могут отличаться. Нажмите на время, чтобы увидеть раунды и источник. В диагностике Trace каждая строка представляет медиану по всем событиям одного счётчика. Исходные события доступны по ссылке.</p>
+</details>
+</section>
+<script>
+const data=DATA_ROWS;
+const $=id=>document.getElementById(id),nf=x=>x==null?'—':x.toLocaleString('ru-RU',{maximumFractionDigits:3}),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const pct=(x,low=false)=>x==null||!Number.isFinite(x)?'—':'<b class="'+(x===0?'':(x>0)!==low?'up':'down')+'">'+(x>0?'+':'')+x.toFixed(2)+'%</b>';
+const names={'jet-single':'JetHTTP',jethttp:'JetHTTP Batch',readhttp:'ReadHTTP',fiber:'Fiber 3.7.0',fasthttp:'fasthttp',gin:'Gin',echo:'Echo',chi:'Chi',gorilla:'Gorilla Mux','net-http':'net/http',goravel:'Goravel · Gin',laravel:'Laravel Go'};
+const serverName=x=>Object.hasOwn(names,x.adapter)&&x.suite.startsWith('CRUD')?names[x.adapter]:x.adapter;
+function ranking(id,title,suite,profile,count){
+ const runs=new Map();
+ for(const x of data){
+   if(x.suite!==suite||x.profile!==profile||x.scenario!=='CRUD'||x.status!=='measured'||x.n!==4||+x.size!==count*5)continue;
+   if(!runs.has(x.source))runs.set(x.source,new Map());
+   runs.get(x.source).set(x.adapter+'-'+x.clients,x);
+ }
+ const keys=Object.keys(names),run=[...runs.values()].filter(r=>r.size===24&&keys.every(k=>r.has(k+'-8')&&r.has(k+'-128'))).at(-1);
+ if(!run){$(id).textContent=title+' · нет полной серии';return ''}
+ const sample=run.get('jet-single-128');
+ const meta=sample.time.replace('T',' ')+' · '+({AC:'сеть',Battery:'батарея'}[sample.power]||sample.power)+' · '+nf(count)+' запросов на фазу';
+ let sortBy=128;
+ const phases=new Map(data.filter(x=>x.source===sample.source&&x.suite===suite).map(x=>[x.adapter+'-'+x.clients+'-'+x.scenario,x]));
+ function draw(c){
+   sortBy=c;
+   const field=$('score').value,fast=field==='value';
+   const value=(k,n)=>run.get(k+'-'+n)[field]??phases.get(k+'-'+n+'-'+field)?.p99_us;
+   keys.sort((a,b)=>(fast?-1:1)*(value(a,c)-value(b,c)));
+   const headers=[8,128].map(n=>'<th><button aria-pressed="'+(c===n)+'" data-n="'+n+'">'+n+(c===n?(fast?' ↓':' ↑'):'')+'</button></th>').join('');
+   const cell=(k,n)=>{const v=value(k,n);return nf(v==null?null:fast?Math.round(v):v)};
+   const body=keys.map((k,i)=>'<tr class="'+(k==='jet-single'?'ours':'')+'"><td><span>'+(i+1)+'</span>'+names[k]+'</td>'+[8,128].map(n=>'<td class="'+(c===n?'selected':'')+'">'+cell(k,n)+'</td>').join('')+'</tr>').join('');
+   $(id).innerHTML='<h2>'+title+'</h2><small>'+esc(meta)+'</small><div class="scroll"><table><thead><tr><th>Сервер</th>'+headers+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+   $(id).querySelectorAll('button').forEach(b=>b.onclick=()=>draw(+b.dataset.n));
+ }
+ $('score').addEventListener('change',()=>draw(sortBy));
+ draw(128);
+ return sample.source;
+}
+const ramSource=ranking('ram','Без базы данных','CRUD · RAM','loopback',65536);
+const pgSource=ranking('pg','PostgreSQL 16 · пул 64','CRUD · PG','PG16 · pool 64',16384);
+const base=data.filter(x=>x.suite==='GET'),current=base.filter(x=>x.status==='measured'&&x.adapter==='shanraq jethttp').at(-1);
+if(current){
+const same=base.filter(x=>x.source===current.source);
+for(const x of same.filter(x=>x.adapter==='shanraq jethttp').sort((a,b)=>a.clients-b.clients||b.scenario.localeCompare(a.scenario))){
+const find=(rows,a)=>rows.find(y=>y.scenario===x.scenario&&y.adapter===a&&+x.clients===+y.clients)?.value;
+const r=find(same,'shanraq readhttp'),f=find(same,'Fiber-v3.7.0'),b=find(base.filter(y=>y.status==='published'),'shanraq readhttp');
+$('base').insertAdjacentHTML('beforeend','<tr>'+[x.scenario,x.clients,nf(Math.round(b)),nf(Math.round(r)),'<b>'+nf(Math.round(x.value))+'</b>',pct(x.dec20),pct((x.value/r-1)*100),nf(Math.round(f)),pct((x.value/f-1)*100)].map(v=>'<td>'+v+'</td>').join('')+'</tr>')}
+$('note').textContent='20.12.2026 · батарея. GET проверяет внутренний адаптер JetHTTP. Последняя полная серия '+current.time.replace('T',' ')+' · '+({AC:'от сети',Battery:'батарея'}[current.power]||current.power)+'.'}
+const metrics={value:'Результат',p50_us:'p50, мкс',p95_us:'p95, мкс',p99_us:'p99, мкс',p999_us:'p99.9, мкс',p9999_us:'p99.99, мкс',cpu_us:'CPU, мкс/оп',bytes_req:'Байт/оп',allocs_req:'Аллокаций/оп',rss_mib:'RSS, МиБ',server_cpu_pct:'CPU сервера, %',client_cpu_pct:'CPU клиента, %',gc:'GC',get_p99_us:'p99 GET, мкс',write_p99_us:'p99 записи, мкс',pool_wait_us:'Пул, мкс/оп',gate_wait_us:'Очередь, мкс/оп',begin_us:'BEGIN, мкс',insert_us:'INSERT, мкс',transaction_p99_us:'p99 транзакции, мкс',expired:'Просрочено',errors:'Ошибки',idle_pct:'CPU свободно, %',disk_mbs:'Диск, МБ/с',pressure:'Давление памяти',swap_ins:'Swap in, стр.',swap_outs:'Swap out, стр.',compressed_pages:'Сжатые страницы',load1m:'Загрузка за 1 мин',returned:'Строк возвращено',remaining:'Строк осталось',missed:'Пропуски',waits:'Ожиданий',peak:'Пик',limit:'Лимит',read_attempts:'Попыток чтения',write_attempts:'Попыток записи',data_reads:'Чтений с данными',eagain:'EAGAIN',rtt99_us:'RTT p99, мкс',lag99_us:'Отставание p99, мкс',heap_bytes:'Куча, Б',live_bytes:'Живые объекты, Б',allocated_bytes:'Выделено, Б',goroutines:'Горутины',client_cpu_us:'CPU клиента, мкс',server_syscr:'Системные чтения',server_syscw:'Системные записи',server_pause_ns:'Пауза, нс',server_gc:'GC сервера',server_ge1ms:'Сервер ≥1 мс',client_ge1ms:'Клиент ≥1 мс',syscw:'Вызовы записи',server_throttle_us:'Ограничение сервера, мкс',client_throttle_us:'Ограничение клиента, мкс',cpu_total_us:'CPU всего, мкс',acquire_us:'Получение соединения, мкс'};
+const select=(id,options)=>$(id).replaceChildren(...Object.entries(options).map(([v,l])=>new Option(l,v)));
+const options=(id,k,rows)=>select(id,{'':'Все',...Object.fromEntries([...new Set(rows.map(x=>x[k]))].filter(Boolean).sort().map(v=>[v,v]))});
+options('suite','suite',data);select('metric',metrics);select('status',{'':'Все записи',ok:'Серии',measured:'Замеры',published:'На сайте',check:'Проверки',diagnostic:'Диагностика',incomplete:'Неполные',errors:'Ошибки',copy:'Копии'});
+function choices(){const rows=data.filter(x=>!$('suite').value||x.suite===$('suite').value);options('scenario','scenario',rows);options('clients','clients',rows);$('clients').value=''}
+let page=0,filtered=[],step=60;
+function chart(rows,m){
+ const all=rows.filter(x=>x[m]!=null&&['published','measured','diagnostic'].includes(x.status));
+ $('graph').replaceChildren();$('legend').replaceChildren();$('hint').textContent='';
+ const note=text=>$('hint').textContent=text;
+ if(!all.length)return note('Для выбранного показателя нет завершённых измерений. Проверьте отдельные операции и статус.');
+ if(new Set(all.map(x=>[x.suite,x.scenario,x.clients,x.unit].join('|'))).size!==1)
+   return note('Для графика выберите одну нагрузку, операцию и число клиентов. В таблице сохранены все выбранные строки.');
+ let view=all,info='',series=x=>[x.adapter,x.profile,x.power].join(' · ');
+ const suite=all[0].suite,unique=f=>[...new Set(view.map(f))];
+ if(!$('filter').value&&suite==='CRUD · RAM'&&unique(series).length>12){
+    view=all.filter(x=>x.adapter===x.stage&&x.stage);
+    series=x=>'JetHTTP · '+x.profile+' · '+x.power;
+    info='На графике основные сборки этапов. ';
+ }else if(!$('filter').value&&suite==='CRUD · PG'&&unique(series).length>12){
+    view=all.filter(x=>x.profile==='PG16 · pool 64'&&['64','jet-single','pgx','pgx64','binary','binary64'].includes(x.adapter));
+    series=x=>(x.adapter.startsWith('binary')?'Binary':'pgx')+' · пул 64 · '+x.power;
+    info='На графике JetHTTP с пулом 64. ';
+ }else if(suite==='CRUD · 2 series'){
+    series=x=>(x.control?'Новая сборка':'Контроль')+' · '+x.profile+' · '+x.power;
+    info='Две серии по 8 пар на этап. ';
+ }else if(!$('filter').value&&suite==='GET'){
+    view=all.filter(x=>x.status!=='published'||x.adapter==='shanraq readhttp');
+    info='Архивная точка — ReadHTTP. ';
+ }
+ if(suite==='HTTP diagnostics'&&$('filter').value==='readhttp-pair'){
+    view=all.filter(x=>+x.size===131072);
+    info='Только 131 072 запроса. ';
+ }
+ if(!view.length)view=all;
+ const unit=m==='value'?view[0].unit:metrics[m],groups=unique(series);
+ if(unique(x=>String(x.size)).length>1&&suite!=='Go micro'||view.length>900||groups.length>24)
+   return note('Уточните профиль, объём или сборку через поиск для сравнения однородных серий.');
+ const keys=unique(x=>x.source+'|'+x.time),colors=['var(--red)','#398cc9','#049e88','#d79333','#976dda','#ce6594','#678587','#7c9d41','#7774dc','#ad7248','#55698f','#45953e'];
+ const tip=x=>esc([x.time,x.stage,x.adapter,x.profile,x.power,nf(x[m]),unit].filter(Boolean).join(' · '));
+ if(keys.length===1||suite==='GET'&&keys.length===2){
+   const max=Math.max(.00001,...view.map(x=>x[m]));
+   if(suite.startsWith('CRUD')&&m==='value')view.sort((a,b)=>b.value-a.value);
+   $('graph').innerHTML=view.map((x,i)=>'<div class="bar" title="'+tip(x)+'"><span>'+esc((x.status==='published'?'20.12 · ':'')+serverName(x))+'</span><div><i style="width:'+Math.max(0,x[m]/max*100)+'%;background:'+(x.adapter==='shanraq jethttp'||x.adapter==='jet-single'||x.adapter==='binary'?'var(--red)':'var(--muted)')+'"></i></div><b>'+nf(x[m])+'</b></div>').join('');
+ }else{
+   const values=view.map(x=>x[m]),lo=Math.min(...values),hi=Math.max(...values),pad=Math.max((hi-lo)*.16,hi*.02,.001),min=Math.max(0,lo-pad),max=hi+pad;
+   const X=i=>95+938*i/(keys.length-1),Y=v=>205-(v-min)/(max-min)*172;
+   let svg='<svg viewBox="0 0 1100 266" role="img" aria-label="Динамика выбранного показателя">';
+   for(let i=0;i<=4;i++){
+     const v=min+(max-min)*i/4,y=Y(v);
+     svg+='<path stroke="var(--line)" d="M85 '+y+'H1050"/><text x="75" y="'+(y+4)+'" text-anchor="end">'+nf(v>1000?Math.round(v):+v.toFixed(2))+'</text>'
+   }
+   const idx=x=>keys.indexOf(x.source+'|'+x.time);
+   keys.forEach((k,i)=>{
+      const x=view.find(x=>idx(x)===i);
+      if(i%Math.ceil(keys.length/11)===0)svg+='<text x="'+X(i)+'" y="228" text-anchor="middle">'+esc(x.stage||x.time.slice(8,10)+'.'+x.time.slice(5,7))+'</text><text x="'+X(i)+'" y="247" text-anchor="middle">'+esc(x.time.slice(11,16))+'</text>'
+   });
+   groups.forEach((g,i)=>{
+     const col=colors[i%colors.length],pts=view.filter(x=>series(x)===g),coords=pts.map(x=>X(idx(x))+','+Y(x[m]));
+     if(pts.length>1&&new Set(pts.map(idx)).size===pts.length)svg+='<polyline fill="none" stroke="'+col+'" stroke-width="2.4" points="'+coords.join(' ')+'"/>';
+     for(const x of pts){
+        const ax=X(idx(x)),ay=Y(x[m]);
+        svg+='<circle cx="'+ax+'" cy="'+ay+'" r="4.5" fill="'+col+'"><title>'+tip(x)+'</title></circle>';
+        if(keys.length<=12&&view.length===keys.length)svg+='<text x="'+ax+'" y="'+(ay-12)+'" text-anchor="middle">'+nf(x[m]>1000?Math.round(x[m]):x[m])+'</text>';
+     }
+     $('legend').insertAdjacentHTML('beforeend','<span><b style="color:'+col+'">●</b> '+esc(g)+'</span>')
+   });
+   $('graph').innerHTML=svg+'</svg>';
+ }
+ note(unit+' · '+view.length+' из '+all.length+' точек. '+info+'В таблице все выбранные серии. Для отдельной линии введите имя сервера в поиск.');
+}
+function detail(x){
+ $('detail').hidden=false;
+ const file=x.source.split('/').map(encodeURIComponent).join('/');
+ $('detail').innerHTML='<h2>'+esc([x.adapter,x.scenario,x.unit].join(' · '))+'</h2><p>'+x.rounds.map(([n,v])=>esc(n)+' → '+nf(v)).join('　')+'</p><p>'+esc(x.inputs||'')+'</p><p>'+esc(x.previous_source?'Предыдущая серия — '+x.previous_source:'')+'</p><a href="../../'+file+'">'+esc(x.source)+'</a>';
+ $('detail').scrollIntoView({block:'nearest'})
+}
+function render(reset=true){
+ if(reset)page=0;
+ for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.key===['suite','scenario','clients','filter'].map(k=>$(k).value).join('|'));
+ $('detail').hidden=true;
+ const st=$('status').value,m=$('metric').value,q=$('filter').value.toLowerCase();
+ filtered=data.filter(x=>['suite','clients','scenario'].every(k=>!$(k).value||x[k]==$(k).value)&&(!st||(st==='ok'?['measured','published'].includes(x.status):x.status===st))&&[x.stage,x.adapter,serverName(x),x.profile,x.source,x.power,x.package,x.size,x.time].join(' ').toLowerCase().includes(q));
+ chart(filtered,m);
+ const rows=filtered.slice().reverse().slice(page*step,(page+1)*step),cols=[...new Set([m,'p99_us','get_p99_us','write_p99_us','cpu_us','bytes_req','rss_mib','pool_wait_us','gate_wait_us'])].filter(k=>k!=='value'&&filtered.some(x=>x[k]!=null));
+ $('cols').innerHTML='<tr>'+['Время','Этап','Нагрузка','Профиль','Операция','Клиенты','Сервер','N','Результат','Δ к контролю','Контроль','Значение','Δ 20.12','Δ пред.',...cols.map(k=>metrics[k]),'Питание','Статус','Объём','Источник'].map(t=>'<th>'+t+'</th>').join('')+'</tr>';
+ $('body').innerHTML=rows.map((x,i)=>'<tr>'+['<button data-row="'+i+'">'+esc(x.time.slice(8,10)+'.'+x.time.slice(5,7)+' '+x.time.slice(11))+'</button>',esc(x.stage),esc(x.suite),esc(x.profile),esc(x.scenario),esc(x.clients),esc(x.adapter),x.n,'<b>'+nf(x.value)+'</b> '+esc(x.unit),pct(x.vs_control),esc(x.control||'—'),nf(x.control_value),pct(x.dec20),pct(x.previous,x.unit==='µs'),...cols.map(k=>nf(x[k])),esc(x.power),esc(x.status),esc(x.size),esc(x.source)].map(t=>'<td>'+t+'</td>').join('')+'</tr>').join('');
+ $('body').onclick=e=>{if(e.target.dataset.row!=null)detail(rows[e.target.dataset.row])};
+ $('count').textContent=filtered.length+' строк · страница '+(page+1)+' из '+Math.max(1,Math.ceil(filtered.length/step));
+ $('prev').disabled=!page;$('next').disabled=(page+1)*step>=filtered.length
+}
+function preset(a,k,c,q=''){$('suite').value=a;choices();$('scenario').value=k;$('clients').value=c;$('status').value=a==='Host'?'diagnostic':a?'ok':'';$('metric').value='value';$('filter').value=q;render()}
+for(const [label,...args] of [
+ ...ramSource?[['Последняя · без БД','CRUD · RAM','CRUD','128',ramSource]]:[],
+ ...pgSource?[['Последняя · с БД','CRUD · PG','CRUD','128',pgSource]]:[],
+ ['GET к 20.12','GET','/items/42','128'],['HTTP 20–22.12','HTTP diagnostics','json','256','readhttp-pair'],['CRUD в памяти','CRUD · RAM','CRUD','128'],['16 пар','CRUD · 2 series','CRUD','128'],['PostgreSQL','CRUD · PG','CRUD','128'],['XVII · чтение 20%','Mixed PG','GET 20%','128'],['XVII · чтение 80%','Mixed PG','GET 80%','128'],['Мониторинг','Host','monitor',''],['Все данные','','','']]){
+ const b=document.createElement('button');b.textContent=label;b.dataset.key=args.slice(0,3).concat(args[3]||'').join('|');b.onclick=()=>preset(...args);$('tabs').appendChild(b)}
+$('controls').oninput=e=>{if(e.target.id==='suite'){choices();$('status').value='';$('filter').value='';$('metric').value='value'}render()};
+$('next').onclick=()=>{page++;render(false)};$('prev').onclick=()=>{page--;render(false)};
+preset('CRUD · RAM','CRUD','128',ramSource);
+</script></html>

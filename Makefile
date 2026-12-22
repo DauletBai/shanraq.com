@@ -29,28 +29,109 @@ audit: check
 	bash scripts/audit.sh
 
 .PHONY: check-jethttp check-jethttp-crud perf-jethttp-crud perf-jethttp-context
-.PHONY: perf-jethttp-pair
+.PHONY: perf-jethttp-pair perf-jethttp-backend perf-jethttp-cpu perf-jethttp-io perf-jethttp-single perf-jethttp-memory perf-jethttp-json perf-jethttp-scope perf-jethttp-scratch
+.PHONY: perf-jethttp-adaptive perf-jethttp-db-pair check-jethttp-postgres perf-jethttp-inmemory
+.PHONY: perf-jethttp-pools check-jethttp-pools
+.PHONY: check-jethttp-scaling perf-jethttp-scaling perf-jethttp-crud64
+.PHONY: check-jethttp-query perf-jethttp-query
+.PHONY: check-jethttp-read perf-jethttp-read perf-jethttp-read-grid
+perf-jethttp-read-grid:
+	bash scripts/perf/crud/run.sh --read-grid
+
+check-jethttp-read:
+	python3 -B scripts/perf/crud/report_test.py
+	bash scripts/perf/crud/run.sh --check-read
+
+perf-jethttp-read:
+	bash scripts/perf/crud/run.sh --read
+
+check-jethttp-query:
+	python3 -B scripts/perf/crud/report_test.py
+	bash scripts/perf/crud/run.sh --check-query
+
+perf-jethttp-query:
+	bash scripts/perf/crud/run.sh --query
+
+perf-jethttp-crud64:
+	bash scripts/perf/crud/run.sh --postgres64
+
+check-jethttp-scaling:
+	python3 -B scripts/perf/crud/report_test.py
+	bash scripts/perf/crud/run.sh --check-scaling
+
+perf-jethttp-scaling:
+	bash scripts/perf/crud/run.sh --scaling
+
+perf-jethttp-pools:
+	bash scripts/perf/crud/run.sh --pools
+
+check-jethttp-pools:
+	python3 -B scripts/perf/crud/report_test.py
+	bash scripts/perf/crud/run.sh --check-pools
+
+perf-jethttp-db-pair:
+	bash scripts/perf/crud/run.sh --postgres-pair
+
+check-jethttp-postgres:
+	python3 -B scripts/perf/crud/report_test.py
+	bash scripts/perf/crud/run.sh --check-postgres
+
+perf-jethttp-inmemory:
+	bash scripts/perf/crud/run.sh --cross
+
+perf-jethttp-adaptive:
+	bash scripts/perf/crud/run.sh --adaptive
+
+perf-jethttp-scratch:
+	bash scripts/perf/crud/run.sh --scratch
+
+perf-jethttp-scope:
+	bash scripts/perf/crud/run.sh --scope
+
+perf-jethttp-memory:
+	bash scripts/perf/crud/run.sh --memory
+
+perf-jethttp-json:
+	bash scripts/perf/crud/run.sh --json
+
+perf-jethttp-single:
+	bash scripts/perf/crud/run.sh --single
+
+perf-jethttp-io:
+	bash scripts/perf/crud/run.sh --io
+
+perf-jethttp-cpu:
+	bash scripts/perf/crud/run.sh --cpu
+
+perf-jethttp-backend:
+	bash scripts/perf/crud/run.sh --backend
+
 check-jethttp-crud:
 	python3 -B scripts/perf/crud/report_test.py
 	bash scripts/perf/crud/run.sh --check
 
 perf-jethttp-crud:
-	bash scripts/perf/crud/run.sh
+	bash scripts/perf/crud/run.sh --postgres
 
 perf-jethttp-pair:
 	bash scripts/perf/crud/run.sh --pair
 
 perf-jethttp-context:
-	GOMAXPROCS=2 go test -run '^$$' -bench '^Benchmark(APIDispatch|RequestScope)$$' -count=6 -benchtime=200ms -benchmem ./internal/jethttp/tcp
+	@set -e; mkdir -p bin/perf; \
+		out=$$(mktemp -d bin/perf/$@.XXXXXXXX); \
+		trap 'python3 -B "$(CURDIR)/scripts/perf/journal.py"' EXIT; \
+		GOMAXPROCS=2 go test -run '^$$' -bench '^Benchmark(APIDispatch|RequestScope)$$' -count=6 -benchtime=200ms -benchmem ./internal/jethttp/tcp > "$$out/0.bench" 2>&1 || { cat "$$out/0.bench" >&2; exit 1; }; \
+		cat "$$out/0.bench";
 
 check-jethttp:
 	@test "$$(go list -f '{{len .Imports}}' ./internal/jethttp)" = 0
-	@deps=$$(go list -deps ./internal/jethttp/tcp) || exit 1; \
+	@deps=$$(go list -deps ./jethttp) || exit 1; \
 		if printf '%s\n' "$$deps" | grep -qx 'net/http'; then echo "JetHTTP cannot depend on net/http"; exit 1; fi
-	go test -race -count=1 -tags=shanraq_perf,shanraq_jethttp ./internal/jethttp/...
+	go test -race -count=1 -tags=shanraq_perf,shanraq_jethttp ./jethttp ./internal/jethttp/... ./internal/jetbench ./readhttp . ./scripts/perf/dockerreport
 
 check:
-	@files=$$("$(shell go env GOROOT)/bin/gofmt" -l .) && test -z "$$files" || { echo "$$files"; exit 1; }
+	@set -- *.go; for dir in */; do [ "$$dir" = bin/ ] || set -- "$$@" "$$dir"; done; \
+	files=$$("$(shell go env GOROOT)/bin/gofmt" -l "$$@") && test -z "$$files" || { echo "$$files"; exit 1; }
 	@test "$$(go list -m all)" = "shanraq.com"
 	go vet ./...
 	go build ./...
@@ -106,6 +187,28 @@ perf-generated:
 .PHONY: perf-tail perf-phases perf-soak perf-scheduler perf-transport perf-small perf-network
 perf-network:
 	bash scripts/perf/network.sh
+
+.PHONY: perf-typed-network perf-kernel-io perf-targets perf-retention
+perf-typed-network:
+	bash scripts/perf/network.sh --typed
+	python3 -B scripts/perf/journal.py
+
+perf-kernel-io:
+	@set -e; mkdir -p bin/perf; out=$$(mktemp -d bin/perf/$@.XXXXXXXX); \
+		trap 'python3 -B scripts/perf/journal.py' EXIT; \
+		GOMAXPROCS=2 python3 scripts/perf/kernel-io.py > "$$out/results.bench" 2>&1 || { cat "$$out/results.bench" >&2; exit 1; }; \
+		cat "$$out/results.bench"
+
+perf-retention:
+	GOMAXPROCS=2 go test -tags alloccheck -count=5 -v -run '^TestNativeTargetRetention$$' ./readhttp
+	@set -e; mkdir -p bin/perf; out=$$(mktemp -d bin/perf/$@.XXXXXXXX); \
+		trap 'python3 -B scripts/perf/journal.py' EXIT; \
+		GOMAXPROCS=2 go test -run '^$$' -bench '^BenchmarkNativeRetention$$' -benchmem -count=8 -benchtime=155ms ./readhttp > "$$out/results.bench" 2>&1 || { cat "$$out/results.bench" >&2; exit 1; }; \
+		cat "$$out/results.bench"
+
+perf-targets:
+	GOMAXPROCS=2 go test -tags alloccheck -count=1 -v -run '^TestNativeTarget' ./readhttp
+	GOMAXPROCS=2 go test -run '^$$' -bench '^BenchmarkNativeTargets$$' -benchmem -count=8 -benchtime=155ms ./readhttp
 
 perf-small:
 	bash scripts/perf/tail.sh --small
@@ -185,7 +288,10 @@ perf-pipeline-fiber:
 	bash scripts/perf/frameworks.sh --pipeline
 
 perf-parser:
-	go test -run '^$$' -bench '^Benchmark(RequestHeaders|Scan)$$' -benchmem -benchtime=300ms -count=7 -cpu=4 ./readhttp
+	@set -e; mkdir -p bin/perf; out=$$(mktemp -d bin/perf/$@.XXXXXXXX); \
+		trap 'python3 -B scripts/perf/journal.py' EXIT; \
+		go test -run '^$$' -bench '^Benchmark(RequestHeaders|Scan)$$' -benchmem -benchtime=300ms -count=7 -cpu=4 ./readhttp > "$$out/results.bench" 2>&1 || { cat "$$out/results.bench" >&2; exit 1; }; \
+		cat "$$out/results.bench"
 
 .PHONY: perf-power
 perf-independent perf-fiber perf-cold perf-pair perf-production-pair perf-lookup-pair perf-mixed-pair perf-bounded-pair: perf-power
@@ -207,9 +313,29 @@ perf-fiber:
 perf-native-check:
 	bash scripts/perf/frameworks.sh --native-check
 
-.PHONY: perf-docker-check perf-docker perf-docker-latency perf-docker-profile
+.PHONY: perf-docker-check perf-docker perf-docker-latency perf-docker-profile perf-docker-pair
 perf-docker-check:
 	@bash scripts/perf/frameworks.sh --docker --check
+
+.PHONY: perf-docker-trace perf-docker-trace-pair
+perf-docker-trace perf-docker-trace-pair: export BENCH_CONNECTIONS ?= 256
+perf-docker-trace perf-docker-trace-pair:
+	@set -e; umask 077; mkdir -p bin/perf; out=$$(mktemp -d "$$PWD/bin/perf/tracepair.XXXXXXXX"); \
+		trap 'python3 -B "$(CURDIR)/scripts/perf/journal.py"' EXIT; \
+		echo "Traces in $$out"; \
+		set -- "$$out"; stdout="$$out/pair.tar"; \
+		if [ "$@" = perf-docker-trace-pair ]; then \
+			export BENCH_TRACE_DIR="$$out"; stdout=/dev/null; \
+			set -- "$$out/1-baseline" "$$out/1-compare" "$$out/2-compare" "$$out/2-baseline"; \
+		fi; \
+		(umask 022; bash scripts/perf/frameworks.sh --docker --$(patsubst perf-docker-%,%,$@)) > "$$stdout" 2> "$$out/build.log" || { cat "$$out/build.log" >&2; exit 1; }; \
+		cd scripts/perf/tracepair; \
+		for dir do \
+			echo "$$dir"; \
+			tar -xf "$$dir/pair.tar" -C "$$dir" server.trace client.trace; rm "$$dir/pair.tar"; \
+			GOWORK=off go run -mod=readonly . -connections "$$BENCH_CONNECTIONS" "$$dir/client.trace" "$$dir/server.trace" > "$$dir/requests.csv" 2> "$$dir/summary.txt" || { cat "$$dir/summary.txt" >&2; exit 1; }; \
+			cat "$$dir/summary.txt"; \
+		done
 
 perf-docker-profile:
 	@set -e; mkdir -p bin/perf; profile=$$(mktemp bin/perf/readhttp.cpu.XXXXXXXX); \
@@ -218,11 +344,76 @@ perf-docker-profile:
 		go tool pprof -top -nodecount=20 "$$profile"; \
 		trap - EXIT; echo "CPU profile saved to $$profile"
 
+.PHONY: perf-readhttp-transition
+perf-readhttp-transition:
+	@set -e; mkdir -p bin/perf; \
+		out=$$(mktemp -d bin/perf/$@.XXXXXXXX); \
+		trap 'python3 -B "$(CURDIR)/scripts/perf/journal.py"' EXIT; \
+		go test -run Test -bench BenchmarkParse -benchmem -count=6 -benchtime=180ms ./internal/jethttp > "$$out/0.bench" 2>&1 || { cat "$$out/0.bench" >&2; exit 1; }; \
+		cat "$$out/0.bench"; \
+		go test -tags=shanraq_perf -run '^$$' -bench '^BenchmarkDispatch$$' -benchmem -count=6 -benchtime=180ms ./internal/jetbench > "$$out/1.bench" 2>&1 || { cat "$$out/1.bench" >&2; exit 1; }; \
+		cat "$$out/1.bench"; \
+		go test -tags=shanraq_perf,shanraq_index_control -run '^TestIndexed' -bench '^BenchmarkIndexed(Match|Dispatch)$$' -benchmem -count=6 -benchtime=180ms ./readhttp > "$$out/2.bench" 2>&1 || { cat "$$out/2.bench" >&2; exit 1; }; \
+		cat "$$out/2.bench"; \
+		go test -tags=shanraq_perf,shanraq_jethttp -run '^$$' -bench '^BenchmarkJetTransitionTCP$$' -benchtime=500x -count=6 . > "$$out/3.bench" 2>&1 || { cat "$$out/3.bench" >&2; exit 1; }; \
+		cat "$$out/3.bench";
+
+.PHONY: perf-docker-split-control
+perf-docker-split-control:
+	@set -e; mkdir -p bin/perf; out=$$(mktemp -d bin/perf/docker-split-control.XXXXXXXX); \
+		trap 'python3 -B "$(CURDIR)/scripts/perf/journal.py"' EXIT; \
+		echo "Control CSV and build log in $$out"; \
+		bash scripts/perf/frameworks.sh --docker --split-control > "$$out/rounds.csv" 2> "$$out/build.log" || { cat "$$out/build.log" >&2; exit 1; }; \
+		go run ./scripts/perf/dockerreport --split-tail -memory-log "$$out/build.log" < "$$out/rounds.csv" > "$$out/summary.md"; \
+		cat "$$out/summary.md"
+
+docker_report_targets := $(addprefix perf-docker-,clientgc extreme placement scale rate rate-generator sustained sustained-pair isolation validator readiness toolchain \
+	generator buffers scheduler high tail split-tail jethttp pair fresh retained low medium idle)
+.PHONY: $(docker_report_targets)
+$(docker_report_targets): pair_args = --$(patsubst perf-docker-%,%,$@)
+$(docker_report_targets):
+	@set -e; mkdir -p bin/perf; out=$$(mktemp -d bin/perf/$(if $(filter perf-docker-high perf-docker-scale perf-docker-rate perf-docker-rate-generator perf-docker-sustained perf-docker-sustained-pair perf-docker-isolation perf-docker-validator perf-docker-split-tail perf-docker-jethttp perf-docker-readiness,$@),$(patsubst perf-%,%,$@),readhttp-pair).XXXXXXXX); \
+		trap 'python3 -B "$(CURDIR)/scripts/perf/journal.py"' EXIT; \
+		echo "CSV and build log in $$out"; \
+		bash scripts/perf/frameworks.sh --docker $(pair_args) > "$$out/rounds.csv" 2> "$$out/build.log" || { cat "$$out/build.log" >&2; exit 1; }; \
+		go run ./scripts/perf/dockerreport $(pair_args) -memory-log "$$out/build.log" < "$$out/rounds.csv" > "$$out/summary.md"; \
+		cat "$$out/summary.md"; \
+		case "$(pair_args)" in \
+			--pair|--tail|--split-tail|--jethttp|--extreme|--low|--medium|--idle|--fresh|--retained) \
+				rc=0; go run ./scripts/perf/dockerreport $(pair_args) -min-gain "$${MIN_GAIN:-5}" \
+					-memory-log "$$out/build.log" < "$$out/rounds.csv" > "$$out/gain.txt" || rc=$$?; \
+				cat "$$out/gain.txt"; exit $$rc ;; \
+		esac
+
 perf-docker-latency: docker_args = --latency
-perf-docker perf-docker-latency:
-	@set -e; results=$$(mktemp); trap 'rm -f "$$results"' EXIT; \
-		bash scripts/perf/frameworks.sh --docker $(docker_args) > "$$results"; \
-		go run ./scripts/perf/dockerreport $(docker_args) < "$$results"
+perf-docker perf-docker-latency perf-jethttp-standard:
+	@set -e; mkdir -p bin/perf; out=$$(mktemp -d bin/perf/$(if $(filter perf-jethttp-standard,$@),jet-standard,$@).XXXXXXXX); \
+		trap 'python3 -B scripts/perf/journal.py' EXIT; \
+		echo "$(if $(docker_args),$(docker_args),standard)" > "$$out/mode.txt"; \
+		bash scripts/perf/frameworks.sh --docker $(docker_args) > "$$out/rounds.csv" 2> "$$out/build.log" || { tail -15 "$$out/build.log" >&2; exit 1; }; \
+		if [ "$@" = perf-jethttp-standard ]; then \
+			python3 -B scripts/perf/journal.py --validate-standard "$$out/rounds.csv"; \
+		else \
+			go run ./scripts/perf/dockerreport $(docker_args) < "$$out/rounds.csv" > "$$out/summary.md"; \
+			cat "$$out/summary.md"; \
+		fi
+
+.PHONY: perf-jethttp-engines
+perf-jethttp-engines:
+	bash scripts/perf/crud/run.sh --engines
+
+.PHONY: perf-history perf-jethttp-standard perf-jethttp-mixed check-jethttp-mixed
+perf-jethttp-standard: docker_args = --jet-standard
+perf-history:
+	python3 -B scripts/perf/journal.py
+
+perf-jethttp-mixed:
+	bash scripts/perf/crud/run.sh --mixed
+
+check-jethttp-mixed:
+	go test -race ./scripts/perf/crud/admission
+	bash scripts/perf/crud/run.sh --check-mixed
+
 
 perf-native: perf-power
 	mkdir -p bin/perf
@@ -263,7 +454,7 @@ perf-ci: perf-allocations
 
 .PHONY: perf-allocations
 perf-allocations:
-	go test -tags alloccheck -count=1 -run 'AllocationBudget$$' ./cmd/perf ./readhttp
+	go test -tags alloccheck -count=1 -run 'AllocationBudget$$' ./cmd/perf ./internal/respond ./readhttp
 
 .PHONY: test-production
 test-production: build
@@ -317,3 +508,8 @@ test-shop-docker:
 .PHONY: review-catalog
 review-catalog:
 	bash scripts/review-catalog.sh
+
+.PHONY: perf-jethttp-updates
+perf-jethttp-updates:
+	python3 -B scripts/perf/tfb/check_test.py
+	bash scripts/perf/tfb/run.sh

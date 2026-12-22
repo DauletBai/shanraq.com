@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"shanraq.com/internal/respond"
 )
 
 // AdaptiveOptions bounds the work sharing one downstream service.
@@ -61,35 +63,77 @@ func (a *AdaptiveLimit) HTTP(next http.Handler) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		if ctx.Err() != nil {
-			return
-		}
-		epoch, ok := a.acquire(ctx)
+		slot, ok := a.admit(w, ctx)
 		if !ok {
-			if ctx.Err() == nil {
-				busyResponse(w)
-			}
 			return
 		}
-		start := time.Now()
-		completed := false
-		defer func() {
-			elapsed := time.Since(start)
-			valid := completed && ctx.Err() == nil
-			a.mu.Lock()
-			if valid && epoch == a.epoch {
-				a.observe(elapsed)
-			}
-			a.stats.Active--
-			a.dispatch()
-			a.mu.Unlock()
-		}()
-		if ctx.Err() != nil {
-			return
-		}
+		defer slot.release(a, ctx)
 		next.ServeHTTP(w, r)
-		completed = true
+		slot.completed = true
 	})
+}
+
+// GetBoundedJSONWithLimit registers a [GetBoundedJSON] lookup with shared
+// adaptive admission on both readhttp and net/http. The slot covers the
+// callback and JSON encoding. Queue time and error rendering are excluded.
+// Use the same limit for routes competing for the same downstream resource.
+func GetBoundedJSONWithLimit[T any](m Registrar, path string, limit *AdaptiveLimit, fn func(context.Context, string) (T, error)) {
+	if limit == nil || limit.opts.Min == 0 {
+		panic("shanraq: invalid adaptive limit")
+	}
+	route := respond.NewLookup(path, fn, WriteError)
+	route.Bounded = true
+	// Retain the exact lookup type for route selection and handoff. Wrapping
+	// the mux itself would move all its requests to the standard server.
+	send := route.Send
+	route.Send = func(w http.ResponseWriter, ctx context.Context, value string) error {
+		slot, ok := limit.admit(w, ctx)
+		if !ok {
+			return nil
+		}
+		defer slot.release(limit, ctx)
+		err := send(w, ctx, value)
+		slot.completed = true
+		return err
+	}
+	m.Handle(route.Pattern, route)
+}
+
+type admission struct {
+	start     time.Time
+	epoch     uint64
+	completed bool
+}
+
+func (a *AdaptiveLimit) admit(w http.ResponseWriter, ctx context.Context) (admission, bool) {
+	if ctx.Err() != nil {
+		return admission{}, false
+	}
+	epoch, ok := a.acquire(ctx)
+	if !ok {
+		if ctx.Err() == nil {
+			busyResponse(w)
+		}
+		return admission{}, false
+	}
+	slot := admission{start: time.Now(), epoch: epoch}
+	if ctx.Err() != nil {
+		slot.release(a, ctx)
+		return admission{}, false
+	}
+	return slot, true
+}
+
+func (slot *admission) release(a *AdaptiveLimit, ctx context.Context) {
+	elapsed := time.Since(slot.start)
+	valid := slot.completed && ctx.Err() == nil
+	a.mu.Lock()
+	if valid && slot.epoch == a.epoch {
+		a.observe(elapsed)
+	}
+	a.stats.Active--
+	a.dispatch()
+	a.mu.Unlock()
 }
 
 func (a *AdaptiveLimit) acquire(ctx context.Context) (uint64, bool) {

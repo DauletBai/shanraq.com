@@ -16,8 +16,12 @@ import (
 	"shanraq.com/internal/jethttp"
 )
 
+func newTestBackend(host string, timeout time.Duration, routes []Endpoint, middleware ...Middleware) (*Server, error) {
+	return NewBackend(Options{Host: host, RequestTimeout: timeout, AllowAnonymous: true, Polling: true}, routes, middleware...)
+}
+
 func TestAPIStream(t *testing.T) {
-	for _, factory := range []func(string, time.Duration, []Endpoint, ...Middleware) (*Server, error){NewAPI, NewPollingAPI} {
+	for _, factory := range []func(string, time.Duration, []Endpoint, ...Middleware) (*Server, error){NewAPI, NewPollingAPI, newTestBackend} {
 		t.Run("listener", func(t *testing.T) {
 			var stored []byte
 			var previous context.Context
@@ -70,7 +74,7 @@ func TestAPIStream(t *testing.T) {
 			c, peer := net.Pipe()
 			defer peer.Close()
 			done := make(chan struct{})
-			go func() { defer close(done); s.serveConn(context.Background(), c) }()
+			go func() { defer close(done); s.serveConn(context.Background(), c, &connection{}) }()
 			peer.SetDeadline(time.Now().Add(4 * time.Second))
 			const head = " HTTP/1.1\r\nHost: example.test\r\n"
 			const get = "GET /items/42" + head + "\r\n"
@@ -144,7 +148,7 @@ func TestAPIStream(t *testing.T) {
 }
 
 func TestAPILimitsAndCancellation(t *testing.T) {
-	for _, factory := range []func(string, time.Duration, []Endpoint, ...Middleware) (*Server, error){NewAPI, NewPollingAPI} {
+	for _, factory := range []func(string, time.Duration, []Endpoint, ...Middleware) (*Server, error){NewAPI, NewPollingAPI, newTestBackend} {
 		t.Run("listener", func(t *testing.T) {
 			h := func(ctx context.Context, in Input) Reply {
 				switch string(in.Param) {
@@ -176,7 +180,7 @@ func TestAPILimitsAndCancellation(t *testing.T) {
 				{"panic", "example.test", "{}", 500}, {"timeout", "example.test", "{}", 503}, {"invalid", "example.test", "{}", 500},
 				{"other", "bad.test", "{}", 421}, {"other", "example.test", "{}{}", 400}, {"other", "example.test", "\"\xff\"", 400},
 			} {
-				r, _ := s.api.dispatch(context.Background(), jethttp.Request{Path: []byte("/v/" + tc.key), Host: []byte(tc.host)}, "PUT", []byte(tc.body))
+				r, _ := s.api.run(context.Background(), jethttp.Request{Path: []byte("/v/" + tc.key), Host: []byte(tc.host)}, "PUT", []byte(tc.body), &jethttp.Fields{}, s.options, &requestIDs{})
 				if r.Status != tc.status {
 					t.Fatal(tc, r)
 				}
@@ -192,7 +196,7 @@ func TestAPILimitsAndCancellation(t *testing.T) {
 }
 
 func TestAPIShutdown(t *testing.T) {
-	for _, factory := range []func(string, time.Duration, []Endpoint, ...Middleware) (*Server, error){NewAPI, NewPollingAPI} {
+	for _, factory := range []func(string, time.Duration, []Endpoint, ...Middleware) (*Server, error){NewAPI, NewPollingAPI, newTestBackend} {
 		t.Run("listener", func(t *testing.T) {
 			type active struct {
 				ctx context.Context

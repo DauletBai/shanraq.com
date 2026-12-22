@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -155,6 +156,26 @@ func TestMonitoredLookupAllocationBudget(t *testing.T) {
 	}
 }
 
+func TestPublicSingleExchangeAllocationBudget(t *testing.T) {
+	s := publicReplayServer()
+	got := testing.AllocsPerRun(200, func() { replayServer(t, s, 1) })
+	t.Logf("%.2f allocations per public exchange", got)
+	if got > 24 {
+		t.Fatalf("got %.2f allocations per exchange, budget 24", got)
+	}
+}
+
+func TestPublicHandoffAllocationBudget(t *testing.T) {
+	const input = "POST /api HTTP/1.1\r\nHost: example.test\r\nContent-Length: 3\r\n\r\nabc"
+	s := handoffServer()
+	want, dst := []byte(input), make([]byte, len(input))
+	got := testing.AllocsPerRun(200, func() { replayHandoff(t, s, input, want, dst) })
+	t.Logf("%.2f allocations per short handoff", got)
+	if got > 13 {
+		t.Fatalf("got %.2f allocations per short handoff, budget 13", got)
+	}
+}
+
 func TestNativeLookupAllocationBudget(t *testing.T) {
 	const requests = 1024
 	h, mux := monitoredLookup()
@@ -227,5 +248,56 @@ func TestNativeLiteralAllocationBudget(t *testing.T) {
 	t.Logf("%.3f allocations per literal lookup", got)
 	if got > 0.13 {
 		t.Fatalf("got %.3f allocations per literal lookup, budget 0.13", got)
+	}
+}
+
+// Sample live heap, not bytes allocated. Run in isolation because HeapAlloc
+// includes the whole process. Treat the deltas as diagnostics, not a budget.
+func TestNativeTargetRetention(t *testing.T) {
+	const count = 8192
+	cases := longQueryTargets()
+	for _, clone := range []bool{false, true} {
+		kept := make([]string, 0, count)
+		s := targetServer(func(_ context.Context, id string) {
+			if clone {
+				id = strings.Clone(id)
+			}
+			kept = append(kept, id)
+		})
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		replayTargets(t, s, cases, count)
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		if len(kept) != count {
+			t.Fatalf("retained %d of %d IDs", len(kept), count)
+		}
+		for i, id := range kept {
+			if id != cases[i%len(cases)].id {
+				t.Fatalf("ID changed after connection close at %d", i)
+			}
+		}
+		live := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+		t.Logf("clone=%t: %d IDs, %d live bytes, %.1f B/ID", clone, count, live, float64(live)/count)
+		runtime.KeepAlive(s)
+	}
+	runtime.KeepAlive(cases)
+}
+
+// Report fractional counts including connection setup and scope/ID refills.
+// A benchmem display of 0 allocs/op can still include periodic allocations.
+func TestNativeTargetsAllocationBudget(t *testing.T) {
+	const requests = 4096
+	for _, tc := range targetProfiles {
+		t.Run(tc.name, func(t *testing.T) {
+			cases := targetSet(tc.n, tc.query)
+			s := targetServer(nil)
+			got := testing.AllocsPerRun(8, func() { replayTargets(t, s, cases, requests) }) / requests
+			t.Logf("%.4f allocations per request", got)
+			if got > 2.10 {
+				t.Fatalf("got %.4f allocations per request, budget 2.10", got)
+			}
+		})
 	}
 }

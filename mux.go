@@ -48,6 +48,8 @@ func (m *Mux) Patterns() []string {
 // Use a clean literal path ("/" matches only the root) or one final
 // wildcard such as "/items/{id}". The callback receives the request
 // context and the decoded segment, or an empty string for a literal.
+// The segment is safe to retain but can share storage with the full
+// request target. For a long-lived cache, consider strings.Clone on insert.
 // Use JSON directly for handlers that need the full request or another status.
 func GetJSON[T any](m Registrar, path string, fn func(context.Context, string) (T, error)) {
 	route := respond.NewLookup(path, fn, WriteError)

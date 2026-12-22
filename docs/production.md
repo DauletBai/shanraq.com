@@ -519,6 +519,12 @@ by default). After transfer Go applies its own timeouts. Batch writes
 remain disabled. Direct `readhttp.Server`, `NewMixed`, `NewNative` and
 `RunReadOnly` retain the loopback restriction.
 
+The public listener reads ahead up to 2 KiB per socket. A request line
+and headers that do not fit in that window, or arrive only in part, pass
+to `net/http` with all buffered bytes. The standard server then handles
+the rest of the connection. Its header limit still applies. Check typical
+proxy headers and query lengths when estimating native coverage.
+
 [Run the two-container check](performance.md#two-container-http-check)
 before enabling this option. To roll back, unset `HTTP_PUBLIC_NATIVE`,
 set `HTTP_NATIVE=0` and restart.
@@ -634,6 +640,31 @@ reports := shanraq.NewAdaptiveLimit(shanraq.AdaptiveOptions{
 mux.Handle("GET /reports", reports.HTTP(listReports))
 mux.Handle("GET /reports/{id}", reports.HTTP(showReport))
 ```
+
+For a side-effect-free typed lookup, attach the limit at registration.
+The following example assumes `findItem` takes a context and a string
+and returns an item and an error.
+
+```go
+mux := new(shanraq.Mux)
+catalog := shanraq.NewAdaptiveLimit(shanraq.AdaptiveOptions{
+    Min: 2, Max: 16, Target: 20 * time.Millisecond,
+    Queue: 8, MaxWait: 5 * time.Millisecond,
+})
+shanraq.GetBoundedJSONWithLimit(mux, "/items/{id}", catalog, findItem)
+mux.Handle("GET /search", catalog.HTTP(search))
+mux.Handle("GET /readyz", ready)
+```
+
+Pass the mux directly to `Run`. Wrapping the entire mux disables automatic
+native selection. The lookup remains eligible for the same transport as
+`GetBoundedJSON`. Both transports and the ordinary search handler draw
+from one budget, including after a connection moves to `net/http`.
+Idle sockets consume no slots. The lookup holds its slot through the
+callback and JSON encoding, releasing it before error rendering or a
+buffered readhttp socket flush. A full queue or an expired wait skips
+the callback. A disconnected native peer may still consume a slot until
+the handler returns, so bound downstream work independently.
 
 The limiter starts at Min. It measures handler execution from admission
 to return, excluding queue time. Every 32 eligible completions it lowers

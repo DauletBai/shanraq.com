@@ -7,6 +7,7 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"shanraq.com/internal/jethttp"
@@ -28,70 +29,118 @@ type Server struct {
 	api        *api
 	mu         sync.Mutex
 	ln         net.Listener
-	closed     bool
-	active     map[net.Conn]context.CancelFunc
+	options    *Options
+	slots      chan struct{}
+	draining   atomic.Bool
+	done       chan struct{}
+	active     map[net.Conn]*connection
+}
+
+type connection struct {
+	cancel context.CancelFunc
+	busy   atomic.Bool
 }
 
 func (s *Server) Serve(ln net.Listener) error {
+	if ln == nil {
+		return net.ErrClosed
+	}
 	s.mu.Lock()
-	if s.closed || s.ln != nil || (s.NewHandler == nil) == (s.api == nil) {
+	if s.draining.Load() || s.ln != nil || (s.NewHandler == nil) == (s.api == nil) {
 		s.mu.Unlock()
 		ln.Close()
 		return net.ErrClosed
 	}
 	s.ln = ln
-	s.active = make(map[net.Conn]context.CancelFunc)
+	s.active = make(map[net.Conn]*connection)
 	s.mu.Unlock()
-	defer s.Close()
+	limit := 512
+	if s.options != nil {
+		limit = s.options.MaxConnections
+	}
 	for {
 		c, err := ln.Accept()
 		if err != nil {
+			if s.draining.Load() {
+				return net.ErrClosed
+			}
+			s.Close()
 			return err
 		}
 		s.mu.Lock()
-		if s.closed || len(s.active) >= 512 {
+		if s.draining.Load() || len(s.active) >= limit {
 			s.mu.Unlock()
 			c.Close()
 			continue
 		}
 		ctx, cancel := context.WithCancel(context.Background())
-		s.active[c] = cancel
+		state := &connection{cancel: cancel}
+		s.active[c] = state
 		s.mu.Unlock()
-		go s.serveConn(ctx, c)
+		go s.serveConn(ctx, c, state)
+	}
+}
+
+// Shutdown stops admission, closes idle sockets and lets admitted requests
+// finish writing. The caller's deadline forces cancellation and socket close.
+func (s *Server) Shutdown(ctx context.Context) error {
+	done := s.stop(false)
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		s.Close()
+		return ctx.Err()
 	}
 }
 
 func (s *Server) Close() error {
+	s.stop(true)
+	return nil
+}
+
+func (s *Server) stop(force bool) <-chan struct{} {
 	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return nil
+	var ln net.Listener
+	if !s.draining.Swap(true) {
+		ln = s.ln
+		s.done = make(chan struct{})
+		if len(s.active) == 0 {
+			close(s.done)
+		}
 	}
-	s.closed = true
-	ln, active := s.ln, s.active
-	s.active = nil
+	done := s.done
+	closing := make(map[net.Conn]*connection)
+	for c, state := range s.active {
+		if force || !state.busy.Load() {
+			closing[c] = state
+		}
+	}
 	s.mu.Unlock()
 	if ln != nil {
 		ln.Close()
 	}
-	for c, cancel := range active {
-		cancel()
+	for c, state := range closing {
+		state.cancel()
 		c.Close()
 	}
-	return nil
+	return done
 }
 
-func (s *Server) serveConn(ctx context.Context, c net.Conn) {
+func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 	defer func() {
-		s.mu.Lock()
-		if cancel := s.active[c]; cancel != nil {
-			cancel()
-		}
-		delete(s.active, c)
-		s.mu.Unlock()
-		c.Close()
 		// An application panic can only terminate this connection.
 		recover()
+		if state.cancel != nil {
+			state.cancel()
+		}
+		c.Close()
+		s.mu.Lock()
+		delete(s.active, c)
+		if s.done != nil && len(s.active) == 0 {
+			close(s.done)
+		}
+		s.mu.Unlock()
 	}()
 	var handle Handler
 	if s.api == nil {
@@ -99,18 +148,35 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 	}
 	var buf [jethttp.MaxHeader]byte
 	var frame encoder
+	var ids requestIDs
 	n, from := 0, 0
 	deadline := time.Now()
-	if c.SetDeadline(deadline.Add(5*time.Second)) != nil {
+	o := s.options
+	headerTimeout := 5 * time.Second
+	if o != nil {
+		headerTimeout = o.HeaderTimeout
+		if o.Polling {
+			ids.parent = ctx
+		}
+	}
+	if c.SetDeadline(deadline.Add(headerTimeout)) != nil {
 		return
 	}
 	first := true
 	var readErr error
+	var requests int
+	var writeAt, idleAt time.Time
 	for {
 		end := jethttp.End(buf[:n], from)
 		if end == 0 {
 			if readErr != nil {
 				return
+			}
+			if o != nil && !first && n > 0 && from == 0 {
+				idleAt = time.Time{}
+				if c.SetReadDeadline(time.Now().Add(o.HeaderTimeout)) != nil {
+					return
+				}
 			}
 			from = n
 			var got int
@@ -122,23 +188,34 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 			continue
 		}
 		if end < 0 {
-			reject(c)
+			s.reject(c)
 			return
 		}
 		var req jethttp.Request
 		var ok bool
 		var method string
 		var size int
+		var fields jethttp.Fields
 		if s.api == nil {
 			req, ok = jethttp.Parse(buf[:end])
+		} else if o != nil {
+			req, method, size, ok = jethttp.ParseBackend(buf[:end], &fields)
 		} else {
 			req, method, size, ok = jethttp.ParseAPI(buf[:end])
 		}
 		if !ok {
-			reject(c)
+			s.reject(c)
 			return
 		}
-		if first || time.Since(deadline) >= time.Second {
+		if o != nil {
+			first = false
+			if size > n-end {
+				idleAt = time.Time{}
+				if c.SetReadDeadline(time.Now().Add(o.BodyTimeout)) != nil {
+					return
+				}
+			}
+		} else if first || time.Since(deadline) >= time.Second {
 			first = false
 			deadline = time.Now()
 			if c.SetDeadline(deadline.Add(15*time.Second)) != nil {
@@ -148,6 +225,10 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 		var reply Reply
 		policy := s.Policy
 		if s.api == nil {
+			state.busy.Store(true)
+			if s.draining.Load() {
+				return
+			}
 			reply = handle(req)
 			if reply.Status >= 400 {
 				policy = "Cache-Control: no-store\r\n" + policy
@@ -155,48 +236,196 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 		} else {
 			body, used, err := readBody(c, buf[end:n], size, readErr)
 			if err != nil {
-				reject(c)
+				s.reject(c)
 				return
 			}
 			end += used
 			var allow string
-			reply, allow = s.api.dispatch(ctx, req, method, body)
+			// Publish busy before checking drain. Either shutdown sees this
+			// request, or the handler will never be entered.
+			state.busy.Store(true)
+			if s.draining.Load() {
+				return
+			}
+			if o == nil {
+				reply, allow = s.api.dispatch(ctx, req, method, body)
+			} else {
+				reply, allow = s.admit(ctx, req, method, body, &fields, &ids)
+			}
+			if reply.Status == 401 {
+				policy += "WWW-Authenticate: Bearer\r\n"
+			}
+			if reply.Status == 503 {
+				fields.Close = true
+			}
 			if allow != "" {
 				policy += "Allow: " + allow + "\r\n"
 			}
 		}
-		out := frame.encode(reply, policy, req.Head)
+		requests++
+		closeAfter := fields.Close || s.draining.Load() || (o != nil && requests == o.MaxRequests)
+		if closeAfter {
+			policy += "Connection: close\r\n"
+		}
+		now := time.Now()
+		out := frame.encodeAt(reply, policy, req.Head, now)
 		if len(out) == 0 {
 			return
+		}
+		if o != nil && refresh(now.Sub(writeAt), o.WriteTimeout) {
+			writeAt = now
+			if c.SetWriteDeadline(writeAt.Add(o.WriteTimeout)) != nil {
+				return
+			}
+		}
+		if o != nil && o.BatchReads && end < n && !closeAfter && reply.Status == 200 && (method == "GET" || method == "HEAD") {
+			extra, count, closeGroup := s.appendReads(ctx, &frame, &ids, buf[end:n], requests, writeAt)
+			end += extra
+			requests += count
+			closeAfter = closeGroup
+			out = frame.data
 		}
 		if wrote, err := c.Write(out); err != nil || wrote != len(out) {
 			return
 		}
+		state.busy.Store(false)
+		if closeAfter || s.draining.Load() {
+			return
+		}
+		frame.afterWrite()
 		n = copy(buf[:], buf[end:n])
+		if o != nil {
+			if n > 0 {
+				idleAt = time.Time{}
+				if c.SetReadDeadline(time.Now().Add(o.HeaderTimeout)) != nil {
+					return
+				}
+			} else if refresh(time.Since(idleAt), o.IdleTimeout) {
+				idleAt = time.Now()
+				if c.SetReadDeadline(idleAt.Add(o.IdleTimeout)) != nil {
+					return
+				}
+			}
+		}
 		from = 0
 	}
 }
 
-func reject(c net.Conn) {
+// The connection stays busy until the group is written. Incomplete,
+// malformed and non-read requests remain untouched for the main loop.
+// Never read more bytes or reset the first response's write deadline here.
+func (s *Server) appendReads(ctx context.Context, frame *encoder, ids *requestIDs, buf []byte, requests int, writeAt time.Time) (used, count int, closeAfter bool) {
+	o := s.options
+	for count < 7 && used < len(buf) && len(frame.data) <= 4096 {
+		n := jethttp.End(buf[used:], 0)
+		if n <= 0 {
+			break
+		}
+		var fields jethttp.Fields
+		req, method, size, ok := jethttp.ParseBackend(buf[used:used+n], &fields)
+		if !ok || size != 0 || (method != "GET" && method != "HEAD") || s.draining.Load() || time.Since(writeAt) >= o.WriteTimeout/2 {
+			break
+		}
+		reply, allow := s.admit(ctx, req, method, nil, &fields, ids)
+		used += n
+		count++
+		closeAfter = fields.Close || reply.Status == 503 || s.draining.Load() || requests+count == o.MaxRequests
+		policy := s.Policy
+		if reply.Status == 401 {
+			policy += "WWW-Authenticate: Bearer\r\n"
+		}
+		if allow != "" {
+			policy += "Allow: " + allow + "\r\n"
+		}
+		if closeAfter {
+			policy += "Connection: close\r\n"
+		}
+		if frame.appendAt(reply, policy, req.Head, time.Now()) == nil {
+			return used, count, true
+		}
+		if closeAfter || reply.Status != 200 {
+			break
+		}
+	}
+	return
+}
+
+// Reuse an earlier idle/write deadline for at most 1% of its budget.
+// This never extends a timeout. Short deadlines and header/body reads
+// are always armed individually.
+func refresh(elapsed, timeout time.Duration) bool {
+	return timeout < time.Second || elapsed >= min(timeout/100, 50*time.Millisecond)
+}
+
+func (s *Server) admit(ctx context.Context, req jethttp.Request, method string, body []byte, f *jethttp.Fields, ids *requestIDs) (Reply, string) {
+	if s.slots != nil {
+		select {
+		case s.slots <- struct{}{}:
+			defer func() { <-s.slots }()
+		default:
+			return Reply{Status: 503, ID: ids.next(), Body: []byte(`{"error":"busy"}`)}, ""
+		}
+	}
+	return s.api.run(ctx, req, method, body, f, s.options, ids)
+}
+
+func (s *Server) reject(c net.Conn) {
+	if o := s.options; o != nil && c.SetWriteDeadline(time.Now().Add(o.WriteTimeout)) != nil {
+		return
+	}
 	_, _ = c.Write([]byte("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"))
 }
 
+// Check raw handler IDs as well as application responses before writing a header.
+var idAlphabet = func() (valid [256]bool) {
+	for _, c := range "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" {
+		valid[c] = true
+	}
+	return
+}()
+
 type encoder struct {
-	data, date []byte
-	second     int64
+	data, date  []byte
+	second      int64
+	smallWrites uint8
+	trimmed     bool
 }
 
-func (f *encoder) encode(r Reply, policy string, head bool) []byte {
+// Keep capacity across bursts. Drop a large frame after eight
+// small writes. If it grows again, wait for 128 consecutive small writes
+// to avoid repeated allocations on mixed streams. A batch is one write.
+// The socket has consumed the bytes before this runs.
+func (f *encoder) afterWrite() {
+	if cap(f.data) <= 16<<10 {
+		return
+	}
+	if len(f.data) > 4<<10 {
+		f.smallWrites = 0
+		return
+	}
+	f.smallWrites++
+	if f.smallWrites == 128 || (!f.trimmed && f.smallWrites == 8) {
+		f.trimmed = true
+		f.data = nil
+		f.smallWrites = 0
+	}
+}
+
+func (f *encoder) encodeAt(r Reply, policy string, head bool, now time.Time) []byte {
+	f.data = f.data[:0]
+	return f.appendAt(r, policy, head, now)
+}
+
+func (f *encoder) appendAt(r Reply, policy string, head bool, now time.Time) []byte {
 	if len(r.ID) != 26 || len(r.Body) > 64<<10 {
 		return nil
 	}
 	for i := range len(r.ID) {
 		c := r.ID[i]
-		if !(c >= 'A' && c <= 'Z' || c >= '2' && c <= '7') {
+		if !idAlphabet[c] {
 			return nil
 		}
 	}
-	now := time.Now()
 	if now.Unix() != f.second || f.date == nil {
 		f.second = now.Unix()
 		f.date = now.UTC().AppendFormat(f.date[:0], "Mon, 02 Jan 2006 15:04:05 GMT")
@@ -204,7 +433,7 @@ func (f *encoder) encode(r Reply, policy string, head bool) []byte {
 	if f.data == nil {
 		f.data = make([]byte, 0, 512)
 	}
-	b := f.data[:0]
+	b := f.data
 	switch r.Status {
 	case 200:
 		b = append(b, "HTTP/1.1 200 OK\r\n"...)
@@ -217,6 +446,12 @@ func (f *encoder) encode(r Reply, policy string, head bool) []byte {
 		b = append(b, "HTTP/1.1 204 No Content\r\n"...)
 	case 400:
 		b = append(b, "HTTP/1.1 400 Bad Request\r\n"...)
+	case 401:
+		b = append(b, "HTTP/1.1 401 Unauthorized\r\n"...)
+	case 403:
+		b = append(b, "HTTP/1.1 403 Forbidden\r\n"...)
+	case 429:
+		b = append(b, "HTTP/1.1 429 Too Many Requests\r\n"...)
 	case 405:
 		b = append(b, "HTTP/1.1 405 Method Not Allowed\r\n"...)
 	case 409:

@@ -23,9 +23,13 @@ var serverNames = []string{"Echo-v5.5.0", "Gin-v1.12.0", reference, "Chi-v5.5.0"
 // Only the control forces the standard HTTP transport.
 func productionRoutes(list []item) *shanraq.Mux {
 	mux := new(shanraq.Mux)
+	registerProductionRoutes(mux, list)
+	return mux
+}
+
+func registerProductionRoutes(mux shanraq.Registrar, list []item) {
 	shanraq.GetBoundedJSON(mux, "/items/{id}", func(_ context.Context, id string) (item, error) { return item{ID: id}, nil })
 	shanraq.GetBoundedJSON(mux, "/items", func(context.Context, string) ([]item, error) { return list, nil })
-	return mux
 }
 
 var defaults = make(http.Header)
@@ -118,6 +122,11 @@ func matchedTarget(name string, list []item, onState func(net.Conn, http.ConnSta
 	return matchedListener(name, list, onState, false)
 }
 
+func publicConfig(name string) config.HTTP {
+	return config.HTTP{Production: true, AllowedHosts: []string{productionHost}, Addr: "0.0.0.0:8080",
+		StandardHTTP: name == "Shanraq (net/http)", PublicNativeHTTP: name == "Shanraq"}
+}
+
 func matchedListener(name string, list []item, onState func(net.Conn, http.ConnState), external bool) (target, *observe.Monitor) {
 	var m *observe.Monitor
 	if profile == "monitored" {
@@ -149,8 +158,7 @@ func matchedListener(name string, list []item, onState func(net.Conn, http.ConnS
 	}
 	cfg := config.HTTP{Production: true, AllowedHosts: []string{productionHost}, Addr: "127.0.0.1:0", StandardHTTP: name == "Shanraq (net/http)"}
 	if external {
-		cfg.Addr = "0.0.0.0:8080"
-		cfg.PublicNativeHTTP = name == "Shanraq"
+		cfg = publicConfig(name)
 	}
 	s, err := shanraq.BenchmarkServer(cfg, h, m, onState)
 	if err != nil {

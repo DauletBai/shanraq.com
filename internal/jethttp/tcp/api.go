@@ -2,11 +2,12 @@ package tcp
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
+	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
+	"net/url"
 	"time"
 	"unicode/utf8"
 
@@ -18,6 +19,11 @@ import (
 type Input struct {
 	Method, ID  string
 	Param, Body []byte
+	// Path is borrowed and read-only, just like Param. Query and selected
+	// header values are owned. Subject comes from the authenticator.
+	Path                                       []byte
+	Query                                      url.Values
+	Subject, UserAgent, Accept, AcceptLanguage string
 }
 
 // Action receives a fresh context canceled on return, timeout or shutdown.
@@ -67,7 +73,10 @@ func WithRequest(parent context.Context, id string, timeout time.Duration) (cont
 // RequestID lets downstream calls correlate work without retaining Input.
 // A context outside this listener returns the empty string.
 func RequestID(ctx context.Context) string {
-	if id, ok := ctx.Value(idKey{}).(*string); ok {
+	switch id := ctx.Value(idKey{}).(type) {
+	case *groupedContext:
+		return id.id()
+	case *string:
 		return *id
 	}
 	return ""
@@ -104,7 +113,14 @@ func NewPollingAPI(host string, timeout time.Duration, endpoints []Endpoint, mid
 }
 
 func newAPI(request requestFactory, host string, timeout time.Duration, endpoints []Endpoint, middleware []Middleware) (*Server, error) {
-	if !jethttp.ValidHost(host) || timeout <= 0 || len(endpoints) == 0 {
+	if !jethttp.ValidHost(host) {
+		return nil, errors.New("jethttp: invalid host")
+	}
+	return buildAPI(request, host, timeout, endpoints, middleware)
+}
+
+func buildAPI(request requestFactory, host string, timeout time.Duration, endpoints []Endpoint, middleware []Middleware) (*Server, error) {
+	if timeout <= 0 || len(endpoints) == 0 {
 		return nil, errors.New("jethttp: invalid host, timeout or empty API")
 	}
 	a := &api{request: request, host: host, timeout: timeout}
@@ -199,14 +215,67 @@ func validJSON(body []byte) bool {
 }
 
 func (a *api) dispatch(parent context.Context, req jethttp.Request, method string, body []byte) (reply Reply, allow string) {
-	id := rand.Text()[:26]
+	return a.run(parent, req, method, body, nil, nil, &requestIDs{})
+}
+
+func (a *api) run(parent context.Context, req jethttp.Request, method string, body []byte, fields *jethttp.Fields, opts *Options, ids *requestIDs) (reply Reply, allow string) {
+	id := ids.next()
 	fail := func(status int, msg string) Reply {
 		return Reply{Status: status, ID: id, Body: []byte(msg)}
 	}
 	if !req.Allows(a.host) {
 		return fail(421, `{"error":"invalid_host"}`), ""
 	}
-	if len(body) > 0 && !validJSON(body) {
+	var ctx context.Context
+	if ids.group != nil {
+		scope := ids.scope(a.timeout)
+		defer scope.finish()
+		ctx = scope
+	} else if opts != nil && opts.Polling {
+		// Defer directly to keep the cancellation closure off the heap.
+		scope := newPollingContext(parent, id, a.timeout)
+		defer scope.finish()
+		ctx = scope
+	} else {
+		var cancel context.CancelFunc
+		ctx, cancel = a.request(parent, id, a.timeout)
+		defer cancel()
+	}
+	defer func() {
+		if recover() != nil {
+			reply = fail(500, `{"error":"internal_error"}`)
+		}
+	}()
+	in := Input{Method: method, ID: id, Body: body, Path: req.Path}
+	if opts != nil {
+		if opts.Authenticate != nil {
+			token, ok := bearer(fields.Authorization)
+			if !ok {
+				return fail(401, `{"error":"unauthorized"}`), ""
+			}
+			if ctx.Err() != nil {
+				return fail(503, `{"error":"unavailable"}`), ""
+			}
+			in.Subject, ok = opts.Authenticate(ctx, token)
+			if ctx.Err() != nil {
+				return fail(503, `{"error":"unavailable"}`), ""
+			}
+			if !ok || in.Subject == "" {
+				return fail(401, `{"error":"unauthorized"}`), ""
+			}
+		} else if fields.Authorization != nil {
+			return fail(400, `{"error":"unexpected_credentials"}`), ""
+		}
+		query, ok := parseQuery(fields.Query)
+		if !ok {
+			return fail(400, `{"error":"invalid_query"}`), ""
+		}
+		in.Query = query
+		in.UserAgent = string(fields.Agent)
+		in.Accept = string(fields.Accept)
+		in.AcceptLanguage = string(fields.Language)
+	}
+	if len(body) > 0 && ((opts != nil && !jsontext.Value(body).IsValid()) || (opts == nil && !validJSON(body))) {
 		return fail(400, `{"error":"invalid_json"}`), ""
 	}
 	h, param, allow := a.match(req, method)
@@ -216,15 +285,9 @@ func (a *api) dispatch(parent context.Context, req jethttp.Request, method strin
 		}
 		return fail(404, `{"error":"not_found"}`), ""
 	}
-	ctx, cancel := a.request(parent, id, a.timeout)
-	defer cancel()
-	defer func() {
-		if recover() != nil {
-			reply = fail(500, `{"error":"internal_error"}`)
-		}
-	}()
+	in.Param = param
 	if ctx.Err() == nil {
-		reply = h(ctx, Input{Method: method, ID: id, Param: param, Body: body})
+		reply = h(ctx, in)
 	}
 	if ctx.Err() != nil {
 		return fail(503, `{"error":"unavailable"}`), ""
@@ -235,7 +298,7 @@ func (a *api) dispatch(parent context.Context, req jethttp.Request, method strin
 		if len(reply.Body) == 0 {
 			return reply, ""
 		}
-	case 200, 201, 400, 404, 409, 422:
+	case 200, 201, 400, 401, 403, 404, 409, 422, 429, 503:
 		if validJSON(reply.Body) {
 			return reply, ""
 		}

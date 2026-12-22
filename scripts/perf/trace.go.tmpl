@@ -1,0 +1,144 @@
+// Only the trace diagnostic wraps sockets. It has no throughput output.
+package main
+
+import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"context"
+	"io"
+	"log"
+	"net"
+	"os"
+	"runtime/trace"
+	"strconv"
+	"sync"
+	"time"
+)
+
+type traceListener struct{ net.Listener }
+
+func (l traceListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &traceConn{Conn: c, port: strconv.Itoa(c.RemoteAddr().(*net.TCPAddr).Port)}, nil
+}
+
+// One outstanding request per socket. Mark the first successful read only,
+// even if TCP fragments a header or a response spans multiple reads.
+type traceConn struct {
+	net.Conn
+	port            string
+	client, reading bool
+}
+
+func (c *traceConn) mark(phase string) { trace.Log(context.Background(), phase, c.port) }
+func (c *traceConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if n > 0 && !c.reading {
+		c.reading = true
+		c.mark("read")
+	}
+	return n, err
+}
+func (c *traceConn) Write(b []byte) (int, error) {
+	c.reading = false
+	if !c.client {
+		c.mark("write")
+	}
+	n, err := c.Conn.Write(b)
+	c.mark("sent")
+	return n, err
+}
+
+func signal(c net.Conn) {
+	_, err := c.Write([]byte{1})
+	must(err)
+}
+func waitSignal(c net.Conn) {
+	var b [1]byte
+	_, err := io.ReadFull(c, b[:])
+	must(err)
+	if b[0] != 1 {
+		log.Fatal("invalid trace signal")
+	}
+}
+
+func serveTrace(c net.Conn) {
+	defer c.Close()
+	must(c.SetDeadline(time.Now().Add(time.Minute)))
+	var data bytes.Buffer
+	waitSignal(c)
+	must(trace.Start(&data))
+	signal(c)
+	waitSignal(c)
+	trace.Stop()
+	_, err := data.WriteTo(c)
+	must(err)
+}
+
+func traceBatch(tests []workload, probe workload) {
+	workers, err := strconv.Atoi(os.Getenv("BENCH_CONNECTIONS"))
+	if err != nil || (workers != 256 && workers != 512 && workers != 1024) {
+		log.Fatal("expected 256, 512 or 1024 connections")
+	}
+	control := dial("8081")
+	defer control.Close()
+	preflight(tests, probe)
+	test := tests[1]
+	const warm, count = 8192, 16384
+	var ready, done, clients sync.WaitGroup
+	start, finished := make(chan struct{}), make(chan struct{})
+	ready.Add(workers)
+	done.Add(workers)
+	initial := readStats()
+	for range workers {
+		clients.Go(func() {
+			c := dial("8080")
+			defer c.Close()
+			tc := &traceConn{Conn: c, client: true, port: strconv.Itoa(c.LocalAddr().(*net.TCPAddr).Port)}
+			r := bufio.NewReader(tc)
+			w, last := wire(test.path, productionHost), ""
+			for range warm / workers {
+				last = request(tc, r, w, test.want, last, 200)
+			}
+			ready.Done()
+			<-start
+			for range count / workers {
+				tc.mark("begin")
+				last = request(tc, r, w, test.want, last, 200)
+				tc.mark("end")
+			}
+			done.Done()
+			<-finished
+		})
+	}
+	ready.Wait()
+	before := readStats()
+	validate(initial, before, warm, 0, uint64(warm*len(test.want)))
+	signal(control)
+	waitSignal(control)
+	var client bytes.Buffer
+	must(trace.Start(&client))
+	close(start)
+	done.Wait()
+	trace.Stop()
+	signal(control)
+	server, err := io.ReadAll(io.LimitReader(control, 64<<20))
+	must(err)
+	if len(server) == 0 || len(server) >= 64<<20 {
+		log.Fatal("invalid server trace length")
+	}
+	validate(before, readStats(), count, 0, uint64(count*len(test.want)))
+	close(finished)
+	clients.Wait()
+	w := tar.NewWriter(os.Stdout)
+	for name, b := range map[string][]byte{"server.trace": server, "client.trace": client.Bytes()} {
+		must(w.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: int64(len(b)), ModTime: time.Now()}))
+		_, err = w.Write(b)
+		must(err)
+	}
+	must(w.Close())
+}

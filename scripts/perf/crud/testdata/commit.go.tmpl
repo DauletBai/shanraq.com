@@ -1,0 +1,122 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"slices"
+	"sync"
+	"time"
+)
+
+func init() { commitProbe = probe }
+
+// Isolate explicit COMMIT round trips from the autocommitted HTTP workload.
+// Each worker records its own samples. Nothing is timed across workers.
+func probe() {
+	round, n := number(os.Args[2]), number(os.Args[3])
+	label := os.Getenv("CRUD_POOL")
+	if q := os.Getenv("CRUD_QUERY"); q != "" {
+		label = q
+	}
+	if profile := os.Getenv("CRUD_PROFILE"); profile != "" {
+		if profile != label+os.Getenv("CRUD_POOL") {
+			panic("inconsistent query profile")
+		}
+		label = profile
+	}
+	openStore()
+	defer pool.Close()
+	levels := []int{8, 128}
+	if round%2 != 0 {
+		slices.Reverse(levels)
+	}
+	offset := 0
+	for _, workers := range levels {
+		for pass, count := range []int{1024, n} {
+			samples := make([][4]time.Duration, count)
+			var ready, done sync.WaitGroup
+			ready.Add(workers)
+			done.Add(workers)
+			start := make(chan struct{})
+			for worker := range workers {
+				go func() {
+					defer done.Done()
+					ready.Done()
+					<-start
+					for j := worker; j < count; j += workers {
+						samples[j] = transaction(offset + j + 1)
+					}
+				}()
+			}
+			ready.Wait()
+			close(start)
+			done.Wait()
+			offset += count
+			if pass == 0 {
+				continue
+			}
+			var totals [4]time.Duration
+			commits := make([]time.Duration, n)
+			for j, s := range samples {
+				for k, d := range s {
+					totals[k] += d
+				}
+				commits[j] = s[3]
+			}
+			slices.Sort(commits)
+			poolSnapshot() // Check churn and cancellations outside the timed loop.
+			fmt.Printf("%d,%s,%d,%d", round, label, workers, n)
+			for _, d := range totals {
+				fmt.Printf(",%.3f", float64(d)/1e3/float64(n))
+			}
+			for _, p := range []int{500, 990, 999} {
+				fmt.Printf(",%.3f", float64(commits[(n*p+999)/1000-1])/1e3)
+			}
+			if os.Getenv("CRUD_QUERY") != "" {
+				// Sum intervals per transaction before taking percentiles.
+				for i, d := range samples {
+					commits[i] = d[0] + d[1] + d[2] + d[3]
+				}
+				slices.Sort(commits)
+				fmt.Printf(",%.3f", float64(commits[(n*99+99)/100-1])/1e3)
+			}
+			var rows int
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			must(pool.QueryRow(ctx, "SELECT count(*) FROM items").Scan(&rows))
+			cancel()
+			if rows != offset {
+				panic("missing committed rows")
+			}
+			fmt.Printf(",%d\n", rows)
+		}
+	}
+}
+
+func transaction(id int) [4]time.Duration {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	t0 := time.Now()
+	c, err := pool.Acquire(ctx)
+	must(err)
+	defer c.Release()
+	t1 := time.Now()
+	tx, err := c.Begin(ctx)
+	must(err)
+	t2 := time.Now()
+	var v item
+	if binaryQueries {
+		v = item{id, "book", 5}
+		if binaryApply(ctx, tx.Conn(), "POST", id, &v, nil) != 201 {
+			panic("missing insert")
+		}
+	} else {
+		must(tx.QueryRow(ctx, insertSQL, id, "book", 5).Scan(&v.ID, &v.Name, &v.Stock))
+	}
+	if v != (item{id, "book", 5}) {
+		panic("invalid inserted record")
+	}
+	t3 := time.Now()
+	must(tx.Commit(ctx))
+	return [4]time.Duration{t1.Sub(t0), t2.Sub(t1), t3.Sub(t2), time.Since(t3)}
+}

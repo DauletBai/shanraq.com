@@ -29,6 +29,25 @@ func TestPercentiles(t *testing.T) {
 	}
 }
 
+func TestUpperTailNearestRank(t *testing.T) {
+	data := make([]time.Duration, 524288)
+	for i := range data {
+		data[i] = time.Duration(i+1) * time.Microsecond
+	}
+	for _, tc := range []struct{ n, p999, p9999 int }{
+		{1, 1, 1},
+		{9999, 9990, 9999},
+		{10000, 9990, 9999},
+		{10001, 9991, 10000},
+		{524288, 523764, 524236},
+	} {
+		v := data[:tc.n]
+		if a, b := upperTailUS(v, 1000), upperTailUS(v, 10000); a != float64(tc.p999) || b != float64(tc.p9999) {
+			t.Errorf("n=%d got p99.9=%v p99.99=%v", tc.n, a, b)
+		}
+	}
+}
+
 func TestCompare(t *testing.T) {
 	cfg := settings{Workers: 1, Requests: 10, Warmup: 1, Runs: 3}
 	report := func(s sample) reportData {

@@ -97,6 +97,7 @@
       <h2 id="quickstart">Start with <em>shnrq</em>.</h2>
       <p>Use Go 1.27.5 or later with your Go binary directory on PATH. Try the release candidate in an empty directory or <a href="/examples/shop">explore the demo store</a>.</p>
       <p>Open <code>http://127.0.0.1:8090/api/docs</code> to try the API. The development server reloads when you save. See the {{template "go-readme"}} for more examples.</p>
+      <p>On the main branch, the <a href="/docs#jethttp">JetHTTP preview</a> gives JSON APIs a dedicated HTTP/1.1 server with native CRUD routes, request deadlines and overload limits. <a href="/benchmarks#jethttp">Compare in-memory and PostgreSQL results</a>.</p>
       <a class="more" href="/cli">CLI reference {{template "arrow"}}</a>
     </div>
     <div class="terminal">
@@ -116,7 +117,6 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
     <h2 id="operations">Run in production<em>.</em></h2>
     <p>With <a href="/docs#start">RC4</a>, test a release on a small share of traffic, roll it back if checks fail and replace unhealthy replicas. <a href="/docs#cluster">Cluster reports</a> show which nodes can serve requests and which PostgreSQL pool accepts writes.</p>
     <p><a href="/docs#http-engine">Shanraq’s HTTP/1.1 engine</a> serves bounded reads through <code>readhttp.Server</code>. Other requests use Go’s <code>net/http</code>. RC4 adds an experimental option for backends on a separate network interface.</p>
-    <p><a href="/benchmarks#jethttp">Explore JetHTTP IV</a>, our internal HTTP/1.1 experiment for JSON APIs. Compare memory use and latency across five CRUD operations.</p>
     <p><a href="/benchmarks#docker">Compare ten Docker configurations</a> on the same two JSON routes, including both Shanraq transports, Fiber and standalone fasthttp.</p>
     <p>{{template "current-ranges"}} <a href="/benchmarks">Compare eight HTTP servers</a>.</p>
     <p>See <a href="/benchmarks#production-transport">memory per request with monitoring enabled</a> and how large transfers affect small responses on shared HTTP/2 connections. <a href="/benchmarks#linux-http2">Explore the Linux results</a>.</p>

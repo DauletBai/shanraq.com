@@ -20,7 +20,17 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
   -subj /CN=shanraq-soak.test -addext subjectAltName=DNS:shanraq-soak.test \
   -keyout "$tmp/key.pem" -out "$tmp/cert.pem"
 
-for backend in standard read direct; do
+out=bin/perf
+backends=(standard read direct)
+if [[ $# == 1 && $1 == --typed ]]; then
+  out=$(mktemp -d bin/perf/typed-edge.XXXXXXXX)
+  echo "Typed edge reports: $out"
+  backends=(typed-standard typed-read)
+elif [[ $# != 0 ]]; then
+  echo "Usage: $0 [--typed]" >&2
+  exit 1
+fi
+start_edge() {
   "$tmp/soak" edge -listen 127.0.0.1:0 -peer 127.0.0.1 -backend "$backend" -ttl 2m \
     -stream-stats -max-streams 8 -cert "$tmp/cert.pem" -key "$tmp/key.pem" > "$tmp/$backend.log" &
   pid=$!
@@ -32,14 +42,26 @@ for backend in standard read direct; do
     sleep 0.1
   done
   [[ "$addr" == 127.0.0.1:* ]] || { echo "Edge did not start" >&2; exit 1; }
+}
+
+stop_edge() {
+  kill "$pid"
+  wait "$pid"
+  pid=
+}
+
+for backend in "${backends[@]}"; do
   for protocol in h1 h2; do
+    # A different TLS protocol can change the upstream User-Agent.
+    # Start with a fresh pool instead of changing headers on a warm socket.
+    if [[ -z "$pid" ]]; then start_edge; fi
     args=(-protocol "$protocol")
-    path="bin/perf/network-$backend.json"
+    path="$out/network-$backend.json"
     expected="HTTP/1.1"
     resumed=7
     if [[ "$protocol" == h2 ]]; then
       args+=(-connections 2)
-      path="bin/perf/network-$backend-h2.json"
+      path="$out/network-$backend-h2.json"
       expected="HTTP/2"
       resumed=1
     fi
@@ -62,6 +84,7 @@ for backend in standard read direct; do
     else
       grep -Fq "Upstream keep-alive" "$tmp/replay.txt"
     fi
+    if [[ $backend == typed-* ]]; then stop_edge; fi
   done
   # Keep the six archived comparisons on the same timer. Exercise
   # alternative generator timers separately on the direct listener.
@@ -80,7 +103,5 @@ for backend in standard read direct; do
       grep -Fq "$expected" "$tmp/replay.txt"
     done
   fi
-  kill "$pid"
-  wait "$pid"
-  pid=
+  if [[ -n "$pid" ]]; then stop_edge; fi
 done

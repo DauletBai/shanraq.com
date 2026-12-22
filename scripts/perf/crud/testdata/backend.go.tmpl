@@ -1,0 +1,15 @@
+package main
+
+import (
+	"net"
+
+	backend "shanraq.com/jethttp"
+)
+
+func serveJet(l net.Listener, routes []backend.Endpoint) {
+	s, err := backend.New(backend.Config{
+		Host: host, RequestTimeout: timeout, Polling: !database, AllowAnonymous: true,
+	}, routes)
+	must(err)
+	must(s.Serve(l))
+}

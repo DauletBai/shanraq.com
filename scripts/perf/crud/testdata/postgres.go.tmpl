@@ -1,0 +1,212 @@
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"math"
+	"os"
+	"time"
+
+	"shanraq.com/crudbench/admission"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const database = true
+const insertSQL = "INSERT INTO items(id,name,stock) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id,name,stock"
+
+var pool *pgxpool.Pool
+var binaryQueries, reuseReadID, binaryWrites bool
+var writeGate *admission.Gate
+
+const (
+	selectSQL  = "SELECT id,name,stock FROM items WHERE id=$1"
+	replaceSQL = "UPDATE items SET name=$2,stock=$3 WHERE id=$1 RETURNING id,name,stock"
+	patchSQL   = "UPDATE items SET stock=$2 WHERE id=$1 RETURNING id,name,stock"
+	deleteSQL  = "DELETE FROM items WHERE id=$1"
+)
+
+func openStore() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// No host-supplied DSN. Only the isolated benchmark network has this alias.
+	cfg, err := pgxpool.ParseConfig("host=crud-db user=bench dbname=bench sslmode=disable")
+	must(err)
+	cfg.ConnConfig.Password = os.Getenv("CRUD_PASSWORD")
+	cfg.MaxConns = 16
+	if size := os.Getenv("CRUD_POOL"); size != "" {
+		switch size {
+		case "auto":
+			// Let pgx queue at the ceiling and retire idle sessions after bursts.
+			cfg.MinConns, cfg.MaxConns = 16, 64
+			cfg.MaxConnIdleTime = time.Second
+			cfg.HealthCheckPeriod = 250 * time.Millisecond
+		case "8", "16", "24", "32", "48", "64", "80":
+			cfg.MaxConns = int32(number(size))
+		default:
+			panic("invalid pool size")
+		}
+		poolSnapshot = func() poolCounters {
+			s := pool.Stat()
+			if s.CanceledAcquireCount() != 0 || s.TotalConns() > cfg.MaxConns ||
+				(size != "auto" && (s.TotalConns() != cfg.MaxConns || s.NewConnsCount() != int64(cfg.MaxConns))) {
+				panic("database pool churn")
+			}
+			return poolCounters{s.MaxConns(), s.TotalConns(), s.AcquireCount(), s.AcquireDuration().Nanoseconds(), s.EmptyAcquireCount(), s.EmptyAcquireWaitTime().Nanoseconds()}
+		}
+	}
+	switch profile := os.Getenv("CRUD_QUERY"); profile {
+	case "", "pgx":
+	case "binary", "read":
+		binaryQueries = true
+		reuseReadID = profile == "read"
+		cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+			for i, sql := range []string{insertSQL, selectSQL, replaceSQL, patchSQL, deleteSQL} {
+				if _, err := c.Prepare(ctx, verbs[i], sql); err != nil {
+					return err
+				}
+			}
+			if reuseReadID {
+				c.PgConn().CustomData()["readID"] = make([]byte, 4)
+			}
+			return nil
+		}
+	default:
+		panic("invalid query profile")
+	}
+	pool, err = pgxpool.NewWithConfig(ctx, cfg)
+	must(err)
+	// The elastic profile starts at its floor. Fixed profiles preopen every slot.
+	if cfg.MinConns > 0 {
+		// pgx opens the minimum in the background. Racing it with Acquire
+		// would start the low-load profile with an arbitrary extra session.
+		for pool.Stat().IdleConns() < cfg.MinConns {
+			must(ctx.Err())
+			time.Sleep(time.Millisecond)
+		}
+		return
+	}
+	for range cfg.MaxConns {
+		c, err := pool.Acquire(ctx)
+		must(err)
+		defer c.Release()
+	}
+}
+
+// One autocommitted, parameterized statement per HTTP operation. Read the
+// returned tuple from PostgreSQL, including the updated fields on PATCH.
+func apply(ctx context.Context, method string, id int, value *item, patch *stockPatch) int {
+	if writeGate != nil {
+		permit, err := writeGate.Enter(ctx, method == "GET")
+		must(err)
+		defer permit.Release()
+	}
+	if binaryQueries && !(binaryWrites && method == "GET") {
+		c, err := pool.Acquire(ctx)
+		must(err)
+		defer c.Release()
+		return binaryApply(ctx, c.Conn(), method, id, value, patch)
+	}
+	var row pgx.Row
+	switch method {
+	case "POST":
+		row = pool.QueryRow(ctx, insertSQL, id, value.Name, value.Stock)
+	case "GET":
+		row = pool.QueryRow(ctx, selectSQL, id)
+	case "PUT":
+		row = pool.QueryRow(ctx, replaceSQL, id, value.Name, value.Stock)
+	case "PATCH":
+		row = pool.QueryRow(ctx, patchSQL, id, *patch.Stock)
+	case "DELETE":
+		result, err := pool.Exec(ctx, deleteSQL, id)
+		must(err)
+		if result.RowsAffected() == 0 {
+			return 404
+		}
+		return 204
+	default:
+		panic("invalid verb")
+	}
+	err := row.Scan(&value.ID, &value.Name, &value.Stock)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if method == "POST" {
+			return 409
+		}
+		return 404
+	}
+	must(err)
+	if method == "POST" {
+		return 201
+	}
+	return 200
+}
+
+// Only for this benchmark's fixed int4/text/int4 schema. ExecPrepared still
+// uses the pgx session, context, transaction and ReadyForQuery boundary.
+var binaryFormat = []int16{1}
+
+func checkedInt4(v int) uint32 {
+	if v < math.MinInt32 || v > math.MaxInt32 {
+		panic("integer outside int4")
+	}
+	return uint32(v)
+}
+
+func int4(v int) []byte {
+	return binary.BigEndian.AppendUint32(nil, checkedInt4(v))
+}
+
+func binaryApply(ctx context.Context, c *pgx.Conn, method string, id int, value *item, patch *stockPatch) int {
+	// The pool grants exclusive use through Close. Only the parameter buffer
+	// survives Release. Every GET still executes SQL and copies the result.
+	var key []byte
+	if method == "GET" && reuseReadID {
+		key = c.PgConn().CustomData()["readID"].([]byte)
+		binary.BigEndian.PutUint32(key, checkedInt4(id))
+	} else {
+		key = int4(id)
+	}
+	args := [][]byte{key, nil, nil}
+	switch method {
+	case "POST", "PUT":
+		args[1], args[2] = []byte(value.Name), int4(value.Stock)
+	case "PATCH":
+		args[1] = int4(*patch.Stock)
+		args = args[:2]
+	case "GET", "DELETE":
+		args = args[:1]
+	default:
+		panic("invalid verb")
+	}
+	r := c.PgConn().ExecPrepared(ctx, method, args, binaryFormat, binaryFormat)
+	found := r.NextRow()
+	if found {
+		fields := r.Values()
+		if len(fields) != 3 || len(fields[0]) != 4 || fields[1] == nil || len(fields[2]) != 4 {
+			panic("invalid binary tuple")
+		}
+		// Copy owned text before the driver's receive buffer can be reused.
+		*value = item{int(int32(binary.BigEndian.Uint32(fields[0]))), string(fields[1]), int(int32(binary.BigEndian.Uint32(fields[2])))}
+	}
+	tag, err := r.Close()
+	must(err)
+	n := tag.RowsAffected()
+	if n > 1 || found != (method != "DELETE" && n == 1) {
+		panic("unexpected row count")
+	}
+	if n == 0 {
+		if method == "POST" {
+			return 409
+		}
+		return 404
+	}
+	if method == "DELETE" {
+		return 204
+	}
+	if method == "POST" {
+		return 201
+	}
+	return 200
+}

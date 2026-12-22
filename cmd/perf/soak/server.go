@@ -46,11 +46,12 @@ type snapshot struct {
 	Ends                  []int64
 }
 
+type item struct {
+	ID        string `json:"id"`
+	Available bool   `json:"available"`
+}
+
 func itemHandler() http.Handler {
-	type item struct {
-		ID        string `json:"id"`
-		Available bool   `json:"available"`
-	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /items/{id}", shanraq.JSON(http.StatusOK, func(r *http.Request) (item, error) {
 		id := r.PathValue("id")

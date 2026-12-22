@@ -14,9 +14,19 @@ type Request struct {
 // End locates one complete header. Resume at the previous buffer length
 // after a short read. Zero means incomplete, -1 means over budget.
 func End(buf []byte, previous int) int {
-	for i := max(previous, 3); i < min(len(buf), MaxHeader); i++ {
-		if buf[i] == '\n' && string(buf[i-3:i]) == "\r\n\r" {
-			return i + 1
+	// Every byte of the delimiter is CR or LF. An ordinary byte
+	// excludes the next three possible endings as well as this one.
+	for i, limit := max(previous, 3), min(len(buf), MaxHeader); i < limit; {
+		switch buf[i] {
+		case '\n':
+			if string(buf[i-3:i]) == "\r\n\r" {
+				return i + 1
+			}
+			i += 2
+		case '\r':
+			i++
+		default:
+			i += 4
 		}
 	}
 	if len(buf) >= MaxHeader {
@@ -99,10 +109,10 @@ func Parse(buf []byte) (Request, bool) {
 	default:
 		return Request{}, false
 	}
-	return parseTarget(buf, r, nil)
+	return parseTarget(buf, r, nil, nil)
 }
 
-func parseTarget(buf []byte, r Request, size *int) (Request, bool) {
+func parseTarget(buf []byte, r Request, size *int, fields *Fields) (Request, bool) {
 	i := 0
 	for i < len(buf) && buf[i] != ' ' {
 		i++
@@ -120,15 +130,28 @@ func parseTarget(buf []byte, r Request, size *int) (Request, bool) {
 	if !validPath(r.Path) {
 		return Request{}, false
 	}
+	if fields != nil && pathEnd < len(target) {
+		fields.Query = target[pathEnd+1 : len(target) : len(target)]
+	}
 	for _, c := range target[pathEnd:] {
 		if c < 33 || c > 126 || c == '#' || c == '\\' {
 			return Request{}, false
 		}
 	}
 	buf = buf[i+len(version):]
-	const lengthField, typeField = 32, 64
-	var seen uint8
+	var seen uint16
 	for len(buf) > 2 {
+		// A JSON content type has exactly one permitted value. Match the
+		// entire line, including CRLF, without scanning its value twice.
+		const jsonLine = "Content-Type: application/json\r\n"
+		if size != nil && len(buf) >= len(jsonLine) && string(buf[:len(jsonLine)]) == jsonLine {
+			if seen&typeField != 0 {
+				return Request{}, false
+			}
+			seen |= typeField
+			buf = buf[len(jsonLine):]
+			continue
+		}
 		colon := 0
 		for colon < len(buf) && buf[colon] != ':' {
 			colon++
@@ -136,30 +159,29 @@ func parseTarget(buf []byte, r Request, size *int) (Request, bool) {
 		if colon+2 > len(buf) || buf[colon+1] != ' ' {
 			return Request{}, false
 		}
-		var field uint8
-		switch string(buf[:colon]) {
-		case "Host":
-			field = 1
-		case "User-Agent":
-			field = 2
-		case "Accept":
-			field = 4
-		case "Accept-Language":
-			field = 8
-		case "Accept-Encoding":
-			field = 16
-		case "Content-Length":
-			field = lengthField
-		case "Content-Type":
-			field = typeField
-		default:
-			return Request{}, false
-		}
-		if seen&field != 0 || (field >= lengthField && size == nil) {
+		field := fieldName(buf[:colon], fields != nil)
+		if field == 0 || seen&field != 0 || (field&(lengthField|typeField) != 0 && size == nil) {
 			return Request{}, false
 		}
 		seen |= field
 		buf = buf[colon+2:]
+		if field == lengthField {
+			// Parse and bound the decimal field in one pass.
+			if len(buf) == 0 || buf[0] == '0' {
+				return Request{}, false
+			}
+			end, n := 0, 0
+			for end < len(buf) && end < 5 && digit(buf[end]) {
+				n = n*10 + int(buf[end]-'0')
+				end++
+			}
+			if n == 0 || n > MaxBody || end+2 > len(buf) || string(buf[end:end+2]) != "\r\n" {
+				return Request{}, false
+			}
+			*size = n
+			buf = buf[end+2:]
+			continue
+		}
 		end := 0
 		for end < len(buf) && buf[end] != '\r' {
 			if buf[end] < 32 || buf[end] > 126 {
@@ -171,28 +193,32 @@ func parseTarget(buf []byte, r Request, size *int) (Request, bool) {
 			return Request{}, false
 		}
 		switch field {
-		case lengthField:
-			if end > 5 || buf[0] == '0' {
-				return Request{}, false
-			}
-			n := 0
-			for _, c := range buf[:end] {
-				if !digit(c) {
-					return Request{}, false
-				}
-				n = n*10 + int(c-'0')
-			}
-			if n > MaxBody {
-				return Request{}, false
-			}
-			*size = n
 		case typeField:
 			if string(buf[:end]) != "application/json" {
 				return Request{}, false
 			}
-		case 1:
+		case authField:
+			fields.Authorization = buf[:end:end]
+		case connectionField:
+			fields.Close = equalFold(buf[:end], "close")
+			if !fields.Close && !equalFold(buf[:end], "keep-alive") {
+				return Request{}, false
+			}
+		case agentField:
+			if fields != nil {
+				fields.Agent = buf[:end:end]
+			}
+		case acceptField:
+			if fields != nil {
+				fields.Accept = buf[:end:end]
+			}
+		case languageField:
+			if fields != nil {
+				fields.Language = buf[:end:end]
+			}
+		case hostField:
 			r.Host = buf[:end:end]
-			if !ValidHost(r.Host) {
+			if fields == nil && !ValidHost(r.Host) || fields != nil && !ValidAuthority(r.Host) {
 				return Request{}, false
 			}
 		}
@@ -209,7 +235,11 @@ const MaxBody = 64 << 10
 
 // ParseAPI parses just the header. Callers must consume exactly size bytes
 // before parsing another message. The read-only Parse profile stays separate.
-func ParseAPI(buf []byte) (req Request, method string, size int, ok bool) {
+func ParseAPI(buf []byte) (Request, string, int, bool) {
+	return parseAPI(buf, nil)
+}
+
+func parseAPI(buf []byte, fields *Fields) (req Request, method string, size int, ok bool) {
 	if len(buf) > MaxHeader || len(buf) < 4 {
 		return
 	}
@@ -234,6 +264,6 @@ func ParseAPI(buf []byte) (req Request, method string, size int, ok bool) {
 	case "POST", "PUT", "PATCH":
 		length = &size
 	}
-	req, ok = parseTarget(buf[len(method)+1:], req, length)
+	req, ok = parseTarget(buf[len(method)+1:], req, length, fields)
 	return
 }

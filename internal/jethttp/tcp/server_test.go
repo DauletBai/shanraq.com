@@ -26,7 +26,7 @@ func TestFragmentedAndPipelined(t *testing.T) {
 	c, peer := net.Pipe()
 	defer peer.Close()
 	done := make(chan struct{})
-	go func() { s.serveConn(context.Background(), c); close(done) }()
+	go func() { s.serveConn(context.Background(), c, &connection{}); close(done) }()
 	peer.SetDeadline(time.Now().Add(3 * time.Second))
 	const line = " HTTP/1.1\r\nHost: example.test\r\n"
 	const first = "GET /a" + line + "\r\n"
@@ -96,7 +96,7 @@ func TestClose(t *testing.T) {
 func TestRejectInvalidReply(t *testing.T) {
 	var e encoder
 	for _, r := range []Reply{{200, strings.Repeat("A", 24) + "\r\n", nil}, {200, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", make([]byte, 65537)}, {100, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", nil}} {
-		if e.encode(r, "", false) != nil {
+		if e.encodeAt(r, "", false, time.Now()) != nil {
 			t.Fatal("invalid frame")
 		}
 	}
@@ -140,5 +140,39 @@ func TestCloseCancelsActiveHandler(t *testing.T) {
 	}
 	if err := <-done; !errors.Is(err, net.ErrClosed) {
 		t.Fatal(err)
+	}
+}
+
+func TestBlockedWriteTimesOut(t *testing.T) {
+	invoked := make(chan struct{})
+	s, err := NewBackend(Options{Host: "example.test", AllowAnonymous: true, WriteTimeout: 100 * time.Millisecond},
+		Resource{List: func(context.Context, Input) Reply {
+			close(invoked)
+			return JSON(200, true)
+		}}.Routes("/books"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, peer := net.Pipe()
+	defer peer.Close()
+	done := make(chan struct{})
+	go func() {
+		s.serveConn(t.Context(), c, &connection{})
+		close(done)
+	}()
+	// The other end never reads. A pipe has no send buffer.
+	peer.SetWriteDeadline(time.Now().Add(time.Second))
+	if _, err := io.WriteString(peer, "GET /books HTTP/1.1\r\nHost: example.test\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+		select {
+		case <-invoked:
+		default:
+			t.Fatal("did not reach the action")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("write exceeded deadline")
 	}
 }

@@ -16,6 +16,12 @@ server-rendered websites. Its built-in HTTP/1.1 engine,
 serves bounded GET and HEAD routes alongside Go’s `net/http` on one port.
 [See how a connection moves between engines](https://shanraq.com/docs#http-engine).
 
+**[JetHTTP preview](docs/jethttp.md)** is an opt-in HTTP/1.1 server for
+bounded JSON APIs behind a trusted proxy. Its own parser and router serve
+CRUD actions with request deadlines, authentication hooks and concurrency
+limits. Try the [book API](docs/jethttp.md#try-the-preview) on the main
+branch. RC4 predates this package. [Compare both engines](https://shanraq.com/benchmarks#jethttp).
+
 Start with a typed handler on your existing `net/http` mux or use `shnrq`
 to generate a service with tests and PostgreSQL migrations. Add sessions,
 background jobs, health checks and request metrics as you need them.
@@ -372,11 +378,17 @@ middleware. All configurations belong to the same Go module.
 
 ## Test performance
 
-[JetHTTP IV](docs/jethttp.md) is a separate internal HTTP/1.1 experiment.
-It runs JSON CRUD actions with request IDs, cancellation and optional deferred
-timers. See the [paired experiment and ten-server comparison](https://shanraq.com/benchmarks#jethttp)
-for allocation savings, latency outliers and reproducible commands. Existing
-applications keep the same readhttp and net/http transports.
+The [22 December 2026 CRUD baseline](docs/benchmarks/jethttp-20261222/README.md)
+compares 12 configurations at 8 and 128 active connections. At 128,
+JetHTTP with batching off handled 387,041 operations/s in memory and
+60,108 operations/s with PostgreSQL 16.14 and a pool of 64. Each number
+is the median of four rounds on one Apple M2 running Docker on battery.
+One operation is a single HTTP request. The five methods run in separate
+phases. [See the two tables](https://shanraq.com/benchmarks#jethttp).
+
+Run `make perf-jethttp-inmemory` and `make perf-jethttp-crud64` separately.
+The [protocol](docs/jethttp.md#verify-locally) describes the handlers,
+warm connections, validation and SQL checks.
 
 [Compare ten HTTP configurations in Docker](https://shanraq.com/benchmarks#docker),
 including both Shanraq transports, Fiber and standalone fasthttp. These

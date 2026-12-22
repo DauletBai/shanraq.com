@@ -1,0 +1,9 @@
+image=sha256:95206741a5b214807675e14165369d05b93a9cf692223b616d07cca227e74b0b
+PostgreSQL 16.14 (Debian 16.14-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+fsync|on
+full_page_writes|on
+shared_buffers|16384
+synchronous_commit|on
+wal_level|replica
+6-7
+pool|64

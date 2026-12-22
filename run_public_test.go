@@ -104,7 +104,20 @@ func TestPublicNativeDispatch(t *testing.T) {
 		}
 		c.Close()
 	}
-	for _, wire := range []string{get, cookie} {
+	// The read-ahead window is not a request limit. A large request must
+	// reach the standard server intact, including the pipelined suffix.
+	longID := strings.Repeat("x", 2400)
+	long := "GET /catalog/" + longID + nativeHost + "\r\n"
+	for _, prefix := range []string{"", get} {
+		c, br := sendNative(t, addr, prefix+long+get)
+		if prefix != "" {
+			nativeReply(t, br, "GET", 200, `"native-42"`)
+		}
+		nativeReply(t, br, "GET", 200, `"standard-`+longID+`"`)
+		nativeReply(t, br, "GET", 200, `"standard-42"`)
+		c.Close()
+	}
+	for _, wire := range []string{get, cookie, long} {
 		c, br := sendNative(t, addr, strings.Replace(wire, "example.test", "changed.test", 1))
 		nativeReply(t, br, "GET", 421, "")
 		c.Close()

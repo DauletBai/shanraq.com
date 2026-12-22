@@ -178,3 +178,68 @@ func TestReadSchedulingWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestReadSchedulingActivity(t *testing.T) {
+	s := &Server{procs: 2, active: make(map[*connection]struct{})}
+	var peers [8]connection
+	for i := range peers {
+		s.active[&peers[i]] = struct{}{}
+	}
+	s.updateConnections()
+	start := time.Now()
+	// Four workers cannot keep the window open just by repeating requests.
+	for i := range 12 {
+		if s.activeForYield(&peers[i%4], start.Add(time.Duration(i)*time.Microsecond)) {
+			t.Fatal("idle connections counted as active")
+		}
+	}
+	if s.activeForYield(&peers[4], start) || !s.activeForYield(&peers[5], start) {
+		t.Fatal("expected six distinct fast peers to enable scheduling")
+	}
+	if s.activeForYield(&peers[0], start.Add(time.Millisecond-1)) ||
+		!s.activeForYield(&peers[0], start.Add(time.Millisecond)) {
+		t.Fatal("unexpected sampling interval")
+	}
+	if s.activeForYield(&peers[0], start.Add(3*time.Millisecond)) {
+		t.Fatal("inactive peers kept the hint enabled")
+	}
+	// An admission or shutdown operation must not block this optional hint.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.activeForYield(&peers[5], start.Add(4*time.Millisecond)) || !peers[5].lastFast.Equal(start) {
+		t.Fatal("sampled while the server lock was busy")
+	}
+}
+
+func TestConcurrentReadScheduling(t *testing.T) {
+	s := &Server{procs: 2, active: make(map[*connection]struct{})}
+	var peers [16]connection
+	for i := range 8 {
+		s.active[&peers[i]] = struct{}{}
+	}
+	s.updateConnections()
+	var wg sync.WaitGroup
+	start := time.Now()
+	for i := range 8 {
+		wg.Go(func() {
+			for j := range 100 {
+				if s.yieldRead.Load() {
+					s.activeForYield(&peers[i], start.Add(time.Duration(j)*time.Millisecond))
+				}
+			}
+		})
+	}
+	for i := range 100 {
+		s.mu.Lock()
+		for j := 8; j < len(peers); j++ {
+			if i%2 == 0 {
+				s.active[&peers[j]] = struct{}{}
+			} else {
+				delete(s.active, &peers[j])
+			}
+		}
+		s.updateConnections()
+		s.mu.Unlock()
+	}
+	wg.Wait()
+}

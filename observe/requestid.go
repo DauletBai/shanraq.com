@@ -57,6 +57,9 @@ func takeIDs(n int) string {
 	size := min(n*idSize, len(batch.unused))
 	id := batch.unused[:size]
 	batch.unused = batch.unused[size:]
+	if len(batch.unused) == 0 {
+		batch.unused = ""
+	}
 	requestIDs.Put(batch)
 	return id
 }

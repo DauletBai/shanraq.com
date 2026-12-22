@@ -44,6 +44,11 @@ func TestBufferedLengthAllocationBudget(t *testing.T) {
 // measures the whole server, including the socket and HTTP parser.
 func TestHandlerAllocationBudget(t *testing.T) {
 	mux := shanraqRoutes(make([]item, 20))
+	bounded := new(shanraq.Mux)
+	limit := shanraq.NewAdaptiveLimit(shanraq.AdaptiveOptions{Min: 1, Max: 8, Target: time.Millisecond})
+	shanraq.GetBoundedJSONWithLimit(bounded, "/items/{id}", limit, func(_ context.Context, id string) (item, error) {
+		return item{id}, nil
+	})
 	m := observe.New(observe.Options{})
 	page := view.StaticHTML(template.Must(template.New("page").Parse("ready")), "page", nil)
 	body := strings.Repeat("a", 64<<10)
@@ -63,6 +68,7 @@ func TestHandlerAllocationBudget(t *testing.T) {
 			Min: 1, Max: 8, Target: time.Millisecond,
 		}).HTTP(mux), 2},
 		{"GetJSON", "/items/42", lookupMux(), 2},
+		{"AdaptiveBoundedJSON", "/items/42", bounded, 2},
 		{"MonitoredLookup", "/items/42", shanraq.Handler(config.HTTP{Production: true, AllowedHosts: []string{"example.com"}}, lookupMux()), 2},
 		{"LookupMiss", "/missing/42", shanraq.Handler(config.HTTP{}, lookupMux()), 15},
 		{"LookupRedirect", "/items//42", shanraq.Handler(config.HTTP{}, lookupMux()), 14},

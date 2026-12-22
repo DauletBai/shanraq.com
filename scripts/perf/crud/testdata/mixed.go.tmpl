@@ -1,0 +1,129 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"shanraq.com/crudbench/admission"
+	"slices"
+	"sync"
+	"time"
+)
+
+func init() {
+	runScenario = runMixed
+	switch os.Getenv("CRUD_MIX") {
+	case "scheduled":
+		g := admission.New(48)
+		writeGate = g
+		gateWait = g.WaitNS
+		fallthrough
+	case "hybrid":
+		binaryWrites = true
+	case "pgx", "binary", "":
+	default:
+		panic("invalid mix")
+	}
+}
+
+func runMixed(name string, r, n int) {
+	levels := []int{8, 128}
+	mixes := []int{1, 16}
+	if r%2 == 1 {
+		slices.Reverse(levels)
+	}
+	if r/2%2 == 1 {
+		slices.Reverse(mixes)
+	}
+	for _, level := range levels {
+		for _, reads := range mixes {
+			mixedWindow(name, r, n, level, reads)
+		}
+	}
+}
+
+// Every worker owns a disjoint sequence of IDs. Stagger the first timed
+// method while preserving whole cycles of traffic in each timed interval.
+func mixedWindow(name string, r, n, level, reads int) {
+	if n%level != 0 || 512%level != 0 {
+		panic("uneven cycles")
+	}
+	xs := make([][5]exchange, n+512+level)
+	for i := range xs {
+		for j, v := range verbs {
+			xs[i][j] = expected(v, i+1)
+		}
+	}
+	cs := clients(level)
+	k := reads + 4
+	gets, writes := make([]int64, n*reads), make([]int64, n*4)
+	var ready, done sync.WaitGroup
+	start, drain := make(chan struct{}), make(chan struct{})
+	var closed sync.WaitGroup
+	for i, c := range cs {
+		ready.Add(1)
+		done.Add(1)
+		closed.Add(1)
+		go func() {
+			defer closed.Done()
+			from := 512/level*k + i%k
+			to := from + n/level*k
+			gi, wi := i*(n/level)*reads, i*(n/level)*4
+			for step := 0; step < len(xs)/level*k; step++ {
+				if step == from {
+					ready.Done()
+					<-start
+				}
+				if step == to {
+					done.Done()
+					<-drain
+				}
+				j := step % k
+				if j > reads {
+					j -= reads - 1
+				} else if j > 0 {
+					j = 1
+				}
+				x := xs[i+step/k*level][j]
+				now := time.Now()
+				c.send(x.wire)
+				c.receive(x)
+				ns := time.Since(now).Nanoseconds()
+				if step >= from && step < to {
+					if j == 1 {
+						gets[gi] = ns
+						gi++
+					} else {
+						writes[wi] = ns
+						wi++
+					}
+				}
+			}
+		}()
+	}
+	ready.Wait()
+	a := sample()
+	startTime := time.Now()
+	close(start)
+	done.Wait()
+	elapsed := time.Since(startTime)
+	b := sample()
+	close(drain)
+	closed.Wait()
+	phase(cs, "gone", n, "")
+	for _, c := range cs {
+		c.Close()
+	}
+	count := n * k
+	if a.Pool.Size != 64 || b.Pool.Size != 64 || b.Pool.Acquires-a.Pool.Acquires != int64(count) {
+		panic("mixed pool mismatch")
+	}
+	p99 := func(t []int64) float64 {
+		slices.Sort(t)
+		if t[0] <= 0 {
+			panic("missing sample")
+		}
+		return float64(t[(len(t)*99+99)/100-1]) / 1000
+	}
+	total := float64(count)
+	fmt.Printf("%d,%s,%d,%d,%d,%.2f,%.3f,%.3f,%.3f,%.2f,%.3f,%.3f\n", r, name, level, reads, count, total/elapsed.Seconds(), p99(gets), p99(writes), float64(b.CPU-a.CPU)/total/1e3, float64(b.Alloc-a.Alloc)/total, float64(b.Pool.WaitNS-a.Pool.WaitNS)/total/1e3, float64(b.GateNS-a.GateNS)/total/1e3)
+}

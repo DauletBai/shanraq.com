@@ -66,3 +66,30 @@ nine and preserved throughput within 1% of baseline. Initial growth
 and recovery cost latency. A predictable resource with a known limit
 may be better served by a fixed cap. Track client p99 and rejected work
 alongside active handlers before making a deployment decision.
+
+## Reproduce a capacity change on readhttp
+
+Run the typed lookup with and without `GetBoundedJSONWithLimit`.
+The following command alternates which variant runs first across four pairs.
+
+```sh
+for mode in false true true false false true true false; do
+  go test -run '^$' -bench "^BenchmarkAdaptiveReadHTTP$/^adaptive=$mode$" \
+    -cpu=2 -benchtime=2048x -count=1 ./cmd/perf || exit 1
+done
+```
+
+Each run uses 32 closed-loop workers and a loopback `NewMixed` server
+without the production monitor. The simulated service changes from
+eight slots to three and back to eight. The limiter starts at two and
+can grow to 32. It targets 2 ms, with at most 32 waiters and a one-second
+wait budget. Each phase opens fresh connections and runs 32 warmups before
+2,048 measured requests. The controller retains its history across phases.
+The peak counts callbacks inside or waiting for the simulated service
+during measurement. Compare that with the final limit, verified throughput
+and end-to-end p99 including queue time. A transfer to the standard server,
+a rejected request or an invalid response fails the benchmark.
+
+This test measures pressure on a simulated dependency. Use the
+[fixed-rate Docker comparison](../performance.md#compare-socket-readiness-strategies)
+for the separate question of meeting arrival deadlines on a fast JSON route.

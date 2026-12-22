@@ -10,6 +10,39 @@ import (
 
 const example = "GET /items/42?view=short HTTP/1.1\r\nHost: EXAMPLE.test\r\nUser-Agent: test\r\n\r\n"
 
+func TestEndMatchesFirstDelimiter(t *testing.T) {
+	// Enumerate all short alignments and overlaps, including split reads,
+	// with an ordinary byte representing every non-CR/LF character.
+	check := func(buf []byte) {
+		t.Helper()
+		want := 0
+		if i := bytes.Index(buf[:min(len(buf), MaxHeader)], []byte("\r\n\r\n")); i >= 0 {
+			want = i + 4
+		} else if len(buf) >= MaxHeader {
+			want = -1
+		}
+		for split := 0; split <= min(len(buf), MaxHeader-1); split++ {
+			if want > 0 && split >= want {
+				break
+			}
+			if got := End(buf, split); got != want {
+				t.Fatalf("split=%d len=%d end=%d want=%d", split, len(buf), got, want)
+			}
+		}
+	}
+	var buf [9]byte
+	for code := range 19683 { // 3^9
+		for i := range buf {
+			buf[i] = "x\r\n"[code%3]
+			code /= 3
+		}
+		check(buf[:])
+	}
+	for n := MaxHeader - 5; n <= MaxHeader; n++ {
+		check(append(bytes.Repeat([]byte{'x'}, n), "\r\n\r\n"...))
+	}
+}
+
 func TestParse(t *testing.T) {
 	for _, wire := range []string{example, "HEAD / HTTP/1.1\r\nAccept: */*\r\nHost: example.test\r\nAccept-Encoding: gzip\r\nAccept-Language: en\r\n\r\n"} {
 		buf := []byte(wire + example)
@@ -253,5 +286,23 @@ func TestAPIProfile(t *testing.T) {
 		if _, _, _, ok := ParseAPI([]byte(m + " /" + host + media + length + "\r\n")); ok {
 			t.Fatal(m)
 		}
+	}
+}
+
+func TestBackendFields(t *testing.T) {
+	buf := []byte("GET /books/42?q=go HTTP/1.1\r\nhost: example.test:80\r\nauthorization: Bearer sample\r\nConnection: close\r\n\r\n")
+	var f Fields
+	if n := testing.AllocsPerRun(1000, func() {
+		r, method, size, ok := ParseBackend(buf, &f)
+		if !ok || !r.Allows("example.test:80") || method != "GET" || size != 0 ||
+			string(f.Query) != "q=go" || string(f.Authorization) != "Bearer sample" || !f.Close {
+			t.Fatal("backend parse failed")
+		}
+	}); n != 0 {
+		t.Fatalf("backend header allocated %v times", n)
+	}
+	if _, _, _, ok := ParseBackend([]byte("GET / HTTP/1.1\r\nHost: example.test\r\n\r\n"), &f); !ok ||
+		f.Authorization != nil || f.Close || f.Query != nil {
+		t.Error("fields leaked across requests")
 	}
 }

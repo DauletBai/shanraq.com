@@ -1,0 +1,70 @@
+package main
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"os"
+	"time"
+
+	"shanraq.com/internal/jethttp/tcp"
+	"shanraq.com/internal/respond"
+	"shanraq.com/jethttp"
+	"shanraq.com/readhttp"
+)
+
+func init() {
+	serveRead = mixed
+	newID = tcp.BenchmarkID
+	runAction = tcp.BenchmarkAction
+	if database {
+		runAction = timedAction
+	}
+}
+
+// Database drivers observe Done. Match the default JetHTTP timeout
+// and ID context instead of benchmarking a polling-only shortcut.
+func timedAction(parent context.Context, timeout time.Duration, in tcp.Input, action tcp.Action) tcp.Reply {
+	ctx, cancel := tcp.WithRequest(parent, in.ID, timeout)
+	defer cancel()
+	return checkedAction(ctx, in, action)
+}
+
+func serveJet(l net.Listener, routes []jethttp.Endpoint) {
+	s, err := jethttp.New(jethttp.Config{
+		Host: host, RequestTimeout: timeout, Polling: !database, AllowAnonymous: true,
+		BatchReads: os.Args[2] == "jethttp",
+	}, routes)
+	must(err)
+	must(s.Serve(l))
+}
+
+// Keep reads on their own warm sockets for every participant. ReadHTTP
+// permanently transfers the write sockets to net/http on the first POST.
+func mixed(l net.Listener) {
+	m := http.NewServeMux()
+	lookup := &respond.Lookup{Pattern: "GET " + host + itemPath, Key: "id", Literal: "/items/", Bounded: true}
+	// ServeMux checks authority as part of the registered pattern.
+	lookup.Send = func(w http.ResponseWriter, ctx context.Context, key string) error {
+		writeReply(w, invoke(ctx, host, "GET", key, "", nil))
+		return nil
+	}
+	m.Handle(lookup.Pattern, lookup)
+	for _, v := range verbs {
+		if v != "GET" {
+			m.HandleFunc(v+" "+path(v, itemPath), func(w http.ResponseWriter, r *http.Request) { send(w, r, r.PathValue("id")) })
+		}
+	}
+	fallback := &http.Server{Handler: m, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 15 * time.Second}
+	s := readhttp.NewMixed(fallback, m)
+	s.NativeBatchWrites = true
+	// NewMixed retains the direct mux. Fail the run on any GET handoff,
+	// including warm-up and the post-delete validation.
+	fallback.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			panic("unexpected ReadHTTP GET fallback")
+		}
+		m.ServeHTTP(w, r)
+	})
+	must(s.Serve(l))
+}

@@ -54,12 +54,14 @@ func expected(method string, id int) exchange {
 	}
 	return exchange{[]byte(wire + "\r\n" + body), []byte(want), status}
 }
-func (c *client) request(x exchange) {
-	n, err := c.Write(x.wire)
+func (c *client) send(wire []byte) {
+	n, err := c.Write(wire)
 	must(err)
-	if n != len(x.wire) {
+	if n != len(wire) {
 		panic("short write")
 	}
+}
+func (c *client) receive(x exchange) {
 	status, err := c.br.ReadSlice('\n')
 	must(err)
 	if len(status) < 13 || string(status[:9]) != "HTTP/1.1 " || number(string(status[9:12])) != x.status {
@@ -128,9 +130,27 @@ func (c *client) request(x exchange) {
 	}
 }
 func phase(cs []*client, method string, count int, label string) {
+	depth := 1
+	verb := method
+	if method == "GET8" {
+		depth = 8
+		verb = "GET"
+	}
+	if count%(depth*len(cs)) != 0 {
+		panic("uneven request groups")
+	}
 	xs := make([]exchange, count)
 	for i := range xs {
-		xs[i] = expected(method, i+1)
+		xs[i] = expected(verb, i+1)
+	}
+	if depth > 1 {
+		for i := 0; i < count; i += depth {
+			var group []byte
+			for j := i; j < i+depth; j++ {
+				group = append(group, xs[j].wire...)
+			}
+			xs[i].wire = group
+		}
 	}
 	times := make([]int64, count)
 	start := make(chan struct{})
@@ -138,14 +158,20 @@ func phase(cs []*client, method string, count int, label string) {
 	ready.Add(len(cs))
 	done.Add(len(cs))
 	for i, c := range cs {
+		if database {
+			must(c.SetDeadline(time.Now().Add(60 * time.Second)))
+		}
 		go func() {
 			defer done.Done()
 			ready.Done()
 			<-start
-			for j := i; j < count; j += len(cs) {
+			for j := i * depth; j < count; j += depth * len(cs) {
 				t := time.Now()
-				c.request(xs[j])
-				times[j] = time.Since(t).Nanoseconds()
+				c.send(xs[j].wire)
+				for k := j; k < j+depth; k++ {
+					c.receive(xs[k])
+					times[k] = time.Since(t).Nanoseconds()
+				}
 			}
 		}()
 	}
@@ -161,10 +187,21 @@ func phase(cs []*client, method string, count int, label string) {
 	if label == "" {
 		return
 	}
+	if after.Writes <= before.Writes {
+		panic("missing process write counters")
+	}
 	slices.Sort(times)
 	p := func(perMille int) float64 { return float64(times[(count*perMille+999)/1000-1]) / 1e3 }
 	n := float64(count)
-	fmt.Printf("%s,%d,%s,%d,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.4f,%d,%.2f,%.2f\n", label, len(cs), method, count, n/elapsed.Seconds(), p(500), p(950), p(990), p(999), float64(after.CPU-before.CPU)/n/1e3, float64(after.Alloc-before.Alloc)/n, float64(after.Mallocs-before.Mallocs)/n, after.GC-before.GC, float64(after.RSS)/(1<<20), 100*float64(localEnd.CPU-local.CPU)/float64(elapsed))
+	fmt.Printf("%s,%d,%s,%d,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.4f,%d,%.2f,%.2f,%d", label, len(cs), method, count, n/elapsed.Seconds(), p(500), p(950), p(990), p(999), float64(after.CPU-before.CPU)/n/1e3, float64(after.Alloc-before.Alloc)/n, float64(after.Mallocs-before.Mallocs)/n, after.GC-before.GC, float64(after.RSS)/(1<<20), 100*float64(localEnd.CPU-local.CPU)/float64(elapsed), after.Writes-before.Writes)
+	if after.Pool != nil {
+		a, b := before.Pool, after.Pool
+		if a.Size != b.Size || b.Acquires-a.Acquires != int64(count) {
+			panic("unexpected pool acquisitions")
+		}
+		fmt.Printf(",%d,%d,%d,%d,%d,%d,%d", b.Size, b.Acquires-a.Acquires, b.AcquireNS-a.AcquireNS, b.Waits-a.Waits, b.WaitNS-a.WaitNS, a.Open, b.Open)
+	}
+	fmt.Println()
 }
 func run(name string, round, n int) {
 	levels := []int{8, 128}
@@ -172,20 +209,44 @@ func run(name string, round, n int) {
 		slices.Reverse(levels)
 	}
 	for _, level := range levels {
-		cs := make([]*client, level)
-		for i := range cs {
-			c := connect("8080")
-			cs[i] = &client{Conn: c, br: bufio.NewReader(c)}
+		cs := clients(level)
+		reads := cs
+		if bindAddr != "" {
+			reads = clients(level)
+		}
+		runPhase := func(method string, n int, label string) {
+			pool := cs
+			if method == "GET" || method == "gone" {
+				pool = reads
+			}
+			phase(pool, method, n, label)
+			if method == "GET" && bindAddr != "" {
+				phase(pool, "GET8", n, label)
+			}
 		}
 		for _, method := range verbs {
-			phase(cs, method, min(n, 2048), "")
+			runPhase(method, min(n, 2048), "")
 		}
 		for _, method := range verbs {
-			phase(cs, method, n, fmt.Sprintf("%d,%s", round, name))
+			runPhase(method, n, fmt.Sprintf("%d,%s", round, name))
 		}
-		phase(cs, "gone", n, "")
+		runPhase("gone", n, "")
 		for _, c := range cs {
 			c.Close()
 		}
+		if bindAddr != "" {
+			for _, c := range reads {
+				c.Close()
+			}
+		}
 	}
+}
+
+func clients(level int) []*client {
+	cs := make([]*client, level)
+	for i := range cs {
+		c := connect("8080")
+		cs[i] = &client{Conn: c, br: bufio.NewReader(c)}
+	}
+	return cs
 }

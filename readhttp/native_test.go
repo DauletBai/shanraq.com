@@ -6,17 +6,101 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"shanraq.com/internal/respond"
 )
 
+func publicReplayServer() *Server {
+	h, mux := monitoredLookup()
+	s := NewNative(&http.Server{Handler: h, ReadHeaderTimeout: 3 * time.Second}, mux)
+	s.native.publicAddr = netip.MustParseAddrPort("127.0.0.1:8080")
+	s.native.Close() // Any handoff must fail the reply count.
+	return s
+}
+
+type deadlineReplay struct {
+	replayConn
+	header time.Time
+	delay  time.Duration
+	full   []time.Time
+}
+
+func (c *deadlineReplay) SetReadDeadline(t time.Time) error {
+	c.header = t
+	return nil
+}
+
+func (c *deadlineReplay) SetDeadline(t time.Time) error {
+	c.full = append(c.full, t)
+	return nil
+}
+
+func (c *deadlineReplay) Read(p []byte) (int, error) {
+	if c.left > 0 {
+		time.Sleep(c.delay) // Advance virtual time during each header read.
+	}
+	return c.replayConn.Read(p)
+}
+
+func TestPublicProbeDeadlineRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := publicReplayServer()
+		c := &deadlineReplay{replayConn: replayConn{left: 2}, delay: time.Second}
+		ctx, cancel := context.WithCancel(t.Context())
+		start := time.Now()
+		s.serveConn(ctx, &connection{Conn: c, cancel: cancel})
+		if c.bad || c.replies != 2 || !c.header.Equal(start.Add(3*time.Second)) {
+			t.Fatalf("bad=%v replies=%d header=%v", c.bad, c.replies, c.header)
+		}
+		// One response deadline after the probe, then one refresh before
+		// the third read. The second read reuses the first deadline.
+		if len(c.full) != 2 || !c.full[0].Equal(start.Add(16*time.Second)) ||
+			!c.full[1].Equal(start.Add(17*time.Second)) {
+			t.Fatalf("unexpected deadline updates: %v", c.full)
+		}
+	})
+}
+
+func TestPublicDeadlineUsesElapsedTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := publicReplayServer()
+		c := &deadlineReplay{replayConn: replayConn{left: 3}, delay: 900 * time.Millisecond}
+		ctx, cancel := context.WithCancel(t.Context())
+		start := time.Now()
+		s.serveConn(ctx, &connection{Conn: c, cancel: cancel})
+		// The probe ends at 0.9 s. At 1.8 s the wall second has changed
+		// but less than a second has passed since the deadline was set.
+		if c.bad || c.replies != 3 || len(c.full) != 2 ||
+			!c.full[0].Equal(start.Add(15*time.Second+c.delay)) ||
+			!c.full[1].Equal(start.Add(15*time.Second+3*c.delay)) {
+			t.Fatalf("replies=%d deadlines=%v", c.replies, c.full)
+		}
+	})
+}
+
+// Isolate the server-side cost of a peer that closes after one response.
+// Use the default scheduling policy without real sockets.
+func BenchmarkPublicSingleExchange(b *testing.B) {
+	s := publicReplayServer()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		replayServer(b, s, 1)
+	}
+}
+
 func TestNativeReaderIsolation(t *testing.T) {
 	var f fallback
 	const wire = "GET /items/42 HTTP/1.1\r\nHost: example.test\r\n\r\nread-ahead"
-	br := f.borrowReader(strings.NewReader(wire))
+	b := f.borrowBuffers(strings.NewReader(wire))
+	b.limited.N = headerLimit
+	br := b.stream.reader
 	raw, err := br.Peek(len(wire))
 	if err != nil || string(raw) != wire {
 		t.Fatal("missing buffered request")
@@ -24,14 +108,30 @@ func TestNativeReaderIsolation(t *testing.T) {
 	if _, err := br.Discard(7); err != nil {
 		t.Fatal(err)
 	}
-	f.recycleReader(br)
+	b.stream.remote = "client"
+	b.stream.headers.spare = new(http.Request)
+	b.stream.scopes = newRequestScopes(t.Context())
+	b.stream.scopes.input.Stream = "private"
+	w := new(response)
+	w.wire.WriteString("private response")
+	frame := w.wire.Bytes()
+	w.reset() // The response can be empty with old data beyond its length.
+	if !b.scrub(w) || b.limited.R != nil || b.stream.headers.spare != nil ||
+		b.stream.remote != "" || b.stream.scopes.input.Stream != nil || b.stream.scopes.parent != nil {
+		t.Fatal("pooled connection retained state")
+	}
+	if cap(b.frame) == 0 || len(b.frame) != 0 || w.wire.Cap() != 0 || !bytes.Equal(frame, make([]byte, len(frame))) {
+		t.Fatal("response frame was not cleared and detached")
+	}
 	// This private pool has no other borrowers. Check both the consumed
 	// prefix and the unread suffix before another connection can reuse it.
 	if !bytes.Equal(raw, make([]byte, len(wire))) {
 		t.Fatal("recycled reader retained request data")
 	}
-	next := f.borrowReader(strings.NewReader("second"))
-	if data, err := io.ReadAll(next); err != nil || string(data) != "second" {
+	f.buffers.Put(b)
+	next := f.borrowBuffers(strings.NewReader("second"))
+	next.limited.N = headerLimit
+	if data, err := io.ReadAll(next.stream.reader); err != nil || string(data) != "second" {
 		t.Fatal("unexpected bytes on next connection")
 	}
 }
@@ -62,6 +162,62 @@ func TestNativeProbePreservesInput(t *testing.T) {
 		got, err := io.ReadAll(p.reader)
 		if err != nil || string(got) != wire {
 			t.Fatalf("changed input %.80q", wire)
+		}
+	}
+}
+
+func TestNativeBufferLimits(t *testing.T) {
+	var f fallback
+	b := f.borrowBuffers(strings.NewReader(""))
+	w := new(response)
+	w.wire.Grow(1025)
+	if !b.scrub(w) || b.frame != nil {
+		t.Fatal("large response frame retained")
+	}
+	const head = "GET /items/42 HTTP/1.1\r\nHost: example.test\r\nUser-Agent: "
+	var requests []*http.Request
+	for _, size := range []int{511, 512, 513, 128} {
+		raw := []byte(head + strings.Repeat("x", size-len(head)-4) + "\r\n\r\n")
+		r := f.probe(raw)
+		if r == nil || r.Body != http.NoBody {
+			t.Fatalf("rejected %d-byte header", size)
+		}
+		clear(raw)
+		requests = append(requests, r)
+	}
+	for i, size := range []int{511, 512, 513, 128} {
+		r := requests[i]
+		if r.Host != "example.test" || r.URL.Path != "/items/42" ||
+			r.UserAgent() != strings.Repeat("x", size-len(head)-4) {
+			t.Fatalf("header changed after parser reuse: %d", size)
+		}
+	}
+}
+
+func TestPublicReadAheadBoundary(t *testing.T) {
+	s := publicReplayServer()
+	const start = "GET /items/42?q="
+	const end = " HTTP/1.1\r\nHost: example.test\r\n\r\n"
+	for _, size := range []int{publicReadAhead - 1, publicReadAhead, publicReadAhead + 1} {
+		raw := start + strings.Repeat("a", size-len(start)-len(end)) + end
+		b := s.native.borrowBuffers(strings.NewReader(raw))
+		b.limited.N = headerLimit
+		if b.stream.reader.Size() != publicReadAhead {
+			t.Fatal("unexpected public read-ahead capacity")
+		}
+		r, n, err := s.native.lookup(&b.stream, requestMatch{}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if size <= publicReadAhead {
+			if r == nil || n != size || len(r.URL.RawQuery) != size-len(start)-len(end)+2 {
+				t.Fatalf("failed to admit %d-byte request", size)
+			}
+		} else {
+			got, err := io.ReadAll(b.stream.reader)
+			if r != nil || n != 0 || err != nil || string(got) != raw {
+				t.Fatal("lost bytes at the handoff boundary")
+			}
 		}
 	}
 }

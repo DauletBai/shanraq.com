@@ -268,3 +268,74 @@ func TestConcurrentRecordRegistration(t *testing.T) {
 	compare(t, true, model{})
 	compare(t, false, collection{})
 }
+
+func TestListReservation(t *testing.T) {
+	type row struct {
+		Name string `json:"name"`
+		OK   bool   `json:"ok"`
+		N    int    `json:"n"`
+	}
+	input := []row{{OK: true}}
+	v := reflect.ValueOf(input)
+	want, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // both initial and cached registration
+		p := recordPlan(v.Type())
+		if p.minRecord != len(want)-2 {
+			t.Fatalf("incorrect minimum record size %d", p.minRecord)
+		}
+		dst := make([]byte, maxBufferCap-len(want), maxBufferCap)
+		got := p.appendValue(dst, v)
+		if len(got) != maxBufferCap || string(got[len(dst):]) != string(want) {
+			t.Fatal("rejected exact fit")
+		}
+		if p.appendValue(dst[:len(dst)+1], v) != nil {
+			t.Fatal("reserved beyond the buffer limit")
+		}
+	}
+	// Lists that cannot fit still serialize through the standard fallback.
+	compare(t, true, make([]row, maxBufferCap/(len(want)-1)+1))
+}
+
+// Exercise both a newly borrowed small buffer and one sized by a prior response.
+func BenchmarkRecordList(b *testing.B) {
+	items := make([]model, 128)
+	for i := range items {
+		items[i] = model{uint64(i), Input{"Tea", true, 1200}}
+	}
+	v := reflect.ValueOf(items)
+	p := recordPlan(v.Type())
+	want, err := json.Marshal(items)
+	if err != nil || !reflect.DeepEqual(p.appendValue(nil, v), want) {
+		b.Fatal("unexpected record list")
+	}
+	for _, size := range []int{256, len(want)} {
+		name := "cold"
+		if size == len(want) {
+			name = "warm"
+		}
+		b.Run(name, func(b *testing.B) {
+			dst := make([]byte, 0, size)
+			b.ReportAllocs()
+			for b.Loop() {
+				if len(p.appendValue(dst, v)) != len(want) {
+					b.Fatal("wrong length")
+				}
+			}
+		})
+	}
+}
+
+func TestTextRecords(t *testing.T) {
+	type label struct {
+		Name string `json:"text"`
+	}
+	compare(t, true, []label(nil), []label{}, []label{{""}, {"a"}, {"a\n\t\\\""}, {"Қазақстан"}, {"<>&"}}, []label{{"first"}, {"bad\xff"}}, []label{{strings.Repeat("a", maxBufferCap)}})
+	type Label struct {
+		Text string `json:"value"`
+	}
+	type wrapped struct{ Label }
+	compare(t, true, []wrapped{{Label{"nested"}}})
+}

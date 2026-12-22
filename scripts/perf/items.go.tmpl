@@ -5,10 +5,13 @@ import (
 	"strconv"
 )
 
+// The Docker medium suite sets this once before creating either fixture.
+var listIDPrefix string
+
 func items() []item {
 	list := make([]item, 20)
 	for i := range list {
-		list[i].ID = strconv.Itoa(i + 1)
+		list[i].ID = listIDPrefix + strconv.Itoa(i+1)
 	}
 	return list
 }

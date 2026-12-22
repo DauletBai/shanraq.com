@@ -48,6 +48,8 @@ func TestMultiplexAndCancel(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Request-Id", "concurrent-stream")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Write(items[1].body)
 	})))
 	srv.ConnContext = probe.connection
@@ -112,7 +114,7 @@ func TestMultiplexAndCancel(t *testing.T) {
 }
 
 func TestProtocolWorkloads(t *testing.T) {
-	for _, backend := range []string{"read", "direct"} {
+	for _, backend := range []string{"read", "direct", "typed-read", "typed-standard"} {
 		for _, protocol := range []string{"h1", "h2"} {
 			t.Run(backend+"/"+protocol, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
@@ -138,6 +140,9 @@ func TestProtocolWorkloads(t *testing.T) {
 				defer c.close()
 				c.buf = make([]byte, largeSize)
 				for _, mode := range []config{{JSON: true}, {Text: true}, {Mixed: true}} {
+					if typedBackend(backend) && !mode.JSON {
+						continue
+					}
 					mode.Protocol = protocol
 					mode.Workers = 1
 					for i := range 2 {

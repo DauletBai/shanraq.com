@@ -4,7 +4,7 @@ from statistics import median
 import report
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / 'docs/benchmarks/jethttp-iv'
+SOURCE = ROOT / 'docs/benchmarks/jethttp-20261222'
 
 
 def score(data, server, level, rounds):
@@ -25,35 +25,43 @@ def table(title, headers, rows, opened=False):
     return '\n'.join(lines)
 
 
+LABELS = {**report.CROSS, 'jet-single': 'Shanraq JetHTTP', 'jethttp': 'Shanraq JetHTTP Batch',
+          'fiber': 'Fiber 3.7.0', 'readhttp': 'Shanraq ReadHTTP'}
+
+
+def matrices():
+    memory = report.load(SOURCE/'memory.csv', cross=True)
+    postgres = report.load(SOURCE/'postgres.csv', cross=True, postgres=True, pool_size=64)
+    report.audit_sql(SOURCE/'sql.csv', postgres)
+    return [('In memory', memory), ('PostgreSQL 16.14 · pool of 64', postgres)]
+
+
+def ranking(data):
+    for server in sorted(LABELS, key=lambda s: score(data, s, 128, 4), reverse=True):
+        def cost(metric):
+            return median(sum(data[i,server,128,v][metric] for v in report.METHODS) /
+                          len(report.METHODS) for i in range(4))
+        p99 = median(data[i,server,128,'GET']['p99_us'] for i in range(4))
+        yield (LABELS[server], f'{score(data,server,128,4):,.0f} ops/s',
+               f'{score(data,server,8,4):,.0f}', f'{cost("cpu_us"):.2f}',
+               f'{cost("bytes_req"):,.0f}', f'{p99/1000:.3f}')
+
+
+HEADERS = ['Server', '128 connections', '8 conn. ops/s', 'CPU µs/op', 'B/op', 'GET p99 ms']
+
+
 def render():
-    pair = report.load(SOURCE/'paired.csv', pair=True)
-    cross = report.load(SOURCE/'comparison.csv')
-    rows = []
-    for n in report.LEVELS:
-        old,new = (score(pair,s,n,8) for s in ('III','IV'))
-        rows.append((f'{n} connections', f'{new:,.0f} req/s', f'{old:,.0f}', f'{100*(new/old-1):+.2f}%', '8'))
-    parts = ['{{define "jet-tables"}}',
-             table('JetHTTP III vs IV · equal counts per method',
-                   ['Load','IV','III req/s','Change','Pairs'],rows,True)]
-    for n in reversed(report.LEVELS):
-        rows = []
-        for v in report.METHODS:
-            def m(s,k):
-                return median(pair[i,s,n,v][k] for i in range(8))
-            rows.append((v, f'{m("IV","req_s"):,.0f} req/s',
-                         f'{m("IV","bytes_req"):.0f}', f'{m("III","p999_us")/1000:.3f}',
-                         f'{m("IV","p999_us")/1000:.3f}'))
-        parts.append(table(f'Memory and tail latency · {n} connections',
-                           ['Method','IV','IV B/req','III p99.9 ms','IV p99.9 ms'],rows))
-    rows = []
-    for name,label in report.NAMES.items():
-        rates = [score(cross,name,n,4) for n in report.LEVELS]
-        rounds = [len(report.METHODS)/sum(1/cross[i,name,128,v]['req_s'] for v in report.METHODS) for i in range(4)]
-        rows.append((label,f'{rates[1]:,.0f} req/s',f'{rates[0]:,.0f}',f'{min(rounds):,.0f}',f'{max(rounds):,.0f}'))
-    rows.sort(key=lambda r: int(r[1].split()[0].replace(',','')),reverse=True)
-    parts.append(table('Ten servers · separate four-round comparison',
-                       ['Server','128 connections','8 conn. req/s','128 min','128 max'],rows))
-    return '\n'.join(parts + ['{{end}}',''])
+    tables = [table(title, HEADERS, ranking(data), True) for title, data in matrices()]
+    return '\n'.join(['{{define "jet-tables"}}', *tables, '{{end}}', ''])
+
+
+def markdown():
+    lines = []
+    for title, data in matrices():
+        lines += ['## ' + title, '', ' | '.join(HEADERS), '--- | ---: | ---: | ---: | ---: | ---:']
+        lines.extend(' | '.join(row) for row in ranking(data))
+        lines.append('')
+    return '\n'.join(lines)
 
 
 if __name__ == '__main__':

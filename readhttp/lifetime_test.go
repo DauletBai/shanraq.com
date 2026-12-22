@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"shanraq.com/internal/respond"
+	"shanraq.com/internal/webpolicy"
 	"shanraq.com/observe"
 	"shanraq.com/security"
 )
@@ -342,5 +343,31 @@ func TestMeasureReceivesTransportCancellation(t *testing.T) {
 	scopes.serve(handler, &response{header: make(http.Header)}, new(http.Request))
 	if kept == nil || kept.Err() != context.Canceled {
 		t.Fatal("handler did not retain a canceled scope")
+	}
+}
+
+func TestExhaustedScopesDetach(t *testing.T) {
+	b := newRequestScopes(t.Context())
+	b.input.Match.Route = &respond.Lookup{}
+	b.input.Headers = &webpolicy.BufferedHeaders{}
+	for _, n := range []int{initialMonitoredSlots, monitoredSlots, monitoredSlots} {
+		for i := range n {
+			ctx, cancel := b.begin()
+			b.end(ctx, cancel)
+			if got := len(b.monitored); got != n-i-1 {
+				t.Fatalf("batch of %d after %d requests has %d slots left", n, i+1, got)
+			}
+		}
+		if b.monitored != nil {
+			t.Fatal("idle connection retains an exhausted monitored batch")
+		}
+	}
+	b.input.Headers = nil
+	for range scopeSlots {
+		ctx, cancel := b.begin()
+		b.end(ctx, cancel)
+	}
+	if b.unused != nil {
+		t.Fatal("idle connection retains an exhausted batch")
 	}
 }

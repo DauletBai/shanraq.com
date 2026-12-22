@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -19,6 +20,7 @@ const (
 	localBodyLimit  = 2 * smallLimit
 	trimAfter       = 32
 	vectorThreshold = 32 << 10
+	frameLengthRoom = len("Content-Length: 32767\r\n\r\n")
 	sniffLimit      = 512 // http.DetectContentType examines at most this many bytes.
 )
 
@@ -43,7 +45,15 @@ type response struct {
 // Release oversized buffers only after a sustained change in response size.
 // Alternating payloads can still reuse the connection's storage.
 func (w *response) trim() {
-	if max(cap(w.body), w.wire.Cap()) <= localBodyLimit || max(w.length, w.wire.Len()) > smallLimit {
+	if max(cap(w.body), w.wire.Cap()) <= localBodyLimit {
+		w.smallRun = 0
+		return
+	}
+	if max(w.length, w.wire.Len()) > smallLimit {
+		// A medium frame can outlive a change to the sharing policy.
+		if w.framed != 0 && (w.wire.Cap() > retainedLimit || w.cache != nil && w.cache.share(w.length)) {
+			w.wire = bytes.Buffer{}
+		}
 		w.smallRun = 0
 		return
 	}
@@ -114,16 +124,23 @@ func (w *response) WriteHeader(status int) {
 		return
 	}
 	w.status = status
+	const okLine = "HTTP/1.1 200 OK\r\n"
 	// Leave room for the usual headers and a small JSON body on the
 	// first response, before appending into AvailableBuffer.
 	if w.wire.Cap() == 0 {
 		if w.policy.Media != "" {
-			w.wire.Grow(512)
+			// A monitored single write already knows its body size. Reserve
+			// once on cold sockets, without growing for HEAD or shared bodies.
+			size := 512
+			if n := w.policy.BodySize; status == http.StatusOK && !w.head && n > 0 && n <= localBodyLimit {
+				const fixed = len(okLine+"Date: "+http.TimeFormat+"\r\nContent-Type: \r\nX-Request-Id: \r\n") + frameLengthRoom
+				size = max(size, fixed+len(w.policy.Block())+len(w.policy.Media)+len(w.policy.RequestID)+n)
+			}
+			w.wire.Grow(size)
 		} else {
 			w.wire.Grow(256)
 		}
 	}
-	const okLine = "HTTP/1.1 200 OK\r\n"
 	_, customDate := w.header["Date"]
 	b := w.wire.AvailableBuffer()
 	if status != http.StatusOK || customDate {
@@ -220,11 +237,28 @@ func (w *response) appendPolicy(block, media, id string) {
 // the outgoing frame while the encoder still owns the source. Only send
 // after the handler returns, when the connection state is known.
 func (w *response) frame(p []byte) bool {
-	if w.status != 200 || w.head || w.failed || w.length != 0 || len(p) == 0 || len(p) > smallLimit {
+	if w.status != 200 || w.head || w.failed || w.length != 0 || len(p) == 0 || len(p) >= vectorThreshold {
+		return false
+	}
+	// Shared bodies already carry space for the headers. Keep them out of
+	// the connection buffer so they can return to the server-wide cache.
+	if len(p) > localBodyLimit && w.cache != nil && w.cache.share(len(p)) {
 		return false
 	}
 	w.framed, w.length = w.wire.Len(), len(p)
-	w.wire.Grow(24 + len(p))
+	if extra := frameLengthRoom + len(p); extra > w.wire.Available() {
+		// A reused small frame may come from a previous connection or a
+		// shorter reply. Avoid doubling it just to fit the first larger body.
+		// Subsequent growth uses the usual geometric buffer policy.
+		if size := w.wire.Len() + extra; w.wire.Cap() == 512 && size < 1024 {
+			var next bytes.Buffer
+			next.Grow(size)
+			next.Write(w.wire.Bytes())
+			w.wire = next
+		} else {
+			w.wire.Grow(extra)
+		}
+	}
 	b := append(w.wire.AvailableBuffer(), "Content-Length: "...)
 	b = strconv.AppendInt(b, int64(len(p)), 10)
 	b = append(b, "\r\n\r\n"...)
@@ -232,7 +266,7 @@ func (w *response) frame(p []byte) bool {
 	return true
 }
 
-// A second write or a late close needs the ordinary framing path.
+// A second write needs the ordinary framing path.
 func (w *response) unframe() {
 	w.body = append(w.body[:0], w.wire.Bytes()[w.wire.Len()-w.length:]...)
 	w.wire.Truncate(w.framed)
@@ -325,7 +359,8 @@ func (w *response) send(c io.Writer, closeAfter bool) bool {
 			n, err := c.Write(w.wire.Bytes())
 			return err == nil && n == w.wire.Len()
 		}
-		w.unframe()
+		w.sendClosingFrame(c)
+		return false
 	}
 	b := w.wire.AvailableBuffer()
 	if w.sniff && len(w.body) > 0 {
@@ -393,4 +428,12 @@ func (w *response) send(c io.Writer, closeAfter bool) bool {
 		w.body = nil
 	}
 	return ok && !w.close && !closeAfter
+}
+
+// Insert the close field before the blank line without unpacking the
+// payload. The connection ends here, including on a short write.
+func (w *response) sendClosingFrame(c io.Writer) {
+	packet := w.wire.Bytes()
+	packet = slices.Insert(packet, len(packet)-w.length-2, []byte("Connection: close\r\n")...)
+	c.Write(packet)
 }

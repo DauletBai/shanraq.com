@@ -9,8 +9,6 @@ import (
 	"net/netip"
 	"sync"
 	"time"
-
-	"shanraq.com/internal/respond"
 )
 
 // NewNative uses the same handler for both transports. routes must be the
@@ -39,11 +37,13 @@ func NewMixed(standard *http.Server, routes *http.ServeMux) *Server {
 // One private listener feeds net/http without another TCP hop. Never send
 // an already dispatched request to the other transport, even on failure.
 type fallback struct {
+	routeSelection
 	server     *http.Server
 	routes     *http.ServeMux
 	markedOnly bool
 	publicAddr netip.AddrPort
-	readers    sync.Pool
+	buffers    sync.Pool
+	probes     sync.Pool
 	addr       net.Addr
 	queue      chan net.Conn
 	done       chan struct{}
@@ -66,35 +66,110 @@ func (f *fallback) Accept() (net.Conn, error) {
 	}
 }
 
-// Borrow a reader only for the native probe. A successful handoff gives
-// net/http ownership of the backing array through prefixedConn.prefix.
-func (f *fallback) borrowReader(src io.Reader) *bufio.Reader {
-	if f != nil {
-		if br, ok := f.readers.Get().(*bufio.Reader); ok {
-			br.Reset(src)
-			return br
-		}
-	}
-	return bufio.NewReader(src)
+// A worker owns these until it stops reading. A nil reader means its
+// backing array has been handed to net/http and cannot be recycled.
+type connectionBuffers struct {
+	limited io.LimitedReader
+	stream  requestStream
+	frame   []byte
 }
 
-func (f *fallback) recycleReader(br *bufio.Reader) {
-	// Drop all socket references and scrub the whole read-ahead buffer.
-	// If bufio ever stops exposing its full capacity, skip reuse.
+// Public listeners can hand any incomplete prefix to the standard server.
+// Bound per-peer read-ahead without changing the accepted header limit.
+const publicReadAhead = 2 << 10
+
+// Copy at most a quarter of the smallest native reader on handoff.
+const handoffCopyLimit = publicReadAhead / 4
+
+func (f *fallback) borrowBuffers(src io.Reader) *connectionBuffers {
+	var b *connectionBuffers
+	if f != nil {
+		b, _ = f.buffers.Get().(*connectionBuffers)
+	}
+	if b == nil {
+		b = new(connectionBuffers)
+		if f != nil && f.publicAddr.IsValid() {
+			b.stream.reader = bufio.NewReaderSize(&b.limited, publicReadAhead)
+		} else {
+			b.stream.reader = bufio.NewReader(&b.limited)
+		}
+	} else {
+		b.stream.reader.Reset(&b.limited)
+	}
+	b.limited.R = src
+	return b
+}
+
+func clearReader(br *bufio.Reader) bool {
 	br.Reset(nil)
 	buf, err := br.Peek(0)
-	if err == nil && cap(buf) == br.Size() {
-		clear(buf[:cap(buf)])
-		f.readers.Put(br)
+	if err != nil || cap(buf) != br.Size() {
+		return false
 	}
+	clear(buf[:cap(buf)])
+	return true
+}
+
+// Keep only the reader and a small, cleared byte slice. No response writer,
+// application headers, contexts, monitor reservations or sockets are pooled.
+func (b *connectionBuffers) scrub(w *response) bool {
+	br := b.stream.reader
+	if br == nil || !clearReader(br) {
+		return false
+	}
+	*b = connectionBuffers{stream: requestStream{reader: br}}
+	if w.wire.Cap() <= 1024 {
+		w.wire.Reset()
+		b.frame = w.wire.AvailableBuffer()
+		clear(b.frame[:cap(b.frame)])
+		w.wire = bytes.Buffer{}
+	}
+	return true
+}
+
+// The temporary parser is in use only during ReadRequest, not for the
+// lifetime of a keep-alive connection. Never lend it a live socket.
+type headerProbe struct {
+	src bytes.Reader
+	br  *bufio.Reader
+}
+
+func (f *fallback) probe(header []byte) *http.Request {
+	const size = 512
+	if len(header) > size {
+		r, err := http.ReadRequest(bufio.NewReaderSize(bytes.NewReader(header), len(header)))
+		if err != nil || !allowed(r) {
+			return nil
+		}
+		return r
+	}
+	p, _ := f.probes.Get().(*headerProbe)
+	if p == nil {
+		p = new(headerProbe)
+		p.br = bufio.NewReaderSize(&p.src, size)
+	} else {
+		p.br.Reset(&p.src)
+	}
+	p.src.Reset(header)
+	r, err := http.ReadRequest(p.br)
+	if err != nil || !allowed(r) {
+		return nil
+	}
+	// allowed requires http.NoBody. No body reader can retain the parser.
+	p.src.Reset(nil)
+	if clearReader(p.br) {
+		f.probes.Put(p)
+	}
+	return r
 }
 
 // Never consume bytes until the full first header block, route precedence
-// and method are known. A partial or changed block goes to the ordinary
+// and method are known. A partial or unrecognized block goes to the ordinary
 // parser with the complete original stream. No handler runs during probing.
 func (f *fallback) lookup(p *requestStream, m requestMatch, n int) (*http.Request, int, error) {
 	var r *http.Request
-	if p.headers.wire == "" {
+	refresh := n == 0 && p.headers.wire != "" && f.allowRefresh(p)
+	if p.headers.wire == "" || refresh {
 		if _, err := p.reader.Peek(1); err != nil {
 			return nil, 0, err
 		}
@@ -103,10 +178,10 @@ func (f *fallback) lookup(p *requestStream, m requestMatch, n int) (*http.Reques
 		if end < 0 || !(bytes.HasPrefix(buf, []byte("GET ")) || bytes.HasPrefix(buf, []byte("HEAD "))) {
 			return nil, 0, nil
 		}
-		// Cold connection only. Limit the probe to this header, never a body
+		// Cold connection or one experimental refresh. Limit the probe to this header, never a body
 		// or a second pipelined request.
-		first, err := http.ReadRequest(bufio.NewReaderSize(bytes.NewReader(buf[:end+4]), end+4))
-		if err != nil || !allowed(first) {
+		first := f.probe(buf[:end+4])
+		if first == nil || (refresh && !p.refresh(first)) {
 			return nil, 0, nil
 		}
 		// Clients such as Go's Transport write User-Agent before Accept-Encoding.
@@ -122,7 +197,7 @@ func (f *fallback) lookup(p *requestStream, m requestMatch, n int) (*http.Reques
 	if r == nil {
 		r = p.headers.request(m)
 	}
-	match := (respond.LookupMux{ServeMux: f.routes}).Match(r)
+	match := f.matchNative(r)
 	if match.Route == nil || (f.markedOnly && !match.Route.Bounded) {
 		return nil, 0, nil
 	}
@@ -192,17 +267,28 @@ func (c *prefixedConn) Close() error {
 	return err
 }
 
-func (s *Server) transfer(c *connection, br *bufio.Reader) bool {
+func (s *Server) transfer(c *connection, stream *requestStream) bool {
 	if s.stopping.Load() || c.SetDeadline(time.Time{}) != nil {
 		return false
 	}
+	br := stream.reader
 	buf, err := br.Peek(br.Buffered())
 	if err != nil {
 		return false
 	}
+	// Small requests need only their unread bytes, so the worker can
+	// scrub and reuse the whole reader. Large prefixes keep zero-copy
+	// ownership of the original storage once Accept takes the socket.
+	copied := len(buf) <= handoffCopyLimit
+	if copied {
+		buf = bytes.Clone(buf)
+	}
 	next := &prefixedConn{Conn: c.Conn, prefix: buf, owner: s}
 	select {
 	case s.native.queue <- next:
+		if !copied {
+			stream.reader = nil
+		}
 		return true
 	case <-s.native.done:
 		return false

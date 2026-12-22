@@ -103,7 +103,7 @@ func (cfg config) request(ctx context.Context, c client, slot int) error {
 	if resp.StatusCode != 200 || resp.ContentLength != int64(len(want)) {
 		return fmt.Errorf("unexpected HTTP %d, length %d", resp.StatusCode, resp.ContentLength)
 	}
-	if cfg.BufferedJSON && (resp.Header.Get("X-Request-ID") == "" || resp.Header.Get("X-Content-Type-Options") != "nosniff") {
+	if (cfg.BufferedJSON || (cfg.JSON && cfg.Protocol != "")) && (resp.Header.Get("X-Request-ID") == "" || resp.Header.Get("X-Content-Type-Options") != "nosniff") {
 		return errors.New("missing monitored headers")
 	}
 	if (cfg.JSON || cfg.BufferedJSON) && resp.Header.Get("Content-Type") != "application/json" {

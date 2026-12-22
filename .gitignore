@@ -28,3 +28,6 @@ vendor/
 # Local environment files
 .env
 *.local
+
+# Private benchmark archive, kept outside disposable build output
+/benchmarks/history/

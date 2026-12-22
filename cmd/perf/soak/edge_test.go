@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -167,5 +168,76 @@ func TestDirectAllocationSummary(t *testing.T) {
 	r.summary(&out)
 	if strings.Contains(out.String(), "proxy") || !strings.Contains(out.String(), "100.0 bytes, 2.50 objects") {
 		t.Fatal(out.String())
+	}
+}
+
+// An otherwise valid reply from the standard fallback must invalidate the
+// entire native run. Keep this independent of timing and load thresholds.
+func TestTypedEdgeHandoff(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	pair, tc := testPair(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- serveEdge(ctx, ln, pair, edgeOptions{backend: "typed-read", pooled: true}) }()
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp4", ln.Addr().String(), tc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(conn)
+	get := func(path, extra string) []byte {
+		t.Helper()
+		if _, err := fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: test\r\n%s\r\n", path, extra); err != nil {
+			t.Fatal(err)
+		}
+		r, err := http.ReadResponse(br, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		body, err := io.ReadAll(r.Body)
+		if err != nil || r.StatusCode != 200 {
+			t.Fatalf("reply %d: %v", r.StatusCode, err)
+		}
+		return body
+	}
+	for i, extra := range []string{"", "X-Probe: diagnostic\r\n", ""} {
+		it := items[i%2]
+		if body := get(it.path, extra); string(body) != string(it.body) {
+			t.Fatalf("wrong item %q", body)
+		}
+		var v reading
+		if err := json.Unmarshal(get("/_soak/sample", ""), &v); err != nil {
+			t.Fatal(err)
+		}
+		err := v.Edge.checkTyped(config{Protocol: "h1", JSON: true})
+		if (err == nil) != (i == 0) || v.Edge.Backend != "typed-read" {
+			t.Fatalf("step %d: %+v %v", i, v.Edge, err)
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTypedEdgeRequirements(t *testing.T) {
+	for _, name := range []string{"typed-read", "typed-standard"} {
+		info := edgeInfo{Backend: name, Upstream: "keep-alive"}
+		if info.checkTyped(config{Protocol: "h2"}) == nil || info.checkTyped(config{JSON: true}) == nil {
+			t.Fatal("accepted wrong workload")
+		}
+		err := edgeCommand([]string{"-listen", "127.0.0.1:0", "-peer", "127.0.0.1", "-backend", name, "-no-reuse"})
+		if err == nil || !strings.Contains(err.Error(), "keep-alive") {
+			t.Fatal(err)
+		}
 	}
 }

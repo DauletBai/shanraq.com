@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -13,11 +14,24 @@ import (
 )
 
 func TestAdaptiveWindow(t *testing.T) {
+	t.Run("HTTP", func(t *testing.T) { checkAdaptiveWindow(t, false) })
+	t.Run("BoundedJSON", func(t *testing.T) { checkAdaptiveWindow(t, true) })
+}
+
+func checkAdaptiveWindow(t *testing.T, bounded bool) {
 	synctest.Test(t, func(t *testing.T) {
 		a := shanraq.NewAdaptiveLimit(shanraq.AdaptiveOptions{Min: 1, Max: 3, Target: time.Millisecond})
 		window := func(workers int, delay time.Duration, want int) {
 			t.Helper()
 			h := a.HTTP(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(delay) }))
+			if bounded {
+				m := new(shanraq.Mux)
+				shanraq.GetBoundedJSONWithLimit(m, "/", a, func(context.Context, string) (int, error) {
+					time.Sleep(delay)
+					return 42, nil
+				})
+				h = m
+			}
 			for range 32 / workers {
 				var wg sync.WaitGroup
 				for range workers {
@@ -110,6 +124,12 @@ func TestAdaptiveValidationAndPanic(t *testing.T) {
 	}
 	a := shanraq.NewAdaptiveLimit(opts)
 	expectPanic(func() { a.HTTP(nil) })
+	m := new(shanraq.Mux)
+	fail := func(context.Context, string) (int, error) { panic("lookup") }
+	expectPanic(func() { shanraq.GetBoundedJSONWithLimit(m, "/lookup", nil, fail) })
+	expectPanic(func() { shanraq.GetBoundedJSONWithLimit(m, "/lookup", new(shanraq.AdaptiveLimit), fail) })
+	shanraq.GetBoundedJSONWithLimit(m, "/lookup", a, fail)
+	expectPanic(func() { m.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/lookup", nil)) })
 	h := a.HTTP(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("handler") }))
 	expectPanic(func() { h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil)) })
 	if a.Stats().Active != 0 {
@@ -118,4 +138,49 @@ func TestAdaptiveValidationAndPanic(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, "GET", "/", nil))
+}
+
+func TestAdaptiveLookupBurst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := shanraq.NewAdaptiveLimit(shanraq.AdaptiveOptions{
+			Min: 4, Max: 8, Target: time.Millisecond, Queue: 8, MaxWait: 3 * time.Millisecond,
+		})
+		var calls, success, busy atomic.Int32
+		m := new(shanraq.Mux)
+		hold := make(chan struct{})
+		shanraq.GetBoundedJSONWithLimit(m, "/work", a, func(context.Context, string) (int, error) {
+			calls.Add(1)
+			<-hold
+			return 42, nil
+		})
+		var wg sync.WaitGroup
+		for range 128 {
+			wg.Go(func() {
+				w := httptest.NewRecorder()
+				m.ServeHTTP(w, httptest.NewRequest("GET", "/work", nil))
+				switch {
+				case w.Code == 503 && w.Header().Get("Retry-After") == "1":
+					busy.Add(1)
+				case w.Code == 200 && w.Body.String() == "42":
+					success.Add(1)
+				default:
+					t.Errorf("unexpected reply %d %q", w.Code, w.Body.String())
+				}
+			})
+		}
+		synctest.Wait()
+		if s := a.Stats(); s.Active != 4 || s.Waiting != 8 || s.Rejected != 116 || busy.Load() != 116 {
+			t.Fatal(s)
+		}
+		time.Sleep(3 * time.Millisecond)
+		synctest.Wait()
+		if s := a.Stats(); s.Waiting != 0 || s.Expired != 8 || busy.Load() != 124 {
+			t.Fatal(s)
+		}
+		close(hold)
+		wg.Wait()
+		if calls.Load() != 4 || success.Load() != 4 || a.Stats().Active != 0 {
+			t.Fatal("expired or rejected lookup ran, or a permit leaked")
+		}
+	})
 }

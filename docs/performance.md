@@ -49,6 +49,683 @@ These numbers include routing, encoding, monitoring and I/O.
   per request. Inspect client CPU too. Near 400% the driver can limit
   measured throughput.
 
+Use `make perf-docker-high` for all ten adapters at 8, 128, 256 and 512
+persistent connections. This uses the long paired workload, with 8,192
+warmups and 131,072 timed requests for each route, adapter and round.
+The sweep runs in reverse on even rounds. The second pair starts with
+the list. Each adapter runs once per round with the same CPU and memory
+limits. Keep the CSV and build log together. The command saves both
+files and a summary in a fresh directory under `bin/perf`. Replay it with
+`go run ./scripts/perf/dockerreport --high -memory-log build.log < rounds.csv`.
+The report requires 320 measurements. It includes Go allocations, GC
+cycles and pause time from out-of-band snapshots. Check the raw per-round
+p99.9 and CPU quota counters before interpreting close rankings.
+
+### Fixed-rate arrivals at 1,024 connections
+
+Run `make perf-docker-rate` to schedule 100,000, 200,000, 300,000 and
+400,000 requests/s against all ten monitored adapters. Each scenario
+warms up 1,024 new HTTP/1.1 connections with eight checked requests
+each. Only the benchmark raises readhttp's connection limit. The
+schedule spans one second per case. Each rate visits all four positions
+over four rounds and the last two rounds start with the list. The server
+and client share a Docker host with quotas of two and four CPUs.
+These short windows probe overload. Use longer, separate runs on
+dedicated hosts to assess sustained capacity.
+
+The generator assigns one ticket per scheduled arrival, due at
+`start + floor(i × 1,000,000,000 / target)` nanoseconds for zero-based i.
+Each socket permits one outstanding request. A worker waits for its
+ticket or sends immediately when less than 10 ms late. At 10 ms it
+skips the ticket without moving later deadlines. This bounds the
+backlog and allows bursts when workers catch up. The target is offered
+load. Actual dispatch can lag or fall short.
+
+* `verified` includes every checked response after draining. `in_window`
+  counts only checks completed before one second. Starts missed on first
+  inspection (`expired`) and those missed after claiming a ticket
+  (`woke_late`) must add up to `target_rps - verified`. A transport,
+  content or monitor mismatch aborts the run.
+* `within_10ms` counts completions within 10 ms of their scheduled
+  start, even across the end of the window. Divide by all
+  scheduled arrivals, including misses. This diagnostic threshold is
+  specific to the benchmark.
+* Percentiles use only verified responses. Total latency starts at the
+  scheduled time. Lag ends just before the exchange. RTT includes
+  writing, reading and validating the response. Their p99s cannot be
+  added. Check missed starts and the on-time fraction before comparing
+  tails. At 100,000 completions only ten observations exceed the
+  p99.99 rank. Inspect all rounds.
+* CPU samples include drain time. The CSV records GC counts and cgroup
+  throttling in microseconds for each process (`-1` means unavailable).
+  Compare the server and generator together when either nears its quota.
+
+Replay all 320 windows with
+`go run ./scripts/perf/dockerreport --rate < rounds.csv`.
+For a separate sensitivity check use `make perf-docker-rate-generator`
+on a host with at least seven Docker CPUs. It alternates four and five
+client CPUs (both quota and GOMAXPROCS) against the same two-CPU
+readhttp configuration. Replay these 64 windows with
+`go run ./scripts/perf/dockerreport --rate-generator < rounds.csv`.
+The two reports accept separate datasets. A change here can also reflect
+scheduling or contention on the shared host.
+
+### Sustained fixed-rate readhttp diagnostic
+
+Run `make perf-docker-sustained` on an idle host to exercise only the
+monitored public readhttp adapter for **five continuous seconds** per
+rate and route. Keep the build log and CSV from the output directory.
+Recompute the report with
+`go run ./scripts/perf/dockerreport --sustained < rounds.csv`.
+
+The 32 windows cover the same four rates, two GET routes and four
+rotations as the one-second suite. Each window uses 1,024 connections,
+8,192 checked warmups and one clock. The generator never restarts
+its schedule or drops pending work at a one-second boundary. A start
+still expires at 10 ms. Each case must account for exactly five times
+the `target_rps_5s` column, which is a rate in requests per second.
+`verified`, `in_window` and `within_10ms` are counts for the entire
+window. The reported rate divides `in_window` by five. Responses
+verified after the cutoff still count towards latency and the
+validated total. A missing or failed window invalidates the report.
+
+The consistency table counts rounds in which at least 99% of all
+scheduled requests were verified within 10 ms of their due time.
+It shows the lowest on-time share and highest p99 separately. These
+can come from different rounds because p99 excludes missed starts.
+
+Compare builds with the same window length, hardware and quotas.
+The generator retains one timing slot per scheduled request, so
+longer windows change its memory footprint and GC frequency. Keep
+these results separate from one-second comparisons. Look at each
+round's late starts and tail percentiles alongside the median.
+Five seconds is a short overload diagnostic. It cannot establish
+long-term service capacity or isolate physical hosts.
+
+### Network I/O and CPU placement
+
+Run `make perf-docker-isolation` on an idle Linux Docker host with cgroup
+v2 and CPUs 0–5 available. Replay the unedited CSV with
+`go run ./scripts/perf/dockerreport --isolation < rounds.csv`.
+Both containers use the same build. Server and generator CPU quotas
+and GOMAXPROCS stay at 2 and 4 respectively.
+
+| Placement | Rounds | Server CPUs | Generator CPUs |
+|---|---|---|---|
+| shared | 1–4 | 0–5 | 0–5 |
+| split | 1–2 | 0–1 | 2–5 |
+| split | 3–4 | 4–5 | 0–3 |
+
+Each round tests both placements on the two GET routes at 200k through
+350k scheduled requests/s in 25k steps. The 112 five-second windows use
+the sustained protocol above. The first placement alternates, each rate
+sweep is paired with its reverse, and route order flips after round two.
+The harness checks effective masks, CPU quotas and GOMAXPROCS in both
+containers. A CPU list limits placement, but other tasks can still run
+there. Docker Desktop CPU numbers identify virtual CPUs.
+
+Check the 99% within 10 ms criterion in all four rounds on **both**
+routes before calling a rate repeatable in this test. Compare lag, RTT,
+missed starts and CPU use alongside throughput. The server samples
+`syscr` and `syscw` from `/proc/self/io` around each timed window,
+including drain. Each ratio divides the counter delta by the number
+of verified responses, including late completions. These process-wide
+counts include control traffic and statistics reads. They cannot tell
+which calls blocked, how many packets crossed the network or how many
+times the application called `net.Conn.Read`.
+
+### Isolate the cost of generating load
+
+Run `make perf-docker-validator` on a quiet host with the six vCPUs
+listed above. Replay the CSV with
+`go run ./scripts/perf/dockerreport --validator < rounds.csv`.
+The server, Go binary, request bytes, connection count, 10 ms deadline
+and schedule stay fixed. Both clients use the split masks above, never
+overlapping the server mask. Client order alternates each round.
+Four rounds cover JSON and list responses at 100k, 200k, 300k and
+400k scheduled starts/s (64 five-second windows).
+
+* `standard` uses the normal HTTP client parser and body checks.
+* `frame` reuses request bytes on each socket and checks the exact
+  monitored readhttp response, including status, policy headers, length,
+  body, a parseable Date and a fresh 26-character request ID relative
+  to the preceding response on that socket. The Date is parsed only
+  when its bytes change. Both clients run the standard preflight.
+
+The frame check depends on the precise response layout and a response
+that fits the buffered reader. Keep the standard client for framework
+comparisons. Compare client CPU per verified response and GC counts
+first, then examine missed starts, on-time share and tail latency.
+Client CPU includes work for missed starts. Each socket can have only
+one outstanding request, so server delays also affect dispatch lag.
+Savings in the generator do not count toward a server release.
+
+For deployment estimates, repeat with a dedicated generator on another
+physical machine over an isolated network. Keep the control socket
+private. Measure network round trip, CPU saturation and drops on both
+ends. Increase generator capacity independently and check that the
+server result holds. Include the intended TLS termination, payload
+mix and downstream calls in a separate application test.
+
+### Inspect CPU costs without network traffic
+
+Run `go test ./readhttp -run '^$' -bench '^BenchmarkNative(Stages|LookupLifecycle)$' -benchmem -count=5`.
+Stages alternate two arguments. The typed index alone omits the general
+mux precedence check. The lifecycle benchmark keeps that check, the
+host policy, monitoring, cancellation and JSON delivery. These timings
+overlap and must not be added. Confirm improvements in a matching
+network experiment before relying on them.
+
+For a pair of readhttp builds with the same monitored wire format,
+run `make perf-docker-split-tail BENCH_BASE=<revision>` or set
+`BENCH_SERVER_OVERLAY` as described below. The standard preflight runs
+first. Both servers then use the same frame client on disjoint vCPUs,
+with one outstanding request per socket. Four rounds alternate builds
+and connection counts (256 and 512). The two routes swap order when
+the masks rotate. Each window counts 524,288 verified responses.
+This closed-loop test measures throughput under pressure. A slow reply
+delays the next request on that socket, so it cannot establish a
+fixed-rate deadline guarantee. Replay with
+`go run ./scripts/perf/dockerreport --split-tail -memory-log build.log < rounds.csv`.
+
+The paired p99.9 diagnostic compares each candidate window to its own
+baseline in the same round, then reports the median and range of those
+four percentage changes. A negative change means lower latency. The
+release check still compares the two medians. If directions disagree,
+repeat with identical binaries to estimate noise before attributing a
+tail change to the patch. Keep the diagnostic separate from release votes.
+
+Use `make perf-docker-split-control` for that A/A check, with neither
+`BENCH_BASE` nor `BENCH_SERVER_OVERLAY` set. The driver copies the
+server binary and keeps the client, order and masks of the split test.
+When both SHA-256 hashes match, the report labels the control and refuses
+`-min-gain`. Run it separately from other builds and benchmarks. Compare
+only like routes and connection counts. A control is a noise check, not
+a correction factor to subtract from an A/B result.
+The report checks placement and run order in the log, and rejects
+the ordinary tail suite's CSV labels. Add `-min-gain 5` to score the
+primary metrics. A failed score returns a nonzero exit code.
+
+### JetHTTP and ReadHTTP
+
+The [22 December CRUD baseline](benchmarks/jethttp-20261222/README.md)
+compares twelve configurations in memory and with PostgreSQL 16.14.
+Compare the same backend, pool size, connection count and method.
+The earlier IV snapshot below documents the internal prototype.
+
+[JetHTTP](jethttp.md) is an opt-in preview for bounded JSON APIs.
+ReadHTTP and its compatibility behavior stay unchanged. The two names refer to different
+servers. Earlier closed-index measurements used the ReadHTTP parser and
+must never be relabeled as JetHTTP measurements.
+
+* `internal/jethttp` parses the first and every subsequent request and
+  selects a handler using only Go language features. Exact paths win over
+  one final named segment. `MatchBytes` returns a read-only segment with
+  capacity limited to its length. Its lifetime, like path and host, ends
+  when dispatch returns. `Match` copies the parameter into an owned string
+  for callbacks that may retain it. Neither mode caches client identifiers.
+* `internal/jethttp/tcp` owns the listener, connection deadlines, incremental
+  reads, pipelining and response framing. It uses Go's socket, time,
+  cancellation, conversion and synchronization packages. There is no
+  net/http parser, ServeMux, fallback or handoff in either package.
+* `internal/jetbench` is a benchmark adapter built with `shanraq_perf`.
+  It uses the existing bounded JSON handlers and writer interface, browser
+  policy headers, request IDs, monitor and ReadHTTP context lifetime.
+  Consequently the combined application binary still includes net/http.
+  Each handler receives its own context and ID, with cancellation after
+  dispatch. Only the paired candidate enables the `shanraq_jethttp` listener.
+
+The benchmark profile is persistent HTTP/1.1 GET and HEAD with a DNS-style
+Host (no port), a clean absolute path of unreserved ASCII segments, and
+an optional ignored query. Optional canonical fields are User-Agent,
+Accept, Accept-Encoding and Accept-Language, each at most once. The limit
+is 2 KiB for the entire request head, 64 KiB per JSON response and 512
+open sockets. Incomplete reads accumulate under a deadline. Unsupported
+syntax, credentials, cookies, body framing or an oversized head produce
+400 and close the stream. The adapter checks the allowed host before
+calling application code (421 on mismatch). Missing routes return 404.
+The benchmark never activates the separate JSON API described below.
+There is no TLS, general middleware, streaming or graceful drain. Keep
+this prototype off public listeners.
+
+Run `make check-jethttp` for dependency and race checks. Run
+`GOMAXPROCS=2 make perf-readhttp-transition` for three different questions.
+
+1. The parser benchmark compares a restricted parser with a general
+   request reader. The latter creates a full request. These costs do not
+   predict warm ReadHTTP performance since it can reuse header work.
+   Compare `JetHTTPWithBorrowedRoute`, `JetHTTPWithRoute` and
+   `JetHTTPRetainedRoute` to distinguish borrowing, local string comparison
+   and an escaping string. `BenchmarkDispatch` adds the monitored adapter
+   on exact, repeated and changing paths without a socket. It uses a
+   small integer response. Its allocation counts include JSON encoding,
+   identity and cancellation. Only the borrowed parser and route lookup
+   have a zero-allocation budget.
+2. The separate `shanraq_index_control` microbenchmark isolates the
+   earlier ServeMux vs closed-index change within ReadHTTP alone.
+3. The loopback benchmark rotates four paths on fresh sockets. It sends
+   a warm-up, one measured GET and four subsequent GETs. The continuous
+   ReadHTTP control keeps User-Agent stable. The other paths change it
+   once. All measured requests are identical. The harness checks body,
+   status, IDs and net/http accepts for the standard and ReadHTTP paths.
+   Compare the transfer request with warm net/http to estimate a one-time
+   premium. Compare JetHTTP with continuous ReadHTTP for steady behavior.
+   Use the custom p50 and p99 columns. Overall ns/op includes all paths,
+   connection setup and close.
+
+Run `make perf-docker-jethttp` with a stock compiler. It rejects a baseline
+revision override or a server overlay. Both sides register the same two
+bounded routes from the same checkout. The same client checks every
+response, server mode, monitor totals and placement on disjoint virtual
+CPUs. Run `make perf-docker-split-control` to assess noise separately.
+A paired run uses one physical host and closed-loop load. The mean
+absolute difference between consecutive round trips excludes socket
+boundaries and includes client, server and transport delays. Scheduler,
+I/O and variation measurements are diagnostic only. Recompute the score
+from a run directory using the following command at the repository root.
+
+```sh
+go run ./scripts/perf/dockerreport --jethttp -min-gain 5 -memory-log "$out/build.log" < "$out/rounds.csv"
+```
+
+The normal release threshold applies to the paired metrics. A passing
+score on these two routes alone cannot establish protocol compatibility.
+
+### JetHTTP JSON API experiment
+
+`internal/jethttp/tcp.NewAPI` opts into a separate local listener. Register
+each method and path once. GET also handles HEAD. DELETE takes no body.
+POST, PUT and PATCH require one canonical `Content-Type: application/json`
+and one decimal Content-Length from 1 to 65536 with no leading zeros.
+Each JSON body is owned by the request. The reader consumes exactly that
+many bytes and preserves subsequent pipelined requests. Framing errors
+close the connection. Invalid JSON returns 400 before any action runs.
+Method mismatches return 405 with Allow. Unknown paths return 404.
+
+An action receives a standard Go context and a typed input. Pass the
+context to downstream operations and respect cancellation. Use
+`tcp.RequestID(ctx)` to correlate calls with the response. The timeout
+is cooperative. Cancellation happens on handler return, deadline or server
+shutdown. Client disconnects are detected on I/O. A timeout response does
+not roll back a write. Applications own validation, storage, transactions
+and retry policy. Copy `in.Param` before storing it or starting a goroutine.
+The engine generates the response ID and ignores an ID supplied by an action.
+
+Run `go test -race ./internal/jethttp/tcp -run TestAPI` to exercise a
+create, read, replace, patch and delete sequence over a persistent stream.
+The tests use temporary in-memory data. No production write endpoint,
+authentication or persistent store is enabled. The read-only throughput
+numbers do not describe this profile.
+
+### JetHTTP IV · deferred request timers
+
+The [JetHTTP guide](jethttp.md) covers listener selection, limits, handlers,
+and cancellation. See the [December experiment](benchmarks/jethttp-iv/README.md)
+for paired data and the separate ten-server comparison. Run
+`make perf-jethttp-pair` for eight pairs with the eager control.
+
+### JetHTTP III · contexts and resource routes
+
+A resource expands only the methods you implement. List and Create use
+the collection path. Get, Replace, Patch and Delete use a final `/{id}`.
+For custom patterns, pass individual endpoints. The following excerpt
+assumes a store with a context-aware Create method.
+
+```go
+books := tcp.Resource{
+    Create: func(ctx context.Context, in tcp.Input) tcp.Reply {
+        var book Book
+        if err := in.Decode(&book); err != nil || book.Title == "" {
+            return tcp.JSON(422, "invalid book")
+        }
+        saved, err := store.Create(ctx, book)
+        if err != nil {
+            return tcp.JSON(500, "write failed")
+        }
+        return tcp.JSON(201, saved)
+    },
+}
+server, err := tcp.NewAPI("example.test", 4*time.Second, books.Routes("/books"))
+```
+
+`Input.Decode` uses Go's JSON v2 decoder with unknown members rejected.
+Validate domain constraints separately. A malformed JSON payload fails
+before dispatch. The server hides internal error details. Optional
+middleware arguments to NewAPI wrap each registered action once, in
+declaration order from outside to inside. Middleware may call the next
+action with a derived context or return early. Do not reuse contexts
+across calls. Keep the ID for correlation and copy borrowed path bytes
+before retaining them.
+
+* `make perf-jethttp-context` measures dispatch with a cancelable parent,
+  fresh request ID, deadline and response checks. It uses a fixed response
+  and excludes network, model decoding and persistence.
+* `make check-jethttp-postgres` exercises all twelve configurations with
+  PostgreSQL. `make perf-jethttp-crud` runs the full Docker comparison
+  with eight virtual CPUs, including two for PostgreSQL. Read the
+  [database protocol](jethttp.md#postgresql-comparison) for prerequisites,
+  isolation, SQL verification and the XI/XII control.
+* `make perf-jethttp-pools` measures JetHTTP with 8, 16 and 32 pgx
+  connections and runs a separate explicit transaction probe.
+  `make perf-jethttp-scaling` compares fixed limits from 16 to 64 and
+  an elastic pool. `make perf-jethttp-crud64` runs all twelve adapters
+  using the same fixed pool of 64 connections.
+  See [pool size and commit latency](jethttp.md#pool-size-and-commit-latency).
+* `make perf-jethttp-query` compares the normal pgx API with explicit
+  binary encoding on the same JetHTTP handler and SQL workload.
+  See [query execution and transaction latency](jethttp.md#query-execution-and-transaction-latency).
+* `make perf-jethttp-read` isolates GET parameter reuse and the effect of
+  increasing a preopened pgx pool from 64 to 80 sessions. Repeat with
+  `make perf-jethttp-read-grid` to test both limits without buffer reuse.
+  See [read path and pool contention](jethttp.md#read-path-and-pool-contention).
+* `make check-jethttp-crud` and `make perf-jethttp-inmemory` retain the
+  short and full in-memory diagnostics with six virtual CPUs.
+  Both profiles use disposable Go modules with version checks. The
+  production module requires no benchmark framework or database driver.
+
+Each server runs alone with two vCPUs. A four-vCPU client uses a disjoint
+set on the same Docker host. Four rounds reverse server order, rotate
+placement and alternate 8 and 128 active connections on Linux loopback.
+Every server receives separate warm pools for reads and mutations, with
+one pool active at a time. Each level
+warms up with 2,048 operations per method. Each measured phase uses
+distinct numeric IDs and contains 16,384 operations with PostgreSQL or
+65,536 in memory. POST creates records, GET
+reads them, PUT replaces them, PATCH changes stock while preserving the
+name, and DELETE removes them. An additional untimed GET must return 404
+for every deleted ID. A failed check aborts the run.
+
+Both public JetHTTP configurations use native actions. The second
+setting tests grouped replies to buffered reads. A separate GET8 phase
+sends eight GETs per write and stays outside the CRUD score. ReadHTTP
+handles GET directly. Its write connections transfer to net/http during
+warm-up. See the [JetHTTP protocol](jethttp.md#verify-locally) for
+the paired comparison and the command to track changes over time.
+Fiber and raw fasthttp share a connection
+context adapter. Raw fasthttp matches paths manually. The other servers
+use their own routers over net/http, including Goravel with Gin and
+Laravel Go with its HTTP kernel. All use the same store within each
+profile, typed JSON codec, request ID policy, four-second context
+and response checks.
+The benchmark exercises canonical requests only. Protocol support and
+invalid-input policies differ. Routing, request buffering, framework
+middleware and network costs are included. Both profiles omit TLS.
+
+See `bin/perf/jet-crud.*/summary.md` for results and individual windows.
+The equal-count score is the median of the harmonic mean of the five
+rates within each round. It models equal work across distinct phases.
+Do not average percentiles across methods. Reported CPU time and heap
+allocations are process deltas including sampling overhead. RSS is an
+end-of-window process sample. The binary links all adapters. Check client
+CPU and round ranges before interpreting small differences. Never compare
+these figures directly with the read-only benchmark or infer production
+capacity from this single-host experiment.
+
+### Compare readhttp scheduling changes
+
+Use `make perf-docker-sustained-pair BENCH_BASE=<revision>` to compare a
+Git revision (`baseline`) with the checkout (`compare`). Both servers use
+the same client binary and dependency versions. In rounds 1 and 3 the
+baseline runs first. In rounds 2 and 4 the checkout runs first. Each
+build completes the eight windows of its round before the next starts.
+Keep the original CSV order. Replay all 64 windows with
+`go run ./scripts/perf/dockerreport --sustained-pair < rounds.csv`.
+
+The default reference is RC4. For an isolated change set
+`BENCH_SERVER_OVERLAY=/absolute/path/overlay.json` without `BENCH_BASE`.
+This compares the checkout against the patched server with one client.
+
+Read the deadline table first. An 8/8 result means both routes met
+the target in all four windows. The highest passing level can be
+isolated. The continuous range stops at the first failed level in
+ascending order, even if a higher level passes. A dash in both columns
+means no tested level qualified. It does not imply zero capacity.
+Missed starts include tickets that expired before a worker claimed
+them and workers that woke up too late. Check the generator's lag and
+the round trip separately before attributing delays to the server.
+Do not add their percentiles together.
+
+The matched rounds table subtracts baseline medians from checkout medians. The
+on-time change is in percentage points. The last column compares each
+pair of rounds before rounding. A round counts only if throughput
+increases, the on-time count holds or rises, and neither p99 nor
+p99.99 gets worse. Inspect the raw differences too. Four rounds can
+show a trade-off but cannot establish statistical significance.
+
+### Account for socket reads and writes
+
+Run `make perf-kernel-io` on macOS or Linux with Python 3 and the
+project Go toolchain. This diagnostic builds a temporary Go overlay.
+It instruments the TCP descriptor read and write loops in internal/poll
+without editing GOROOT. It checks source anchors and aborts on a layout
+mismatch. The counters observe calls after EINTR retries. They cover
+ordinary reads and writes, not packets, writev, epoll or time blocked.
+Never time an instrumented binary for a performance comparison.
+
+The test checks 8,192 alternating JSON responses on one loopback socket
+per case. It records server activity from first request through EOF:
+
+- Sequential exchanges have one request outstanding. An empty socket
+  can return EAGAIN, trigger a poll wait and then yield a data read.
+  A wait call does not prove a goroutine was parked.
+- Pipeline sends eight requests per client write. Coalesced uses that
+  same traffic with NativeBatchWrites enabled. Neither mode models a
+  client that waits for each reply. TCP may fragment or combine data.
+  Public native listeners continue to reject batched writes.
+
+To reproduce on another architecture, set GOOS and GOARCH and run
+`python3 scripts/perf/kernel-io.py --compile /tmp/kernel.test` with a
+new output path. Execute `./kernel.test -test.run '^TestKernelIO$' -test.v`
+on the target. Compare the counters with the process-wide observations
+above. Keep the raw accounting separate from throughput results.
+
+### Compare socket readiness strategies
+
+Use `make perf-docker-readiness BENCH_BASE=<revision>` for a matched
+server comparison at 100k, 125k, 150k, 175k and 200k scheduled GETs/s.
+For a local experiment, set `BENCH_SERVER_OVERLAY` to the absolute path
+of a Go build overlay and leave `BENCH_BASE` unset. The checkout then
+supplies both the baseline server and the common client. Save the
+overlay and its source files alongside the CSV and build log.
+
+Both builds use the same shared set of vCPUs 0–5, with quotas of
+two CPUs for the server and four for the generator. Each build receives
+30 million scheduled requests across 40 five-second windows. Each
+window uses 1,024 warmed sockets. The order of builds alternates by
+round. Each sweep is followed by its reverse in the next round. The
+second pair of sweeps rotates the rates and reverses the route order.
+Replay all 80 windows in their original order with
+`go run ./scripts/perf/dockerreport --readiness < rounds.csv`.
+
+For each rate, require all eight windows per build to pass the 99%
+within 10 ms check. Missed starts remain in the denominator. Check
+the worst round too. A p99 computed on completed exchanges can look
+good when the generator skips requests. CPU time per reply is estimated
+from process CPU usage and elapsed time through drain. A drop in
+`syscr` alone does not establish a speedup. Readiness notifications,
+timer work and scheduler overhead can increase CPU time or latency
+without adding reads.
+
+### Extreme tail at 1,024 connections
+
+These four Docker suites run 8,192 warmups and 524,288 timed requests
+per route and round. They raise the readhttp listener limit to 1,024
+in the benchmark process only. Each socket has one outstanding GET.
+The first two rounds start with the single item and the last two with
+the list. No forced collections run between scenarios.
+
+* `make perf-docker-extreme BENCH_BASE=<revision>` compares two readhttp
+  builds with the same client. The baseline must resolve to a Git commit.
+  Inspect both processes' scheduler samples and the server's GC pauses.
+* `make perf-docker-placement` repeats the shared and split CPU experiment
+  below, using the same readhttp binary throughout.
+* `make perf-docker-clientgc` holds the server, client CPU quota and
+  response checks fixed. Only the client changes its Go GC target
+  from 100 to 200. Check client GC counts and memory before attributing
+  differences to the server. This is a diagnostic outside the ranking.
+* `make perf-docker-scale` compares the ten monitored adapters under
+  identical quotas. The report requires 80 complete measurements.
+
+These suites append `p9999_us` after the CSV error count. Each round uses
+the 53rd slowest request (nearest rank). The summary reports all four
+values and their median. This differs from a percentile of pooled
+requests. Replay a run with `go run ./scripts/perf/dockerreport --extreme
+-memory-log build.log < rounds.csv`, using the matching flag and paths.
+Keep this series separate from `perf-docker-retained`, which samples
+heap after forced collections and uses shorter measurement windows.
+
+### Scheduler diagnostics
+
+Run `make perf-docker-scheduler` on a local Linux Docker engine with at
+least six online virtual CPUs numbered from zero. Both sides use the
+same readhttp binary, 8,192 warmups and 131,072 timed requests. Compare
+the two placements at 256 and 512 connections on both routes. The first
+placement uses only quotas (two server CPUs and four client CPUs).
+The second adds disjoint CPU sets (server 0–1, client 2–5 in rounds 1–2,
+server 4–5, client 0–3 in rounds 3–4). Each pair reverses execution order.
+These are virtual CPUs on one host. Affinity also changes how much spare
+capacity is available for other threads, so this cannot isolate hardware
+contention or predict a two-machine result.
+
+The control socket and client read Go's cumulative
+`/sched/latencies:seconds` histograms outside timing. Each row uses the
+difference in bucket counts and reports the lower edge of the slowest
+populated bucket. Slow samples use buckets whose lower edge is at least
+1 ms. These sampled runnable waits cover the whole process, including
+control work. A long wait in the same batch as a high HTTP p99.9 is a
+clue for tracing, not evidence that it delayed any particular request.
+For each round, the same row shows cumulative CPU throttling for each
+container and total server GC pause time during that batch, in microseconds.
+A dash means the counter was unavailable. These totals can overlap and
+cannot be added to or subtracted from a percentile. To replay a complete run,
+use `go run ./scripts/perf/dockerreport --scheduler -memory-log build.log < rounds.csv`
+from the repository root with the saved paths. Keep diagnostics out of
+cross-framework rankings.
+
+Run `make perf-docker-generator` with at least seven Docker CPUs to test
+sensitivity to client capacity. Both configurations keep the same server
+at two CPUs and use the scheduler workload without pinning. The generator
+changes both its quota and GOMAXPROCS from four to five. Compare the
+corresponding rounds of `client-4` and `client-5` on each route. Changes
+may reflect contention on the shared host as well as client capacity.
+Replay with `--generator` in place of `--scheduler`.
+
+Run `make perf-docker-buffers` to isolate allocation pressure in the load
+generator. The same readhttp binary serves both arms at 256 and 512
+connections. The client gets four CPUs in both cases. Compare `readall`
+(the ranking client) with `reuse` (one body buffer per connection, allocated
+before warmup). The latter requires an exact payload length and clean EOF.
+Both check the status, headers, request ID and every body byte. Client memory
+deltas include the stats probes around each batch. CPU and latency timing
+exclude these probes. Replay with `--buffers` in place of `--scheduler`.
+Keep these figures separate from server improvements and rankings.
+
+### Compare Go toolchains without changing the client
+
+Run `GOTOOLCHAIN=go1.27.5 make perf-docker-toolchain BENCH_TOOLCHAIN=go1.28rc1`
+with both toolchains available. This tests the current source tree at its
+existing Go language version. It does not edit the project's go.mod.
+The current binary drives **both** runs. Only the readhttp server switches
+between the current and candidate Go builds. Check the versions and hashes
+in build.log. The script rejects dependency changes and incompatible
+scheduler histogram boundaries.
+
+Each of four rounds covers 256 and 512 persistent connections on both
+routes, with 8,192 warmups and 524,288 timed requests per configuration.
+Server order alternates. Reverse the connection sweep every other round
+and swap route order halfway through. Use the paired rounds and repeat
+the series before drawing conclusions. CPU quotas, client validation
+and monitoring match the scheduler tests. Runtime tracing is disabled.
+Replay with `go run ./scripts/perf/dockerreport --toolchain -memory-log build.log < rounds.csv`.
+
+With Go 1.28 or newer, run
+`go test ./observe -run '^$' -bench '^BenchmarkMetricUpdates$' -benchmem -cpu 1,2,4 -count 5`
+to compare four cumulative metric updates on native stream shards with
+`sync.Counter`. The test verifies totals after the workers finish.
+It excludes concurrent scrapes, in-flight gauges and HTTP processing.
+Avoid using this result to predict end-to-end request latency.
+
+### Match individual requests to scheduler events
+
+Run `make perf-docker-trace BENCH_CONNECTIONS=256` with 256, 512 or 1024
+connections. This is a
+separate diagnostic for the monitored readhttp list route. The client
+checks every response during 8,192 warmups and 16,384 traced requests.
+The two processes start Go execution tracing after warmup. Socket wrappers
+mark the first successful read and the write boundaries. No trace endpoints
+are exposed on the HTTP listener. The output directory contains both
+traces, a build log and a CSV sorted by decreasing client elapsed time.
+The analyzer uses a separate Go module under `scripts/perf/tracepair`.
+Run `go test ./...` inside that directory to test the analyzer.
+
+For a change to the server, use
+`make perf-docker-trace-pair BENCH_BASE=HEAD BENCH_CONNECTIONS=1024`.
+The baseline is a Git revision. The checkout supplies the other server
+and the single client binary used throughout. Each run starts fresh
+containers and saves its two traces, `summary.txt` and `requests.csv`.
+The run order is `1-baseline`, `1-compare`, `2-compare`, `2-baseline`.
+Use the build log to check build identities and power samples.
+Use `perf-docker-sustained-pair` separately for fixed arrival rates.
+
+Both paired targets also support a local experiment without changing
+the checkout. Omit `BENCH_BASE` and set `BENCH_SERVER_OVERLAY` to an
+absolute Go overlay JSON path. Use absolute paths in the replacement
+map since builds run in a disposable module. This mode compares the
+checkout (`baseline`, also the client) with the overlay (`compare`).
+Keep the original sources, overlay and replacement files alongside
+the results. The JSON hash alone does not identify the replacement
+contents. The runner checks module versions and logs both binary hashes.
+
+Each TCP connection has one outstanding request. Pair the client's local
+port with the server's remote port and match requests in order. The
+analyzer checks the socket count, marker order, request count and causal
+boundaries before emitting any rows. It aligns runtime clocks using
+monotonic clock snapshots on one Linux VM. This assumes a shared clock
+and no port translation. Do not use this pairing across hosts.
+
+Four consecutive intervals partition the elapsed time in each row:
+
+1. Client start through the server's first successful read.
+2. Server read through entry to the response write.
+3. Server write entry through the client's first successful read.
+4. Client read through the end of response validation.
+
+The analyzer prints the arithmetic mean of each interval for the same
+slowest 1% of requests (rounded up to 164). It counts requests overlapping
+a GC mark assist or stop-the-world pause in this group and in the remaining
+requests separately. One pause may overlap many requests. The CSV retains
+every sample.
+These means describe traced requests only. Keep them separate from
+percentiles measured with tracing off.
+
+Intervals 1 and 3 include networking and scheduling. A peer can read
+before the local write returns. Write durations, runnable waits, global
+stop-the-world intervals and GC assist spans can overlap these phases.
+Client overlaps use the full exchange. Server overlaps end at write
+entry, so work after sending cannot be attributed to response preparation.
+Do not add overlaps together. The instrumentation itself changes scheduling
+and allocation behavior. Use untraced runs for comparisons and keep all
+outliers, including the first requests after the start barrier.
+
+For the server, the final CSV fields isolate time between client start
+and the first server read marker. A `network` wait ends when the goroutine
+leaves the waiting state. The following runnable interval measures how
+long it waits to run after waking. A voluntary `runtime.Gosched` has a
+separate runnable interval. Remaining runnable time is reported as
+`server_other_runnable_before_read_us`. An already parked goroutine at
+trace start has no recorded block reason. Its initial wait is kept
+separate. Reason strings come from the runtime and can change across
+toolchains. An unrecognized block reason never counts as network time.
+
+Client network waits and their following runnable intervals are clipped
+to the interval from return of the request write to the first response
+read. They can overlap the server's entire processing time. Neither
+process can infer packet arrival time or time spent inside the kernel
+poller from these events. The trace workload sends the next request
+after validation. It has no arrival schedule or missed-start metric.
+
+### Latency sweep
+
 Use `make perf-docker-latency` for a separate sweep of all ten adapters.
 It doubles the number of persistent connections from 1 through 512.
 Each of the four rounds measures both routes at every level, warming
@@ -57,10 +734,22 @@ in even rounds and swaps route order for rounds three and four.
 The report requires 800 measurements. Use `--latency` on both the
 runner and reporter for raw CSV. Keep the two sample sizes separate.
 
+The native keep-alive loop refreshes the 15-second socket deadline after
+a second has elapsed on that connection. Crossing a wall-clock second
+alone does not trigger a refresh. The public listener still uses a separate
+deadline for its first header and starts the response budget after admission.
+
 On Linux the public native listener can yield to other runnable goroutines
 after sending a fast keep-alive response. This applies when at least three
 native sockets per Go scheduler processor are open, with fewer than 16 in
-total and more than one processor at startup. The count includes idle sockets.
+total and more than one processor at startup. Inside that window each
+connection samples activity at most once per millisecond. The hint requires
+three recently active peers per processor, including the current connection.
+A peer qualifies for three milliseconds after a sampled fast exchange.
+This avoids repeatedly yielding for idle keep-alives. The server skips
+sampling if the admission lock is busy. No extra polling thread is started.
+The server waits for a second request before enabling this hint. A client
+that closes after its first response spends no server CPU on the yield loop.
 Buffered follow-up requests and exchanges taking 250 µs or longer skip it.
 The loop checks an 8 µs budget after each yield, up to 32 times. This is
 a scheduling hint, not a hard time limit. It can trade CPU time for lower
@@ -69,16 +758,174 @@ Neither the process scheduler width nor the HTTP policy changes.
 
 For a manual audit, pipe `bash scripts/perf/frameworks.sh --docker` into
 `go run ./scripts/perf/dockerreport` or capture the CSV on stdout.
-Revision, compiler, executable checksum, adapter progress and macOS power
-source go to stderr. A dirty revision includes local edits. Keep Docker
+Revision, compiler, executable checksum, Docker capacity and adapter
+progress go to stderr. On macOS the driver also logs power before each
+server starts and at the end. If the power source changes, label the
+series as mixed and repeat the whole comparison under steady conditions.
+A dirty revision includes local edits. Keep Docker
 Desktop results separate from runs on independent hosts and from the
 smaller two-transport check below.
 
+### Compare two readhttp builds
+
+Run these commands separately on an idle machine with a local checkout
+of the reference tag. All default to `BENCH_BASE=v0.1.0-rc.4`. Set
+`BENCH_BASE` to a trusted local revision to select another baseline.
+
+| Command | TCP usage | Workers | Warmup | Timed requests per route per round |
+|---|---|---|---:|---:|
+| `make perf-docker-low` | Persistent HTTP/1.1 | 1, 2, 4, 8 | 8,192 | 32,768 |
+| `make perf-docker-medium` | Persistent HTTP/1.1, larger list | 1, 2, 4, 8 | 8,192 | 32,768 |
+| `make perf-docker-idle` | Eight persistent sockets | 2, 4, 8 active | 8,192 | 32,768 |
+| `make perf-docker-pair` | Persistent HTTP/1.1 | 8, 128, 256, 512 | 8,192 | 131,072 |
+| `make perf-docker-tail` | Longer persistent HTTP/1.1 | 256, 512 | 8,192 | 524,288 |
+| `make perf-docker-fresh` | One request per new connection | 8 | 2,048 | 8,192 |
+| `make perf-docker-retained` | Persistent HTTP/1.1 with a post-run heap sample | 512, 1,024 | 8,192 | 131,072 |
+
+The runner builds the reference from a Git archive and the candidate from
+the working tree. Both use the current driver, identical third-party module
+versions, the same monitored public listener settings and the same client
+binary. Each of four rounds runs both servers in turn, reversing their order
+every round. The second pair swaps the order of the two routes. Keep-alive
+rounds also reverse the connection sweep. Compare the same route, connection
+count and run mode within each round. Repeat the whole series before drawing
+conclusions from the median changes.
+
+To isolate a server change, set `BENCH_SERVER_OVERLAY` to the absolute
+path of a Go overlay file and leave `BENCH_BASE` unset, for example
+`BENCH_SERVER_OVERLAY=/absolute/path/overlay.json make perf-docker-tail`.
+This compares the checkout against the same checkout with the overlay,
+using the unmodified client for both. Save the patch and the build log.
+Keep these results separate from the default RC4 comparison.
+
+### Production decision for paired HTTP tests
+
+Make writes `gain.txt` with both the full breakdown and a production
+decision. Use this default for a latency-sensitive JSON API. Agree on real
+traffic, service objectives and resource limits before testing a specific
+application. A local closed-loop test alone cannot establish its capacity.
+
+| Role | Measurements | Effect |
+| --- | --- | --- |
+| Required | Correct responses, zero request errors, complete samples | Invalid runs cannot qualify. Run correctness and security checks separately. |
+| Primary | Requests/s, p95, p99, server CPU time per request, end-of-run RSS and p99.9 in long enough rounds | One vote per metric, route and connection count. Any worse median blocks release pending investigation. |
+| Guard | p99.99 in extreme tests, live heap and stack after GC in retained tests | A worse median blocks release. Improvements earn no extra votes. |
+| Diagnostic | p50, sparsely sampled p99.9, bytes and allocations per request, GC cycles and pause totals, CPU utilization and throttling | Explain changes and identify contaminated runs. Do not count multiple symptoms of one allocation change as separate production wins. |
+
+Score p99.9 only from 100,000 requests per round (at least 100 nominal
+tail samples). This is a sampling policy, not a confidence guarantee.
+Inspect the round breakdown and repeat independently. An adverse median
+blocks promotion even when the cause might be noise. Do not claim a real
+slowdown on that evidence alone.
+
+For capacity planning, use the separate fixed-rate test first. Report the
+highest sustained rate at which both routes deliver at least 99% of all
+scheduled requests within 10 ms in every round. Missed starts count
+against that share. Check generator lag before attributing misses to the
+server. This is a lab objective for these handlers. Replace it with the
+application's agreed latency budget for a production workload. A higher
+peak request rate cannot compensate for missed deadlines. Check memory
+peaks and growth under sustained load separately from end-of-run RSS.
+
+A gain of at least 5% counts as an improvement. Smaller gains and ties
+count as stable. Any primary or guard regression or an improvement share
+below 70% fails the run (`REJECT`). From 70% to below 80% the result
+merits review (`REVIEW`). At 80% or above it meets the target (`TARGET`).
+For pair the two thresholds are 34 and 39 of 48 primary checks. For tail
+they are 17 and 20 of 24. Use medians before display rounding.
+Use `MIN_GAIN=10 make perf-docker-pair` for the stricter target.
+Each series stands on its own. Replay one without generating traffic:
+
+```sh
+go run ./scripts/perf/dockerreport --pair -min-gain 5 -memory-log "$out/build.log" < "$out/rounds.csv"
+```
+
+Use the matching flag for tail, extreme, low, medium, idle, fresh and
+retained runs. Positive gain means improvement. Compare four-round medians
+of requests/s, each reported latency percentile, server CPU time/request,
+RSS, bytes and allocations/request, GC count and pause time, plus live heap
+and stack sizes when sampled. A zero primary or guard cost must stay zero. CPU utilization
+and throttling help diagnose the test environment. Missing samples or
+request errors invalidate the comparison. Passing this check alone does
+not establish correctness, security or readiness to release.
+
+Use `make perf-docker-tail` to check p99.9 at 256 and 512 connections
+over four times the usual paired request count. Each measured batch has
+525 observations at or above the p99.9 rank. Inspect individual rounds for
+outliers and keep these results separate from `--pair`. Use `--tail` to
+replay the report. Both reports include per-round p99 and p99.9 alongside
+CPU throttling and GC pause totals when given the matching build log.
+These totals cover a round, so they cannot explain an individual request.
+The gain check uses median GC pause per round. The memory table also shows
+the sum over all four rounds.
+
+Use the low-concurrency run to compare scheduling changes on the same
+two-CPU server. It covers both sides of the six-socket scheduling threshold.
+Compare CPU time per request alongside throughput and p99.9. Each low-load
+round has only 33 observations at or above the p99.9 rank. Keep the two
+eight-connection sample sizes separate. To replay the low-load report, run
+`go run ./scripts/perf/dockerreport --low -memory-log build.log < rounds.csv`
+with the paths to the matching files.
+
+Use `make perf-docker-medium` to measure response delivery with the same
+connection counts. Each of the 20 list IDs gains an 808-byte ASCII prefix,
+bringing the encoded list to 16,392 bytes. The 11-byte lookup is unchanged.
+The client checks both sizes and the complete response bodies. Keep these
+results separate from the short list. Replay the report with `--medium`.
+
+Use `make perf-docker-idle` to isolate the effect of idle keep-alives.
+The client checks one response on each spare socket before warmup and
+another on the same socket after timing. These probes are excluded from
+the timed request count. The CSV reports active connections and uses
+`idle-baseline` and `idle-compare` to distinguish these rows from the
+low-concurrency run. Use `--idle` when replaying this report. Compare
+both builds with eight active clients as a control.
+
+The fresh test resolves the address before warmup and includes TCP dial,
+response validation and client close. Each route gets a new client container
+to avoid carrying a depleted ephemeral port pool into the next route.
+The server process stays warm. Only nine samples per round fall at or above
+the p99.9 rank. Treat changes there as exploratory.
+
+The retained-memory diagnostic sets `MaxConnections` to 1,024 on both
+servers. The application default stays at 512. After capturing timing,
+CPU, RSS and allocation counters, the driver holds every connection open
+while the server runs two collections to age out unused pool entries.
+The control socket reports process-wide `HeapAlloc` and `StackInuse`
+in MiB. Every client then verifies one more response on its existing
+connection. These collections and checks are outside the timed interval.
+Collections can influence the next workload. Use the ordinary paired run
+to check latency separately. Keep both `rounds.csv` and `build.log` for
+replay with `dockerreport --retained -memory-log build.log < rounds.csv`.
+
+Each command retains `rounds.csv`, `build.log` and a validated `summary.md`
+under a unique `bin/perf/readhttp-pair.*` directory. Keep the log with
+the CSV. It records both executable hashes, source revisions and the change
+in the Linux cgroup `throttled_usec` counter for each container around the
+timed interval. A value of -1 means unavailable. This counter can accumulate
+time across CPUs. Inspect it alongside the client CPU usage and run order
+before attributing outliers to the server. Never remove individual slow
+rounds. Re-run both builds if the client hits a resource limit.
+
+The paired runs sample Go's cumulative server heap counters on the control
+socket before and after each timed batch. The build log records deltas for
+`alloc_bytes`, `mallocs`, `gc` and `pause_ns`. The report divides the first two by
+the number of timed requests and takes the median across rounds. These
+figures include control traffic and background server work. They measure
+allocation volume. RSS is a separate end-of-batch observation and also
+includes resident memory outside the Go heap. Compare GC cycles only for
+equal request counts. The pause column sums the four deltas of
+`runtime.MemStats.PauseTotalNs` for the server and displays microseconds.
+It excludes forced collections after timing. It cannot tell which requests
+overlapped a pause. A dash indicates an older log without pause counters.
+Use `-memory-log` with the matching CSV when running
+`dockerreport` manually. Omit that option for historical logs.
+
 ### Profile the readhttp server in Docker
 
-Run `make perf-docker-profile` for eight connections or
-`make perf-docker-profile BENCH_CONNECTIONS=128` for the high-concurrency
-control. Both use the same monitored server, client validation and container
+Run `make perf-docker-profile` for eight connections or set
+`BENCH_CONNECTIONS` to 2, 4, 128, 256 or 512 to profile other loads. All profiles
+use the same monitored server, client validation and container
 limits as the comparison. The server records its CPU profile during preflight
 and four passes (single item, list, list, single item), each with 8,192
 warmup requests and 262,144 timed requests. The profile travels over a
@@ -123,8 +970,37 @@ and `NativeConcurrent` replay alternating item IDs through routing,
 policy checks, monitoring and JSON serialization in memory. `NativeBurst`
 reports time and bytes per simulated connection. Its 4- and 5-request
 cases straddle the first allocation boundary. Monitored lookups reserve
-four single-use contexts initially, another 28 if needed, then groups of
-32. Continuing past four costs one extra allocation per connection.
+four single-use contexts initially, then groups of 31. Once a group is
+exhausted the connection drops its reference before waiting for another
+request. Handlers that retain a context can still keep its group alive.
+Idle connections with partially used groups keep the remaining slots.
+
+Use `make perf-targets` to check the cost of changing request targets on
+one monitored HTTP/1.1 connection. The in-memory client rotates through
+2, 256 or 4,096 distinct six-digit IDs on the same bounded wildcard route.
+The fourth profile adds a query to each of the 256 paths. The ID and JSON
+lengths stay fixed. Request generation and registration are outside the
+timer. The initial parse, host check, routing, monitor, handler, response
+validation and shutdown are included. A handoff fails the reply count.
+The ownership test keeps arguments and contexts across connection reuse
+to catch accidental aliases into a reader buffer.
+
+Run `make perf-retention` separately to measure what remains live after
+8,192 callbacks save a six-byte ID from requests with 1,536 bytes of
+query padding. The test checks every saved ID after connection close.
+The heap delta includes process-wide noise and excludes the preallocated
+slice of string headers. The timing benchmark uses a bounded ring and
+compares transient use, retention and explicit copying. A stable string
+can still share storage with its full request target. When a small ID
+goes into a long-lived cache, use `strings.Clone(id)` at insertion if
+profiling shows this matters. Avoid the copy for transient lookups.
+
+Read the fractional allocations from the allocation test alongside
+`-benchmem`. Go reports whole allocations per operation in the benchmark.
+The test counts groups of 4,096 requests before dividing, so periodic
+ID and context allocations stay visible even when the benchmark prints
+`0 allocs/op`. Compare builds with the same inputs and check the network
+separately before drawing conclusions about throughput or latency.
 
 `NativeTCP` doubles persistent loopback connections from 1 to 512 with one
 outstanding request each. Each client warms up once before timing and
@@ -353,8 +1229,10 @@ make perf-allocations
   not bytes on the wire or TCP throughput.
   The bare memory fixture has no ID layer and differs from the TCP basic profile.
 * `BenchmarkResponseDelivery` times HTTP framing and transfer to an
-  in-memory sink at 11 bytes, 232 bytes and 4 KiB. It excludes JSON
-  encoding, sockets and the HTTP client.
+  in-memory sink from 11 bytes through the 32 KiB vector threshold.
+  `BenchmarkResponseClose` starts with a fresh writer and adds the close
+  header at send time. Both exclude JSON encoding, sockets and the client.
+  Run `go test -run '^$' -bench '^BenchmarkResponse(Delivery|Close)$' -benchmem ./readhttp`.
 * `BenchmarkNativeConcurrent` replays one independent connection per
   worker against a shared router and monitor. It checks each reply in
   memory. Compare its cost per operation separately from TCP throughput,
@@ -534,12 +1412,34 @@ The replay tests isolate allocation and handler costs from network I/O.
 For `NativeBurst` one operation covers an entire simulated connection
 with 1, 4 or 128 requests. For `NativeConcurrent` it covers one request
 on a persistent connection. Both alternate item IDs across repeated
-requests and verify the response. The mixed server reuses a buffered
-reader across connections only
-when the original worker retains ownership through shutdown. It drops
-socket references and clears read-ahead storage before reuse. If the
-standard server takes over, it keeps the original buffer for as long
-as it needs the unread bytes.
+requests and verify the response.
+
+### Mixed connection handoff
+
+When a connection moves to `net/http` with at most 512 unread bytes,
+the native worker copies those bytes into an independent slice. It then
+drops socket references and clears the reader before returning it to the
+pool. A longer unread prefix moves with the original backing array,
+which bypasses the pool.
+The threshold affects storage only. Requests still follow the same routing,
+host checks and header limits.
+
+```sh
+go test -run '^$' -bench '^BenchmarkPublicHandoff$' -benchmem ./readhttp
+go test -run '^$' -bench '^BenchmarkPublicHandoffTCP$' -cpu=4 -benchtime=2048x .
+```
+
+The first benchmark replays one POST per connection in memory. It includes
+the probe, handoff and prefix drain, excluding standard HTTP parsing and TCP.
+The second runs up to 128 local clients. Each operation opens a TCP socket,
+sends three pipelined GETs and checks the three monitored responses. The
+first uses a bounded route, the second switches to the standard server and
+the third stays there. The p99 covers one whole trip, and allocations
+include the client. Compare connections per second across like runs only.
+Use a fixed iteration count, alternate which build runs first and give
+each run the same cooldown. Check for timeouts and accumulated TIME_WAIT
+sockets. If the faster build depends on the run order, report that
+variation before drawing conclusions about throughput or latency.
 
 ### Earlier nine-server protocol
 
@@ -1579,6 +2479,12 @@ it shares buffers larger than 8 KiB through the same 16-slot cache used for
 large responses. This takes effect as connections write responses. Opening
 another socket does not scan or reclaim buffers on already idle connections.
 
+For a typed 200 GET sent in one handler write, `readhttp` can copy the
+payload directly into the outgoing frame below 32 KiB. Above 16 open
+connections, bodies larger than 8 KiB still use the shared path. A second
+handler write restores ordinary buffering so the final length stays correct.
+The server waits for the handler to finish before sending the frame.
+
 On a cache hit, the server takes the smallest sufficient buffer up to twice
 the requested capacity. A growing medium body can reserve space for headers
 in the same array to avoid a second body copy. At 32 KiB, direct TCP writes
@@ -2121,6 +3027,44 @@ edge to run the proxy control. Alternate the order and keep the same
 client settings. Allow enough time for connection setup, five seconds
 of warmup and five seconds per measured window. For longer series,
 increase `-ttl` up to two hours. Remove the temporary key after testing.
+
+### Compare the same typed lookup across two hosts
+
+Run `make perf-typed-network` to smoke-test all four combinations locally.
+This checks TLS, the response body and headers, the upstream mode and
+report replay. The short single-host windows are not capacity estimates.
+
+For a remote run, use the [two private hosts](#two-private-hosts) above.
+Start a new edge for every measured combination. Keep the binaries,
+certificate, rate, timers, CPU placement and worker count fixed within
+each comparison. Alternate the two backend names across rounds.
+
+```sh
+# Server
+GOMAXPROCS=2 ./soak edge -listen 10.44.0.1:9443 -peer 10.44.0.2 \
+  -cert cert.pem -key key.pem -backend typed-read -stream-stats -ttl 2m
+
+# Generator
+GOMAXPROCS=4 ./soak -connect 10.44.0.1:9443 -cert cert.pem \
+  -protocol h1 -json -workers 64 -rate 8000 -windows 3 -out typed-read-h1-01.json
+./soak -report typed-read-h1-01.json
+```
+
+Repeat with `typed-standard` and a different output file. For HTTP/2 use
+`-protocol h2 -connections 8` on the generator. The protocol option
+controls the TLS hop. Both upstreams use cleartext HTTP/1.1 on loopback.
+Both use GetBoundedJSON, host policy, monitoring and request IDs.
+The controls differ only in the upstream server (NewMixed or net/http).
+Use only `-json` and keep upstream reuse enabled. This synthetic pair
+omits proxy-generated X-Forwarded headers on both sides. It is separate
+from the older read/standard workloads, which forward that metadata.
+
+A changed header block or fragmented first request may transfer the
+socket to net/http. Any such handoff invalidates the typed-read run,
+even with valid response bodies. Save that failure separately when
+evaluating mixed traffic. Never discard failed rounds in a capacity
+report. Start each protocol with an independent edge process so that
+one protocol cannot inherit the other's upstream connections.
 
 ### What crosses the network
 
@@ -2893,6 +3837,22 @@ are 5.10 allocations per JSON or `Err` request and 8.25 with `Done`.
 The monitored string test checks for zero allocations per write after
 warmup for a 32 KiB GET and a 1 MiB HEAD representation. It isolates
 the handler and response writer from request parsing and network I/O.
+
+The public single-exchange budget covers one in-memory connection with a
+monitored lookup, including setup and teardown. The native listener clears
+its read buffer and up to 1 KiB of response framing storage before reuse.
+The standard server gets exclusive ownership of the unread bytes as
+described under [mixed connection handoff](#mixed-connection-handoff).
+The first eligible GET or HEAD still goes through `http.ReadRequest`. Its temporary
+reader can be reused for headers up to 512 bytes after a bodyless probe.
+
+The record list budget covers encoding into a 256-byte scratch buffer and
+into a previously sized buffer. The latter requires zero heap allocations
+for the test list. The list encoder reserves the minimum wire size from
+field metadata and checks the limit before multiplying by the record count.
+Request IDs, retained contexts and dynamic route parameters have separate
+costs. Run the isolated benchmarks with
+`go test -run '^$' -bench 'Benchmark(PublicSingleExchange|NativeLookupLifecycle|RecordList)$' -benchmem ./readhttp ./internal/respond`.
 
 The same target checks a warmed `view.StaticHTML` response (one allocation)
 and a 64 KiB bounded copy through `Monitor.Measure` (three allocations).

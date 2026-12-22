@@ -11,6 +11,7 @@ const maxReplies = 8
 // Only the connection worker owns these buffers. Allocate the writer
 // lazily when a pair of public lookups can share a write.
 type requestStream struct {
+	probeBudget
 	remote  string
 	reader  *bufio.Reader
 	headers headerBlock

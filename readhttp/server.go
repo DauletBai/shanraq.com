@@ -13,6 +13,7 @@
 package readhttp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -29,6 +30,7 @@ import (
 const (
 	headerLimit           = 16 << 10
 	defaultMaxConnections = 512
+	yieldPeersPerProc     = 3
 )
 
 // Server accepts one TCP listener. A connection runs a single
@@ -60,8 +62,10 @@ type Server struct {
 
 type connection struct {
 	net.Conn
-	cancel context.CancelFunc
-	busy   atomic.Bool
+	cancel   context.CancelFunc
+	busy     atomic.Bool
+	yield    bool      // owned by serveConn
+	lastFast time.Time // written by serveConn under Server.mu
 }
 
 func (s *Server) Serve(ln net.Listener) (serveErr error) {
@@ -154,19 +158,51 @@ func (s *Server) updateConnections() {
 	n := len(s.active)
 	s.bodies.setConnections(n)
 	if s.procs > 1 {
-		yield := n >= 3*s.procs && n < 16
+		yield := n >= yieldPeersPerProc*s.procs && n < 16
 		if s.yieldRead.Load() != yield {
 			s.yieldRead.Store(yield)
 		}
 	}
 }
 
+// An open keep-alive can be idle. Sample fast exchanges at most once per
+// millisecond per connection, only inside the small scheduling window.
+// Count the last three sampling intervals so that a late sample does not
+// immediately switch off hints for the other peers.
+func (s *Server) activeForYield(c *connection, now time.Time) bool {
+	const interval = time.Millisecond
+	if now.Sub(c.lastFast) < interval {
+		return c.yield
+	}
+	// Never wait behind admission or shutdown for an optional hint.
+	if !s.mu.TryLock() {
+		return false
+	}
+	defer s.mu.Unlock()
+	c.lastFast = now
+	c.yield = false
+	if !s.yieldRead.Load() {
+		return false
+	}
+	needed := yieldPeersPerProc * s.procs
+	for peer := range s.active {
+		if now.Sub(peer.lastFast) < 3*interval {
+			needed--
+			if needed == 0 {
+				c.yield = true
+				break
+			}
+		}
+	}
+	return c.yield
+}
+
 // Give other runnable connections a short turn before parking for input.
 // Only do this on fast keep-alive exchanges, after the reply has gone out.
 // A single yield may take longer than the budget under contention.
-func yieldBeforeRead(requestStart time.Time) {
+func (s *Server) yieldBeforeRead(c *connection, requestStart time.Time) {
 	start := time.Now()
-	if start.Sub(requestStart) >= 250*time.Microsecond {
+	if start.Sub(requestStart) >= 250*time.Microsecond || !s.activeForYield(c, start) {
 		return
 	}
 	for range 32 {
@@ -263,20 +299,19 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 			slog.Error("readhttp: handler panic")
 		}
 	}()
-	limited := io.LimitedReader{R: c}
-	stream := requestStream{
-		remote: c.RemoteAddr().String(),
-		reader: s.native.borrowReader(&limited),
-		scopes: newRequestScopes(ctx),
-	}
-	w := response{cache: &s.bodies}
+	buffers := s.native.borrowBuffers(c)
+	stream := &buffers.stream
+	stream.remote = c.RemoteAddr().String()
+	stream.scopes = newRequestScopes(ctx)
+	w := response{cache: &s.bodies, wire: *bytes.NewBuffer(buffers.frame)}
+	buffers.frame = nil
 	// Exact type only. Never unwrap middleware, including embedded muxes.
 	if s.native == nil {
 		stream.public, _ = s.Handler.(*PublicMux)
 	} else {
 		defer func() {
-			if !transferred {
-				s.native.recycleReader(stream.reader)
+			if buffers.scrub(&w) {
+				s.native.buffers.Put(buffers)
 			}
 		}()
 	}
@@ -285,21 +320,27 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 	if firstProbe {
 		handler = s.native.server.Handler
 	}
-	var refreshed int64
+	var refreshed time.Time
 	for !s.stopping.Load() {
 		// Count bytes already read ahead for the next request against its limit.
-		limited.N = headerLimit - int64(stream.reader.Buffered())
-		// Amortize deadline updates across busy keep-alive requests.
-		now := time.Now()
+		buffers.limited.N = headerLimit - int64(stream.reader.Buffered())
+		// Refresh on elapsed time per connection. Avoid making all busy
+		// sockets reset their timers on the same wall-clock second.
+		var requestStart time.Time
 		if firstProbe {
-			if c.SetReadDeadline(now.Add(s.native.server.ReadHeaderTimeout)) != nil {
+			if c.SetReadDeadline(time.Now().Add(s.native.server.ReadHeaderTimeout)) != nil {
 				return
 			}
-		} else if now.Unix() != refreshed {
-			if c.SetDeadline(now.Add(15*time.Second)) != nil {
-				return
+		} else {
+			if s.yieldRead.Load() {
+				requestStart = time.Now()
 			}
-			refreshed = now.Unix()
+			if time.Since(refreshed) >= time.Second {
+				refreshed = time.Now()
+				if c.SetDeadline(refreshed.Add(15*time.Second)) != nil {
+					return
+				}
+			}
 		}
 		m, size, err := stream.headers.peek(stream.reader)
 		if err != nil {
@@ -312,13 +353,13 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 		}
 		var r *http.Request
 		if s.native != nil {
-			r, size, err = s.native.lookup(&stream, m, size)
+			r, size, err = s.native.lookup(stream, m, size)
 			if err != nil {
 				return
 			}
 			if r == nil {
 				c.busy.Store(true)
-				transferred = s.transfer(c, stream.reader)
+				transferred = s.transfer(c, stream)
 				return
 			}
 		} else if route == nil {
@@ -332,10 +373,12 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 		}
 		if firstProbe {
 			// The short header deadline must not consume the response budget.
-			if c.SetDeadline(time.Now().Add(15*time.Second)) != nil {
+			replyStart := time.Now()
+			if c.SetDeadline(replyStart.Add(15*time.Second)) != nil {
 				return
 			}
-			firstProbe = false
+			// Reuse this deadline for the next second of keep-alive traffic.
+			refreshed = replyStart
 		}
 		// Publish busy before checking the stop flag. Shutdown either
 		// sees an active writer or prevents dispatch, even on read-ahead.
@@ -363,8 +406,12 @@ func (s *Server) serveConn(ctx context.Context, c *connection) {
 		// Release application header values before waiting for another request.
 		w.reset()
 		c.busy.Store(false)
-		if s.yieldRead.Load() && stream.reader.Buffered() == 0 {
-			yieldBeforeRead(now)
+		// Wait for evidence of connection reuse before spending CPU on
+		// scheduling hints. A one-shot peer may already have closed.
+		if firstProbe {
+			firstProbe = false
+		} else if !requestStart.IsZero() && stream.reader.Buffered() == 0 {
+			s.yieldBeforeRead(c, requestStart)
 		}
 	}
 }

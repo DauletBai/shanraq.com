@@ -1,48 +1,38 @@
 {{define "jet-tables"}}
   <details open>
-    <summary>JetHTTP III vs IV · equal counts per method</summary>
-    <div class="network-table" tabindex="0" role="region" aria-label="JetHTTP III vs IV · equal counts per method">
-    <table class="docker-grid"><thead><tr><th scope="col">Load</th><th scope="col">IV</th><th scope="col">III req/s</th><th scope="col">Change</th><th scope="col">Pairs</th></tr></thead><tbody>
-      <tr><th scope="row">8 connections</th><td><strong>134,814 req/s</strong></td><td data-label="III req/s">134,001</td><td data-label="Change">+0.61%</td><td data-label="Pairs">8</td></tr>
-      <tr><th scope="row">128 connections</th><td><strong>302,002 req/s</strong></td><td data-label="III req/s">275,615</td><td data-label="Change">+9.57%</td><td data-label="Pairs">8</td></tr>
+    <summary>In memory</summary>
+    <div class="network-table" tabindex="0" role="region" aria-label="In memory">
+    <table class="docker-grid"><thead><tr><th scope="col">Server</th><th scope="col">128 connections</th><th scope="col">8 conn. ops/s</th><th scope="col">CPU µs/op</th><th scope="col">B/op</th><th scope="col">GET p99 ms</th></tr></thead><tbody>
+      <tr><th scope="row">Shanraq JetHTTP</th><td><strong>387,041 ops/s</strong></td><td data-label="8 conn. ops/s">142,874</td><td data-label="CPU µs/op">4.76</td><td data-label="B/op">216</td><td data-label="GET p99 ms">0.965</td></tr>
+      <tr><th scope="row">Shanraq JetHTTP Batch</th><td><strong>381,134 ops/s</strong></td><td data-label="8 conn. ops/s">142,298</td><td data-label="CPU µs/op">4.78</td><td data-label="B/op">216</td><td data-label="GET p99 ms">1.064</td></tr>
+      <tr><th scope="row">fasthttp</th><td><strong>333,801 ops/s</strong></td><td data-label="8 conn. ops/s">143,315</td><td data-label="CPU µs/op">5.52</td><td data-label="B/op">235</td><td data-label="GET p99 ms">1.144</td></tr>
+      <tr><th scope="row">Fiber 3.7.0</th><td><strong>325,546 ops/s</strong></td><td data-label="8 conn. ops/s">142,328</td><td data-label="CPU µs/op">5.75</td><td data-label="B/op">235</td><td data-label="GET p99 ms">1.132</td></tr>
+      <tr><th scope="row">Shanraq ReadHTTP</th><td><strong>186,145 ops/s</strong></td><td data-label="8 conn. ops/s">93,964</td><td data-label="CPU µs/op">10.25</td><td data-label="B/op">2,206</td><td data-label="GET p99 ms">1.364</td></tr>
+      <tr><th scope="row">Gin</th><td><strong>178,092 ops/s</strong></td><td data-label="8 conn. ops/s">91,296</td><td data-label="CPU µs/op">10.78</td><td data-label="B/op">2,633</td><td data-label="GET p99 ms">2.822</td></tr>
+      <tr><th scope="row">net/http</th><td><strong>176,084 ops/s</strong></td><td data-label="8 conn. ops/s">89,812</td><td data-label="CPU µs/op">10.87</td><td data-label="B/op">2,646</td><td data-label="GET p99 ms">2.999</td></tr>
+      <tr><th scope="row">Echo</th><td><strong>173,299 ops/s</strong></td><td data-label="8 conn. ops/s">90,302</td><td data-label="CPU µs/op">10.96</td><td data-label="B/op">2,633</td><td data-label="GET p99 ms">2.878</td></tr>
+      <tr><th scope="row">Chi</th><td><strong>165,696 ops/s</strong></td><td data-label="8 conn. ops/s">87,793</td><td data-label="CPU µs/op">11.51</td><td data-label="B/op">3,270</td><td data-label="GET p99 ms">3.104</td></tr>
+      <tr><th scope="row">Gorilla Mux</th><td><strong>156,237 ops/s</strong></td><td data-label="8 conn. ops/s">81,979</td><td data-label="CPU µs/op">12.26</td><td data-label="B/op">3,725</td><td data-label="GET p99 ms">3.216</td></tr>
+      <tr><th scope="row">Goravel (Gin)</th><td><strong>119,766 ops/s</strong></td><td data-label="8 conn. ops/s">66,111</td><td data-label="CPU µs/op">16.20</td><td data-label="B/op">5,837</td><td data-label="GET p99 ms">3.410</td></tr>
+      <tr><th scope="row">Laravel Go</th><td><strong>94,308 ops/s</strong></td><td data-label="8 conn. ops/s">77,324</td><td data-label="CPU µs/op">20.66</td><td data-label="B/op">8,356</td><td data-label="GET p99 ms">4.039</td></tr>
     </tbody></table></div>
   </details>
-  <details>
-    <summary>Memory and tail latency · 128 connections</summary>
-    <div class="network-table" tabindex="0" role="region" aria-label="Memory and tail latency · 128 connections">
-    <table class="docker-grid"><thead><tr><th scope="col">Method</th><th scope="col">IV</th><th scope="col">IV B/req</th><th scope="col">III p99.9 ms</th><th scope="col">IV p99.9 ms</th></tr></thead><tbody>
-      <tr><th scope="row">POST</th><td><strong>282,564 req/s</strong></td><td data-label="IV B/req">344</td><td data-label="III p99.9 ms">4.409</td><td data-label="IV p99.9 ms">4.663</td></tr>
-      <tr><th scope="row">GET</th><td><strong>316,313 req/s</strong></td><td data-label="IV B/req">296</td><td data-label="III p99.9 ms">4.607</td><td data-label="IV p99.9 ms">4.471</td></tr>
-      <tr><th scope="row">PUT</th><td><strong>287,422 req/s</strong></td><td data-label="IV B/req">344</td><td data-label="III p99.9 ms">4.625</td><td data-label="IV p99.9 ms">4.708</td></tr>
-      <tr><th scope="row">PATCH</th><td><strong>298,120 req/s</strong></td><td data-label="IV B/req">320</td><td data-label="III p99.9 ms">3.862</td><td data-label="IV p99.9 ms">4.066</td></tr>
-      <tr><th scope="row">DELETE</th><td><strong>353,581 req/s</strong></td><td data-label="IV B/req">184</td><td data-label="III p99.9 ms">5.132</td><td data-label="IV p99.9 ms">4.314</td></tr>
-    </tbody></table></div>
-  </details>
-  <details>
-    <summary>Memory and tail latency · 8 connections</summary>
-    <div class="network-table" tabindex="0" role="region" aria-label="Memory and tail latency · 8 connections">
-    <table class="docker-grid"><thead><tr><th scope="col">Method</th><th scope="col">IV</th><th scope="col">IV B/req</th><th scope="col">III p99.9 ms</th><th scope="col">IV p99.9 ms</th></tr></thead><tbody>
-      <tr><th scope="row">POST</th><td><strong>137,847 req/s</strong></td><td data-label="IV B/req">344</td><td data-label="III p99.9 ms">0.318</td><td data-label="IV p99.9 ms">0.214</td></tr>
-      <tr><th scope="row">GET</th><td><strong>141,007 req/s</strong></td><td data-label="IV B/req">296</td><td data-label="III p99.9 ms">0.252</td><td data-label="IV p99.9 ms">0.210</td></tr>
-      <tr><th scope="row">PUT</th><td><strong>137,830 req/s</strong></td><td data-label="IV B/req">344</td><td data-label="III p99.9 ms">0.263</td><td data-label="IV p99.9 ms">0.213</td></tr>
-      <tr><th scope="row">PATCH</th><td><strong>136,218 req/s</strong></td><td data-label="IV B/req">320</td><td data-label="III p99.9 ms">0.298</td><td data-label="IV p99.9 ms">0.247</td></tr>
-      <tr><th scope="row">DELETE</th><td><strong>140,660 req/s</strong></td><td data-label="IV B/req">184</td><td data-label="III p99.9 ms">0.180</td><td data-label="IV p99.9 ms">0.148</td></tr>
-    </tbody></table></div>
-  </details>
-  <details>
-    <summary>Ten servers · separate four-round comparison</summary>
-    <div class="network-table" tabindex="0" role="region" aria-label="Ten servers · separate four-round comparison">
-    <table class="docker-grid"><thead><tr><th scope="col">Server</th><th scope="col">128 connections</th><th scope="col">8 conn. req/s</th><th scope="col">128 min</th><th scope="col">128 max</th></tr></thead><tbody>
-      <tr><th scope="row">Shanraq JetHTTP</th><td><strong>306,096 req/s</strong></td><td data-label="8 conn. req/s">138,921</td><td data-label="128 min">288,101</td><td data-label="128 max">315,083</td></tr>
-      <tr><th scope="row">fasthttp</th><td><strong>277,913 req/s</strong></td><td data-label="8 conn. req/s">135,004</td><td data-label="128 min">274,645</td><td data-label="128 max">283,999</td></tr>
-      <tr><th scope="row">Fiber</th><td><strong>275,265 req/s</strong></td><td data-label="8 conn. req/s">133,711</td><td data-label="128 min">270,713</td><td data-label="128 max">284,169</td></tr>
-      <tr><th scope="row">Echo</th><td><strong>157,753 req/s</strong></td><td data-label="8 conn. req/s">81,148</td><td data-label="128 min">151,763</td><td data-label="128 max">160,374</td></tr>
-      <tr><th scope="row">net/http</th><td><strong>157,079 req/s</strong></td><td data-label="8 conn. req/s">81,667</td><td data-label="128 min">153,917</td><td data-label="128 max">158,308</td></tr>
-      <tr><th scope="row">Gin</th><td><strong>154,638 req/s</strong></td><td data-label="8 conn. req/s">81,057</td><td data-label="128 min">151,042</td><td data-label="128 max">158,506</td></tr>
-      <tr><th scope="row">Chi</th><td><strong>150,770 req/s</strong></td><td data-label="8 conn. req/s">79,898</td><td data-label="128 min">150,514</td><td data-label="128 max">151,401</td></tr>
-      <tr><th scope="row">Gorilla Mux</th><td><strong>140,561 req/s</strong></td><td data-label="8 conn. req/s">75,651</td><td data-label="128 min">138,462</td><td data-label="128 max">143,770</td></tr>
-      <tr><th scope="row">Goravel (Gin)</th><td><strong>109,312 req/s</strong></td><td data-label="8 conn. req/s">62,473</td><td data-label="128 min">108,466</td><td data-label="128 max">110,172</td></tr>
-      <tr><th scope="row">Laravel Go</th><td><strong>86,345 req/s</strong></td><td data-label="8 conn. req/s">74,947</td><td data-label="128 min">83,103</td><td data-label="128 max">87,619</td></tr>
+  <details open>
+    <summary>PostgreSQL 16.14 · pool of 64</summary>
+    <div class="network-table" tabindex="0" role="region" aria-label="PostgreSQL 16.14 · pool of 64">
+    <table class="docker-grid"><thead><tr><th scope="col">Server</th><th scope="col">128 connections</th><th scope="col">8 conn. ops/s</th><th scope="col">CPU µs/op</th><th scope="col">B/op</th><th scope="col">GET p99 ms</th></tr></thead><tbody>
+      <tr><th scope="row">Shanraq JetHTTP Batch</th><td><strong>60,551 ops/s</strong></td><td data-label="8 conn. ops/s">27,817</td><td data-label="CPU µs/op">21.29</td><td data-label="B/op">1,778</td><td data-label="GET p99 ms">4.052</td></tr>
+      <tr><th scope="row">Shanraq JetHTTP</th><td><strong>60,108 ops/s</strong></td><td data-label="8 conn. ops/s">27,781</td><td data-label="CPU µs/op">21.79</td><td data-label="B/op">1,777</td><td data-label="GET p99 ms">4.982</td></tr>
+      <tr><th scope="row">fasthttp</th><td><strong>57,992 ops/s</strong></td><td data-label="8 conn. ops/s">27,430</td><td data-label="CPU µs/op">21.82</td><td data-label="B/op">1,770</td><td data-label="GET p99 ms">4.901</td></tr>
+      <tr><th scope="row">Fiber 3.7.0</th><td><strong>57,922 ops/s</strong></td><td data-label="8 conn. ops/s">27,667</td><td data-label="CPU µs/op">22.95</td><td data-label="B/op">1,771</td><td data-label="GET p99 ms">5.060</td></tr>
+      <tr><th scope="row">Gin</th><td><strong>51,954 ops/s</strong></td><td data-label="8 conn. ops/s">26,387</td><td data-label="CPU µs/op">27.12</td><td data-label="B/op">4,540</td><td data-label="GET p99 ms">4.764</td></tr>
+      <tr><th scope="row">Shanraq ReadHTTP</th><td><strong>51,324 ops/s</strong></td><td data-label="8 conn. ops/s">27,056</td><td data-label="CPU µs/op">26.16</td><td data-label="B/op">4,131</td><td data-label="GET p99 ms">4.800</td></tr>
+      <tr><th scope="row">Echo</th><td><strong>50,567 ops/s</strong></td><td data-label="8 conn. ops/s">26,230</td><td data-label="CPU µs/op">27.38</td><td data-label="B/op">4,539</td><td data-label="GET p99 ms">4.961</td></tr>
+      <tr><th scope="row">net/http</th><td><strong>50,254 ops/s</strong></td><td data-label="8 conn. ops/s">26,310</td><td data-label="CPU µs/op">26.64</td><td data-label="B/op">4,550</td><td data-label="GET p99 ms">5.165</td></tr>
+      <tr><th scope="row">Gorilla Mux</th><td><strong>49,145 ops/s</strong></td><td data-label="8 conn. ops/s">25,990</td><td data-label="CPU µs/op">28.11</td><td data-label="B/op">5,630</td><td data-label="GET p99 ms">4.760</td></tr>
+      <tr><th scope="row">Chi</th><td><strong>48,768 ops/s</strong></td><td data-label="8 conn. ops/s">26,104</td><td data-label="CPU µs/op">27.93</td><td data-label="B/op">5,177</td><td data-label="GET p99 ms">5.549</td></tr>
+      <tr><th scope="row">Goravel (Gin)</th><td><strong>44,480 ops/s</strong></td><td data-label="8 conn. ops/s">24,917</td><td data-label="CPU µs/op">33.77</td><td data-label="B/op">7,753</td><td data-label="GET p99 ms">5.615</td></tr>
+      <tr><th scope="row">Laravel Go</th><td><strong>39,311 ops/s</strong></td><td data-label="8 conn. ops/s">23,717</td><td data-label="CPU µs/op">40.81</td><td data-label="B/op">10,270</td><td data-label="GET p99 ms">6.389</td></tr>
     </tbody></table></div>
   </details>
 {{end}}

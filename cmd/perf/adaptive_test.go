@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sync/atomic"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"shanraq.com"
+	"shanraq.com/readhttp"
 )
 
 // One outstanding request per client. A non-200 or invalid body fails the
@@ -19,6 +21,74 @@ func BenchmarkAdaptiveHTTP(b *testing.B) {
 				measureAdaptive(b, clients, adaptive, false)
 			})
 		}
+	}
+}
+
+// Keep the controller alive across a capacity loss and recovery. Admission
+// must preserve typed dispatch. A fallback or a 503 invalidates the run.
+func BenchmarkAdaptiveReadHTTP(b *testing.B) {
+	for _, enabled := range []bool{false, true} {
+		b.Run(fmt.Sprintf("adaptive=%t", enabled), func(b *testing.B) {
+			const workers = 32
+			limit := shanraq.NewAdaptiveLimit(shanraq.AdaptiveOptions{
+				Min: 2, Max: workers, Target: 2 * time.Millisecond,
+				Queue: workers, MaxWait: time.Second,
+			})
+			var pool atomic.Pointer[chan struct{}]
+			var active, peak atomic.Int64
+			work := func(ctx context.Context, id string) (item, error) {
+				if ctx.Value(http.ServerContextKey) != nil {
+					return item{}, fmt.Errorf("unexpected handoff")
+				}
+				n := active.Add(1)
+				for old := peak.Load(); n > old && !peak.CompareAndSwap(old, n); old = peak.Load() {
+				}
+				slots := *pool.Load()
+				slots <- struct{}{}
+				time.Sleep(time.Millisecond)
+				<-slots
+				active.Add(-1)
+				return item{ID: id}, nil
+			}
+			m := new(shanraq.Mux)
+			if enabled {
+				shanraq.GetBoundedJSONWithLimit(m, "/items/{id}", limit, work)
+			} else {
+				shanraq.GetBoundedJSON(m, "/items/{id}", work)
+			}
+			s := readhttp.NewMixed(shanraq.NewServer(&m.ServeMux), &m.ServeMux)
+			cases, stop, err := start(target{"Shanraq", s, []workload{lookup}})
+			if err != nil {
+				b.Fatal(err)
+			}
+			defer stop()
+			b.ResetTimer()
+			for i, capacity := range []int{8, 3, 8} {
+				slots := make(chan struct{}, capacity)
+				pool.Store(&slots)
+				cfg := settings{Workers: workers, Warmup: workers, Requests: b.N}
+				sample, err := cases[0].measureWithBaseline(b.Context(), cfg, func() error {
+					peak.Store(0)
+					return nil
+				})
+				if err != nil {
+					b.Fatal(err)
+				}
+				prefix := fmt.Sprintf("phase%d-", i+1)
+				b.ReportMetric(float64(peak.Load()), prefix+"peak")
+				b.ReportMetric(sample.RPS, prefix+"req/s")
+				b.ReportMetric(sample.P99, prefix+"p99-us")
+				if enabled {
+					stats := limit.Stats()
+					if stats.Active != 0 || stats.Waiting != 0 || stats.Rejected != 0 || stats.Expired != 0 {
+						b.Fatalf("unexpected admission stats: %+v", stats)
+					}
+					b.ReportMetric(float64(stats.Limit), prefix+"limit")
+				}
+			}
+			b.StopTimer()
+			b.ReportMetric(0, "ns/op")
+		})
 	}
 }
 

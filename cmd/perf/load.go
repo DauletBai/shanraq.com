@@ -14,6 +14,25 @@ import (
 	"time"
 )
 
+// readExactBody reserves one extra byte to detect an oversized response.
+// Require a clean EOF even if the expected payload arrived in full.
+func readExactBody(r io.Reader, scratch []byte) ([]byte, error) {
+	for used := 0; used < len(scratch); {
+		n, err := r.Read(scratch[used:])
+		used += n
+		if err == io.EOF && used == len(scratch)-1 {
+			return scratch[:used], nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if n == 0 {
+			return nil, io.ErrNoProgress
+		}
+	}
+	return nil, fmt.Errorf("response exceeds expected length")
+}
+
 // The response check never receives a server name. Every target within
 // a workload must meet the same contract.
 var productionHost string
@@ -120,6 +139,12 @@ func relativeMAD(rates []float64) float64 {
 		deviations[i] = math.Abs(rate - center)
 	}
 	return 100 * middle(deviations) / center
+}
+
+// upperTailUS uses nearest rank on a nonempty sorted sample. For p99.99
+// the tail fraction is 1/10000. Counting from the end avoids n*9999.
+func upperTailUS(sorted []time.Duration, denominator int) float64 {
+	return float64(sorted[len(sorted)-1-len(sorted)/denominator]) / float64(time.Microsecond)
 }
 
 func summarize(latency []time.Duration, elapsed time.Duration) sample {

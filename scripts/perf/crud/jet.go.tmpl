@@ -1,0 +1,13 @@
+package main
+
+import (
+	"net"
+
+	"shanraq.com/internal/jethttp/tcp"
+)
+
+func serveJet(l net.Listener, routes []tcp.Endpoint) {
+	s, err := tcp.NewPollingAPI(host, timeout, routes)
+	must(err)
+	must(s.Serve(l))
+}

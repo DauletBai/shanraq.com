@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,8 +20,25 @@ type field struct {
 }
 
 type plan struct {
-	shape  reflect.Kind
-	fields []field
+	shape     reflect.Kind
+	fields    []field
+	minRecord int
+}
+
+func (p *plan) prepareList() *plan {
+	if p.shape == reflect.Slice {
+		p.minRecord = 1 // closing brace, opening brace is part of the first key
+		for _, f := range p.fields {
+			p.minRecord += len(f.key) + 1 // at least one digit
+			switch f.kind {
+			case reflect.String:
+				p.minRecord++ // two quotes
+			case reflect.Bool:
+				p.minRecord += 3 // true
+			}
+		}
+	}
+	return p
 }
 
 // A registered model often serves detail, list and mutation routes.
@@ -41,7 +59,7 @@ func recordPlan(t reflect.Type) *plan {
 		return nil
 	}
 	if fields, ok := recordFields.Load(t); ok {
-		return &plan{shape: shape, fields: fields.([]field)}
+		return (&plan{shape: shape, fields: fields.([]field)}).prepareList()
 	}
 	p := &plan{shape: shape}
 	if !p.addFields(t, -1, make(map[string]bool)) || len(p.fields) == 0 {
@@ -51,7 +69,7 @@ func recordPlan(t reflect.Type) *plan {
 	// Only publish a complete, validated plan.
 	fields, _ := recordFields.LoadOrStore(t, p.fields)
 	p.fields = fields.([]field)
-	return p
+	return p.prepareList()
 }
 
 func (p *plan) addFields(t reflect.Type, parent int, names map[string]bool) bool {
@@ -204,6 +222,14 @@ func (p *plan) appendRecord(dst []byte, v reflect.Value) []byte {
 func (p *plan) appendValue(dst []byte, v reflect.Value) []byte {
 	switch p.shape {
 	case reflect.Slice:
+		// Reserve only bytes the list is guaranteed to need. Check the
+		// bound before multiplying, including separators and both brackets.
+		if n := v.Len(); n > 0 {
+			if n > (maxBufferCap-len(dst)-1)/(p.minRecord+1) {
+				return nil
+			}
+			dst = slices.Grow(dst, 1+n*(p.minRecord+1))
+		}
 		dst = append(dst, '[')
 		for i := range v.Len() {
 			if i > 0 {

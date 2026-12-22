@@ -96,6 +96,7 @@ var defaultBlock = func() string {
 type BufferedHeaders struct {
 	RequestID string
 	Media     string
+	BodySize  int // Allocation hint only. Never used as a wire length.
 }
 
 // Materialize hands mutable, response-owned fields to a handler. The map

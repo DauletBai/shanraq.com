@@ -29,7 +29,7 @@
   <link rel="stylesheet" href="/static/site.css?v=community-7">
   {{if eq .Section "home" "rust" "ruststudio" "ruststore" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css?v=finance-12">{{end}}
   {{if eq .Section "settlement"}}<script defer src="/static/settlement.js?v=rtgs-1"></script>{{end}}
-  {{if eq .Section "benchmarks" "rustbenchmarks"}}<link rel="stylesheet" href="/static/benchmarks.css?v=rank-v6">{{end}}
+  {{if eq .Section "benchmarks" "rustbenchmarks"}}<link rel="stylesheet" href="/static/benchmarks.css?v=rank-v7">{{end}}
   {{if eq .Section "benchmarks"}}
   <script defer src="/static/benchmarks.js?v={{benchRevision}}-rank-v5"></script>
   {{end}}
@@ -238,6 +238,7 @@
     <a href="/docs#jobs">Background jobs <span>Queues · scheduler · retries</span></a>
     <a href="/docs#production">Production readiness <span>Release · configuration · secrets · deployment · systemd · shutdown</span></a>
     <a href="/benchmarks">HTTP benchmarks <span>HTTP/2 · Linux · Fiber · Goravel · Laravel Go · Cold start · warm peaks and medians · throughput · latency · allocations</span></a>
+    <a href="/docs#jethttp">JetHTTP preview <span>JSON CRUD · BatchReads · PostgreSQL</span></a>
     <a href="/docs#http-engine">HTTP engine <span>readhttp.Server · net/http · GetBoundedJSON · HTTP_NATIVE · Fiber · fasthttp</span></a>
     <a href="/docs#performance">Performance <span>RPS · p95 · p99 · profiles · load tests · benchmarks</span></a>
     <a href="/docs#observe">Observability <span>Metrics · Prometheus · slog · request ID · health checks · benchmarks</span></a>

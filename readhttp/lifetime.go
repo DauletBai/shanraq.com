@@ -87,13 +87,17 @@ const scopeSampleInterval = 8
 const scopeSlots = 32
 const initialMonitoredSlots = 4
 
+// On 64-bit Go, 31 identities plus allocator metadata fit in a 1 KiB
+// allocation. A 32nd pushes the whole batch into a larger size class.
+const monitoredSlots = 31
+
 type requestScopes struct {
-	parent    *scopeState
-	unused    []requestScope
-	monitored []monitoredScope
-	issued    uint8 // ramp up to one full batch, then saturate
-	eager     uint8
-	input     webpolicy.TransportRequest
+	parent           *scopeState
+	unused           []requestScope
+	monitored        []monitoredScope
+	eager            uint8
+	monitoredStarted bool
+	input            webpolicy.TransportRequest
 }
 
 func newRequestScopes(parent context.Context) requestScopes {
@@ -137,22 +141,21 @@ func (b *requestScopes) begin() (context.Context, context.CancelFunc) {
 	}
 	if b.input.Match.Route != nil && b.input.Headers != nil {
 		if len(b.monitored) == 0 {
-			// Most short connections need only a handful of identities.
-			// Fill the rest of the first batch on demand, never by growing
-			// a slice containing a previously issued context.
-			n := scopeSlots
-			switch b.issued {
-			case 0:
+			n := monitoredSlots
+			if !b.monitoredStarted {
 				n = initialMonitoredSlots
-				b.issued = initialMonitoredSlots
-			case initialMonitoredSlots:
-				n -= initialMonitoredSlots
-				b.issued = scopeSlots
+				b.monitoredStarted = true
 			}
 			b.monitored = make([]monitoredScope, n)
 		}
 		s := &b.monitored[0]
 		b.monitored = b.monitored[1:]
+		// An empty suffix still roots its backing array and every ID in it
+		// while the socket waits for more work. Escaped contexts own their
+		// slots independently, so release the connection's reference only.
+		if len(b.monitored) == 0 {
+			b.monitored = nil
+		}
 		s.state.Store(b.parent)
 		b.input.Identity = &s.identity
 		return s, nil
@@ -162,6 +165,9 @@ func (b *requestScopes) begin() (context.Context, context.CancelFunc) {
 	}
 	s := &b.unused[0]
 	b.unused = b.unused[1:]
+	if len(b.unused) == 0 {
+		b.unused = nil
+	}
 	s.state.Store(b.parent)
 	return s, nil
 }

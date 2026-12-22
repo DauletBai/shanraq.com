@@ -63,6 +63,28 @@ func TestScopeDeadline(t *testing.T) {
 	}
 }
 
+func TestPollThenCancel(t *testing.T) {
+	for _, subscribe := range []bool{false, true} {
+		parent, stop := context.WithCancelCause(context.Background())
+		c := newPollingContext(parent, "request", time.Minute)
+		if c.Err() != nil || c.state.Load() != nil {
+			t.Fatal("ordinary poll materialized context")
+		}
+		if subscribe {
+			_ = c.Done()
+		}
+		cause := errors.New("disconnected")
+		stop(cause)
+		if c.Err() != context.Canceled || context.Cause(c) != cause {
+			t.Fatal("poll lost parent cancellation")
+		}
+		c.finish()
+		if c.Err() != context.Canceled || context.Cause(c) != cause {
+			t.Fatal("finish replaced cancellation")
+		}
+	}
+}
+
 func TestConcurrentScope(t *testing.T) {
 	for range 100 {
 		parent, stop := context.WithCancelCause(context.Background())
@@ -131,5 +153,70 @@ func BenchmarkRequestScope(b *testing.B) {
 				}
 			})
 		}
+	}
+}
+
+func TestConcurrentObservation(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		parent, stop := context.WithCancelCause(context.Background())
+		c := newPollingContext(parent, "req", time.Minute)
+		if late {
+			c.finish()
+			if c.state.Load() != finishedScope {
+				t.Fatal("finishing a polling request created an observer")
+			}
+		}
+		const subscribers = 32
+		channels := make([]<-chan struct{}, subscribers)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := range channels {
+			wg.Go(func() {
+				<-start
+				channels[i] = c.Done()
+			})
+		}
+		close(start)
+		wg.Wait()
+		cause := errors.New("parent stopped")
+		stop(cause)
+		c.finish()
+		if late {
+			cause = context.Canceled
+		}
+		for _, ch := range channels {
+			if ch != c.Done() || context.Cause(c) != cause {
+				t.Fatal("unstable channel or cancellation cause")
+			}
+			select {
+			case <-ch:
+			default:
+				t.Fatal("subscriber left waiting")
+			}
+		}
+	}
+}
+
+func TestFinishAfterDeadlineWithoutObserver(t *testing.T) {
+	c := newPollingContext(context.Background(), "expired", -time.Second)
+	c.finish()
+	c.finish()
+	if c.Err() != context.DeadlineExceeded || context.Cause(c) != context.DeadlineExceeded {
+		t.Fatal("finish hid deadline")
+	}
+}
+
+func TestPollingAllocationBudget(t *testing.T) {
+	parent, stop := context.WithCancel(context.Background())
+	defer stop()
+	allocs := testing.AllocsPerRun(1000, func() {
+		ctx := newPollingContext(parent, "req", time.Minute)
+		defer ctx.finish()
+		if RequestID(ctx) != "req" || ctx.Err() != nil || ctx.state.Load() != nil {
+			t.Fatal("expected live polling request")
+		}
+	})
+	if allocs > 1 {
+		t.Fatalf("synchronous request scope used %.2f allocations, want at most one", allocs)
 	}
 }

@@ -1,0 +1,52 @@
+package main
+
+import (
+	"context"
+	"sync"
+)
+
+const database = false
+
+type shard struct {
+	sync.Mutex
+	rows map[int]item
+}
+
+var store [64]shard
+
+func openStore() {
+	for i := range store {
+		store[i].rows = make(map[int]item, 65536/len(store))
+	}
+}
+
+func apply(_ context.Context, method string, id int, value *item, patch *stockPatch) int {
+	s := &store[id%len(store)]
+	s.Lock()
+	old, exists := s.rows[id]
+	status := 200
+	switch {
+	case method == "POST" && exists:
+		status = 409
+	case method != "POST" && !exists:
+		status = 404
+	case method == "POST":
+		s.rows[id] = *value
+		status = 201
+	case method == "PUT":
+		s.rows[id] = *value
+	case method == "PATCH":
+		old.Stock = *patch.Stock
+		*value = old
+		s.rows[id] = *value
+	case method == "DELETE":
+		delete(s.rows, id)
+		status = 204
+	case method == "GET":
+		*value = old
+	default:
+		panic("invalid verb")
+	}
+	s.Unlock()
+	return status
+}

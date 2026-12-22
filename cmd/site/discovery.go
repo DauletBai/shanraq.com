@@ -28,7 +28,7 @@ var publicPages = map[string]*pageMetadata{
 	"docs":           {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
 	"examples":       {"/examples", "Try live Go handlers and compare an HTML tea menu with its JSON API. Step through a recorded Shanraq Rust settlement."},
 	"cli":            {"/cli", "Use shnrq to generate a Go project, run tests, verify readiness, roll out a canary release and recover failed replicas."},
-	"benchmarks":     {"/benchmarks", "Compare ten HTTP configurations in Docker and eight servers on Apple M2. Explore readhttp, net/http, Fiber, fasthttp and Linux HTTP/2 results."},
+	"benchmarks":     {"/benchmarks", "Compare JetHTTP, ReadHTTP, Fiber and other Go servers in Docker. Review JSON CRUD throughput, CPU, allocations and latency with and without PostgreSQL."},
 	"studio":         {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
 	"desktop":        {"/studio/desktop", "Generate a marketplace, manage a SaaS subscription, rehearse a deployment and prepare a client handover with Shanraq Studio Desktop."},
 	"admin":          {"/studio/admin", "Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery."},

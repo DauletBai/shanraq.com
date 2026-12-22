@@ -55,6 +55,7 @@ func (w *response) WriteBuffered(status int, media respond.MediaType, body []byt
 	}
 	if p := w.policy; p != nil && p.RequestID != "" && media.Direct() {
 		p.Media = string(media)
+		p.BodySize = len(body)
 		w.WriteHeader(status)
 		_, _ = w.Write(body[:len(body):len(body)])
 		return true

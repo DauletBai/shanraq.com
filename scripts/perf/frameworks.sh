@@ -34,6 +34,10 @@ if [[ ${1:-} == --independent || $suite != frameworks ]]; then
   shift
   if $docker_suite; then
     cp "$root/scripts/perf/docker.go.tmpl" "$work/main.go"
+    mkdir "$work/rate"
+    cp "$root/scripts/perf/rate/"{schedule,validator,jitter}.go "$work/rate/"
+    cp "$root/scripts/perf/rate.go.tmpl" "$work/rate.go"
+    cp "$root/scripts/perf/trace.go.tmpl" "$work/trace.go"
     cp "$root/scripts/perf/fasthttp.go.tmpl" "$work/fast.go"
   else
     cp "$root/scripts/perf/independent.go.tmpl" "$work/main.go"

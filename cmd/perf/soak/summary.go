@@ -29,6 +29,11 @@ func replay(path string, out io.Writer) error {
 	if r.Config.Protocol != "" && (r.Edge == nil || r.Handshakes == nil) {
 		return errors.New("missing TLS connection metadata")
 	}
+	if r.Edge != nil {
+		if err := r.Edge.checkTyped(r.Config); err != nil {
+			return err
+		}
+	}
 	direct := r.Edge != nil && r.Edge.Backend == "direct"
 	if e := r.Edge; e != nil && (e.MaxStreams < 0 || e.MaxStreams > 256 || (e.StreamStats && e.MaxStreams == 0)) {
 		return errors.New("invalid HTTP/2 stream limit")
