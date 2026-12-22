@@ -1,0 +1,244 @@
+package tcp
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	jsonv2 "encoding/json/v2"
+	"errors"
+	"io"
+	"time"
+	"unicode/utf8"
+
+	"shanraq.com/internal/jethttp"
+)
+
+// Input is valid during the call. Param borrows the final path segment.
+// Copy it with string(in.Param) before retaining it. Body and ID are owned.
+type Input struct {
+	Method, ID  string
+	Param, Body []byte
+}
+
+// Action receives a fresh context canceled on return, timeout or shutdown.
+// Return a JSON reply or 204 with no body. The server supplies the reply ID.
+type Action func(context.Context, Input) Reply
+
+// Middleware wraps an action once at registration. The first wrapper is
+// outermost. Wrappers may pass a derived context to the next action.
+type Middleware func(Action) Action
+
+// Decode rejects unknown struct fields, duplicate names and trailing values.
+func (in Input) Decode(dst any) error {
+	return jsonv2.Unmarshal(in.Body, dst, jsonv2.RejectUnknownMembers(true))
+}
+
+// JSON builds an owned response. Encoding failures never expose a partial body.
+func JSON(status int, value any) Reply {
+	body, err := jsonv2.Marshal(value)
+	if err != nil {
+		return Reply{Status: 500, Body: []byte(`{"error":"internal_error"}`)}
+	}
+	return Reply{Status: status, Body: body}
+}
+
+type idKey struct{}
+
+// Keep only immutable metadata on the request scope. The context may
+// outlive dispatch, so it must never point back at the connection buffer.
+type requestContext struct {
+	context.Context
+	id string
+}
+
+func (c *requestContext) Value(key any) any {
+	if _, ok := key.(idKey); ok {
+		return &c.id
+	}
+	return c.Context.Value(key)
+}
+
+// WithRequest derives a timed context. Always cancel it after dispatch.
+func WithRequest(parent context.Context, id string, timeout time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	return &requestContext{ctx, id}, cancel
+}
+
+// RequestID lets downstream calls correlate work without retaining Input.
+// A context outside this listener returns the empty string.
+func RequestID(ctx context.Context) string {
+	if id, ok := ctx.Value(idKey{}).(*string); ok {
+		return *id
+	}
+	return ""
+}
+
+// Endpoint registers a literal path or a single final named segment.
+type Endpoint struct {
+	Method, Path string
+	Handle       Action
+}
+
+var methods = [...]string{"GET", "POST", "PUT", "PATCH", "DELETE"}
+
+type requestFactory func(context.Context, string, time.Duration) (context.Context, context.CancelFunc)
+
+type api struct {
+	request requestFactory
+	host    string
+	timeout time.Duration
+	routers [len(methods)]*jethttp.Router[Action]
+}
+
+// NewAPI creates a separate experimental listener for local JSON APIs.
+// GET also serves HEAD. No credentials or public access control are supported.
+func NewAPI(host string, timeout time.Duration, endpoints []Endpoint, middleware ...Middleware) (*Server, error) {
+	return newAPI(WithRequest, host, timeout, endpoints, middleware)
+}
+
+// NewPollingAPI opts a listener into deferred timers for synchronous
+// actions checking Err. Prefer NewAPI when actions or middleware use
+// Done, derive child contexts or frequently look up arbitrary values.
+func NewPollingAPI(host string, timeout time.Duration, endpoints []Endpoint, middleware ...Middleware) (*Server, error) {
+	return newAPI(WithPollingRequest, host, timeout, endpoints, middleware)
+}
+
+func newAPI(request requestFactory, host string, timeout time.Duration, endpoints []Endpoint, middleware []Middleware) (*Server, error) {
+	if !jethttp.ValidHost(host) || timeout <= 0 || len(endpoints) == 0 {
+		return nil, errors.New("jethttp: invalid host, timeout or empty API")
+	}
+	a := &api{request: request, host: host, timeout: timeout}
+	var groups [len(methods)][]jethttp.Route[Action]
+	for _, ep := range endpoints {
+		i := methodIndex(ep.Method)
+		if i < 0 || ep.Method == "HEAD" || ep.Handle == nil {
+			return nil, errors.New("jethttp: invalid method or action")
+		}
+		for j := len(middleware) - 1; j >= 0; j-- {
+			if middleware[j] == nil {
+				return nil, errors.New("jethttp: nil middleware")
+			}
+			ep.Handle = middleware[j](ep.Handle)
+			if ep.Handle == nil {
+				return nil, errors.New("jethttp: middleware returned nil")
+			}
+		}
+		groups[i] = append(groups[i], jethttp.Route[Action]{Pattern: ep.Path, Handler: ep.Handle})
+	}
+	for i, g := range groups {
+		if len(g) == 0 {
+			continue
+		}
+		r, ok := jethttp.Compile(g)
+		if !ok {
+			return nil, errors.New("jethttp: invalid or duplicate route")
+		}
+		a.routers[i] = r
+	}
+	return &Server{api: a, Policy: "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"}, nil
+}
+
+func methodIndex(m string) int {
+	if m == "HEAD" {
+		return 0
+	}
+	for i, name := range methods {
+		if name == m {
+			return i
+		}
+	}
+	return -1
+}
+
+func (a *api) match(req jethttp.Request, method string) (Action, []byte, string) {
+	index := methodIndex(method)
+	if index >= 0 && a.routers[index] != nil {
+		if h, v, ok := a.routers[index].MatchBytes(req); ok {
+			return h, v, ""
+		}
+	}
+	allow := ""
+	for i, r := range a.routers {
+		if i == index || r == nil {
+			continue
+		}
+		if _, _, ok := r.MatchBytes(req); ok {
+			if allow != "" {
+				allow += ", "
+			}
+			allow += methods[i]
+			if i == 0 {
+				allow += ", HEAD"
+			}
+		}
+	}
+	return nil, nil, allow
+}
+
+// Read exactly the missing bytes. Any pipelined suffix remains in the
+// connection buffer. A failed read terminates the stream without dispatch.
+func readBody(src io.Reader, buffered []byte, size int, prior error) ([]byte, int, error) {
+	if size == 0 {
+		return nil, 0, nil
+	}
+	body := make([]byte, size)
+	n := copy(body, buffered)
+	if n < size {
+		if prior != nil {
+			return nil, 0, prior
+		}
+		if _, err := io.ReadFull(src, body[n:]); err != nil {
+			return nil, 0, err
+		}
+	}
+	return body, n, nil
+}
+
+func validJSON(body []byte) bool {
+	return len(body) <= jethttp.MaxBody && utf8.Valid(body) && json.Valid(body)
+}
+
+func (a *api) dispatch(parent context.Context, req jethttp.Request, method string, body []byte) (reply Reply, allow string) {
+	id := rand.Text()[:26]
+	fail := func(status int, msg string) Reply {
+		return Reply{Status: status, ID: id, Body: []byte(msg)}
+	}
+	if !req.Allows(a.host) {
+		return fail(421, `{"error":"invalid_host"}`), ""
+	}
+	if len(body) > 0 && !validJSON(body) {
+		return fail(400, `{"error":"invalid_json"}`), ""
+	}
+	h, param, allow := a.match(req, method)
+	if h == nil {
+		if allow != "" {
+			return fail(405, `{"error":"method_not_allowed"}`), allow
+		}
+		return fail(404, `{"error":"not_found"}`), ""
+	}
+	ctx, cancel := a.request(parent, id, a.timeout)
+	defer cancel()
+	defer func() {
+		if recover() != nil {
+			reply = fail(500, `{"error":"internal_error"}`)
+		}
+	}()
+	if ctx.Err() == nil {
+		reply = h(ctx, Input{Method: method, ID: id, Param: param, Body: body})
+	}
+	if ctx.Err() != nil {
+		return fail(503, `{"error":"unavailable"}`), ""
+	}
+	reply.ID = id
+	switch reply.Status {
+	case 204:
+		if len(reply.Body) == 0 {
+			return reply, ""
+		}
+	case 200, 201, 400, 404, 409, 422:
+		if validJSON(reply.Body) {
+			return reply, ""
+		}
+	}
+	return fail(500, `{"error":"internal_error"}`), ""
+}

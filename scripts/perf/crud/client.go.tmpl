@@ -1,0 +1,191 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"fmt"
+	"io"
+	"net"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type exchange struct {
+	wire, body []byte
+	status     int
+}
+type client struct {
+	net.Conn
+	br      *bufio.Reader
+	last    [26]byte
+	scratch [128]byte
+}
+
+func expected(method string, id int) exchange {
+	key := strconv.Itoa(id)
+	url := "/items/" + key
+	initial := `{"id":` + key + `,"name":"book","stock":5}`
+	replaced := `{"id":` + key + `,"name":"guide","stock":9}`
+	body, want, status := "", initial, 200
+	switch method {
+	case "POST":
+		url = collection
+		body = initial
+		status = 201
+	case "GET":
+	case "PUT":
+		body, want = replaced, replaced
+	case "PATCH":
+		body = `{"stock":2}`
+		want = `{"id":` + key + `,"name":"guide","stock":2}`
+	case "DELETE":
+		status, want = 204, ""
+	case "gone":
+		method, status, want = "GET", 404, `"missing or duplicate"`
+	default:
+		panic(method)
+	}
+	wire := method + " " + url + " HTTP/1.1\r\nHost: " + host + "\r\n"
+	if body != "" {
+		wire += "Content-Type: application/json\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n"
+	}
+	return exchange{[]byte(wire + "\r\n" + body), []byte(want), status}
+}
+func (c *client) request(x exchange) {
+	n, err := c.Write(x.wire)
+	must(err)
+	if n != len(x.wire) {
+		panic("short write")
+	}
+	status, err := c.br.ReadSlice('\n')
+	must(err)
+	if len(status) < 13 || string(status[:9]) != "HTTP/1.1 " || number(string(status[9:12])) != x.status {
+		panic(fmt.Sprintf("%s: want %d, got %s", x.wire, x.status, status))
+	}
+	seen := 0
+	for {
+		line, err := c.br.ReadSlice('\n')
+		must(err)
+		if string(line) == "\r\n" {
+			break
+		}
+		k, v, ok := bytes.Cut(line[:len(line)-2], []byte(": "))
+		if !ok {
+			panic(string(line))
+		}
+		var bit int
+		switch string(k) {
+		case "Content-Length":
+			if number(string(v)) != len(x.body) {
+				panic("length")
+			}
+			bit = 1
+		case "Content-Type":
+			if string(v) != "application/json" {
+				panic(string(line))
+			}
+			bit = 2
+		case "Cache-Control":
+			if string(v) != "no-store" {
+				panic("cache")
+			}
+			bit = 4
+		case "X-Content-Type-Options":
+			if string(v) != "nosniff" {
+				panic("policy")
+			}
+			bit = 8
+		case "X-Request-Id":
+			if len(v) != 26 || bytes.Equal(v, c.last[:]) || strings.Trim(string(v), "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+				panic("ID")
+			}
+			copy(c.last[:], v)
+			bit = 16
+		case "Date":
+			if len(v) != 29 {
+				panic("date")
+			}
+			bit = 32
+		default:
+			panic("unexpected header " + string(line))
+		}
+		if seen&bit != 0 {
+			panic("duplicate " + string(k))
+		}
+		seen |= bit
+	}
+	if x.status == 204 && seen != 60 || x.status != 204 && seen != 63 {
+		panic(fmt.Sprintf("header mask %d for %d", seen, x.status))
+	}
+	data := c.scratch[:len(x.body)]
+	_, err = io.ReadFull(c.br, data)
+	must(err)
+	if !bytes.Equal(data, x.body) {
+		panic(fmt.Sprintf("got %s want %s", data, x.body))
+	}
+}
+func phase(cs []*client, method string, count int, label string) {
+	xs := make([]exchange, count)
+	for i := range xs {
+		xs[i] = expected(method, i+1)
+	}
+	times := make([]int64, count)
+	start := make(chan struct{})
+	var ready, done sync.WaitGroup
+	ready.Add(len(cs))
+	done.Add(len(cs))
+	for i, c := range cs {
+		go func() {
+			defer done.Done()
+			ready.Done()
+			<-start
+			for j := i; j < count; j += len(cs) {
+				t := time.Now()
+				c.request(xs[j])
+				times[j] = time.Since(t).Nanoseconds()
+			}
+		}()
+	}
+	ready.Wait()
+	before := sample()
+	local := snapshot()
+	t := time.Now()
+	close(start)
+	done.Wait()
+	elapsed := time.Since(t)
+	after := sample()
+	localEnd := snapshot()
+	if label == "" {
+		return
+	}
+	slices.Sort(times)
+	p := func(perMille int) float64 { return float64(times[(count*perMille+999)/1000-1]) / 1e3 }
+	n := float64(count)
+	fmt.Printf("%s,%d,%s,%d,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.4f,%d,%.2f,%.2f\n", label, len(cs), method, count, n/elapsed.Seconds(), p(500), p(950), p(990), p(999), float64(after.CPU-before.CPU)/n/1e3, float64(after.Alloc-before.Alloc)/n, float64(after.Mallocs-before.Mallocs)/n, after.GC-before.GC, float64(after.RSS)/(1<<20), 100*float64(localEnd.CPU-local.CPU)/float64(elapsed))
+}
+func run(name string, round, n int) {
+	levels := []int{8, 128}
+	if round%2 == 1 {
+		slices.Reverse(levels)
+	}
+	for _, level := range levels {
+		cs := make([]*client, level)
+		for i := range cs {
+			c := connect("8080")
+			cs[i] = &client{Conn: c, br: bufio.NewReader(c)}
+		}
+		for _, method := range verbs {
+			phase(cs, method, min(n, 2048), "")
+		}
+		for _, method := range verbs {
+			phase(cs, method, n, fmt.Sprintf("%d,%s", round, name))
+		}
+		phase(cs, "gone", n, "")
+		for _, c := range cs {
+			c.Close()
+		}
+	}
+}

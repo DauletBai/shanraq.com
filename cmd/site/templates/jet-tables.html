@@ -1,0 +1,48 @@
+{{define "jet-tables"}}
+  <details open>
+    <summary>JetHTTP III vs IV · equal counts per method</summary>
+    <div class="network-table" tabindex="0" role="region" aria-label="JetHTTP III vs IV · equal counts per method">
+    <table class="docker-grid"><thead><tr><th scope="col">Load</th><th scope="col">IV</th><th scope="col">III req/s</th><th scope="col">Change</th><th scope="col">Pairs</th></tr></thead><tbody>
+      <tr><th scope="row">8 connections</th><td><strong>134,814 req/s</strong></td><td data-label="III req/s">134,001</td><td data-label="Change">+0.61%</td><td data-label="Pairs">8</td></tr>
+      <tr><th scope="row">128 connections</th><td><strong>302,002 req/s</strong></td><td data-label="III req/s">275,615</td><td data-label="Change">+9.57%</td><td data-label="Pairs">8</td></tr>
+    </tbody></table></div>
+  </details>
+  <details>
+    <summary>Memory and tail latency · 128 connections</summary>
+    <div class="network-table" tabindex="0" role="region" aria-label="Memory and tail latency · 128 connections">
+    <table class="docker-grid"><thead><tr><th scope="col">Method</th><th scope="col">IV</th><th scope="col">IV B/req</th><th scope="col">III p99.9 ms</th><th scope="col">IV p99.9 ms</th></tr></thead><tbody>
+      <tr><th scope="row">POST</th><td><strong>282,564 req/s</strong></td><td data-label="IV B/req">344</td><td data-label="III p99.9 ms">4.409</td><td data-label="IV p99.9 ms">4.663</td></tr>
+      <tr><th scope="row">GET</th><td><strong>316,313 req/s</strong></td><td data-label="IV B/req">296</td><td data-label="III p99.9 ms">4.607</td><td data-label="IV p99.9 ms">4.471</td></tr>
+      <tr><th scope="row">PUT</th><td><strong>287,422 req/s</strong></td><td data-label="IV B/req">344</td><td data-label="III p99.9 ms">4.625</td><td data-label="IV p99.9 ms">4.708</td></tr>
+      <tr><th scope="row">PATCH</th><td><strong>298,120 req/s</strong></td><td data-label="IV B/req">320</td><td data-label="III p99.9 ms">3.862</td><td data-label="IV p99.9 ms">4.066</td></tr>
+      <tr><th scope="row">DELETE</th><td><strong>353,581 req/s</strong></td><td data-label="IV B/req">184</td><td data-label="III p99.9 ms">5.132</td><td data-label="IV p99.9 ms">4.314</td></tr>
+    </tbody></table></div>
+  </details>
+  <details>
+    <summary>Memory and tail latency · 8 connections</summary>
+    <div class="network-table" tabindex="0" role="region" aria-label="Memory and tail latency · 8 connections">
+    <table class="docker-grid"><thead><tr><th scope="col">Method</th><th scope="col">IV</th><th scope="col">IV B/req</th><th scope="col">III p99.9 ms</th><th scope="col">IV p99.9 ms</th></tr></thead><tbody>
+      <tr><th scope="row">POST</th><td><strong>137,847 req/s</strong></td><td data-label="IV B/req">344</td><td data-label="III p99.9 ms">0.318</td><td data-label="IV p99.9 ms">0.214</td></tr>
+      <tr><th scope="row">GET</th><td><strong>141,007 req/s</strong></td><td data-label="IV B/req">296</td><td data-label="III p99.9 ms">0.252</td><td data-label="IV p99.9 ms">0.210</td></tr>
+      <tr><th scope="row">PUT</th><td><strong>137,830 req/s</strong></td><td data-label="IV B/req">344</td><td data-label="III p99.9 ms">0.263</td><td data-label="IV p99.9 ms">0.213</td></tr>
+      <tr><th scope="row">PATCH</th><td><strong>136,218 req/s</strong></td><td data-label="IV B/req">320</td><td data-label="III p99.9 ms">0.298</td><td data-label="IV p99.9 ms">0.247</td></tr>
+      <tr><th scope="row">DELETE</th><td><strong>140,660 req/s</strong></td><td data-label="IV B/req">184</td><td data-label="III p99.9 ms">0.180</td><td data-label="IV p99.9 ms">0.148</td></tr>
+    </tbody></table></div>
+  </details>
+  <details>
+    <summary>Ten servers · separate four-round comparison</summary>
+    <div class="network-table" tabindex="0" role="region" aria-label="Ten servers · separate four-round comparison">
+    <table class="docker-grid"><thead><tr><th scope="col">Server</th><th scope="col">128 connections</th><th scope="col">8 conn. req/s</th><th scope="col">128 min</th><th scope="col">128 max</th></tr></thead><tbody>
+      <tr><th scope="row">Shanraq JetHTTP</th><td><strong>306,096 req/s</strong></td><td data-label="8 conn. req/s">138,921</td><td data-label="128 min">288,101</td><td data-label="128 max">315,083</td></tr>
+      <tr><th scope="row">fasthttp</th><td><strong>277,913 req/s</strong></td><td data-label="8 conn. req/s">135,004</td><td data-label="128 min">274,645</td><td data-label="128 max">283,999</td></tr>
+      <tr><th scope="row">Fiber</th><td><strong>275,265 req/s</strong></td><td data-label="8 conn. req/s">133,711</td><td data-label="128 min">270,713</td><td data-label="128 max">284,169</td></tr>
+      <tr><th scope="row">Echo</th><td><strong>157,753 req/s</strong></td><td data-label="8 conn. req/s">81,148</td><td data-label="128 min">151,763</td><td data-label="128 max">160,374</td></tr>
+      <tr><th scope="row">net/http</th><td><strong>157,079 req/s</strong></td><td data-label="8 conn. req/s">81,667</td><td data-label="128 min">153,917</td><td data-label="128 max">158,308</td></tr>
+      <tr><th scope="row">Gin</th><td><strong>154,638 req/s</strong></td><td data-label="8 conn. req/s">81,057</td><td data-label="128 min">151,042</td><td data-label="128 max">158,506</td></tr>
+      <tr><th scope="row">Chi</th><td><strong>150,770 req/s</strong></td><td data-label="8 conn. req/s">79,898</td><td data-label="128 min">150,514</td><td data-label="128 max">151,401</td></tr>
+      <tr><th scope="row">Gorilla Mux</th><td><strong>140,561 req/s</strong></td><td data-label="8 conn. req/s">75,651</td><td data-label="128 min">138,462</td><td data-label="128 max">143,770</td></tr>
+      <tr><th scope="row">Goravel (Gin)</th><td><strong>109,312 req/s</strong></td><td data-label="8 conn. req/s">62,473</td><td data-label="128 min">108,466</td><td data-label="128 max">110,172</td></tr>
+      <tr><th scope="row">Laravel Go</th><td><strong>86,345 req/s</strong></td><td data-label="8 conn. req/s">74,947</td><td data-label="128 min">83,103</td><td data-label="128 max">87,619</td></tr>
+    </tbody></table></div>
+  </details>
+{{end}}

@@ -1,0 +1,14 @@
+{{define "jet-results"}}
+<section id="jethttp" class="bench-panel network-results docker-results" aria-labelledby="jet-title">
+  <div class="bench-intro">
+    <h2 id="jet-title">JetHTTP IV · JSON CRUD</h2>
+    <a class="more" href="https://github.com/DauletBai/shanraq.com/tree/main/docs/benchmarks/jethttp-iv">Data and method ↗</a>
+  </div>
+  <p>22 December 2026 · Apple M2 · Linux arm64 · Go 1.27.5 · Battery power</p>
+  <p><strong>Internal experiment.</strong> Starting a timer only when needed saved about 192 bytes and three allocations per synchronous request. Handlers waiting on <code>ctx.Done()</code> cost 80 extra bytes in a separate microbenchmark. The default keeps the eager timer.</p>
+  <p>At 128 connections, throughput rose in seven of eight pairs. Median p99.9 improved for GET and DELETE and rose for POST, PUT and PATCH. Both versions had individual p99.9 readings above 25 ms.</p>
+  {{template "jet-tables"}}
+  <p>Each run measured 65,536 requests per method over warm HTTP/1.1 connections. Rates use the median of per-round harmonic means across five sequential phases. Changes compare the two medians. The ten-server comparison uses the same deferred context policy for all participants in a separate run.</p>
+  <p>One Docker host, separate CPU sets, in-memory storage, no TLS or database. <a class="docker-method" href="https://github.com/DauletBai/shanraq.com/blob/main/docs/jethttp.md">Explore the listener and its limits ↗</a></p>
+</section>
+{{end}}

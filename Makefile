@@ -28,6 +28,27 @@ test:
 audit: check
 	bash scripts/audit.sh
 
+.PHONY: check-jethttp check-jethttp-crud perf-jethttp-crud perf-jethttp-context
+.PHONY: perf-jethttp-pair
+check-jethttp-crud:
+	python3 -B scripts/perf/crud/report_test.py
+	bash scripts/perf/crud/run.sh --check
+
+perf-jethttp-crud:
+	bash scripts/perf/crud/run.sh
+
+perf-jethttp-pair:
+	bash scripts/perf/crud/run.sh --pair
+
+perf-jethttp-context:
+	GOMAXPROCS=2 go test -run '^$$' -bench '^Benchmark(APIDispatch|RequestScope)$$' -count=6 -benchtime=200ms -benchmem ./internal/jethttp/tcp
+
+check-jethttp:
+	@test "$$(go list -f '{{len .Imports}}' ./internal/jethttp)" = 0
+	@deps=$$(go list -deps ./internal/jethttp/tcp) || exit 1; \
+		if printf '%s\n' "$$deps" | grep -qx 'net/http'; then echo "JetHTTP cannot depend on net/http"; exit 1; fi
+	go test -race -count=1 -tags=shanraq_perf,shanraq_jethttp ./internal/jethttp/...
+
 check:
 	@files=$$("$(shell go env GOROOT)/bin/gofmt" -l .) && test -z "$$files" || { echo "$$files"; exit 1; }
 	@test "$$(go list -m all)" = "shanraq.com"

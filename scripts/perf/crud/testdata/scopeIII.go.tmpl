@@ -1,0 +1,11 @@
+package tcp
+
+import (
+	"context"
+	"time"
+)
+
+// For the paired control, use the original eager context for every action.
+func WithPollingRequest(parent context.Context, id string, timeout time.Duration) (context.Context, context.CancelFunc) {
+	return WithRequest(parent, id, timeout)
+}

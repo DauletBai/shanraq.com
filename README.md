@@ -372,6 +372,12 @@ middleware. All configurations belong to the same Go module.
 
 ## Test performance
 
+[JetHTTP IV](docs/jethttp.md) is a separate internal HTTP/1.1 experiment.
+It runs JSON CRUD actions with request IDs, cancellation and optional deferred
+timers. See the [paired experiment and ten-server comparison](https://shanraq.com/benchmarks#jethttp)
+for allocation savings, latency outliers and reproducible commands. Existing
+applications keep the same readhttp and net/http transports.
+
 [Compare ten HTTP configurations in Docker](https://shanraq.com/benchmarks#docker),
 including both Shanraq transports, Fiber and standalone fasthttp. These
 single-machine tests use separate client and server containers. See the

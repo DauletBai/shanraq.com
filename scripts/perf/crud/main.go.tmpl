@@ -1,0 +1,86 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func number(s string) int { n, err := strconv.Atoi(s); must(err); return n }
+func read(name string) string {
+	data, err := os.ReadFile(name)
+	must(err)
+	return strings.TrimSpace(string(data))
+}
+
+type stats struct {
+	Alloc, Mallocs, GC uint64
+	CPU                int64
+	RSS                int
+	Set                string
+}
+
+func snapshot() stats {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	var u syscall.Rusage
+	must(syscall.Getrusage(syscall.RUSAGE_SELF, &u))
+	return stats{m.TotalAlloc, m.Mallocs, uint64(m.NumGC), u.Utime.Nano() + u.Stime.Nano(),
+		number(strings.Fields(read("/proc/self/statm"))[1]) * os.Getpagesize(),
+		read("/sys/fs/cgroup/cpuset.cpus.effective")}
+}
+func statsServer() {
+	l, err := net.Listen("tcp4", ":9090")
+	must(err)
+	for {
+		c, err := l.Accept()
+		must(err)
+		must(json.NewEncoder(c).Encode(snapshot()))
+		c.Close()
+	}
+}
+func sample() stats {
+	c := connect("9090")
+	defer c.Close()
+	var s stats
+	must(json.NewDecoder(c).Decode(&s))
+	if s.Set != os.Getenv("SERVER_CPUS") {
+		panic("server placement")
+	}
+	return s
+}
+func connect(port string) net.Conn {
+	for range 100 {
+		c, err := net.DialTimeout("tcp4", "server:"+port, time.Second)
+		if err == nil {
+			must(c.SetDeadline(time.Now().Add(60 * time.Second)))
+			return c
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	panic("server unavailable")
+}
+func main() {
+	switch os.Args[1] {
+	case "server":
+		serve(os.Args[2])
+	case "client":
+		if snapshot().Set != os.Getenv("CLIENT_CPUS") {
+			panic("client placement")
+		}
+		run(os.Args[2], number(os.Args[3]), number(os.Args[4]))
+	default:
+		panic(fmt.Sprint("unknown mode ", os.Args[1]))
+	}
+}

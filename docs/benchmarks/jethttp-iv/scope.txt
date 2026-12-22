@@ -1,0 +1,22 @@
+goos: darwin
+goarch: arm64
+pkg: shanraq.com/internal/jethttp/tcp
+cpu: Apple M2
+BenchmarkRequestScope/Eager/Poll-2         	  428550	       358.4 ns/op	     304 B/op	       5 allocs/op
+BenchmarkRequestScope/Eager/Poll-2         	  620457	       301.2 ns/op	     304 B/op	       5 allocs/op
+BenchmarkRequestScope/Eager/Poll-2         	  619496	       304.5 ns/op	     304 B/op	       5 allocs/op
+BenchmarkRequestScope/Eager/Poll-2         	  586112	       302.8 ns/op	     304 B/op	       5 allocs/op
+BenchmarkRequestScope/Eager/Done-2         	  519468	       343.9 ns/op	     416 B/op	       6 allocs/op
+BenchmarkRequestScope/Eager/Done-2         	  527022	       343.4 ns/op	     416 B/op	       6 allocs/op
+BenchmarkRequestScope/Eager/Done-2         	  531378	       344.2 ns/op	     416 B/op	       6 allocs/op
+BenchmarkRequestScope/Eager/Done-2         	  531829	       352.5 ns/op	     416 B/op	       6 allocs/op
+BenchmarkRequestScope/Deferred/Poll-2      	 1480770	       121.4 ns/op	     112 B/op	       2 allocs/op
+BenchmarkRequestScope/Deferred/Poll-2      	 1484204	       120.8 ns/op	     112 B/op	       2 allocs/op
+BenchmarkRequestScope/Deferred/Poll-2      	 1481698	       120.8 ns/op	     112 B/op	       2 allocs/op
+BenchmarkRequestScope/Deferred/Poll-2      	 1500742	       119.9 ns/op	     112 B/op	       2 allocs/op
+BenchmarkRequestScope/Deferred/Done-2      	  453585	       428.4 ns/op	     496 B/op	       7 allocs/op
+BenchmarkRequestScope/Deferred/Done-2      	  480367	       379.2 ns/op	     496 B/op	       7 allocs/op
+BenchmarkRequestScope/Deferred/Done-2      	  469345	       378.6 ns/op	     496 B/op	       7 allocs/op
+BenchmarkRequestScope/Deferred/Done-2      	  476967	       381.8 ns/op	     496 B/op	       7 allocs/op
+PASS
+ok  	shanraq.com/internal/jethttp/tcp	3.278s
