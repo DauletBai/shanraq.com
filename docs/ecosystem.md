@@ -1,5 +1,9 @@
 # Shanraq ecosystem
 
+[Shanraq Go](../README.md) includes the [JetHTTP preview](jethttp.md) for
+native HTTP/1.1 JSON services. [Run the book API](../README.md#start-with-jethttp)
+separately from the website and Rust settlement walkthrough.
+
 Start the local site from the Go repository.
 
 ```sh

@@ -3,7 +3,8 @@
 <div class="guide wrap">
 <aside aria-label="Documentation topics">
   <b>On this page</b>
-  <a href="#start">Getting started</a>
+  <a href="#jethttp">JetHTTP preview</a>
+  <a href="#start">RC4 quick start</a>
   <a href="#http">HTTP handlers</a>
   <a href="#api">Versioned APIs</a>
   <a href="#realtime">Real-time channels</a>
@@ -21,16 +22,32 @@
   <a href="#observe">Observability</a>
   <a href="#cluster">Cluster monitoring</a>
   <a href="#production">Production readiness</a>
-  <a href="#http-engine">HTTP engine</a>
-  <a href="#jethttp">JetHTTP preview</a>
+  <a href="#http-engine">ReadHTTP in RC4</a>
   <a href="#performance">Performance</a>
 </aside>
 <article>
   <h1>Documentation</h1>
-  <p>Shanraq is a Go module for web applications. It works with standard HTTP handlers and ships with a command-line tool called <code>shnrq</code>. Read the {{template "go-readme"}} for a quick start.</p>
+  <p>Start with <a href="#jethttp">JetHTTP</a> for a native JSON API or <a href="#start">generate a web app with shnrq</a> for standard Go handlers. See the {{template "go-readme"}} for the tagged release.</p>
   <p>For the commercial package, see the <a href="/studio/desktop">Studio Desktop guide</a> and the <a href="/studio/admin">Shanraq Admin guide</a>.</p>
+  <section id="jethttp">
+    <h2>JetHTTP preview</h2>
+    <p>Use <code>shanraq.com/jethttp</code> for bounded JSON APIs behind a trusted proxy. Its HTTP/1.1 parser, router and TCP server handle CRUD requests without switching to <code>net/http</code>. Existing applications keep their current transport.</p>
+    <p>Try the main branch in a separate test module with <code>go get shanraq.com/jethttp@main</code>. RC4 predates this package. To run the <a href="https://github.com/DauletBai/shanraq.com/blob/main/examples/jethttp/main.go">book API</a> with Go 1.27.5, use a source checkout.</p>
+    <pre><code>git clone https://github.com/DauletBai/shanraq.com.git
+cd shanraq.com
+go run ./examples/jethttp</code></pre>
+    <p>In a second terminal, request the book using the configured host.</p>
+    <pre><code>curl -i -H 'Host: example.test' http://127.0.0.1:18082/books/42</code></pre>
+    <p>Expect HTTP 200 and <code>{"title":"A short history of Go"}</code>. Try <code>/books/43</code> for a 404. Press Ctrl+C to drain the server.</p>
+    <h3>From a lookup to a resource</h3>
+    <p>Define actions on <code>jethttp.Resource</code> and pass <code>books.Routes("/books")</code> to <code>jethttp.New</code>. Set <code>Host</code> and choose <code>Authenticate</code> or explicit <code>AllowAnonymous</code>. Bind to loopback and terminate TLS at the proxy.</p>
+    <p>Map GET, POST, PUT, PATCH and DELETE to resource actions. Each receives a context and <code>jethttp.Input</code>. Pass the context to database calls, copy any path bytes you keep and return <code>jethttp.JSON</code>. Check each caller’s permission for the requested resource.</p>
+    <p><code>MaxConnections</code> caps sockets. <code>MaxInFlight</code> limits concurrent actions and authentication. A full in-flight limit returns 503. Keep timers enabled for database calls. Enable <code>BatchReads</code> only for independent, fast reads because one slow handler can delay the group.</p>
+    <p>Moving an existing route? Use a separate private listener and <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/jethttp.md#move-an-existing-route">route that path through the proxy</a>. Keep HTML, sessions and streams on the <a href="#http-engine">standard handler path</a>.</p>
+    <p><a href="/benchmarks#jethttp">Compare CRUD with and without PostgreSQL</a> or review the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/jethttp.md">API limits and proxy requirements</a>.</p>
+  </section>
   <section id="start">
-    <h2>Getting started</h2>
+    <h2>Getting started with RC4</h2>
     <p>Run <code>go version</code> in an empty directory. A checkout can select a different Go version. Use Go 1.27.5 or later and add the directory printed by <code>go env GOBIN</code> to PATH. If it is empty, use the <code>bin</code> directory under <code>go env GOPATH</code>.</p>
     <pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.4
 shnrq new shop example.com/shop
@@ -296,18 +313,10 @@ bin/server</code></pre>
     <p>Check a running build with <a href="/cli#ready">shnrq ready</a>. With two labeled builds and a routing adapter, <a href="/cli#rollout">shnrq rollout</a> can switch traffic and restore the previous route if a check fails. Use a <a href="/cli#canary">canary rollout</a> to start at 5% and check errors and latency before increasing traffic.</p>
     <p>On SIGTERM, readiness changes to 503. Set <code>HTTP_DRAIN_DELAY</code> for the load balancer to react. Active requests then have <code>HTTP_SHUTDOWN_TIMEOUT</code> to finish. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md">deployment guide</a> for Linux service settings and rollback.</p>
   </section>
-  <section id="jethttp">
-    <h2>JetHTTP preview</h2>
-    <p>Use <code>shanraq.com/jethttp</code> for bounded JSON APIs behind a trusted proxy. Its HTTP/1.1 parser, router and TCP server handle CRUD requests without switching to <code>net/http</code>. Existing applications keep their current transport.</p>
-    <p>Try the main branch in a separate test module with <code>go get shanraq.com/jethttp@main</code>. RC4 predates this package. Start with the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/jethttp.md#try-the-preview">runnable book API</a>.</p>
-    <p>Define actions on <code>jethttp.Resource</code> and pass <code>books.Routes("/books")</code> to <code>jethttp.New</code>. Set <code>Host</code> and choose <code>Authenticate</code> or explicit <code>AllowAnonymous</code>. Bind to loopback and terminate TLS at the proxy.</p>
-    <p><code>MaxConnections</code> caps sockets. <code>MaxInFlight</code> limits concurrent actions and authentication. Excess requests receive 503. Keep timers enabled for database calls. Enable <code>BatchReads</code> only for independent, fast reads because one slow handler can delay the group.</p>
-    <p><a href="/benchmarks#jethttp">Compare CRUD with and without PostgreSQL</a> or review the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/jethttp.md">API limits and proxy requirements</a>.</p>
-  </section>
   <section id="http-engine">
-    <h2>How the HTTP engine works</h2>
+    <h2>How ReadHTTP and net/http share a port</h2>
 
-    <p>Shanraq builds its own HTTP/1.1 engine, <a href="https://pkg.go.dev/shanraq.com/readhttp#Server"><code>readhttp.Server</code></a>. One <code>shanraq.Run</code> or <code>shanraq.RunWithMonitor</code> call serves bounded reads and ordinary Go handlers on the same port.</p>
+    <p>The mixed server uses <a href="https://pkg.go.dev/shanraq.com/readhttp#Server"><code>readhttp.Server</code></a>. One <code>shanraq.Run</code> or <code>shanraq.RunWithMonitor</code> call serves bounded reads and ordinary Go handlers on the same port.</p>
     <p><strong>At startup.</strong> Behind a trusted local proxy, mount a <code>*shanraq.Mux</code> directly, bind to a numeric loopback address and set an explicit host allowlist. Mark short, side-effect-free reads with <code>GetBoundedJSON</code>. With these settings, Shanraq calls <code>readhttp.NewMixed</code>. Other listeners use Go’s standard server by default. Direct TLS always uses it.</p>
     <p><strong>New in RC4.</strong> To test a separate backend behind a trusted proxy, use <a href="https://pkg.go.dev/shanraq.com/readhttp#NewPublic"><code>readhttp.NewPublic</code></a> through <code>shanraq.Run</code>. Set <code>HTTP_PUBLIC_NATIVE=1</code>, a numeric <code>HTTP_ADDR</code> and explicit <code>HTTP_ALLOWED_HOSTS</code>. Leave <code>HTTP_NATIVE</code> unset. Restrict network access to the proxy and terminate TLS there. This mode is experimental.</p>
     <p><strong>On a new connection.</strong> A complete, eligible <code>GET /catalog/42</code> or <code>HEAD</code> can take the fast path immediately. Traffic volume plays no role. The engine parses the first header with <code>http.ReadRequest</code>, reuses the layout of identical headers and checks Go’s router on every lookup.</p>
@@ -316,6 +325,7 @@ bin/server</code></pre>
   </section>
   <section id="performance">
     <h2>Performance</h2>
+    <p><a href="/benchmarks#jethttp">Compare twelve configurations including JetHTTP and ReadHTTP</a> at 8 and 128 connections. Run <code>make perf-jethttp-inmemory</code> for JSON CRUD in memory and <code>make perf-jethttp-crud64</code> for PostgreSQL. Compare like workloads within each table. The older GET studies below measure a different workload.</p>
     <p><a href="/benchmarks#docker">Compare ten HTTP configurations in Docker</a> at 8 and 128 connections, including standalone fasthttp. Run <code>make perf-docker</code> from the repository root. Use <code>make perf-docker-profile</code> separately to inspect server CPU costs without mixing profiled runs into the ranking.</p>
     <p><a href="/benchmarks">Compare cold and warm HTTP benchmarks</a> for eight servers and a separate transport check. Choose one or 20 items, then 1, 8, 32 or 128 workers. Inspect the median and range across 36 rounds, or select Peaks and expand a row to find its fastest round. The <a href="/benchmarks?sample=ci">Linux CI report</a> is a separate comparison.</p>
     <p>Run <code>make perf-native</code> in a clean checkout. Every server sends fresh request IDs with identical JSON. The monitored profile adds host checks, security headers and metrics. The <a href="/benchmarks?sample=basic">basic profile</a> measures the lighter workload. The ranking shows Shanraq’s readhttp result whenever both engines were measured. Expand the transport check to compare the same routes served entirely by Go’s <code>net/http</code>.</p>
@@ -378,6 +388,7 @@ bin/server</code></pre>
 </aside>
 <article>
 <h1>CLI reference</h1>
+<p>For the <a href="/docs#jethttp">JetHTTP preview</a>, run <code>go run ./examples/jethttp</code> from the main branch. The RC4 generator below uses standard Go handlers.</p>
 <p>Install <code>shnrq</code> using the <a href="/docs#start">installation guide</a> or the {{template "go-readme"}}. Run project commands from the application root. Deployment commands require RC2 or newer. Run <code>version</code>, <code>ready</code>, <code>rollout</code>, <code>supervise</code> and <code>failover</code> from any directory. Use absolute paths for binaries and reports.</p>
 <section id="version"><h2>version</h2>
 <p>Check the version, source revision, Go toolchain and target platform from any directory. Use JSON in build scripts. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/releases.md">release guide</a> for offline kits and checksum verification.</p>
@@ -498,6 +509,10 @@ go test ./...</code></pre>
 <div class="examples">
   <h1>Live examples</h1>
   <p class="lede">Explore the <a href="#rust-examples">Rust walkthrough</a> or choose a Go snippet and open its HTTP response. For a local failover exercise, run <a href="/cli#rollout">the blue-green example</a> from a source checkout.</p>
+  <section id="book-api">
+    <h2>Book API · JetHTTP</h2>
+    <p>Run <code>go run ./examples/jethttp</code> locally from the Go repository on main. Look up book 42 and try a missing ID. Follow the <a href="/docs#jethttp">JetHTTP quick start</a> or <a href="https://github.com/DauletBai/shanraq.com/blob/main/examples/jethttp/main.go">read the Go source</a> for the host check, request limits and graceful shutdown.</p>
+  </section>
   <section id="tea-house">
     <h2>Tea House · Go</h2>
     <p>Choose a tin size, switch currencies and try checkout. Open Orders to review the receipt, cancel a demo order or add its items to your cart again. Try <code>TEA10</code> at checkout. Open Demo manager below the cart to adjust stock, manage promotions or complete an order under Sales. Check Orders for points to spend on your next purchase. Changes stay in this tab. See the {{template "go-readme"}} for installation and the <a href="/cli#ecommerce">CLI guide</a> for the latest manager tools.</p>

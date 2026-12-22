@@ -1,5 +1,9 @@
 # HTTP security
 
+For JetHTTP, configure [authentication and per-action permissions](jethttp.md#access-control-and-request-data)
+and enforce the [proxy contract](jethttp.md#proxy-contract). The browser and
+`net/http` middleware below does not wrap a JetHTTP action automatically.
+
 New applications use [shanraq.Run](production.md) to wrap the mux with
 `security.Policy` inside the HTTP monitor. The policy targets a same-origin browser application with local
 assets. The monitor assigns a request ID to rejected requests and records

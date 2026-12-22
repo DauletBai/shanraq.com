@@ -1,5 +1,9 @@
 # Versioned resource APIs
 
+For native HTTP/1.1 JSON endpoints, [JetHTTP resources](jethttp.md#routes-input-and-replies)
+map collection and item methods to actions. The versioned HTTP handlers
+and OpenAPI generator below use the standard Go handler interface.
+
 Start with a [new application](../README.md#create-an-application). From its
 root, generate a resource, export the contract and start the server.
 

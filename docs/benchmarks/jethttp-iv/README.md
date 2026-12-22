@@ -1,5 +1,8 @@
 # JetHTTP IV · request timers and CRUD
 
+Historical prototype. For the current public preview see the
+[separate in-memory and PostgreSQL results](../jethttp-20261222/README.md).
+
 22 December 2026 · Apple M2 · macOS on battery with Low Power Mode off at
 preflight · Docker Linux arm64 · Go 1.27.5 · CGO disabled.
 

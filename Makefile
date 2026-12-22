@@ -22,7 +22,7 @@ fmt:
 lint:
 	go vet ./...
 
-test:
+test: check-jethttp-allocations
 	go test -race ./...
 
 audit: check
@@ -123,13 +123,17 @@ perf-jethttp-context:
 		GOMAXPROCS=2 go test -run '^$$' -bench '^Benchmark(APIDispatch|RequestScope)$$' -count=6 -benchtime=200ms -benchmem ./internal/jethttp/tcp > "$$out/0.bench" 2>&1 || { cat "$$out/0.bench" >&2; exit 1; }; \
 		cat "$$out/0.bench";
 
-check-jethttp:
+.PHONY: check-jethttp-allocations
+check-jethttp-allocations:
+	go test -v -count=3 -run '^Test(Grouped)?PollingAllocationBudget$$' ./internal/jethttp/tcp
+
+check-jethttp: check-jethttp-allocations
 	@test "$$(go list -f '{{len .Imports}}' ./internal/jethttp)" = 0
 	@deps=$$(go list -deps ./jethttp) || exit 1; \
 		if printf '%s\n' "$$deps" | grep -qx 'net/http'; then echo "JetHTTP cannot depend on net/http"; exit 1; fi
 	go test -race -count=1 -tags=shanraq_perf,shanraq_jethttp ./jethttp ./internal/jethttp/... ./internal/jetbench ./readhttp . ./scripts/perf/dockerreport
 
-check:
+check: check-jethttp-allocations
 	@set -- *.go; for dir in */; do [ "$$dir" = bin/ ] || set -- "$$@" "$$dir"; done; \
 	files=$$("$(shell go env GOROOT)/bin/gofmt" -l "$$@") && test -z "$$files" || { echo "$$files"; exit 1; }
 	@test "$$(go list -m all)" = "shanraq.com"

@@ -1,5 +1,8 @@
 # Shanraq release kits
 
+JetHTTP is available on `main`. The v0.1.0-rc.4 kits predate the package.
+Use the [source example](jethttp.md#try-the-preview) to evaluate it.
+
 A kit contains the framework source, [MIT license](../LICENSE) and a
 prebuilt `bin/shnrq` from the same commit. Each ZIP extracts under
 `shanraq/`. Choose `darwin` for macOS,

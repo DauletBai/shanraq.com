@@ -15,6 +15,7 @@ against a reference revision using the same harness.
 
 | Task | Entry point |
 | --- | --- |
+| Build a native JSON API | [JetHTTP](jethttp.md), [book API](../examples/jethttp/main.go) and [server](../jethttp/jethttp.go) |
 | Follow a request from the router to a response | [HTTP adapters](../http.go) and [server lifecycle](../server.go) |
 | Trace native HTTP/1.1 reads and standard server handoff | [How readhttp.Server works](#how-readhttpserver-works) |
 | Configure a release and shutdown | [Production guide](production.md), [configuration](../config/) and [Run](../run.go) |
@@ -30,7 +31,27 @@ against a reference revision using the same harness.
 | Connect permissions, scheduled work and a worker | [Reports example](../examples/reports/reports.go) |
 | Run the documentation website | [Site routes](../cmd/site/main.go) and [shared assets](../assets/) |
 
+## Native JSON request flow
+
+[JetHTTP](jethttp.md) owns a dedicated HTTP/1.1 listener. Its path is the
+same for the first request and subsequent requests on a connection.
+
+1. `jethttp.New` checks the host, authentication policy, limits and routes.
+2. `Serve` admits sockets up to `MaxConnections`. The parser reads a bounded
+   header and any JSON body. Unsupported framing closes the connection.
+3. The in-flight limit covers authentication and action execution. Each
+   action receives a request context and input. Copy borrowed path bytes
+   before retaining them. Pass the context to the database.
+4. The server frames the reply. Optional `BatchReads` groups eligible
+   pipelined reads. Writes stay on JetHTTP as well.
+5. `Shutdown` stops admission and drains replies up to the caller's deadline.
+
+The server has no `net/http` handoff. See [migration](jethttp.md#move-an-existing-route)
+for routing a subset of an existing application to a dedicated listener.
+
 ## Request flow
+
+The following path applies to standard handlers and the ReadHTTP integration.
 
 1. The application builds a standard HTTP mux and chooses the middleware order.
 2. A generated registration function supplies a typed store and validator to
@@ -104,7 +125,7 @@ Ordinary handlers, intervening middleware and paths with an explicit
 
 ### How readhttp.Server works
 
-Shanraq's built-in HTTP/1.1 engine is [`readhttp.Server`](../readhttp/server.go)
+The HTTP/1.1 engine for marked reads is [`readhttp.Server`](../readhttp/server.go)
 in the `shanraq.com/readhttp` package. [`Run` and `RunWithMonitor`](../run.go)
 choose the transport at startup. Applications can keep their existing
 entry point, handlers and host policy. RC3 introduced the mixed path.

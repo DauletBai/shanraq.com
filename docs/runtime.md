@@ -1,5 +1,8 @@
 # Application guide
 
+For a standalone JSON service see the [JetHTTP book API](jethttp.md#try-the-preview).
+This guide covers the generated application and its standard HTTP handlers.
+
 Start with the [sample application](../README.md#create-an-application).
 Run [CLI commands](cli.md) from the generated module root. The HTML examples
 work with the in-memory store. The database, token and worker examples

@@ -1,5 +1,10 @@
 # Performance engineering
 
+For JetHTTP use the [current CRUD baseline](benchmarks/jethttp-20261222/README.md)
+and [reproduction instructions](jethttp.md#verify-locally). Compare the
+in-memory and PostgreSQL tables separately. The ten-adapter test below
+measures two GET routes and remains a separate ReadHTTP reference.
+
 Measure the smallest realistic operation before changing a hot path. Check
 correctness, time and allocations together. Inspect distributions across
 multiple runs before attributing changes to a specific optimization.

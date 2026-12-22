@@ -5,9 +5,9 @@
       <div class="version"><i></i> v0.1.0-rc.4 <span></span> Go 1.27.5</div>
       {{template "brand-pulse"}}
       <h1>A web framework<br>built in <em>pure Go.</em></h1>
-      <p>Build APIs and websites with Go’s standard library.<br class="wide"> Shanraq’s readhttp engine and net/http serve one app.</p>
+      <p>Build JSON APIs with the JetHTTP preview on main.<br class="wide"> Use standard Go handlers for websites and streams.</p>
       <div class="actions">
-        <a class="btn primary" href="/docs#start">Get started {{template "arrow"}}</a>
+        <a class="btn primary" href="/docs#jethttp">Try JetHTTP {{template "arrow"}}</a>
         <a class="btn" href="/examples">{{template "icon-examples"}}View examples</a>
       </div>
     </div>
@@ -28,10 +28,10 @@
     <a class="more" href="/docs">All documentation {{template "arrow"}}</a>
   </div>
   <div class="capabilities">
-    <a href="/docs#http">
+    <a href="/docs#jethttp">
       {{template "icon-http"}}
-      <h3>Routing &amp; handlers</h3>
-      <p>Register routes on the standard Go mux. Return typed JSON or render HTML from a handler.</p>
+      <h3>JetHTTP routing</h3>
+      <p>Group JSON actions by resource. Set access checks, request deadlines and concurrency limits.</p>
     </a>
     <a href="/docs#api">
       {{template "icon-api"}}
@@ -116,9 +116,9 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
   <div>
     <h2 id="operations">Run in production<em>.</em></h2>
     <p>With <a href="/docs#start">RC4</a>, test a release on a small share of traffic, roll it back if checks fail and replace unhealthy replicas. <a href="/docs#cluster">Cluster reports</a> show which nodes can serve requests and which PostgreSQL pool accepts writes.</p>
-    <p><a href="/docs#http-engine">Shanraq’s HTTP/1.1 engine</a> serves bounded reads through <code>readhttp.Server</code>. Other requests use Go’s <code>net/http</code>. RC4 adds an experimental option for backends on a separate network interface.</p>
-    <p><a href="/benchmarks#docker">Compare ten Docker configurations</a> on the same two JSON routes, including both Shanraq transports, Fiber and standalone fasthttp.</p>
-    <p>{{template "current-ranges"}} <a href="/benchmarks">Compare eight HTTP servers</a>.</p>
+    <p><a href="/docs#http-engine">ReadHTTP in RC4</a> serves bounded reads through <code>readhttp.Server</code>. Other requests use <a href="/docs#http">Go’s standard HTTP handlers</a>. RC4 adds an experimental option for backends on a separate network interface.</p>
+    <p><a href="/benchmarks#docker">Explore the earlier Docker comparison</a> on the same two JSON routes, including ReadHTTP and net/http, Fiber and standalone fasthttp.</p>
+    <p><strong>Earlier GET study.</strong> {{template "current-ranges"}} <a href="/benchmarks">Compare eight HTTP servers</a>.</p>
     <p>See <a href="/benchmarks#production-transport">memory per request with monitoring enabled</a> and how large transfers affect small responses on shared HTTP/2 connections. <a href="/benchmarks#linux-http2">Explore the Linux results</a>.</p>
     <a class="more" href="/docs#production">Deployment guide {{template "arrow"}}</a>
   </div>
@@ -148,8 +148,9 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
       <button type="button" role="tab" id="tab-{{$i}}" aria-controls="panel-{{$i}}" aria-selected="{{if $i}}false{{else}}true{{end}}" tabindex="{{if $i}}-1{{else}}0{{end}}">
         {{if $rust}}
           {{if eq $i 0}}{{template "icon-data"}}{{else if eq $i 1}}{{template "icon-auth"}}{{else}}{{template "icon-validation"}}{{end}}
-        {{else if eq $i 0}}{{template "icon-http"}}
-        {{else if eq $i 1}}{{template "icon-api"}}
+        {{else if eq $i 0}}{{template "icon-data"}}
+        {{else if eq $i 1}}{{template "icon-http"}}
+        {{else if eq $i 2}}{{template "icon-api"}}
         {{else}}{{template "icon-views"}}{{end}}
         {{$sample.Label}}
       </button>
@@ -160,7 +161,9 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
   {{range $i,$sample:=.Samples}}
   <div role="tabpanel" id="panel-{{$i}}" aria-labelledby="tab-{{$i}}" {{if $i}}hidden{{end}}>
     <pre tabindex="0">{{if $rust}}<code class="syntax">{{highlightRust $sample.Code}}</code>{{else}}{{template "go" $sample.Code}}{{end}}</pre>
-    {{if $sample.URL}}
+    {{if eq $sample.Label "JetHTTP"}}
+    <a class="try" href="/docs#jethttp"><code><b>GET</b> /books/42</code><span>Run locally →</span></a>
+    {{else if $sample.URL}}
     <a class="try" href="{{$sample.URL}}" target="_blank" rel="noopener"><code><b>GET</b> {{$sample.URL}}</code><span>Open example ↗</span></a>{{end}}
   </div>
   {{end}}

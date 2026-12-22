@@ -111,27 +111,3 @@ func TestGroupHonorsParentDeadline(t *testing.T) {
 		t.Fatal("group lost earlier parent deadline or cause")
 	}
 }
-
-func TestGroupedPollingAllocationBudget(t *testing.T) {
-	ids := requestIDs{parent: context.Background()}
-	for range 9 {
-		ids.next()
-	}
-	allocs := testing.AllocsPerRun(100, func() {
-		for range batchIDs {
-			id := ids.next()
-			c := ids.scope(time.Minute)
-			if c.Err() != nil || RequestID(c) != id {
-				t.Fatal("scope")
-			}
-			c.finish()
-			if c.state.Load() != finishedScope {
-				t.Fatal("unexpected observer")
-			}
-		}
-	})
-	// One context per request, one group and one immutable ID block.
-	if allocs > batchIDs+2 {
-		t.Fatalf("unexpected %.2f allocations per block", allocs)
-	}
-}

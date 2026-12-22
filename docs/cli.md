@@ -1,5 +1,9 @@
 # shnrq CLI reference
 
+To try native JSON CRUD on `main`, run `go run ./examples/jethttp` from
+the framework checkout. See the [JetHTTP guide](jethttp.md) for the request
+and response. RC4's `shnrq new` generates an application using standard Go handlers.
+
 Check `go version` from an empty directory first. Go may select a different
 toolchain inside an existing module. If the CLI reports an older local
 toolchain, put Go 1.27.5 or newer on PATH and run `go version` again.

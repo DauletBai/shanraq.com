@@ -13,7 +13,9 @@ authorization and failure handling have been reviewed for your application.
 ## Try the preview
 
 Use this checkout with Go 1.27.5. The RC4 module predates JetHTTP.
-Save this example in a separate Go module, then run
+From the repository root, run `go run ./examples/jethttp` to start the
+[book API](../examples/jethttp/main.go). To follow along outside the
+repository, save the code below in a separate Go module and run
 `go mod edit -replace=shanraq.com=/absolute/path/to/shanraq.com`,
 `go mod tidy` and `go run .`. The example intentionally serves public
 book metadata to local callers without authentication.
@@ -34,23 +36,23 @@ import (
 	"shanraq.com/jethttp"
 )
 
-func main() {
-	books := jethttp.Resource{
-		Get: func(ctx context.Context, in jethttp.Input) jethttp.Reply {
-			if string(in.Param) != "42" {
-				return jethttp.JSON(404, "missing book")
-			}
-			return jethttp.JSON(200, &struct {
-				Title string `json:"title"`
-			}{"A short history of Go"})
-		},
+func getBook(ctx context.Context, in jethttp.Input) jethttp.Reply {
+	if string(in.Param) != "42" {
+		return jethttp.JSON(404, "missing book")
 	}
-	s, err := jethttp.New(jethttp.Config{
+	return jethttp.JSON(200, &struct {
+		Title string `json:"title"`
+	}{"A short history of Go"})
+}
+
+func main() {
+	books := jethttp.Resource{Get: getBook}
+	cfg := jethttp.Config{
 		Host:           "example.test",
 		AllowAnonymous: true,
-		MaxConnections: 256,
 		MaxInFlight:    64,
-	}, books.Routes("/books"))
+	}
+	srv, err := jethttp.New(cfg, books.Routes("/books"))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -61,14 +63,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	done := make(chan error, 1)
-	go func() { done <- s.Serve(ln) }()
+	go func() { done <- srv.Serve(ln) }()
 	select {
 	case err := <-done:
 		log.Fatal(err)
 	case <-ctx.Done():
 		drain, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := s.Shutdown(drain); err != nil {
+		if err := srv.Shutdown(drain); err != nil {
 			log.Print(err)
 		}
 		if err := <-done; !errors.Is(err, net.ErrClosed) {
@@ -87,6 +89,27 @@ server closes remaining connections and returns the context error. A
 handler that ignores cancellation can continue running. Disconnects are
 detected on I/O. Retrying a timed-out mutation requires application-level
 idempotency because a timeout cannot roll back a write.
+
+## Move an existing route
+
+Start with one bounded JSON endpoint. Keep the domain service and database
+pool. Replace the HTTP adapter and run it on a separate private listener.
+
+| Existing Go handler | JetHTTP action |
+| --- | --- |
+| `r.Context()` | Use the action's `ctx` for database calls and cancellation |
+| `r.PathValue("id")` | Read `in.Param` during the call and copy it if retained |
+| `shanraq.Decode` | Call `in.Decode(&value)` and validate the business rules |
+| `http.ResponseWriter` | Return `jethttp.JSON(status, value)` |
+| `func(http.Handler) http.Handler` | Wrap a `jethttp.Action` with `jethttp.Middleware` |
+| `shanraq.Run` | Build with `jethttp.New`, call `Serve` and wait for `Shutdown` |
+
+A `jethttp.Resource` registers only the supplied actions. Check success,
+malformed bodies, authorization failures, overload and cancellation against
+the old service. Route a test prefix to the new listener at the proxy.
+Keep browser sessions, HTML, SSE and WebSockets on the existing service.
+To roll back, route the prefix back before draining the JetHTTP listener.
+The RC4 `HTTP_NATIVE` flag only affects ReadHTTP.
 
 ## Access control and request data
 

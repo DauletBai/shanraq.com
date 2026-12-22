@@ -63,19 +63,26 @@ var rustSamples = []sample{
 }
 
 var samples = []sample{
+	{"JetHTTP", "", `books := jethttp.Resource{Get: getBook}
+cfg := jethttp.Config{
+    Host:           "example.test",
+    AllowAnonymous: true,
+    MaxInFlight:    64,
+}
+srv, err := jethttp.New(cfg, books.Routes("/books"))`},
 	{"Routing", "/hello/Go", `mux := http.NewServeMux()
 
 mux.HandleFunc("GET /hello/{name}", func(w http.ResponseWriter, r *http.Request) {
     name := r.PathValue("name")
     fmt.Fprintf(w, "Hello, %s!", name)
 })`},
-	{"JSON API", "/api/menu", `type Menu struct {
+	{"JSON", "/api/menu", `type Menu struct {
     Currency string ` + "\x60json:\"currency\"\x60" + `
     Items    []Item ` + "\x60json:\"items\"\x60" + `
 }
 
 mux.Handle("GET /api/menu", shanraq.JSON(http.StatusOK, loadMenu))`},
-	{"Templates", "/examples/catalog", `page := template.Must(template.New("menu").
+	{"HTML", "/examples/catalog", `page := template.Must(template.New("menu").
     Funcs(template.FuncMap{"price": kz.Tenge}).
     Parse(source))
 
@@ -158,7 +165,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	indexable := []string{waitPath, "/store"}
 	for _, p := range []struct{ url, section, title string }{
 		{"/{$}", "home", "Shanraq · Go and Rust frameworks"},
-		{"/go", "go", "Shanraq Go · Web framework"},
+		{"/go", "go", "Shanraq Go · Web framework for JetHTTP and net/http"},
 		{"/rust", "rust", "Shanraq Rust · Financial infrastructure framework"},
 		{"/rust/docs", "rustdocs", "Financial core documentation · Shanraq Rust"},
 		{"/rust/benchmarks", "rustbenchmarks", "HTTP and payment benchmarks · Shanraq Rust"},
@@ -166,7 +173,7 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 		{"/rust/store", "ruststore", "Open core and license · Shanraq Rust"},
 		{"/rust/cli", "rustcli", "Cargo command reference · Shanraq Rust"},
 		{"/examples/settlement", "settlement", "Interbank settlement · Shanraq Rust examples"},
-		{"/docs", "docs", "Documentation · Shanraq"},
+		{"/docs", "docs", "JetHTTP and Go web framework guide · Shanraq"},
 		{"/examples", "examples", "Examples · Shanraq"},
 		{"/cli", "cli", "CLI reference · Shanraq"},
 		{"/benchmarks", "benchmarks", "HTTP benchmarks · Shanraq"},

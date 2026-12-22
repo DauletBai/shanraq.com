@@ -1,4 +1,5 @@
-// Package readhttp provides Shanraq's buffered HTTP/1.1 engine.
+// Package readhttp provides Shanraq's buffered HTTP/1.1 server for reads.
+// For native JSON reads and writes see [shanraq.com/jethttp].
 // Listeners are loopback-only unless created by [NewPublic].
 // Applications normally start it through [shanraq.com.Run].
 //

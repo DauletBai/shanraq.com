@@ -3,6 +3,14 @@
 You can help by trying one route, reproducing a benchmark, improving a
 guide or sending a small fix. Use disposable data with the release candidate.
 
+## Try JetHTTP
+
+Run the [book API](README.md#start-with-jethttp) on main. Check the found
+and missing IDs. For native parser, routing or connection changes, run
+`make check-jethttp` and keep the [server guide](docs/jethttp.md) in sync.
+Use the [CRUD reference](docs/benchmarks/jethttp-20261222/README.md)
+for like-for-like measurements with the same backend and concurrency.
+
 ## Try one route
 
 From a checkout with the Go version in [go.mod](go.mod), run the

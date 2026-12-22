@@ -24,9 +24,9 @@ var publicPages = map[string]*pageMetadata{
 	"ruststore":      {"/rust/store", "Get the free MIT-licensed Shanraq Rust workspace, review the included financial modules and check availability of commercial extensions."},
 	"rustcli":        {"/rust/cli", "Run Shanraq Rust examples, test automatic failover with mutual TLS and measure consensus latency and grouped recovery locally."},
 	"settlement":     {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
-	"go":             {"/go", "Build APIs and websites in Go. Shanraq serves bounded reads with its readhttp engine and standard net/http handlers on one port."},
-	"docs":           {"/docs", "Install Shanraq and build a Go service. Learn routing, authentication, PostgreSQL transactions, cluster monitoring and safe deployments."},
-	"examples":       {"/examples", "Try live Go handlers and compare an HTML tea menu with its JSON API. Step through a recorded Shanraq Rust settlement."},
+	"go":             {"/go", "Build JSON APIs with the JetHTTP preview on main. Explore standard Go web applications with ReadHTTP, net/http, PostgreSQL and background jobs."},
+	"docs":           {"/docs", "Run the JetHTTP book API, configure routes and request limits, or generate an RC4 web application with Go handlers and PostgreSQL."},
+	"examples":       {"/examples", "Run a local book API with JetHTTP, try a Go storefront and its JSON routes, or step through a recorded Shanraq Rust settlement."},
 	"cli":            {"/cli", "Use shnrq to generate a Go project, run tests, verify readiness, roll out a canary release and recover failed replicas."},
 	"benchmarks":     {"/benchmarks", "Compare JetHTTP, ReadHTTP, Fiber and other Go servers in Docker. Review JSON CRUD throughput, CPU, allocations and latency with and without PostgreSQL."},
 	"studio":         {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
@@ -138,6 +138,8 @@ Shanraq Rust is a financial infrastructure prototype with payment reservations, 
 - [Rust source](https://github.com/DauletBai/shanraq-rust): MIT-licensed financial core, local sandbox and examples for synthetic data.
 - [Go source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
 - [Releases](https://github.com/DauletBai/shanraq.com/releases): Match the CLI and framework versions.
+- [JetHTTP preview](https://shanraq.com/docs#jethttp) serves native HTTP/1.1 JSON CRUD on main. RC4 predates the package.
+- [JetHTTP benchmarks](https://shanraq.com/benchmarks#jethttp) compare twelve configurations in memory and with PostgreSQL in separate tables.
 - [HTTP engine in RC4](https://shanraq.com/docs#http-engine): Shanraq’s readhttp.Server serves marked HTTP/1.1 reads at any load. RC4 adds experimental support for non-loopback backends behind a trusted proxy. Other requests use net/http.
 - [Docker benchmarks](https://shanraq.com/benchmarks#docker): Compare ten configurations on two JSON routes with 8 and 128 connections.
 - [Monitored HTTP measurements](https://shanraq.com/benchmarks): Compare eight servers with host checks, request IDs and metrics. A separate check runs the same Shanraq app using only net/http.

@@ -1,5 +1,10 @@
 # Production readiness
 
+For the JetHTTP preview, start with the [proxy contract](jethttp.md#proxy-contract)
+and [listener limits](jethttp.md#operational-limits). Configure a private
+listener directly in Go. The generated service settings below apply to
+`shanraq.Run` and do not configure JetHTTP.
+
 Use this guide for a new `shnrq` application or the Shanraq documentation
 site. The starter serves embedded pages, public assets and probes. In
 production it leaves demo resource routes, the [API explorer](api.md)

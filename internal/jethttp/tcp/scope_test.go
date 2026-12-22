@@ -205,18 +205,3 @@ func TestFinishAfterDeadlineWithoutObserver(t *testing.T) {
 		t.Fatal("finish hid deadline")
 	}
 }
-
-func TestPollingAllocationBudget(t *testing.T) {
-	parent, stop := context.WithCancel(context.Background())
-	defer stop()
-	allocs := testing.AllocsPerRun(1000, func() {
-		ctx := newPollingContext(parent, "req", time.Minute)
-		defer ctx.finish()
-		if RequestID(ctx) != "req" || ctx.Err() != nil || ctx.state.Load() != nil {
-			t.Fatal("expected live polling request")
-		}
-	})
-	if allocs > 1 {
-		t.Fatalf("synchronous request scope used %.2f allocations, want at most one", allocs)
-	}
-}

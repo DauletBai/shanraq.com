@@ -1,5 +1,10 @@
 # Observability
 
+For JetHTTP, wrap an action with `jethttp.Middleware` and correlate
+events using `jethttp.RequestID(ctx)`. Keep tokens and request bodies out of
+logs. See [request data](jethttp.md#access-control-and-request-data).
+The example below uses the standard HTTP monitor.
+
 Run `go run ./examples/observe` and open [localhost:8085](http://localhost:8085/).
 The [sample API](../examples/observe/) has a fast route, a slow route, a
 missing route and a simulated panic. Match a response ID to the JSON event

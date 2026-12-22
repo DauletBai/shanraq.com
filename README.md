@@ -11,21 +11,17 @@
 </p>
 
 Shanraq Go is a web framework for JSON APIs, real-time services and
-server-rendered websites. Its built-in HTTP/1.1 engine,
-[`readhttp.Server`](https://pkg.go.dev/shanraq.com/readhttp#Server),
-serves bounded GET and HEAD routes alongside Go’s `net/http` on one port.
-[See how a connection moves between engines](https://shanraq.com/docs#http-engine).
+server-rendered websites. **[JetHTTP](docs/jethttp.md)** is its native
+HTTP/1.1 server for bounded JSON APIs. Its parser and router handle
+reads and writes on the same connection. Set request deadlines, limit
+concurrency and check access before dispatching a CRUD action.
 
-**[JetHTTP preview](docs/jethttp.md)** is an opt-in HTTP/1.1 server for
-bounded JSON APIs behind a trusted proxy. Its own parser and router serve
-CRUD actions with request deadlines, authentication hooks and concurrency
-limits. Try the [book API](docs/jethttp.md#try-the-preview) on the main
-branch. RC4 predates this package. [Compare both engines](https://shanraq.com/benchmarks#jethttp).
+**JetHTTP preview · main branch** · [Run the book API](#start-with-jethttp) ·
+[Compare in-memory and PostgreSQL workloads](https://shanraq.com/benchmarks#jethttp)
 
-Start with a typed handler on your existing `net/http` mux or use `shnrq`
-to generate a service with tests and PostgreSQL migrations. Add sessions,
-background jobs, health checks and request metrics as you need them.
-The framework and CLI use only the Go standard library.
+For HTML, streaming and existing Go handlers, use the [standard handler
+path](#how-shanraq-serves-http). The `shnrq` CLI generates applications
+on that path. The framework and CLI use only the Go standard library.
 
 This repository hosts the Go framework and the shared Shanraq website.
 The [ecosystem guide](docs/ecosystem.md) describes the separate [Shanraq Rust](https://github.com/DauletBai/shanraq-rust)
@@ -36,7 +32,30 @@ financial infrastructure prototype and how to preview the settlement walkthrough
 [v0.1.0-rc.4](docs/releases/v0.1.0-rc.4.md) is for evaluation with disposable data.
 Maintainers can [rehearse the candidate locally](docs/releases.md#rehearse-a-release-candidate).
 
-[Quick start](#quick-start) · [Go API](https://pkg.go.dev/shanraq.com) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md) · [Contributing](CONTRIBUTING.md)
+[JetHTTP](#start-with-jethttp) · [RC4 quick start](#quick-start) · [Go API](https://pkg.go.dev/shanraq.com) · [CLI reference](docs/cli.md) · [Application guide](docs/runtime.md) · [Architecture](docs/architecture.md) · [Release kits](docs/releases.md) · [Contributing](CONTRIBUTING.md)
+
+## Start with JetHTTP
+
+Use Go 1.27.5 and a checkout of `main`. The RC4 tag predates JetHTTP.
+Run the [book API](examples/jethttp/main.go) locally.
+
+```sh
+git clone https://github.com/DauletBai/shanraq.com.git
+cd shanraq.com
+go run ./examples/jethttp
+```
+
+In a second terminal, send the configured host name.
+
+```sh
+curl --http1.1 -i -H 'Host: example.test' http://127.0.0.1:18082/books/42
+```
+
+Expect HTTP 200 and `{"title":"A short history of Go"}`. Try `/books/43`
+for a 404. Stop with Ctrl+C. This loopback example explicitly allows
+anonymous requests. Before adding private data, read the
+[access policy](docs/jethttp.md#access-control-and-request-data) and
+[proxy contract](docs/jethttp.md#proxy-contract).
 
 ## Try one route in an existing Go app
 
@@ -299,6 +318,8 @@ TLS and request limits before deployment.
 
 | Package | Purpose |
 | --- | --- |
+| [jethttp](jethttp/) | [Native HTTP/1.1 CRUD, request context, middleware and limits](docs/jethttp.md) |
+| [readhttp](readhttp/) | [Bounded reads with net/http handoff](docs/architecture.md#how-readhttpserver-works) |
 | [shanraq.com](http.go) | HTTP lifecycle, middleware and typed JSON and HTML responses |
 | [config](config/) | [HTTP settings, secret files and production startup](docs/production.md) |
 | [security](security/) | [Browser protections, host policy, HSTS and static files](docs/security.md) |
@@ -344,14 +365,21 @@ See the [observability guide](docs/observability.md) and
 
 ## How Shanraq serves HTTP
 
-Use `shanraq.Run` with one `shanraq.Mux` for reads and writes. Register
+For a dedicated JSON backend, start `jethttp.New` with a `jethttp.Config`
+and routes from `jethttp.Resource`. Its server owns the listener and
+processes every request natively. [Port one route at a time](docs/jethttp.md#move-an-existing-route)
+by routing at the proxy. There is no automatic switch to another parser.
+
+### Existing applications and RC4
+
+Use `shanraq.Run` with one `shanraq.Mux` for standard Go handlers. Register
 [`shanraq.GetJSON`](docs/architecture.md#typed-get-routes) for ordinary
 lookups. For fast, side-effect-free reads behind a trusted local proxy,
 [`shanraq.GetBoundedJSON`](docs/production.md#mixed-http-backend) opts
 individual routes into bounded HTTP/1.1 dispatch. The callback must bound
 its work and keep encoded responses within 1 MiB.
 
-The unified API arrived in RC3. The built-in HTTP/1.1 engine is
+The unified API arrived in RC3. The engine for these bounded reads is
 [`readhttp.Server`](readhttp/server.go) in `shanraq.com/readhttp`.
 On a numeric loopback listener with an explicit host allowlist and a
 directly mounted mux containing a marked route, `Run` builds it with
@@ -399,8 +427,8 @@ for hardware, CPU limits, latency percentiles and server profiling.
 [Compare cold and warm HTTP benchmarks](https://shanraq.com/benchmarks)
 for eight servers on Apple M2. Run `make perf-native` in a clean
 checkout. It checks the HTTP contract, then measures Echo, Gin, Fiber,
-Chi, Goravel, Laravel Go, net/http and Shanraq. The ranking uses the
-readhttp result whenever both engines were measured. The transport
+Chi, Goravel, Laravel Go, net/http and Shanraq. This earlier GET ranking uses the
+ReadHTTP result whenever both transports were measured. The transport
 check compares `shanraq readhttp` (Shanraq’s engine on eligible reads)
 with `shanraq net/http` (the same app forced onto Go's standard server).
 The [transport notes](docs/performance.md#mixed-http-transport) explain

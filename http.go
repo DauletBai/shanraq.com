@@ -1,11 +1,15 @@
 // Package shanraq is a Go web framework with typed JSON handlers, HTML
-// rendering and a built-in HTTP/1.1 engine for bounded reads.
+// rendering and HTTP server lifecycle helpers.
+//
+// For native HTTP/1.1 JSON CRUD, use the separate [shanraq.com/jethttp]
+// preview on main. Build routes with jethttp.Resource and start the
+// listener with jethttp.New and Serve. See the [book API].
 //
 // Register a [JSON] handler on an existing [http.ServeMux]. Use [Decode]
 // for strict JSON input and return a [Problem] for an explicit client error.
 // The shnrq command is optional.
 //
-// # One application, two HTTP transports
+// # Standard Go handlers and ReadHTTP
 //
 // [Run] and [RunWithMonitor] accept a [Mux] with ordinary handlers and
 // [GetBoundedJSON] lookups. Shanraq’s [shanraq.com/readhttp.Server] handles
@@ -31,6 +35,7 @@
 // Use Go 1.27.5+, Bash and PostgreSQL tools. The script prints temporary
 // administrator credentials and removes the demo database when stopped.
 //
+// [book API]: https://github.com/DauletBai/shanraq.com/tree/main/examples/jethttp
 // [HTTP engine guide]: https://shanraq.com/docs#http-engine
 // [Tea House]: https://shanraq.com/examples/shop
 package shanraq

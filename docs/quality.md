@@ -1,5 +1,12 @@
 # Framework quality audit
 
+Run `make check-jethttp` for the native server. It checks dependencies
+and runs the request tests with the race detector. The polling allocation
+budgets run three times in a separate uninstrumented build. Use
+[the CRUD protocol](jethttp.md#verify-locally) for throughput and latency.
+
+## Historical audit
+
 13 December 2026 · baseline `beb99f2` · Go 1.27.5 · macOS ARM64 · PostgreSQL 16.10
 
 **Recommendation.** Continue with a release candidate for controlled evaluation.
