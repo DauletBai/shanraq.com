@@ -12,8 +12,16 @@ mkdir -p "$proxy"
 echo "$v" > "$proxy/list"
 printf '{"Version":"%s","Time":"2026-12-20T00:00:00Z"}\n' "$v" > "$proxy/$v.info"
 cp go.mod "$proxy/$v.mod"
-# Go module zips omit nested modules. The review harness is built separately.
-git archive --format=zip --prefix="shanraq.com@$v/" HEAD -- . ':(exclude)scripts/review' > "$proxy/$v.zip"
+# Reproduce Go's module boundary using the same commit as the archive.
+# Test tools can add nested modules without changing the installed library.
+paths=(.)
+git ls-tree -r --name-only -z HEAD > "$work/tree"
+while IFS= read -r -d '' name; do
+  case "$name" in
+    */go.mod) paths+=(":(exclude,literal)${name%/go.mod}") ;;
+  esac
+done < "$work/tree"
+git archive --format=zip --prefix="shanraq.com@$v/" HEAD -- "${paths[@]}" > "$proxy/$v.zip"
 cd "$work"
 go install "shanraq.com/cmd/shnrq@$v"
 export GOPROXY=off

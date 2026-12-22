@@ -131,7 +131,7 @@ jobs:
         include:
           - {runner: ubuntu-24.04, platform: linux/amd64}
           - {runner: ubuntu-24.04-arm, platform: linux/arm64}
-          - {runner: macos-26, retry_runner: macos-15, platform: darwin/arm64}
+          - {runner: macos-15, retry_runner: macos-26, platform: darwin/arm64}
           - {runner: macos-15-intel, retry_runner: macos-26-intel, platform: darwin/amd64}
           - {runner: windows-2025, platform: windows/amd64}
           - {runner: windows-11-arm, platform: windows/arm64}
