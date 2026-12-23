@@ -183,7 +183,11 @@ jobs:
           flags=(--draft --verify-tag)
           notes="$GITHUB_WORKSPACE/docs/releases/$RELEASE_VERSION.md"
           if [[ -s "$notes" ]]; then
-            flags+=(--notes-file "$notes")
+            # GitHub release pages and emails don't resolve links from docs/releases/.
+            rendered="$RUNNER_TEMP/release-notes.md"
+            docs_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$RELEASE_VERSION/docs"
+            sed "s|](\.\./|]($docs_url/|g" "$notes" > "$rendered"
+            flags+=(--notes-file "$rendered")
           else
             flags+=(--generate-notes)
           fi
