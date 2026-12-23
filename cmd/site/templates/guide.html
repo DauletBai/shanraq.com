@@ -1,4 +1,4 @@
-{{define "go-readme"}}<a href="https://pkg.go.dev/shanraq.com#section-readme">README on pkg.go.dev</a>{{end}}
+{{define "go-readme"}}<a href="https://pkg.go.dev/shanraq.com@{{goVersion}}#section-readme">{{goVersion}} README on pkg.go.dev</a>{{end}}
 {{define "docs"}}
 <div class="guide wrap">
 <aside aria-label="Documentation topics">
@@ -26,30 +26,31 @@
 </aside>
 <article>
   <h1>Documentation</h1>
-  <p>Build a <a href="#start">website or JSON service</a> with the source CLI. The {{template "go-readme"}} describes the tagged release.</p>
+  <p>Build a <a href="#start">website or JSON service</a> with the JetHTTP CLI. The {{template "go-readme"}} describes the tagged release.</p>
   <p>For the commercial package, see the <a href="/studio/desktop">Studio Desktop guide</a> and the <a href="/studio/admin">Shanraq Admin guide</a>.</p>
   <section id="jethttp">
     <h2>JetHTTP</h2>
     <p>Import <code>shnrq "shanraq.com"</code>. JetHTTP parses HTTP/1.1, matches routes and sends HTML, static files and JSON on one private listener. The same engine handles reads and writes.</p>
-    <p>Build from <code>main</code> for JetHTTP. The last tagged release uses an earlier architecture. To run the <a href="https://github.com/DauletBai/shanraq.com/blob/main/examples/jethttp/main.go">book API</a>, use Go 1.27.5 and a source checkout.</p>
-    <pre><code>git clone https://github.com/DauletBai/shanraq.com.git
+    <p>JetHTTP starts with <code>{{goVersion}}</code>. Projects built with RC4 need route and handler changes before upgrading. To run the <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/examples/jethttp/main.go">book API</a>, use Go 1.27.5 and a source checkout.</p>
+    <pre><code>git clone --branch {{goVersion}} --depth 1 https://github.com/DauletBai/shanraq.com.git
 cd shanraq.com
 go run ./examples/jethttp</code></pre>
     <p>In a second terminal, request the book using the configured host.</p>
     <pre><code>curl -i -H 'Host: example.test' http://127.0.0.1:18082/books/42</code></pre>
     <p>Expect HTTP 200 and <code>{"title":"A short history of Go"}</code>. Try <code>/books/43</code> for a 404. Press Ctrl+C to drain the server.</p>
+    <p>API reference · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jethttp">JetHTTP</a> · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jethttp/web">Browser handlers</a> · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jettmpl">Jet Templates</a> · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jethttp/ws">WebSocket</a></p>
     <h3>Choose a listener at startup</h3>
-    <p>Use <code>shnrq.New</code> for actions, including the generated website with bounded HTML and assets. This site uses <a href="https://github.com/DauletBai/shanraq.com/tree/main/jethttp/web">jethttp/web</a> for browser requests. Register routes on <code>web.Routes</code> and pass <code>routes.Compile()</code> to <code>web.New</code> for forms, cookies and file transfers.</p>
+    <p>Use <code>shnrq.New</code> for actions, including the generated website with bounded HTML and assets. This site uses <a href="https://github.com/DauletBai/shanraq.com/tree/{{goVersion}}/jethttp/web">jethttp/web</a> for browser requests. Register routes on <code>web.Routes</code> and pass <code>routes.Compile()</code> to <code>web.New</code> for forms, cookies and file transfers.</p>
     <p>Both profiles share JetHTTP’s router and connection lifecycle. The profile stays fixed as load changes. Run <a href="#websocket">WebSocket</a> on a separate listener.</p>
     <h3>From a lookup to a resource</h3>
     <p>Define actions on <code>shnrq.Resource</code> and pass <code>books.Routes("/books")</code> to <code>shnrq.New</code>. Set <code>Host</code> and choose <code>Authenticate</code> or explicit <code>AllowAnonymous</code>. Bind to loopback and terminate TLS at the proxy.</p>
     <p>Map GET, POST, PUT, PATCH and DELETE to resource actions. Each receives a context and <code>shnrq.Input</code>. Pass the context to database calls, copy any path bytes you keep and return <code>shnrq.JSON</code>. Check each caller’s permission for the requested resource.</p>
     <p><code>MaxConnections</code> caps sockets. <code>MaxInFlight</code> limits concurrent actions and authentication. A full in-flight limit returns 503. Keep timers enabled for database calls. Enable <code>BatchReads</code> only for independent, fast reads because one slow handler can delay the group.</p>
-    <p><a href="/benchmarks#jethttp">Compare CRUD with and without PostgreSQL</a> or review the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/jethttp.md">API limits and proxy requirements</a>.</p>
+    <p><a href="/benchmarks#jethttp">Compare CRUD with and without PostgreSQL</a> or review the <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/jethttp.md">API limits and proxy requirements</a>.</p>
   </section>
   <section id="start">
     <h2>Generate a JetHTTP website</h2>
-    <p>From the source checkout, build the matching CLI. Keep the checkout in place for the local module replacement.</p>
+    <p>Install the CLI from the <a href="/cli#version">CLI reference</a> to pin the module in each new app. For offline development, run the following from the source checkout instead. Keep that checkout in place for the local module replacement.</p>
     <pre><code>go build -o bin/shnrq ./cmd/shnrq
 export PATH="$PWD/bin:$PATH"
 shnrq new ../shop example.com/shop
@@ -105,7 +106,7 @@ srv, err := shnrq.New(cfg, routes)`}}</pre>
   </section>
   <section id="views">
     <h2>Jet Templates</h2>
-    <p>For pages with dynamic text, use <a href="/cli#html">Jet Templates</a> (<code>shanraq.com/jettmpl</code>). Generate a typed Go page with <code>shnrq html</code>. Use <code>Reply()</code> for plain HTML or <code>Live()</code> with the browser helper to update text and product lists. Use shared layouts, components, loops and conditions in generated pages. For immediate GET replies, <code>page.ReplyInto(in.HTMLBuffer())</code> or <code>page.LiveInto(in.HTMLBuffer())</code> can reuse connection memory. Never cache a borrowed body.</p>
+    <p>For pages with dynamic text, use <a href="/cli#html">Jet Templates</a> (<code>shanraq.com/jettmpl</code>). Generate a typed Go page with <code>shnrq html</code>. Use <code>Reply()</code> on a generated page for plain HTML or <code>Live()</code> with the browser helper to update text and product lists. Use shared layouts, components, loops and conditions in generated pages. For immediate GET replies, <code>page.ReplyInto(in.HTMLBuffer())</code> or <code>page.LiveInto(in.HTMLBuffer())</code> can reuse connection memory. Never cache a borrowed body.</p>
     <h3>Links and shared layouts</h3>
     <p>For a script-free page, use <code>jettmpl.CompileHTML</code> with a struct of string fields. Put the complete link in a double-quoted <code>href</code>. Jet Templates escapes the link and visible text separately.</p>
     <pre>{{template "go" `type Book struct{ Name, URL string }
@@ -142,7 +143,7 @@ func bookPage() (shnrq.Action, error) {
 {{end}}`}}</code></pre>
     <p>Save the row in <code>partials/book.html</code>. Use <code>{{"{{if .Available}}"}}</code> with a boolean field to show a link only when a book is available. Pass <code>.Featured</code> instead of <code>.</code> to show a separate book with the same component. Balance tags in each branch. Keep the total across all lists within 512 rows and the escaped document within 64 KiB.</p>
     <h3>Starter layouts and pre-rendering</h3>
-    <p>The starter and the documentation layout use contextual escaping for complex markup. The native compiler accepts a narrower HTML grammar. <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/template-engines.md">Compare template engines</a>.</p>
+    <p>The starter and the documentation layout use contextual escaping for complex markup. The native compiler accepts a narrower HTML grammar. <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/template-engines.md">Compare template engines</a>.</p>
     <p>Parse trusted layouts at startup with <code>html/template</code>. Use <code>shnrq.HTML</code> inside a dynamic action. To create a page in a web project, run <code>shnrq page about</code>.</p>
     <pre>{{template "go" `func about(ctx context.Context, in shnrq.Input) shnrq.Reply {
     return shnrq.HTML(page, "About our shop")
@@ -160,7 +161,7 @@ pages = append(pages, shnrq.Endpoint{
     <h2>WebSocket</h2>
     <p>Try a live deployment feed with <code>shanraq.com/jethttp/ws</code>. This experimental package serves UTF-8 text on a dedicated socket. The example sends a synthetic snapshot every second.</p>
     <pre><code>go run ./examples/websocket</code></pre>
-    <p>Route <code>wss://localhost:8443/ws</code> through a local TLS proxy to <code>127.0.0.1:8091</code>. Use the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/websocket.md">proxy and browser client instructions</a>. The demo channel is public.</p>
+    <p>Route <code>wss://localhost:8443/ws</code> through a local TLS proxy to <code>127.0.0.1:8091</code>. Use the <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/websocket.md">proxy and browser client instructions</a>. The demo channel is public.</p>
     <p>For a private feed, verify the session and project permissions in <code>Authorize</code>. Return a server-selected channel or an empty string to deny access. <code>Publish</code> counts queued messages. Slow subscribers disconnect when their queues fill. Send a fresh snapshot on reconnect.</p>
   </section>
   <section id="data">
@@ -226,10 +227,13 @@ APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com bin/server -check</code></
 </aside>
 <article>
 <h1>CLI reference</h1>
-<p>Build the <a href="/docs#start">source CLI</a> for JetHTTP. The default web template includes HTML, assets and JSON. Add <code>--template api</code> for JSON alone. Try <code>go run ./examples/jethttp</code> from the framework checkout.</p>
+<p>Install the JetHTTP CLI with Go 1.27.5 or later. Each new project uses the same module version as the installed CLI. The default web template includes HTML, assets and JSON. Add <code>--template api</code> for JSON alone. Try <code>go run ./examples/jethttp</code> from the framework checkout.</p>
 <p>Run project commands from the application root. The {{template "go-readme"}} covers the tagged release.</p>
 <section id="version"><h2>version</h2>
-<p>Check the version, source revision, Go toolchain and target platform from any directory. Use JSON in build scripts.</p>
+<p>Add the Go binary directory to your PATH. If you set <code>GOBIN</code>, use that directory instead.</p>
+<pre><code>go install shanraq.com/cmd/shnrq@{{goVersion}}
+export PATH="$(go env GOPATH)/bin:$PATH"</code></pre>
+<p>Check the version, Go toolchain and target platform from any directory. The revision is available when the build includes Git metadata. Use JSON in build scripts.</p>
 <pre><code>shnrq version
 shnrq version -json</code></pre></section>
 <section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a matching framework dependency. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
@@ -267,7 +271,7 @@ go test ./...</code></pre>
   <p class="lede">Read the {{template "go-readme"}}, try the book API locally, open the <a href="#tea-house">storefront</a> or explore the <a href="#rust-examples">Rust walkthrough</a>.</p>
   <section id="book-api">
     <h2>Book API · JetHTTP</h2>
-    <p>Run <code>go run ./examples/jethttp</code> locally from the Go repository on main. Look up book 42 and try a missing ID. Follow the <a href="/docs#jethttp">JetHTTP quick start</a> or <a href="https://github.com/DauletBai/shanraq.com/blob/main/examples/jethttp/main.go">read the Go source</a> for the host check, request limits and graceful shutdown.</p>
+    <p>Run <code>go run ./examples/jethttp</code> locally from the {{goVersion}} checkout. Look up book 42 and try a missing ID. Follow the <a href="/docs#jethttp">JetHTTP quick start</a> or <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/examples/jethttp/main.go">read the Go source</a> for the host check, request limits and graceful shutdown.</p>
   </section>
   <section id="native-examples">
     <h2>Pages and live updates</h2>

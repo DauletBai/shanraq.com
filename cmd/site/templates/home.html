@@ -2,7 +2,7 @@
 <div class="showcase">
   <section class="hero">
     <div class="intro">
-      <div class="version"><i></i> JetHTTP · source build <span></span> Go 1.27.5</div>
+      <div class="version"><i></i> JetHTTP · {{goVersion}} <span></span> Go 1.27.5</div>
       {{template "brand-pulse"}}
       <h1>A web framework<br>built in <em>pure Go.</em></h1>
       <p>Serve websites and JSON APIs with JetHTTP.<br class="wide"> Render typed HTML with Jet Templates.</p>
@@ -93,18 +93,16 @@
   <div class="wrap split">
     <div>
       <h2 id="quickstart">Start with <em>shnrq</em>.</h2>
-      <p>Build the CLI from the source checkout with Go 1.27.5 or later. The <a href="/docs#jethttp">JetHTTP starter</a> includes templates and static files.</p>
+      <p>Install the CLI with Go 1.27.5 or later. If you set <code>GOBIN</code>, add that directory to your PATH instead. The <a href="/docs#jethttp">JetHTTP starter</a> includes templates and static files.</p>
       <p>Open <code>http://127.0.0.1:8090/about</code> and edit the page. Use <code>--template api</code> for a JSON-only project.</p>
       <p><a href="/benchmarks#jethttp">Compare CRUD in memory and with PostgreSQL</a>. The {{template "go-readme"}} describes the tagged release.</p>
       <a class="more" href="/cli">CLI reference {{template "arrow"}}</a>
     </div>
     <div class="terminal">
-      <pre tabindex="0"><code>git clone https://github.com/DauletBai/shanraq.com.git
-cd shanraq.com
-go build -o bin/shnrq ./cmd/shnrq
-export PATH="$PWD/bin:$PATH"
-shnrq new ../library example.org/library
-cd ../library
+      <pre tabindex="0"><code>go install shanraq.com/cmd/shnrq@{{goVersion}}
+export PATH="$(go env GOPATH)/bin:$PATH"
+shnrq new library example.org/library
+cd library
 shnrq page about
 shnrq resource products name:string
 shnrq check

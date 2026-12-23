@@ -91,8 +91,9 @@ func TestHomeNavigation(t *testing.T) {
 			if !strings.Contains(main, `href="/studio"`) || !strings.Contains(studio, `href="/studio" aria-current="page"`) {
 				t.Error("expected a Studio overview link and active navigation item")
 			}
-			links := regexp.MustCompile(`(?:href|src)="([/#][^"]*)"`)
-			for _, source := range []string{"/", "/go", "/rust", "/rust/docs", "/rust/benchmarks", "/rust/studio", "/rust/store", "/rust/cli", "/examples/settlement", "/studio", "/studio/desktop", "/studio/admin"} {
+			links := regexp.MustCompile(`(?:href|src|srcset)="([/#][^"]*)"`)
+			for _, metadata := range publicPages {
+				source := metadata.Path
 				html := get(source)
 				header, _, _ := strings.Cut(html, "</header>")
 				_, primary, _ := strings.Cut(header, `id="nav">`)
@@ -121,7 +122,7 @@ func TestHomeNavigation(t *testing.T) {
 				if !strings.Contains(header, `href="https://github.com/DauletBai/`+repo+`"`) {
 					t.Errorf("missing GitHub link in header on %s", source)
 				}
-				if strings.HasPrefix(source, "/studio/") {
+				if source == "/studio/desktop" || source == "/studio/admin" {
 					overview, _, _ := strings.Cut(studio, "</main>")
 					if !strings.Contains(overview, `href="`+source+`"`) || !strings.Contains(html, `class="guide wrap product-guide"`) {
 						t.Errorf("expected a guide linked from Studio at %s", source)

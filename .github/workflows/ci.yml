@@ -63,7 +63,7 @@ jobs:
         include:
           - {runner: ubuntu-24.04, platform: linux/amd64}
           - {runner: ubuntu-24.04-arm, platform: linux/arm64}
-          - {runner: macos-15, retry_runner: macos-26, platform: darwin/arm64}
+          - {runner: macos-26, retry_runner: macos-15, platform: darwin/arm64}
           - {runner: macos-15-intel, retry_runner: macos-26-intel, platform: darwin/amd64}
           - {runner: windows-2025, platform: windows/amd64}
           - {runner: windows-11-arm, platform: windows/arm64}
@@ -87,7 +87,9 @@ jobs:
 
   go-docs:
     name: Verify the public Go module and documentation
-    needs: [test, native]
+    # A pushed tag is already public. Check its index even when a hosted
+    # Mac is unavailable. Draft artifacts still require every native test.
+    needs: test
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -115,17 +117,27 @@ jobs:
             if [[ "$delay" == 60 ]]; then exit 1; fi
           done
           url="https://pkg.go.dev/shanraq.com@$tag"
-          echo "[Go documentation]($url)" >> "$GITHUB_STEP_SUMMARY"
-          echo "[jethttp]($url/jethttp)" >> "$GITHUB_STEP_SUMMARY"
+          # Check the actual tagged CLI, not the working copy.
+          GOBIN="$PWD" go install "shanraq.com/cmd/shnrq@$tag"
+          ./shnrq version -json | grep -F "\"version\":\"$tag\""
+          pending=(":New" "jethttp:New" "jethttp/web:Routes" "jethttp/ws:Server" "jettmpl:CompileHTML")
           for attempt in {1..15}; do
-            if curl -fsSL --max-time 10 "$url" -o package.html &&
-               grep -Fq "Version: $tag" package.html &&
-               curl -fsSL --max-time 10 "$url/jethttp" -o engine.html &&
-               grep -Fq "Version: $tag" engine.html &&
-               grep -Fq 'id="New"' engine.html; then
-              echo "Documentation available for $tag"
-              exit 0
-            fi
+            retry=()
+            for entry in "${pending[@]}"; do
+              pkg="${entry%:*}"
+              symbol="${entry#*:}"
+              page="$url${pkg:+/$pkg}"
+              if curl -fsSL --max-time 10 "$page" -o package.html &&
+                 grep -Fq "Version: $tag" package.html &&
+                 grep -Fq "id=\"$symbol\"" package.html; then
+                echo "[${pkg:-shanraq.com}]($page)" >> "$GITHUB_STEP_SUMMARY"
+              else
+                retry+=("$entry")
+              fi
+            done
+            if (( ${#retry[@]} == 0 )); then exit 0; fi
+            pending=("${retry[@]}")
+            echo "Awaiting $tag on pkg.go.dev: ${pending[*]}"
             sleep 20
           done
           echo "::error::Documentation not confirmed yet. Retry this job without replacing the tag."

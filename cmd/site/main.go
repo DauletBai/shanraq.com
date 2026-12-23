@@ -125,6 +125,7 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 	}
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{
+		"goVersion":       func() string { return goVersion },
 		"branchMenus":     func() []branchMenu { return branchMenus },
 		"metadata":        func(section string) *pageMetadata { return publicPages[section] },
 		"settlement":      settlementSteps,

@@ -26,7 +26,7 @@ var publicPages = map[string]*pageMetadata{
 	"go":             {"/go", "Build websites and JSON APIs with JetHTTP, Shanraq’s native Go HTTP/1.1 server. Explore Jet Templates, PostgreSQL and experimental WebSocket feeds."},
 	"docs":           {"/docs", "Run the JetHTTP book API, configure routes and request limits, render typed pages with Jet Templates and try the WebSocket listener."},
 	"examples":       {"/examples", "Run a local book API with JetHTTP, explore a live tea catalog in HTML and JSON, or step through a recorded Shanraq Rust settlement."},
-	"cli":            {"/cli", "Build shnrq from source. Generate JetHTTP routes, typed HTML pages and SQL migrations, then check your project."},
+	"cli":            {"/cli", "Install shnrq for JetHTTP. Generate JetHTTP routes, typed HTML pages and SQL migrations, then check your project."},
 	"benchmarks":     {"/benchmarks", "Compare JetHTTP, Fiber and other Go servers in Docker. Review JSON CRUD throughput, CPU, allocations and latency with and without PostgreSQL."},
 	"studio":         {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
 	"desktop":        {"/studio/desktop", "Generate a marketplace, manage a SaaS subscription, rehearse a deployment and prepare a client handover with Shanraq Studio Desktop."},
@@ -34,6 +34,8 @@ var publicPages = map[string]*pageMetadata{
 	"store":          {"/store", "Browse the free Shanraq Go framework, commercial Studio Desktop with Shanraq Admin and the forthcoming Go bookstore tutorial."},
 	"waitlist":       {waitPath, "Join the free Shanraq Studio Desktop waitlist for launch pricing and supported platforms. Try the sandbox before signing up."},
 }
+
+const goVersion = "v0.1.0-rc.5"
 
 const origin = "https://shanraq.com"
 
@@ -120,7 +122,7 @@ func readerGuide() string {
 	var text strings.Builder
 	text.WriteString(`# Shanraq
 
-> Shanraq Go is an MIT-licensed web framework built on the standard library. The module is shanraq.com and the CLI is shnrq. Studio Desktop and Admin are separate commercial products.
+> Shanraq Go is an MIT-licensed web framework powered by JetHTTP. The module is shanraq.com and the CLI is shnrq. Studio Desktop and Admin are separate commercial products.
 
 Shanraq Rust is a financial infrastructure prototype with payment reservations, RTGS priority queues, a double-entry ledger and optional local recovery for queued and held payments. Its settlement walkthrough uses recorded synthetic data. The XLIII summary at /rust/benchmarks#cross compares Shanraq Native, Shanraq Hyper, Hyper, Axum, Laravel Rust and Actix Web on JSON and synthetic payments at 128 warm connections. The two series ran on one Apple M2 with shared storage. The Go web benchmarks and Go CLI commands apply to Go only.
 
@@ -134,10 +136,11 @@ Shanraq Rust is a financial infrastructure prototype with payment reservations, 
 	text.WriteString(`
 ## Source and evaluation
 
+- [Go package](https://pkg.go.dev/shanraq.com@` + goVersion + `): JetHTTP, Jet Templates and experimental WebSocket feeds.
 - [Rust source](https://github.com/DauletBai/shanraq-rust): MIT-licensed financial core, local sandbox and examples for synthetic data.
 - [Go source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
 - [Releases](https://github.com/DauletBai/shanraq.com/releases): Match the CLI and framework versions.
-- [JetHTTP](https://shanraq.com/docs#jethttp) serves JSON CRUD, HTML and embedded assets. The site runs the JetHTTP web profile. Build the CLI and framework from the same checkout on main.
+- [JetHTTP](https://shanraq.com/docs#jethttp) serves JSON CRUD, HTML and embedded assets. The site runs the JetHTTP web profile. Use the same release for the CLI and framework.
 - [Jet Templates](https://shanraq.com/docs#views) render typed HTML. The [tea menu](https://shanraq.com/examples/catalog) uses the native compiler.
 - [WebSocket](https://shanraq.com/docs#websocket) provides experimental text feeds on a separate listener.
 - [JetHTTP benchmarks](https://shanraq.com/benchmarks#jethttp) show ten of the twelve measured configurations in memory and with PostgreSQL in separate tables.

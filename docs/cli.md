@@ -1,8 +1,12 @@
 # Shanraq CLI
 
-Build from [this checkout](../README.md#start-with-jethttp). The local source
-directory must remain available for generated modules. Use `shnrq version -json`
-to verify the executable revision.
+Install with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.5`. Add your Go binary
+directory to PATH and verify the version with `shnrq version -json`.
+A module installation pins that same release in new projects.
+
+For offline development, run `go build -o bin/shnrq ./cmd/shnrq` in the
+framework checkout, put its bin directory first on PATH and run `shnrq new`
+from that checkout. Keep the source tree in place for local replacements.
 
 ## JetHTTP API starter
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -55,7 +56,7 @@ func TestWebsite(t *testing.T) {
 			}
 			switch path {
 			case "/go", "/docs", "/cli", "/examples":
-				if strings.Count(w.Body.String(), `href="https://pkg.go.dev/shanraq.com#section-readme"`) != 1 {
+				if strings.Count(w.Body.String(), `href="https://pkg.go.dev/shanraq.com@`+goVersion+`#section-readme"`) != 1 {
 					t.Error("expected one direct link to the Go package README")
 				}
 			}
@@ -113,6 +114,36 @@ func TestTeaPreview(t *testing.T) {
 		h(w, testRequest("GET", path, nil))
 		if w.Code != 404 {
 			t.Fatal(path, w.Code)
+		}
+	}
+}
+
+func TestPublishedGoExamples(t *testing.T) {
+	h := siteHandler(t.Context(), new(web.Routes), true)
+	for _, path := range []string{"/", "/go", "/cli", "/docs", "/examples", "/llms.txt"} {
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
+		body := w.Body.String()
+		if w.Code != 200 || !strings.Contains(body, goVersion) {
+			t.Errorf("%s missing current release %s", path, goVersion)
+		}
+		if (path == "/go" || path == "/cli") && !strings.Contains(body, "go install shanraq.com/cmd/shnrq@"+goVersion) {
+			t.Errorf("%s missing pinned CLI installation", path)
+		}
+		if path == "/docs" {
+			for _, pkg := range []string{"jethttp", "jethttp/web", "jettmpl", "jethttp/ws"} {
+				if !strings.Contains(body, `href="https://pkg.go.dev/shanraq.com@`+goVersion+"/"+pkg+`"`) {
+					t.Errorf("missing package reference for %s", pkg)
+				}
+			}
+		}
+		if path == "/go" || path == "/examples" {
+			code := regexp.MustCompile(`</?span[^>]*>`).ReplaceAllString(body, "")
+			for _, api := range []string{"web.Routes", "web.JSON", "jettmpl.CompileHTML"} {
+				if !strings.Contains(code, api) {
+					t.Errorf("%s missing %s in code samples", path, api)
+				}
+			}
 		}
 	}
 }

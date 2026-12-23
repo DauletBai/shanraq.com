@@ -21,16 +21,15 @@ without third-party Go modules.
 
 ## Start with JetHTTP
 
-Build from this checkout with Go 1.27.5. The [published RC4 module](https://pkg.go.dev/shanraq.com)
-predates this breaking change. Keep the checkout in place for the local module replacement.
+Use Go 1.27.5 or later. [RC5](https://pkg.go.dev/shanraq.com@v0.1.0-rc.5)
+introduces JetHTTP and changes the handler API. Read the
+[migration notes](docs/releases/v0.1.0-rc.5.md) before upgrading from RC4.
+For the CLI, put `$(go env GOPATH)/bin` or your configured `GOBIN` on PATH.
 
 ```sh
-git clone https://github.com/DauletBai/shanraq.com.git
-cd shanraq.com
-go build -o bin/shnrq ./cmd/shnrq
-export PATH="$PWD/bin:$PATH"
-shnrq new ../library example.org/library
-cd ../library
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.5
+shnrq new library example.org/library
+cd library
 shnrq page about
 shnrq resource books title:string
 shnrq check
