@@ -14,10 +14,9 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
-	"shanraq.com"
+	"shanraq.com/jethttp/web"
 )
 
 func securityCipher(key []byte) (cipher.AEAD, error) {
@@ -115,10 +114,10 @@ func (s *Sessions) verifyFactor(ctx context.Context, a account, code string) err
 	return s.store.consume(ctx, a, step)
 }
 
-func (s *Sessions) reauth(r *http.Request, password, code string) (account, error) {
+func (s *Sessions) reauth(r *web.Request, password, code string) (account, error) {
 	name, _ := Subject(r.Context())
 	if !s.attempts.begin(name, s.now()) {
-		return account{}, &shanraq.Problem{Status: 429, Code: "too_many_attempts"}
+		return account{}, &sessionProblem{Status: 429, Code: "too_many_attempts"}
 	}
 	defer s.attempts.end()
 	a, err := s.currentAccount(r)
@@ -131,12 +130,12 @@ func (s *Sessions) reauth(r *http.Request, password, code string) (account, erro
 	return a, s.verifyFactor(r.Context(), a, code)
 }
 
-func sendJSON[T any](w http.ResponseWriter, r *http.Request, value T) {
-	shanraq.JSON(200, func(*http.Request) (T, error) { return value, nil }).ServeHTTP(w, r)
+func sendJSON[T any](w *web.Response, r *web.Request, value T) {
+	web.JSON(w, 200, value)
 }
 
-func (s *Sessions) beginMFA(w http.ResponseWriter, r *http.Request) {
-	in, err := shanraq.Decode[struct {
+func (s *Sessions) beginMFA(w *web.Response, r *web.Request) {
+	in, err := decode[struct {
 		Password string `json:"password"`
 	}](r, 32<<10)
 	if err != nil {
@@ -164,8 +163,8 @@ func (s *Sessions) beginMFA(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, r, map[string]string{"secret": value, "ticket": token})
 }
 
-func (s *Sessions) confirmMFA(w http.ResponseWriter, r *http.Request) {
-	in, err := shanraq.Decode[struct {
+func (s *Sessions) confirmMFA(w *web.Response, r *web.Request) {
+	in, err := decode[struct {
 		Ticket string `json:"ticket"`
 		Code   string `json:"code"`
 	}](r, 8192)
@@ -215,8 +214,8 @@ func digestText(value string) string {
 	return base64.RawURLEncoding.EncodeToString(digest[:])
 }
 
-func (s *Sessions) disableMFA(w http.ResponseWriter, r *http.Request) {
-	in, err := shanraq.Decode[credentials](r, 32<<10)
+func (s *Sessions) disableMFA(w *web.Response, r *web.Request) {
+	in, err := decode[credentials](r, 32<<10)
 	if err != nil {
 		authError(w, r, err)
 		return
@@ -229,7 +228,7 @@ func (s *Sessions) disableMFA(w http.ResponseWriter, r *http.Request) {
 	s.clearFactor(w, r, a, "mfa_disabled")
 }
 
-func (s *Sessions) recoverMFA(w http.ResponseWriter, r *http.Request) {
+func (s *Sessions) recoverMFA(w *web.Response, r *web.Request) {
 	in, ok := s.credentials(w, r)
 	if !ok {
 		return
@@ -250,7 +249,7 @@ func (s *Sessions) recoverMFA(w http.ResponseWriter, r *http.Request) {
 	s.clearFactor(w, r, a, "mfa_recovered")
 }
 
-func (s *Sessions) clearFactor(w http.ResponseWriter, r *http.Request, a account, action string) {
+func (s *Sessions) clearFactor(w *web.Response, r *web.Request, a account, action string) {
 	if a.Factor == "" {
 		authError(w, r, ErrInvalid)
 		return

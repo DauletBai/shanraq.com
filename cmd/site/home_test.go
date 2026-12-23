@@ -2,23 +2,21 @@ package main
 
 import (
 	"image/jpeg"
-	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
 
-	"shanraq.com"
-	"shanraq.com/api"
+	"shanraq.com/jethttp/web"
 )
 
 func TestStudioPreviewThemes(t *testing.T) {
-	mux := new(shanraq.Mux)
-	h := siteHandler(t.Context(), mux, api.New(mux, "Tea API", "v1"), true)
+	mux := new(web.Routes)
+	h := siteHandler(t.Context(), mux, true)
 	figure := regexp.MustCompile(`(?s)<figure class="studio-preview">(.*?)</figure>`)
 	link := regexp.MustCompile(`<a class="preview-(light|dark)" href="([^"]+)"><img src="([^"]+)"`)
 	for _, path := range []string{"/studio", "/studio/desktop", "/studio/admin"} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		previews := figure.FindAllStringSubmatch(w.Body.String(), -1)
 		if len(previews) == 0 {
 			t.Errorf("no previews on %s", path)
@@ -31,8 +29,8 @@ func TestStudioPreviewThemes(t *testing.T) {
 					t.Errorf("%s: expected one matching %s image and zoom link for %s", path, theme, src)
 				}
 				pair[theme] = src
-				img := httptest.NewRecorder()
-				h.ServeHTTP(img, httptest.NewRequest("GET", src, nil))
+				img := web.NewResponse("test")
+				h(img, testRequest("GET", src, nil))
 				if _, err := jpeg.DecodeConfig(img.Body); err != nil {
 					t.Errorf("%s: invalid preview %s: %v", path, src, err)
 				}
@@ -47,16 +45,16 @@ func TestStudioPreviewThemes(t *testing.T) {
 func TestHomeNavigation(t *testing.T) {
 	for name, production := range map[string]bool{"development": false, "production": true} {
 		t.Run(name, func(t *testing.T) {
-			mux := new(shanraq.Mux)
-			h := siteHandler(t.Context(), mux, api.New(mux, "Tea API", "v1"), production)
+			mux := new(web.Routes)
+			h := siteHandler(t.Context(), mux, production)
 			pages := make(map[string]string)
 			get := func(path string) string {
 				t.Helper()
 				if body, ok := pages[path]; ok {
 					return body
 				}
-				w := httptest.NewRecorder()
-				h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+				w := web.NewResponse("test")
+				h(w, testRequest("GET", path, nil))
 				if suffix, ok := destinations[path]; ok {
 					if w.Code != 302 || w.Header().Get("Location") != "https://studio.shanraq.com/"+suffix {
 						t.Errorf("wrong demo destination on %s", path)
@@ -140,7 +138,7 @@ func TestHomeNavigation(t *testing.T) {
 				}
 			}
 			for _, path := range []string{"/api/docs", "/examples/realtime"} {
-				if strings.Contains(main, `href="`+path+`"`) == production {
+				if strings.Contains(main, `href="`+path+`"`) {
 					t.Errorf("unexpected visibility of %s", path)
 				}
 			}
@@ -192,9 +190,9 @@ func TestHomeNavigation(t *testing.T) {
 }
 
 func TestStorePreview(t *testing.T) {
-	h := routes(t.Context(), new(shanraq.Mux))
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/store", nil))
+	h := routes(t.Context(), new(web.Routes))
+	w := web.NewResponse("test")
+	h(w, testRequest("GET", "/store", nil))
 	if w.Code != 200 {
 		t.Fatal(w.Code)
 	}
@@ -207,8 +205,8 @@ func TestStorePreview(t *testing.T) {
 			t.Error(part)
 		}
 	}
-	w = httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/static/go-book-cover.jpg", nil))
+	w = web.NewResponse("test")
+	h(w, testRequest("GET", "/static/go-book-cover.jpg", nil))
 	cfg, err := jpeg.DecodeConfig(w.Body)
 	if w.Code != 200 || err != nil || cfg.Width != 3000 || cfg.Height != 2068 {
 		t.Fatalf("unexpected publisher spread: HTTP %d, %dx%d, %v", w.Code, cfg.Width, cfg.Height, err)
@@ -219,8 +217,8 @@ func TestEcosystemWalkthrough(t *testing.T) {
 	h := benchmarkSite(t.Context())
 	get := func(path string) string {
 		t.Helper()
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		if w.Code != 200 {
 			t.Fatalf("%s returned %d", path, w.Code)
 		}
@@ -353,8 +351,8 @@ func TestEcosystemWalkthrough(t *testing.T) {
 func TestBrandMotion(t *testing.T) {
 	h := benchmarkSite(t.Context())
 	for _, path := range []string{"/assets/brand/shanraq.svg", "/assets/brand/shanraq-light.svg", "/assets/brand/readme-pulse.svg", "/assets/pulse-line.svg"} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		svg := w.Body.String()
 		if w.Code != 200 || !strings.Contains(svg, "prefers-reduced-motion") || !strings.Contains(svg, "infinite") {
 			t.Errorf("%s must loop and support reduced motion", path)
@@ -382,8 +380,8 @@ func TestDistinctBranchDestinations(t *testing.T) {
 				t.Fatalf("expected an independent page for %s, got %s", menu.Label, path)
 			}
 			seen[path] = true
-			w := httptest.NewRecorder()
-			site.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+			w := web.NewResponse("test")
+			site(w, testRequest("GET", path, nil))
 			body := w.Body.String()
 			_, nav, _ := strings.Cut(body, `id="nav">`)
 			nav, _, _ = strings.Cut(nav, "</nav>")

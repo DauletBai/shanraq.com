@@ -2,15 +2,14 @@ package main
 
 import (
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
-	"shanraq.com"
-	"shanraq.com/observe"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"shanraq.com/jethttp/web"
+	"shanraq.com/observe"
 )
 
 func TestPrivateTraffic(t *testing.T) {
@@ -24,28 +23,28 @@ func TestPrivateTraffic(t *testing.T) {
 	}
 	m := observe.New(observe.Options{})
 	l := &waitlist{path: "configured", entries: []signup{{Email: "secret@example.com", Use: "personal", Platform: "macOS", Joined: time.Now(), ReceiptHash: "secret"}, {Use: "secret", Platform: "secret", Joined: time.Now()}, {Joined: time.Now().Add(-2 * lifetime)}}}
-	h := m.Measure(a.wrap(routes(t.Context(), new(shanraq.Mux))))
+	h := m.Measure(a.wrap(routes(t.Context(), new(web.Routes))))
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
-			w := httptest.NewRecorder()
-			h.ServeHTTP(w, browser("GET", "/docs?q=secret"))
-			h.ServeHTTP(httptest.NewRecorder(), browser("POST", "/_view"))
+			w := web.NewResponse("test")
+			h(w, browser("GET", "/docs?q=secret"))
+			h(web.NewResponse("test"), browser("POST", "/_view"))
 			if w.Code != 200 {
 				t.Error(w.Code)
 			}
 		})
 	}
 	for path, suffix := range destinations {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, browser("GET", path+"?next=secret"))
+		w := web.NewResponse("test")
+		h(w, browser("GET", path+"?next=secret"))
 		if w.Code != 302 || w.Header().Get("Location") != "https://studio.shanraq.com/"+suffix {
 			t.Fatal(w)
 		}
 	}
 	for _, path := range []string{"/docs?go-get=1", "/secret", "/traffic.json"} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		if path == "/traffic.json" && w.Code != 404 {
 			t.Fatal("exposed stats")
 		}
@@ -85,8 +84,8 @@ func TestPrivateTraffic(t *testing.T) {
 	}
 }
 
-func browser(method, path string) *http.Request {
-	r := httptest.NewRequest(method, "https://shanraq.com"+path, nil)
+func browser(method, path string) *web.Request {
+	r := testRequest(method, "https://shanraq.com"+path, nil)
 	r.Header.Set("Origin", "https://shanraq.com")
 	r.Header.Set("User-Agent", "Mozilla/5.0 Safari/605.1.15")
 	r.Header.Set("X-Shanraq-Page", "/docs")
@@ -95,18 +94,18 @@ func browser(method, path string) *http.Request {
 
 func TestAudience(t *testing.T) {
 	a := new(traffic)
-	h := a.wrap(routes(t.Context(), new(shanraq.Mux)))
-	call := func(r *http.Request) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
+	h := a.wrap(routes(t.Context(), new(web.Routes)))
+	call := func(r *web.Request) *web.Response {
+		w := web.NewResponse("test")
+		h(w, r)
 		return w
 	}
-	first := call(browser("POST", "/_view")).Result().Cookies()[0]
+	first := cookies(call(browser("POST", "/_view")))[0]
 	if !first.HttpOnly || !first.Secure || first.MaxAge != 7*86400 {
 		t.Fatal("bucket cookie")
 	}
 	view := browser("POST", "/_view")
-	view.AddCookie(first)
+	addCookie(view, first)
 	call(view)
 	for header, value := range map[string]string{"User-Agent": "Mozilla/5.0 Googlebot", "DNT": "1", "Sec-GPC": "1", "Sec-Purpose": "prefetch", "Origin": "https://other.invalid", "X-Shanraq-Page": "/unknown"} {
 		r := browser("POST", "/_view")
@@ -117,18 +116,18 @@ func TestAudience(t *testing.T) {
 	if w.Code != 303 {
 		t.Fatal(w)
 	}
-	c := w.Result().Cookies()[0]
-	if !c.HttpOnly || !c.Secure || c.Name != excludeCookie || c.MaxAge != 365*86400 || w.Result().Cookies()[1].MaxAge != -1 {
+	c := cookies(w)[0]
+	if !c.HttpOnly || !c.Secure || c.Name != excludeCookie || c.MaxAge != 365*86400 || cookies(w)[1].MaxAge != -1 {
 		t.Fatal("exclusion")
 	}
-	for _, r := range []*http.Request{browser("POST", "/_view"), browser("GET", "/go/ai"), browser("GET", "/docs"), browser("GET", "/privacy")} {
-		r.AddCookie(c)
+	for _, r := range []*web.Request{browser("POST", "/_view"), browser("GET", "/go/ai"), browser("GET", "/docs"), browser("GET", "/privacy")} {
+		addCookie(r, c)
 		w := call(r)
 		if r.URL.Path == "/privacy" && !strings.Contains(w.Body.String(), "This browser is excluded.") {
 			t.Fatal("missing preference")
 		}
 	}
-	if call(browser("POST", "/privacy?include")).Result().Cookies()[0].MaxAge != -1 {
+	if cookies(call(browser("POST", "/privacy?include")))[0].MaxAge != -1 {
 		t.Fatal("cannot undo")
 	}
 	h1 := a.current()
@@ -146,10 +145,10 @@ func TestAudience(t *testing.T) {
 func TestConfirmedDelivery(t *testing.T) {
 	a := new(traffic)
 	transfer := func(count int64, paid, exclude bool) string {
-		w := httptest.NewRecorder()
+		w := web.NewResponse("test")
 		r := browser("POST", "/_kit")
 		if exclude {
-			r.AddCookie(&http.Cookie{Name: excludeCookie, Value: "1"})
+			addCookie(r, &cookie{Name: excludeCookie, Value: "1"})
 		}
 		a.transfer(w, r, strings.NewReader("12345"), count, paid)
 		return w.Header().Get("X-Shanraq-Receipt")
@@ -157,7 +156,7 @@ func TestConfirmedDelivery(t *testing.T) {
 	ack := func(key string) {
 		r := browser("POST", "/_received")
 		r.Header.Set("X-Shanraq-Receipt", key)
-		a.confirm(httptest.NewRecorder(), r)
+		a.confirm(web.NewResponse("test"), r)
 	}
 	key := transfer(5, false, false)
 	if key == "" || transfer(5, false, true) != "" {
@@ -179,36 +178,18 @@ func TestConfirmedDelivery(t *testing.T) {
 	}
 }
 
-func TestKitMirror(t *testing.T) {
+func TestSourceBuildInstructions(t *testing.T) {
 	t.Setenv("SITE_STATS_DIR", t.TempDir())
-	dir := t.TempDir()
-	t.Setenv("SITE_KIT_DIR", dir)
-	a := &traffic{kits: dir}
-	h := a.wrap(routes(t.Context(), new(shanraq.Mux)))
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, browser("GET", "/docs"))
-	if w.Code != 200 || strings.Count(w.Body.String(), "data-kit=") != 6 || !strings.Contains(w.Body.String(), "/static/audience.js") {
-		t.Fatal("missing downloads")
+	a := &traffic{}
+	h := a.wrap(routes(t.Context(), new(web.Routes)))
+	w := web.NewResponse("test")
+	h(w, browser("GET", "/docs"))
+	if w.Code != 200 || strings.Contains(w.Body.String(), "data-kit=") || !strings.Contains(w.Body.String(), "shnrq version -json") || !strings.Contains(w.Body.String(), "/static/audience.js") {
+		t.Fatal("expected current source instructions without archived kits")
 	}
-	k := kits[0]
-	if err := os.WriteFile(dir+"/"+k.Name, []byte("sample"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if checkKits(dir) == nil {
-		t.Fatal("corrupt kit")
-	}
-	for _, tt := range []struct {
-		method, name string
-		code         int
-	}{
-		{"GET", k.Name, 404}, {"POST", "../" + k.Name, 404}, {"POST", "studio.zip", 404}, {"POST", k.Name, 200},
-	} {
-		r := browser(tt.method, "/_kit")
-		r.Header.Set("X-Shanraq-Kit", tt.name)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if w.Code != tt.code || (tt.code == 200 && (w.Body.String() != "sample" || w.Header().Get("X-Shanraq-Receipt") == "")) {
-			t.Fatal(tt, w)
-		}
+	w = web.NewResponse("test")
+	h(w, browser("POST", "/_kit"))
+	if w.Code != 404 {
+		t.Fatal("retired kit mirror still reachable", w.Code)
 	}
 }

@@ -30,13 +30,10 @@
   {{if eq .Section "home" "rust" "ruststudio" "ruststore" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css?v=finance-12">{{end}}
   {{if eq .Section "settlement"}}<script defer src="/static/settlement.js?v=rtgs-1"></script>{{end}}
   {{if eq .Section "benchmarks" "rustbenchmarks"}}<link rel="stylesheet" href="/static/benchmarks.css?v=rank-v7">{{end}}
-  {{if eq .Section "benchmarks"}}
-  <script defer src="/static/benchmarks.js?v={{benchRevision}}-rank-v5"></script>
-  {{end}}
   {{if eq .Section "store"}}<link rel="stylesheet" href="/static/store.css">{{end}}
   {{if or $studio (eq .Section "store")}}<link rel="stylesheet" href="/static/studio.css">{{end}}
   <script defer src="/static/site.js?v=branches-4"></script>
-  {{if audienceEnabled}}<script defer src="/static/audience.js"></script>{{end}}
+  {{if audienceEnabled}}<script defer src="/static/audience.js?v=2"></script>{{end}}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -84,7 +81,6 @@
   {{else if eq .Section "studio"}}{{template "studio" .}}
   {{else if eq .Section "waitlist"}}{{template "waitlist" .}}
   {{else if $guide}}{{template "studio-guide" .}}
-  {{else if eq .Section "realtime"}}{{template "realtime" .}}
   {{else if eq .Section "privacy"}}
   <section class="examples">
     <h1>Traffic preferences</h1>
@@ -178,9 +174,9 @@
       <div>
         <h2>Development</h2>
         <a href="/docs#start">{{template "icon-start"}}Getting started</a>
-        <a href="/docs#http">{{template "icon-http"}}HTTP handlers</a>
+        <a href="/docs#http">{{template "icon-http"}}JetHTTP actions</a>
         <a href="/docs#api">{{template "icon-api"}}Versioned APIs</a>
-        <a href="/docs#views">{{template "icon-views"}}Templates</a>
+        <a href="/docs#views">{{template "icon-views"}}Jet Templates</a>
         <a href="/docs#data">{{template "icon-data"}}PostgreSQL</a>
       </div>
       <div>
@@ -189,7 +185,7 @@
         <a href="/docs#jobs">{{template "icon-jobs"}}Background jobs</a>
         <a href="/docs#notifications">{{template "icon-notifications"}}Notifications</a>
         <a href="/docs#storage">{{template "icon-storage"}}File storage</a>
-        <a href="/docs#realtime">{{template "icon-realtime"}}Real-time channels</a>
+        <a href="/docs#cache">{{template "icon-cache"}}Caching</a>
       </div>
       <div>
         <h2>Operations</h2>
@@ -226,35 +222,28 @@
     <a href="/rust/benchmarks">Rust benchmarks <span>XLIII · JSON receipts · synthetic payments</span></a>
     <a href="/examples/settlement">Interbank settlement <span>Rust · RTGS simulation</span></a>
     <a href="/docs#start">Getting started <span>Install · Go · shnrq new</span></a>
-    <a href="/docs#api">Versioned APIs <span>OpenAPI · explorer · contract tests</span></a>
+    <a href="/docs#api">Versioned APIs <span>Route prefixes · resources · input</span></a>
     <a href="/docs#distributed">Distributed systems <span>PostgreSQL · outbox · locks · idempotency</span></a>
-    <a href="/docs#realtime">Real-time channels <span>SSE · WebSocket · replay</span></a>
-    <a href="/docs#http">Routing and handlers <span>HTTP · JSON · middleware</span></a>
-    <a href="/docs#security">HTTP security <span>CSRF · CSP · HSTS · TLS · headers · static files</span></a>
+    <a href="/docs#http">Routing and actions <span>HTTP · JSON · middleware</span></a>
+    <a href="/docs#security">HTTP security <span>TLS proxy · limits · hosts · headers</span></a>
     <a href="/docs#validation">Validation <span>Rules · fields · translations · 422</span></a>
-    <a href="/docs#views">Templates and pages <span>HTML · layouts · partials</span></a>
-    <a href="/docs#data">PostgreSQL <span>Resources · migrations · seeds · CRUD · primary discovery · failover</span></a>
-    <a href="/docs#auth">Authentication <span>Sessions · roles · permissions · passwords · tokens · MFA · recovery · devices</span></a>
+    <a href="/docs#views">Jet Templates <span>jettmpl · HTML · layouts · partials</span></a>
+    <a href="/docs#websocket">WebSocket <span>jethttp/ws · real-time feeds · snapshots</span></a>
+    <a href="/docs#data">PostgreSQL <span>Resources · migrations · seeds · CRUD · connection pools</span></a>
+    <a href="/docs#auth">Authentication <span>Bearer tokens · permissions · ownership</span></a>
     <a href="/docs#jobs">Background jobs <span>Queues · scheduler · retries</span></a>
-    <a href="/docs#production">Production readiness <span>Release · configuration · secrets · deployment · systemd · shutdown</span></a>
-    <a href="/benchmarks">HTTP benchmarks <span>HTTP/2 · Linux · Fiber · Goravel · Laravel Go · Cold start · warm peaks and medians · throughput · latency · allocations</span></a>
-    <a href="/docs#jethttp">JetHTTP preview <span>Book API · JSON CRUD · BatchReads · PostgreSQL</span></a>
-    <a href="/docs#http-engine">ReadHTTP in RC4 <span>readhttp.Server · net/http · GetBoundedJSON · HTTP_NATIVE · Fiber · fasthttp</span></a>
+    <a href="/docs#production">Production readiness <span>Configuration · deployment · readiness</span></a>
+    <a href="/benchmarks">HTTP benchmarks <span>JetHTTP · Linux · Fiber · Goravel · Laravel Go · CRUD · PostgreSQL · throughput · latency · allocations</span></a>
+    <a href="/docs#jethttp">JetHTTP <span>Book API · JSON CRUD · BatchReads · PostgreSQL</span></a>
     <a href="/docs#performance">Performance <span>RPS · p95 · p99 · profiles · load tests · benchmarks</span></a>
     <a href="/docs#observe">Observability <span>Metrics · Prometheus · slog · request ID · health checks · benchmarks</span></a>
-    <a href="/docs#ratelimit">Rate limits <span>Quotas · IP address · users · API keys · 429 · Retry-After</span></a>
+    <a href="/docs#ratelimit">Rate limits <span>Quotas · users · concurrency limits</span></a>
     <a href="/docs#cache">Caching <span>Memory · PostgreSQL · TTL · tags · HTTP responses</span></a>
-    <a href="/docs#storage">File storage <span>Uploads · S3 · images · temporary links</span></a>
+    <a href="/docs#storage">File storage <span>Uploads · local files · images · temporary links</span></a>
     <a href="/docs#notifications">Notifications <span>Email · inbox · SMTP · languages</span></a>
-    <a href="/cli">CLI reference <span>dev · doctor · routes · check · new · page · resource · notification · wire · migrate · seed</span></a>
-    <a href="/cli#version">CLI version <span>release · revision · build · platform · checksum</span></a>
+    <a href="/cli">CLI reference <span>doctor · routes · check · new · page · resource · notification · wire · migrate · seed</span></a>
+    <a href="/cli#version">CLI version <span>release · revision · build · platform</span></a>
     <a href="/docs#cluster">Cluster reports <span>probe latency · replicas · PostgreSQL · incident detection</span></a>
-    <a href="/cli#ready">Deployment checks <span>shnrq ready · readiness · release ID</span></a>
-    <a href="/cli#rollout">Blue-green deployment <span>shnrq rollout · switch · automatic rollback</span></a>
-    <a href="/cli#canary">Canary deployment <span>progressive delivery · traffic split · error rate · p95</span></a>
-    <a href="/cli#adaptive">Adaptive deployment <span>shnrq rollout · baseline · latency regression · error rate</span></a>
-    <a href="/cli#recovery">Replica recovery <span>shnrq supervise · self-healing · load balancing · restart limits</span></a>
-    <a href="/cli#failover">Host failover <span>shnrq failover · high availability · nodes · mutual TLS</span></a>
     <a href="/examples">Examples <span>Code · routing · templates</span></a>
     <a href="/examples/catalog">Tea menu <span>Catalog · KZT · HTML</span></a>
     <a href="/store">Shanraq Store <span>Software · Books · Go · DMK Press</span></a>

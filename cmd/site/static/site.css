@@ -1848,33 +1848,9 @@ article pre {
   font-size: .82rem
 }
 
-#kits {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 20px;
-  margin: 22px 0;
-  scroll-margin-top: 100px
-}
 
-.kit-links {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
-  gap: 10px;
-  margin-bottom: 14px
-}
 
-.kit-links a {
-  text-decoration: none;
-  border: 1px solid var(--line);
-  padding: 12px;
-  border-radius: 9px;
-  font-size: .91rem;
-  text-align: center
-}
 
-.kit-links a:is(:hover, :focus-visible) {
-  border-color: currentColor
-}
 
 .site-footer p:has(+ .preferences) {
   padding-bottom: 0

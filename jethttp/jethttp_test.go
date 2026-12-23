@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
+	"shanraq.com/internal/jettest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -76,18 +76,9 @@ func write(t *testing.T, c net.Conn, data string) {
 	}
 }
 
-func read(t *testing.T, br *bufio.Reader, method string, status int) (*http.Response, string) {
+func read(t *testing.T, br *bufio.Reader, method string, status int) (jettest.Response, string) {
 	t.Helper()
-	r, err := http.ReadResponse(br, &http.Request{Method: method})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := io.ReadAll(r.Body)
-	r.Body.Close()
-	if err != nil || r.StatusCode != status {
-		t.Fatalf("got %v %s %v, expected %d", r.Status, b, err, status)
-	}
-	return r, string(b)
+	return jettest.Read(t, br, method, status)
 }
 
 func wait[T any](t *testing.T, ch <-chan T) T {

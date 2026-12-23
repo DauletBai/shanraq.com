@@ -6,14 +6,12 @@ import (
 	"encoding/xml"
 	"flag"
 	"fmt"
-	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"shanraq.com"
-	"shanraq.com/api"
+	"shanraq.com/jethttp/web"
 )
 
 var updateHistory = flag.Bool("update-history", false, "record revisions of public site content")
@@ -21,14 +19,13 @@ var updateHistory = flag.Bool("update-history", false, "record revisions of publ
 // Render a deterministic anonymous production visit. No private catalog,
 // analytics file or waitlist is opened by this fixture.
 func TestPageHistory(t *testing.T) {
-	t.Setenv("SITE_KIT_DIR", "enabled")
 	t.Setenv("SITE_STATS_DIR", "enabled")
 	t.Setenv("SITE_STORE_DIR", "")
-	mux := new(shanraq.Mux)
-	h := configuredSite(t.Context(), mux, api.New(mux, "Tea API", "v1"), true, &waitlist{path: "enabled", production: true}, checkoutConfig{})
+	mux := new(web.Routes)
+	h := configuredSite(t.Context(), mux, true, &waitlist{path: "enabled", production: true}, checkoutConfig{})
 	get := func(path string) []byte {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		if w.Code != 200 {
 			t.Fatalf("%s returned %d", path, w.Code)
 		}

@@ -26,12 +26,15 @@ def table(title, headers, rows, opened=False):
 
 
 LABELS = {**report.CROSS, 'jet-single': 'Shanraq JetHTTP', 'jethttp': 'Shanraq JetHTTP Batch',
-          'fiber': 'Fiber 3.7.0', 'readhttp': 'Shanraq ReadHTTP'}
+          'fiber': 'Fiber 3.7.0'}
+
+
+LABELS.pop('net-http')
 
 
 def matrices():
-    memory = report.load(SOURCE/'memory.csv', cross=True)
-    postgres = report.load(SOURCE/'postgres.csv', cross=True, postgres=True, pool_size=64)
+    memory = report.load(SOURCE/'memory.csv', cross=True, archive=True)
+    postgres = report.load(SOURCE/'postgres.csv', cross=True, archive=True, postgres=True, pool_size=64)
     report.audit_sql(SOURCE/'sql.csv', postgres)
     return [('In memory', memory), ('PostgreSQL 16.14 · pool of 64', postgres)]
 

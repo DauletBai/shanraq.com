@@ -1,0 +1,47 @@
+* { box-sizing: border-box }
+:root {
+  color-scheme: light dark;
+  --ink: #292623;
+  --paper: #f9f7f3;
+  --card: white;
+  --line: #e3ded6;
+  --soft: #6b645b;
+  --accent: #a53423;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #faf6ef; --paper: #252320; --card: #302e2a; --line: #524b44; --soft: #d1c6b6; --accent: #ff9987 }
+}
+body { background: var(--paper); color: var(--ink); margin: 0; font: 16px system-ui,sans-serif }
+main { width: min(1020px,92%); margin: 0 auto }
+header { padding-top: clamp(32px,6vw,64px) }
+h1, h2 { font-family: Georgia,serif; font-weight: normal; margin: 0; letter-spacing: -.04em }
+h1 { font-size: clamp(44px,6vw,74px) }
+h2 { font-size: 28px; margin: 6px 0 18px }
+p, output, footer { color: var(--soft); margin: 10px 0 }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 28px 0 20px }
+input, select, button { font: inherit; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: inherit }
+input { flex: 1; min-width: min(100%,240px) }
+select { border-right: 12px solid transparent; box-shadow: 0 0 0 1px var(--line); padding-left: 12px }
+button, select { cursor: pointer }
+button[aria-pressed=true] { background: var(--accent); color: var(--paper) }
+button:hover, select:hover, :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+output { text-align: right; min-width: 94px; margin-left: auto; font-size: 14px }
+[data-jet-list] { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,275px),1fr)); gap: 18px }
+article { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; padding: 0 22px 22px; box-shadow: 0 14px 26px -22px #26160566 }
+article::before {
+  content: ""; display: block; height: 110px; margin: 0 -22px 20px;
+  background: radial-gradient(ellipse at 47% 100%, #ffffff50, transparent 64%),
+    repeating-radial-gradient(ellipse 190px 108px at 88% 144%, transparent 0 5px,#ffffff50 6px 7px,transparent 8px 10px),
+    repeating-radial-gradient(ellipse 210px 120px at 10% 140%, transparent 0 6px,#ffffff50 7px 8px,transparent 9px 12px),
+    linear-gradient(130deg,#a5543a,#d9946c)
+}
+[data-jet-row]:nth-of-type(3n+2) article::before { filter: hue-rotate(125deg) saturate(.6) }
+[data-jet-row]:nth-of-type(3n) article::before { filter: hue-rotate(25deg) saturate(1.3) }
+article p, em { font-size: 14px }
+em { float: right; font-style: normal; color: var(--soft) }
+footer { text-align: center; margin: 36px 0; font-size: 14px }
+@media(max-width:650px) {
+  input { flex-basis: 100% }
+  button, select { font-size: 14px; padding: 10px }
+  output { min-width: 0 }
+}

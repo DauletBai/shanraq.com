@@ -123,8 +123,6 @@ func tokenClass(tok token.Token, text, before, after string) string {
 		switch {
 		case strings.HasPrefix(next, "("):
 			return "fn"
-		case strings.HasSuffix(before, "http.") && strings.HasPrefix(text, "Status"):
-			return "value"
 		case strings.HasPrefix(next, ":"), strings.HasPrefix(next, "."):
 			return "name"
 		case token.IsExported(text):

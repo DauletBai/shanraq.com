@@ -11,7 +11,6 @@ import (
 
 	"shanraq.com/internal/sqltest"
 	"shanraq.com/postgres"
-	"shanraq.com/realtime"
 )
 
 var (
@@ -139,9 +138,14 @@ func TestCursorAdvancesOnlyOnSuccess(t *testing.T) {
 		begin, cursor, event, rollback,
 		begin, cursor, event, advance, commit)
 	s := Subscription{db, "orders", "worker"}
-	hub := realtime.New(ctx, realtime.Options{})
-	defer hub.Close()
-	forward := Forward(hub.Channel("orders", realtime.Public))
+	published := 0
+	forward := Forward(func(v any) error {
+		published++
+		if v.(Event).Sequence != 6 {
+			t.Fatal(v)
+		}
+		return nil
+	})
 	calls := 0
 	handle := func(ctx context.Context, tx *sql.Tx, e Event) error {
 		calls++
@@ -159,8 +163,8 @@ func TestCursorAdvancesOnlyOnSuccess(t *testing.T) {
 			t.Fatalf("attempt %d: %v, %v", i, ok, err)
 		}
 	}
-	if calls != 2 || hub.Stats().Published != 1 {
-		t.Fatal(calls, hub.Stats())
+	if calls != 2 || published != 1 {
+		t.Fatal(calls, published)
 	}
 }
 

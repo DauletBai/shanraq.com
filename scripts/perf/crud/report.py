@@ -11,17 +11,18 @@ NAMES = {
     'gin': 'Gin', 'goravel': 'Goravel (Gin)', 'laravel': 'Laravel Go',
     'echo': 'Echo', 'chi': 'Chi', 'gorilla': 'Gorilla Mux', 'net-http': 'net/http',
 }
-# Keep the published ten-way IV dataset immutable.
-CROSS = {
+# Insertion order determines the order of the measured windows.
+ARCHIVE_20261222 = {
     'jethttp': 'JetHTTP (batch on)', 'fiber': 'Fiber', 'fasthttp': 'fasthttp',
     'gin': 'Gin', 'goravel': 'Goravel (Gin)', 'laravel': 'Laravel Go',
-    'jet-single': 'JetHTTP (batch off)', 'readhttp': 'ReadHTTP + net/http',
+    'jet-single': 'JetHTTP (batch off)', 'readhttp': 'Archived adapter',
     'echo': 'Echo', 'chi': 'Chi', 'gorilla': 'Gorilla Mux', 'net-http': 'net/http',
 }
+CROSS = {k: v for k, v in ARCHIVE_20261222.items() if k != "readhttp"}
 METHODS = ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']
 LEVELS = [8, 128]
-ENGINES = ('readhttp', 'jet-single')
-PIPELINE_PAIRS = {ENGINES, ('VI', 'VII'), ('VI', 'VIII'), ('VII', 'VIII'),
+CURRENT_PAIR = ('before', 'after')
+PIPELINE_PAIRS = {CURRENT_PAIR, ('VI', 'VII'), ('VI', 'VIII'), ('VII', 'VIII'),
                   ('VI', 'IX'), ('VII', 'IX'), ('VIII', 'IX'), ('IX-value', 'IX-pointer'),
                   ('VI', 'X'), ('VII', 'X'), ('VIII', 'X'), ('IX', 'X'), ('X-value', 'X-pointer'),
                   ('X-pointer', 'X-scratch'),
@@ -60,17 +61,17 @@ def pool_metrics(row, key, low, ceiling):
                 opened=[before, after])
 
 
-def load(path, pair=False, builds=('III', 'IV'), *, cross=False, check=False, postgres=False, pool_size=None):
+def load(path, pair=False, builds=('III', 'IV'), *, cross=False, check=False, postgres=False, pool_size=None, archive=False):
     if (check and not cross) or (cross and pair) or (postgres and not (cross or pair)):
         raise ValueError("unsupported comparison")
-    if pair and postgres != (builds == ('XI', 'XII')):
+    if pair and builds != CURRENT_PAIR and postgres != (builds == ('XI', 'XII')):
         raise ValueError("unsupported comparison")
-    if postgres and cross:
+    if postgres and (cross or (pair and builds == CURRENT_PAIR)):
         settings = path.with_name('postgres.txt')
         markers = [line for line in settings.read_text().splitlines() if line.startswith('pool|')] if settings.exists() else []
         if markers != ([f'pool|{pool_size}'] if pool_size else []):
             raise ValueError('unexpected pool settings')
-    names = CROSS if cross else NAMES
+    names = ARCHIVE_20261222 if archive else CROSS if cross else NAMES
     phases = ['POST', 'GET', 'GET8', 'PUT', 'PATCH', 'DELETE'] if cross or (pair and builds in PIPELINE_PAIRS) else METHODS
     rounds = range(1 if check else 8 if pair else 4)
     expected = set(itertools.product(rounds, builds if pair else names, LEVELS, phases))
@@ -82,7 +83,7 @@ def load(path, pair=False, builds=('III', 'IV'), *, cross=False, check=False, po
                 raise ValueError(f'unexpected or repeated window {key}')
             expected.remove(key)
             m = metrics(row, key)
-            if postgres and cross:
+            if postgres and (cross or (pair and builds == CURRENT_PAIR)):
                 if pool_size:
                     m.update(pool_metrics(row, key, pool_size, pool_size))
                 elif 'pool' in row:
@@ -143,7 +144,6 @@ def report(data, cross=False, postgres=False, pool_size=16):
     lines = [f'# {title}', '', setup, '']
     if cross:
         lines += ['Each client has two warm socket pools of the indicated size, only one active at a time. '
-                  'ReadHTTP serves GET natively and transfers write connections to net/http during warm-up. '
                   'GET8 sends eight GETs per write. Each latency starts before the group write and ends at that individual response. '
                   'GET8 is excluded from the five-phase CRUD rate. The two JetHTTP entries use the same executable. Only BatchReads differs.', '']
     storage = f'PostgreSQL 16 · pool {pool_size} · synchronous commit' if postgres else 'in-memory'
@@ -223,7 +223,7 @@ def report(data, cross=False, postgres=False, pool_size=16):
     return '\n'.join(lines)
 
 
-def paired(data, builds=("III", "IV")):
+def paired(data, builds=("III", "IV"), *, postgres=False):
     old, new = builds
     io = builds in PIPELINE_PAIRS
     lines = [f'# JetHTTP {new} vs {old} · local Docker experiment', '',
@@ -235,17 +235,11 @@ def paired(data, builds=("III", "IV")):
              'The equal-count rate uses the harmonic mean across five sequential phases in each round. '
              'Equal-count CPU and allocation costs are arithmetic means of the five equally sized phases per round. Percentiles stay separate by method. No filtering or outlier removal.', '',
              '[Measurements](rounds.csv) · [Modules](modules.txt) · [Run log](run.log)', '']
-    postgres = builds == ('XI', 'XII')
+    postgres = postgres or builds == ('XI', 'XII')
     if postgres:
         lines[2] = ('Eight alternating pairs. Each server runs on two vCPUs, the client on four and PostgreSQL 16 '
                     'on two other vCPUs on the same Docker host. Each phase sends 16,384 HTTP/1.1 requests on warm sockets. '
                     'Both use default request timers and the same pgx store. [SQL audit](sql.csv) · [Settings](postgres.txt)')
-    if builds == ENGINES:
-        lines[0] = '# JetHTTP XII and ReadHTTP · in-memory Docker comparison'
-        lines[2] = ('Eight alternating pairs on Docker loopback. Two vCPUs for the server and four separate vCPUs '
-                    'for the client. Each method runs 65,536 warm HTTP/1.1 requests with a shared in-memory workload. '
-                    'ReadHTTP serves GET and hands writes to net/http. jet-single uses the public JetHTTP listener '
-                    'with polling and no read batching. Same executable, one server at a time.')
     if old.endswith('-value'):
         lines += [f'Application experiment only. Both binaries use JetHTTP {old.split("-")[0]}. '
                   'The handler passes either the item value or its address to JSON. '
@@ -262,7 +256,8 @@ def paired(data, builds=("III", "IV")):
                   'syscw counts all Linux process writes per window, including the previous stats reply. '
                   'The last column is the raw percentage change between medians. Negative values there mean a decrease.', '']
     for level in LEVELS:
-        storage = 'PostgreSQL 16 · pool 16 · synchronous commit' if postgres else 'in-memory'
+        size = 64 if builds == CURRENT_PAIR else 16
+        storage = f'PostgreSQL 16 · pool {size} · synchronous commit' if postgres else 'in-memory'
         lines += [f'## {level} connections · {storage}', '']
         if io:
             totals = [sum(int(data[i, b, level, v]['gc']) for i in range(8) for v in METHODS)
@@ -315,7 +310,7 @@ def trend(previous, current):
              'network and workload before interpreting these independent runs.', '',
              '|Server|Active|Method|Metric|Previous|Current|Change|',
              '|---|---:|---|---|---:|---:|---:|']
-    for name, level, verb in itertools.product(('jet-single', 'jethttp', 'readhttp'), LEVELS, METHODS + ['GET8']):
+    for name, level, verb in itertools.product(('jet-single', 'jethttp'), LEVELS, METHODS + ['GET8']):
         for metric in ('req_s', 'cpu_us', 'p99_us', 'p999_us', 'bytes_req', 'allocs_req'):
             a, b = [median(data[i, name, level, verb][metric] for i in range(4)) for data in runs]
             lines.append(f'|{CROSS[name]}|{level}|{verb}|{metric}|{a:,.3f}|{b:,.3f}|{100*(b/a-1):+.2f}%|')
@@ -324,10 +319,18 @@ def trend(previous, current):
 
 if __name__ == '__main__':
     out = Path(sys.argv[1])
+    if sys.argv[2:] in (['--cross-paired'], ['--postgres64-paired']):
+        postgres = sys.argv[2] == '--postgres64-paired'
+        data = load(out/'rounds.csv', True, CURRENT_PAIR, postgres=postgres, pool_size=64 if postgres else None)
+        if postgres:
+            audit_sql(out/'sql.csv', data)
+        (out/'summary.md').write_text(paired(data, CURRENT_PAIR, postgres=postgres), encoding='utf-8')
+        print(out/'summary.md')
+        sys.exit(0)
     if len(sys.argv) == 4 and sys.argv[2] == '--previous':
         print(trend(Path(sys.argv[3]), out))
         sys.exit(0)
-    build_pairs = {'--engines': ENGINES, '--postgres-pair': ('XI', 'XII'),
+    build_pairs = {'--postgres-pair': ('XI', 'XII'),
                    '--pair': ('XII-eager', 'XII-polling'), '--backend': ('IV', 'XII'), '--cpu': ('V', 'XII'),
                    '--io': ('VI', 'XII'), '--single': ('VII', 'XII'),
                    '--memory': ('VIII', 'XII'), '--scope': ('IX', 'XII'),

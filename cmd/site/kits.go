@@ -2,73 +2,11 @@ package main
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"io"
-	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
 	"time"
+
+	"shanraq.com/jethttp/web"
 )
-
-type kit struct{ Name, Label, Sum string }
-
-var kits = []kit{
-	{"shanraq-v0.1.0-rc.2-darwin-amd64.zip", "macOS · Intel", "c37715391a85d66ce444c5113cbec87481cbe048869e950d340501ee578f4407"},
-	{"shanraq-v0.1.0-rc.2-darwin-arm64.zip", "macOS · Apple silicon", "3e3071f109bf39083552a7197f1051f821d1e26d88a54d02a1ee727af6b416e4"},
-	{"shanraq-v0.1.0-rc.2-linux-amd64.zip", "Linux · x64", "27ccec8d05de9791d599f8f4035676ca69c9ee6b61dd5a9868592fb0c263f2fb"},
-	{"shanraq-v0.1.0-rc.2-linux-arm64.zip", "Linux · ARM64", "41a6e07ff74c2dea7c5de15af2d585d450c78a4d0de17a95e4579107103c32fa"},
-	{"shanraq-v0.1.0-rc.2-windows-amd64.zip", "Windows · x64", "f9f465d1239062b99c3d659b63b4dc3b52bc84850ea93add985a6a50955adeeb"},
-	{"shanraq-v0.1.0-rc.2-windows-arm64.zip", "Windows · ARM64", "c4c4cc64239bfb6c8ba72f75abfff64aa9b82bbe4e96f11e43d92e61b8efc998"},
-}
-
-// A mirror must contain exactly the expected bytes for every listed kit.
-// The directory belongs to the operator and is read-only for the site.
-func checkKits(dir string) error {
-	if !filepath.IsAbs(dir) {
-		return fmt.Errorf("SITE_KIT_DIR must be absolute")
-	}
-	for _, k := range kits {
-		f, err := os.Open(filepath.Join(dir, k.Name))
-		if err != nil {
-			return err
-		}
-		h := sha256.New()
-		_, err = io.Copy(h, f)
-		f.Close()
-		if err != nil || fmt.Sprintf("%x", h.Sum(nil)) != k.Sum {
-			return fmt.Errorf("invalid kit %s", k.Name)
-		}
-	}
-	return nil
-}
-
-func (t *traffic) kit(w http.ResponseWriter, r *http.Request) {
-	if !sameSite(r) || t.kits == "" {
-		http.NotFound(w, r)
-		return
-	}
-	for _, k := range kits {
-		if k.Name != r.Header.Get("X-Shanraq-Kit") {
-			continue
-		}
-		f, err := os.Open(filepath.Join(t.kits, k.Name))
-		if err != nil {
-			http.Error(w, "Unavailable", 503)
-			return
-		}
-		defer f.Close()
-		info, err := f.Stat()
-		if err != nil {
-			http.Error(w, "Unavailable", 503)
-			return
-		}
-		t.transfer(w, r, f, info.Size(), false)
-		return
-	}
-	http.NotFound(w, r)
-}
 
 type receipt struct {
 	until                time.Time
@@ -77,10 +15,10 @@ type receipt struct {
 
 // The serving handler determines the edition after checking entitlement.
 // A browser cannot promote a free transfer to a paid one.
-func (t *traffic) transfer(w http.ResponseWriter, r *http.Request, src io.Reader, size int64, paid bool) {
+func (t *traffic) transfer(w *web.Response, r *web.Request, src io.Reader, size int64, paid bool) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+
 	var key string
 	if eligible(r) && size > 0 {
 		now := time.Now()
@@ -102,7 +40,7 @@ func (t *traffic) transfer(w http.ResponseWriter, r *http.Request, src io.Reader
 		}
 		t.mu.Unlock()
 	}
-	n, err := io.CopyN(w, src, size)
+	n, err := w.Stream(src, size)
 	if key != "" {
 		t.mu.Lock()
 		defer t.mu.Unlock()
@@ -114,7 +52,7 @@ func (t *traffic) transfer(w http.ResponseWriter, r *http.Request, src io.Reader
 	}
 }
 
-func (t *traffic) confirm(w http.ResponseWriter, r *http.Request) {
+func (t *traffic) confirm(w *web.Response, r *web.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if sameSite(r) && eligible(r) {
 		t.mu.Lock()

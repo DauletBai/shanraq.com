@@ -1,30 +1,5 @@
-<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}} · Shanraq.com</title>
-<meta name="description" content="See Shanraq render an Almaty tea menu as HTML and JSON. Prices use Kazakhstani tenge, with 100 tiyn per tenge.">
-{{if siteExample}}<link rel="canonical" href="https://shanraq.com/examples/catalog">
-<meta property="og:url" content="https://shanraq.com/examples/catalog">
-<meta property="og:title" content="Tea menu · Shanraq.com">
-<meta property="og:type" content="website">
-<meta property="og:description" content="Compare a live Go template with its JSON API.">
-<meta property="og:image" content="https://shanraq.com/static/shanraq-card.png">
-<meta property="og:image:alt" content="Shanraq — A web framework built in pure Go.">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://shanraq.com/static/shanraq-card.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Tea menu · Shanraq.com","url":"https://shanraq.com/examples/catalog","inLanguage":"en","isPartOf":{"@id":"https://shanraq.com/#site"}}</script>{{end}}
-<link rel="icon" href="/assets/brand/shanraq.svg">
-<script src="/assets/theme.js"></script>
-<link rel="stylesheet" href="/assets/theme.css">
-<link rel="stylesheet" href="/menu.css">
-<main>
-<header><a class="brand" href="/"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a><span>Almaty · {{.Currency}}</span>{{template "toggle.html"}}
-</header>
 <h1>{{.Title}}</h1>
 <ul>{{range .Items}}
-<li><span>{{.Name}}</span><strong>{{price .Tiyn}}</strong></li>
-{{end}}</ul>
+<li><span>{{.Name}}</span><strong>{{.Price}}</strong></li>
+{{else}}<li>No teas available</li>{{end}}</ul>
 <footer>Shanraq.com — Web Framework <a href="/api/menu">JSON API ↗</a></footer>
-</main>
-</html>

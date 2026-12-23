@@ -1,11 +1,21 @@
 # Caching
 
-Run `go run ./examples/cache` and open [localhost:8083](http://localhost:8083/).
-The [demo](../examples/cache/) uses a simulated sales query. The first request
-runs the query and renders JSON. A second request within ten seconds reuses
-the HTTP response. After ten seconds the handler runs again and can reuse
-the query result for the rest of its one-minute lifetime. **Clear tag**
-invalidates both entries.
+## Public JSON on JetHTTP
+
+Wrap only a GET action whose result is safe for every anonymous reader.
+
+```go
+cached := cache.PublicJSON(c, "catalog.example.v1", cache.HTTPOptions{
+    TTL: 10 * time.Second,
+    Tags: []string{"catalog"},
+})(listProducts)
+```
+
+Choose a unique scope for each application, host and representation version.
+The key includes the path, query, accepted media, language and user agent.
+Authenticated reads and requests marked `NoCache` bypass this middleware.
+Only successful bounded JSON responses are stored. Never embed personalized
+data or request IDs in the cached body. Invalidate the tag after a write.
 
 ## Choose a store
 
@@ -21,10 +31,9 @@ its own contents.
 
 For a persistent store shared by application processes, use
 `c := cache.NewPostgres(db)`. Supply an open `*sql.DB` from the application.
-Shanraq does not register a driver or close the pool. New projects include
+Shanraq does not register a driver or close the pool. Apply
 [the cache migration](../postgres/migrations/000000_runtime_cache.up.sql).
-For an older application, copy this file into `migrations/` and follow
-[the migration instructions](runtime.md). The same SQL is available as
+The same SQL is available as
 `postgres.CacheSQL` for an existing `shanraq` schema. The database clock
 determines expiry. Positive lifetimes round up to the nearest microsecond.
 
@@ -95,44 +104,3 @@ finish a stale load after invalidation. Use versioned keys tied to committed
 data for stronger consistency. Cache invalidation and business writes are
 separate operations. Plan for a failed invalidation and bound staleness with
 a positive TTL. Never use cached values as the sole authorization check.
-
-## Public HTTP responses
-
-```go
-responses := cache.HTTP(c, cache.HTTPOptions{
-    TTL: 10 * time.Second, Tags: []string{"products"}, MaxBytes: 256 << 10,
-})
-mux.Handle("GET /products/count", responses(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-    n, err := countProducts(r.Context(), db, c, 0)
-    if err != nil {
-        shanraq.WriteError(w, r, err)
-        return
-    }
-    w.Header().Set("Cache-Control", "public")
-    w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-    fmt.Fprint(w, n)
-})))
-```
-
-Use this middleware only for public representations. Run access checks and
-request logging outside the cache. A hit skips the wrapped handler. The
-middleware implements a narrow subset of [HTTP caching](https://www.rfc-editor.org/rfc/rfc9111.html).
-
-- Only bodyless GET requests are eligible. Authorization, cookies, cache
-  directives, upgrade, conditional and range requests bypass the cache.
-- Keys include TLS, host, request URI with query, Accept, Accept-Language
-  and Accept-Encoding. Set Vary correctly for downstream clients. Other
-  Vary fields and `Vary: *` disable storage.
-- A response must have status 200 and exactly `Cache-Control: public`.
-  The middleware allows only selected representation headers. Cookies,
-  custom headers, extra cache directives, explicit flushes and bodies over
-  the configured limit (default 1 MiB) prevent reuse. Keep streaming and
-  personalized endpoints outside this middleware.
-- `X-Cache: MISS` indicates that the handler ran on an eligible request.
-  The response may still be ineligible for storage. A replay includes
-  `X-Cache: HIT` and `Age`. On a cache read error the handler serves the
-  request directly. A failed cache write leaves the original response intact.
-- The TTL and tag invalidation apply to Shanraq's store. They cannot evict
-  copies in browsers or proxies. Invalidate affected tags explicitly after
-  updates. Choose a new URL or clear old entries when changing a public
-  route's visibility.

@@ -4,17 +4,19 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"io"
 	"mime"
-	"net/http"
+	"mime/multipart"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
-	"shanraq.com"
 	"shanraq.com/auth"
+	"shanraq.com/jethttp/web"
 )
 
 // Link is relative to the application origin. Anyone holding it can download.
@@ -42,102 +44,133 @@ func (s *Store) TemporaryURL(ctx context.Context, owner, id string) (Link, error
 	return Link{path, expires}, nil
 }
 
-func (s *Store) validLink(r *http.Request) bool {
+func (s *Store) validLink(r *web.Request) bool {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || len(s.options.SigningKey) == 0 || len(q) != 2 || len(q["expires"]) != 1 || len(q["signature"]) != 1 {
 		return false
 	}
 	stamp := q.Get("expires")
 	expires, err := strconv.ParseInt(stamp, 10, 64)
-	return err == nil && s.now().Unix() < expires && hmac.Equal([]byte(q.Get("signature")), []byte(s.signature(r.PathValue("id"), stamp)))
+	return err == nil && s.now().Unix() < expires && hmac.Equal([]byte(q.Get("signature")), []byte(s.signature(r.Param, stamp)))
 }
 
-func problem(err error) error {
-	var limit *http.MaxBytesError
+func mac(key []byte, data string) []byte {
+	h := hmac.New(sha256.New, key)
+	h.Write([]byte(data))
+	return h.Sum(nil)
+}
+
+func problem(w *web.Response, err error) {
 	switch {
-	case errors.Is(err, ErrTooLarge), errors.As(err, &limit):
-		return &shanraq.Problem{Status: 413, Code: "file_too_large"}
+	case errors.Is(err, ErrTooLarge), errors.Is(err, ErrPixels):
+		web.Error(w, "File too large", 413)
 	case errors.Is(err, ErrName):
-		return &shanraq.Problem{Status: 422, Code: "invalid_filename"}
+		web.Error(w, "Invalid filename", 422)
 	case errors.Is(err, ErrType):
-		return &shanraq.Problem{Status: 415, Code: "unsupported_file"}
-	case errors.Is(err, ErrPixels):
-		return &shanraq.Problem{Status: 413, Code: "image_too_large"}
+		web.Error(w, "Unsupported file", 415)
 	case errors.Is(err, ErrNotFound):
-		return &shanraq.Problem{Status: 404, Code: "file_not_found"}
+		web.Error(w, "Not found", 404)
 	default:
-		return err
+		web.Error(w, "Storage unavailable", 503)
 	}
 }
 
-// Register binds authenticated owner operations, public downloads and optional
-// signed links. Only the server-side identity supplies the owner.
-func (s *Store) Register(mux shanraq.Registrar, sessions *auth.Sessions) {
-	read := sessions.Require("files:read")
-	write := sessions.Require("files:write")
-	mux.Handle("POST /files", write(http.HandlerFunc(s.upload)))
-	mux.Handle("GET /files", read(shanraq.JSON(200, func(r *http.Request) (Page, error) {
-		owner, _ := auth.Subject(r.Context())
+// Register uses server-side grants for owner access. Set the listener body
+// budget to the maximum upload plus multipart overhead. The preview and link
+// routes put the variable segment last, as required by the JetHTTP router.
+func (s *Store) Register(m *web.Routes, lookup auth.Lookup) {
+	require := func(pattern string, fn func(*web.Response, *web.Request, string), permissions ...string) {
+		check := auth.Bearer(lookup, permissions...)
+		m.Handle(pattern, func(w *web.Response, r *web.Request) {
+			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			owner, authorized := check(r.Context(), token)
+			if !ok || !authorized {
+				web.Error(w, "Unauthorized", 401)
+				return
+			}
+			fn(w, r, owner)
+		})
+	}
+	require("GET /files", func(w *web.Response, r *web.Request, owner string) {
 		var before int64
-		if q := r.URL.Query().Get("before"); q != "" {
-			n, err := strconv.ParseInt(q, 10, 64)
+		if raw := r.URL.Query().Get("before"); raw != "" {
+			n, err := strconv.ParseInt(raw, 10, 64)
 			if err != nil || n < 1 {
-				return Page{}, &shanraq.Problem{Status: 400, Code: "invalid_cursor"}
+				web.Error(w, "Invalid cursor", 400)
+				return
 			}
 			before = n
 		}
-		return s.List(r.Context(), owner, before)
-	})))
-	mux.Handle("GET /files/{id}", read(s.download("owner")))
-	mux.Handle("GET /files/{id}/preview", read(s.download("preview")))
-	mux.Handle("GET /public/files/{id}", s.download("public"))
-	mux.Handle("DELETE /files/{id}", write(shanraq.JSON(204, func(r *http.Request) (struct{}, error) {
-		owner, _ := auth.Subject(r.Context())
-		return struct{}{}, problem(s.Delete(r.Context(), owner, r.PathValue("id")))
-	})))
+		page, err := s.List(r.Context(), owner, before)
+		if err != nil {
+			problem(w, err)
+			return
+		}
+		web.JSON(w, 200, page)
+	}, "files:read")
+	require("DELETE /files/{id}", func(w *web.Response, r *web.Request, owner string) {
+		if err := s.Delete(r.Context(), owner, r.Param); err != nil {
+			problem(w, err)
+			return
+		}
+		w.WriteHeader(204)
+	}, "files:write")
+	require("POST /files", func(w *web.Response, r *web.Request, owner string) {
+		visibility := r.URL.Query()["visibility"]
+		if len(visibility) > 1 || len(visibility) == 1 && visibility[0] != "private" && visibility[0] != "public" {
+			web.Error(w, "Invalid visibility", 400)
+			return
+		}
+		public := len(visibility) == 1 && visibility[0] == "public"
+		if public {
+			id, ok := auth.Bearer(lookup, "files:publish")(r.Context(), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+			if !ok || id != owner {
+				web.Error(w, "Forbidden", 403)
+				return
+			}
+		}
+		if int64(len(r.Body)) > s.options.MaxBytes+(32<<10) {
+			problem(w, ErrTooLarge)
+			return
+		}
+		name, data, err := s.multipart(r)
+		if errors.Is(err, ErrTooLarge) {
+			problem(w, err)
+			return
+		}
+		if err != nil {
+			web.Error(w, "Expected one file", 400)
+			return
+		}
+		f, err := s.save(r.Context(), owner, name, data, public)
+		if err != nil {
+			problem(w, err)
+			return
+		}
+		web.JSON(w, 201, f)
+	}, "files:write")
+	require("GET /files/{id}", s.download("owner"), "files:read")
+	require("GET /files/preview/{id}", s.download("preview"), "files:read")
+	m.Handle("GET /public/files/{id}", func(w *web.Response, r *web.Request) { s.download("public")(w, r, "") })
 	if len(s.options.SigningKey) > 0 {
-		mux.Handle("GET /shared/files/{id}", s.download("shared"))
-		mux.Handle("POST /files/{id}/link", sessions.Require("files:read", "files:share")(shanraq.JSON(200, func(r *http.Request) (Link, error) {
-			owner, _ := auth.Subject(r.Context())
-			link, err := s.TemporaryURL(r.Context(), owner, r.PathValue("id"))
-			return link, problem(err)
-		})))
+		m.Handle("GET /shared/files/{id}", func(w *web.Response, r *web.Request) { s.download("shared")(w, r, "") })
+		require("POST /files/link/{id}", func(w *web.Response, r *web.Request, owner string) {
+			link, err := s.TemporaryURL(r.Context(), owner, r.Param)
+			if err != nil {
+				problem(w, err)
+				return
+			}
+			web.JSON(w, 200, link)
+		}, "files:read", "files:share")
 	}
 }
-
-func (s *Store) upload(w http.ResponseWriter, r *http.Request) {
-	user, _ := auth.Current(r.Context())
-	visibility := r.URL.Query().Get("visibility")
-	if visibility != "" && visibility != "private" && visibility != "public" {
-		shanraq.WriteError(w, r, &shanraq.Problem{Status: 400, Code: "invalid_visibility"})
-		return
-	}
-	if visibility == "public" && !user.Can("files:publish") {
-		shanraq.WriteError(w, r, &shanraq.Problem{Status: 403, Code: "forbidden"})
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, s.options.MaxBytes+(32<<10))
-	name, b, err := s.multipart(r)
-	if err != nil {
-		shanraq.WriteError(w, r, problem(err))
-		return
-	}
-	shanraq.JSON(201, func(r *http.Request) (File, error) {
-		f, err := s.save(r.Context(), user.Username, name, b, visibility == "public")
-		return f, problem(err)
-	}).ServeHTTP(w, r)
-}
-
-func (s *Store) multipart(r *http.Request) (string, []byte, error) {
-	invalid := &shanraq.Problem{Status: 400, Code: "expected_one_file"}
-	typ, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || typ != "multipart/form-data" {
+func (s *Store) multipart(r *web.Request) (string, []byte, error) {
+	invalid := errors.New("expected one file")
+	typ, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || typ != "multipart/form-data" || params["boundary"] == "" {
 		return "", nil, invalid
 	}
-	reader, err := r.MultipartReader()
-	if err != nil {
-		return "", nil, invalid
-	}
+	reader := multipart.NewReader(bytes.NewReader(r.Body), params["boundary"])
 	part, err := reader.NextRawPart()
 	if err != nil {
 		return "", nil, invalid
@@ -148,8 +181,8 @@ func (s *Store) multipart(r *http.Request) (string, []byte, error) {
 	}
 	data, err := readBounded(part, s.options.MaxBytes)
 	if err != nil {
-		var limit *http.MaxBytesError
-		if errors.Is(err, ErrTooLarge) || errors.As(err, &limit) {
+
+		if errors.Is(err, ErrTooLarge) {
 			return "", nil, ErrTooLarge
 		}
 		return "", nil, invalid
@@ -160,42 +193,42 @@ func (s *Store) multipart(r *http.Request) (string, []byte, error) {
 	return params["filename"], data, nil
 }
 
-func (s *Store) download(mode string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func (s *Store) download(mode string) func(*web.Response, *web.Request, string) {
+	return func(w *web.Response, r *web.Request, owner string) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 		if mode == "shared" && !s.validLink(r) {
-			shanraq.WriteError(w, r, problem(ErrNotFound))
+			problem(w, ErrNotFound)
 			return
 		}
-		rec, err := s.lookup(r.Context(), r.PathValue("id"))
+		rec, err := s.lookup(r.Context(), r.Param)
 		if err != nil {
-			shanraq.WriteError(w, r, problem(err))
+			problem(w, err)
 			return
 		}
-		owner, _ := auth.Subject(r.Context())
+
 		if (mode == "public" && !rec.Public) || ((mode == "owner" || mode == "preview") && rec.owner != owner) {
-			shanraq.WriteError(w, r, problem(ErrNotFound))
+			problem(w, ErrNotFound)
 			return
 		}
 		data, err := s.load(r.Context(), rec.File)
 		if err != nil {
-			shanraq.WriteError(w, r, problem(err))
+			problem(w, err)
 			return
 		}
 		disposition, name, typ := "attachment", rec.Name, rec.Type
 		if mode == "preview" {
 			data, err = Thumbnail(data, 320)
 			if err != nil {
-				shanraq.WriteError(w, r, problem(err))
+				problem(w, err)
 				return
 			}
 			disposition, name, typ = "inline", "preview.png", "image/png"
 		}
 		w.Header().Set("Content-Type", typ)
 		w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
-		http.ServeContent(w, r, name, rec.Created, bytes.NewReader(data))
+		w.Stream(bytes.NewReader(data), int64(len(data)))
 	}
 }

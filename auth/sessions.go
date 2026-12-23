@@ -6,13 +6,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
-	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
-	"shanraq.com"
-	"shanraq.com/internal/webpolicy"
+	"shanraq.com/jethttp/web"
 )
 
 const cookieName = "__Host-shanraq"
@@ -33,53 +32,60 @@ func Current(ctx context.Context) (Identity, bool) {
 }
 
 // Register installs the JSON session endpoints under /auth.
-func (s *Sessions) Register(mux shanraq.Registrar) {
-	mux.Handle("GET /auth/security", s.Require()(shanraq.JSON(200, s.overview)))
-	mux.Handle("DELETE /auth/devices/{id}", s.Require()(http.HandlerFunc(s.disconnect)))
+func (s *Sessions) Register(mux *web.Routes) {
+	mux.Handle("GET /auth/security", s.Require()(func(w *web.Response, r *web.Request) {
+		data, err := s.overview(r)
+		if err != nil {
+			authError(w, r, err)
+			return
+		}
+		web.JSON(w, 200, data)
+	}))
+	mux.Handle("DELETE /auth/devices/{id}", s.Require()(s.disconnect))
 	if s.cipher != nil {
-		mux.Handle("POST /auth/mfa/start", s.Require()(http.HandlerFunc(s.beginMFA)))
-		mux.Handle("POST /auth/mfa/confirm", s.Require()(http.HandlerFunc(s.confirmMFA)))
-		mux.Handle("POST /auth/mfa/disable", s.Require()(http.HandlerFunc(s.disableMFA)))
-		mux.Handle("POST /auth/mfa/recover", s.guard(http.HandlerFunc(s.recoverMFA)))
+		mux.Handle("POST /auth/mfa/start", s.Require()(s.beginMFA))
+		mux.Handle("POST /auth/mfa/confirm", s.Require()(s.confirmMFA))
+		mux.Handle("POST /auth/mfa/disable", s.Require()(s.disableMFA))
+		mux.Handle("POST /auth/mfa/recover", s.guard(s.recoverMFA))
 	}
 	if s.options.SendMail != nil {
-		mux.Handle("POST /auth/email/start", s.Require()(http.HandlerFunc(s.beginEmail)))
-		mux.Handle("POST /auth/email/confirm", s.Require()(http.HandlerFunc(s.confirmEmail)))
-		mux.Handle("POST /auth/forgot", s.guard(http.HandlerFunc(s.forgot)))
-		mux.Handle("POST /auth/reset", s.guard(http.HandlerFunc(s.reset)))
+		mux.Handle("POST /auth/email/start", s.Require()(s.beginEmail))
+		mux.Handle("POST /auth/email/confirm", s.Require()(s.confirmEmail))
+		mux.Handle("POST /auth/forgot", s.guard(s.forgot))
+		mux.Handle("POST /auth/reset", s.guard(s.reset))
 	}
 	if s.options.AllowRegistration {
-		mux.Handle("POST /auth/register", s.guard(http.HandlerFunc(s.register)))
+		mux.Handle("POST /auth/register", s.guard(s.register))
 	}
-	mux.Handle("POST /auth/login", s.guard(http.HandlerFunc(s.login)))
-	mux.Handle("POST /auth/logout", s.guard(http.HandlerFunc(s.logout)))
-	mux.Handle("POST /auth/logout-all", s.Require()(http.HandlerFunc(s.logoutAll)))
-	mux.Handle("POST /auth/password", s.Require()(http.HandlerFunc(s.password)))
-	mux.Handle("GET /auth/me", s.Require()(shanraq.JSON(200, func(r *http.Request) (Identity, error) {
+	mux.Handle("POST /auth/login", s.guard(s.login))
+	mux.Handle("POST /auth/logout", s.guard(s.logout))
+	mux.Handle("POST /auth/logout-all", s.Require()(s.logoutAll))
+	mux.Handle("POST /auth/password", s.Require()(s.password))
+	mux.Handle("GET /auth/me", s.Require()(func(w *web.Response, r *web.Request) {
 		i, _ := Current(r.Context())
-		return i, nil
-	})))
+		web.JSON(w, 200, i)
+	}))
 }
 
-func (s *Sessions) guard(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func (s *Sessions) guard(next web.Handler) web.Handler {
+	return web.Handler(func(w *web.Response, r *web.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+		if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" {
 			marker := r.Header.Values("X-Shanraq-Request")
-			if len(marker) != 1 || marker[0] != "1" || !webpolicy.Allowed(r) {
+			if len(marker) != 1 || marker[0] != "1" || !sameSite(r) {
 				reject(w, r, 403, "forbidden")
 				return
 			}
 		}
-		next.ServeHTTP(w, r)
+		next(w, r)
 	})
 }
 
-func reject(w http.ResponseWriter, r *http.Request, status int, code string) {
-	shanraq.WriteError(w, r, &shanraq.Problem{Status: status, Code: code})
+func reject(w *web.Response, r *web.Request, status int, code string) {
+	web.JSON(w, status, map[string]string{"error": code})
 }
 
-func authError(w http.ResponseWriter, r *http.Request, err error) {
+func authError(w *web.Response, r *web.Request, err error) {
 	switch {
 	case errors.Is(err, ErrInvalid):
 		reject(w, r, 401, "unauthorized")
@@ -92,44 +98,61 @@ func authError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrUserExists):
 		reject(w, r, 409, "username_taken")
 	default:
-		shanraq.WriteError(w, r, err)
+		var problem *sessionProblem
+		if errors.As(err, &problem) {
+			reject(w, r, problem.Status, problem.Code)
+		} else {
+			reject(w, r, 500, "internal_error")
+		}
 	}
 }
 
-func cookieDigest(r *http.Request) ([32]byte, bool) {
-	cookies := r.CookiesNamed(cookieName)
-	if len(cookies) != 1 || !validToken(cookies[0].Value) {
+func cookieDigest(r *web.Request) ([32]byte, bool) {
+
+	var secret string
+	for _, line := range r.Header.Values("Cookie") {
+		for pair := range strings.SplitSeq(line, ";") {
+			name, v, ok := strings.Cut(strings.TrimSpace(pair), "=")
+			if name != cookieName {
+				continue
+			}
+			if !ok || secret != "" || !ValidTokenFormat(v) {
+				return [32]byte{}, false
+			}
+			secret = v
+		}
+	}
+	if secret == "" {
 		return [32]byte{}, false
 	}
-	return sha256.Sum256([]byte(cookies[0].Value)), true
+	return sha256.Sum256([]byte(secret)), true
 }
-
-func writeCookie(w http.ResponseWriter, secret string, expires time.Time) {
-	c := &http.Cookie{Name: cookieName, Value: secret, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expires}
+func writeCookie(w *web.Response, secret string, expires time.Time) {
+	value := cookieName + "=" + secret + "; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=" + expires.UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT")
 	if secret == "" {
-		c.MaxAge = -1
+		value += "; Max-Age=0"
 	}
-	http.SetCookie(w, c)
+	w.Header().Add("Set-Cookie", value)
 }
 
-func setCookie(w http.ResponseWriter, secret string, expires time.Time) {
+func setCookie(w *web.Response, secret string, expires time.Time) {
 	writeCookie(w, secret, expires)
-	w.WriteHeader(http.StatusNoContent)
+	w.WriteHeader(204)
 }
 
 // Require requires a session and every listed permission.
-func (s *Sessions) Require(permissions ...string) func(http.Handler) http.Handler {
+func (s *Sessions) Require(permissions ...string) func(web.Handler) web.Handler {
 	return s.authorize(slices.Clone(permissions), nil)
 }
 
 // RequireRole requires membership in every listed role.
-func (s *Sessions) RequireRole(role string, others ...string) func(http.Handler) http.Handler {
+func (s *Sessions) RequireRole(role string, others ...string) func(web.Handler) web.Handler {
 	return s.authorize(nil, append([]string{role}, others...))
 }
 
-func (s *Sessions) authorize(permissions, roles []string) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return s.guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func (s *Sessions) authorize(permissions, roles []string) func(web.Handler) web.Handler {
+	return func(next web.Handler) web.Handler {
+		return s.guard(web.Handler(func(w *web.Response, r *web.Request) {
 			key, ok := cookieDigest(r)
 			if !ok {
 				authError(w, r, ErrInvalid)
@@ -160,7 +183,7 @@ func (s *Sessions) authorize(permissions, roles []string) func(http.Handler) htt
 			}
 			ctx := context.WithValue(r.Context(), subjectKey{}, i.Username)
 			ctx = context.WithValue(ctx, sessionKey{}, requestSession{i, a.Revision})
-			next.ServeHTTP(w, r.WithContext(ctx))
+			next(w, r.WithContext(ctx))
 		}))
 	}
 }
@@ -202,8 +225,8 @@ type credentials struct {
 	Password string `json:"password"`
 }
 
-func (s *Sessions) credentials(w http.ResponseWriter, r *http.Request) (credentials, bool) {
-	in, err := shanraq.Decode[credentials](r, 32<<10)
+func (s *Sessions) credentials(w *web.Response, r *web.Request) (credentials, bool) {
+	in, err := decode[credentials](r, 32<<10)
 	if err != nil {
 		authError(w, r, err)
 		return credentials{}, false
@@ -220,7 +243,7 @@ func (s *Sessions) credentials(w http.ResponseWriter, r *http.Request) (credenti
 	return in, true
 }
 
-func (s *Sessions) register(w http.ResponseWriter, r *http.Request) {
+func (s *Sessions) register(w *web.Response, r *web.Request) {
 	in, ok := s.credentials(w, r)
 	if !ok {
 		return
@@ -230,13 +253,13 @@ func (s *Sessions) register(w http.ResponseWriter, r *http.Request) {
 		authError(w, r, err)
 		return
 	}
-	w.WriteHeader(http.StatusCreated)
+	w.WriteHeader(201)
 }
 
 // Use the same password work factor even when the account does not exist.
 const dummyHash = passwordPrefix + "AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
-func (s *Sessions) login(w http.ResponseWriter, r *http.Request) {
+func (s *Sessions) login(w *web.Response, r *web.Request) {
 	in, ok := s.credentials(w, r)
 	if !ok {
 		return
@@ -274,7 +297,7 @@ func (s *Sessions) login(w http.ResponseWriter, r *http.Request) {
 	previous, _ := cookieDigest(r)
 	now := s.now()
 	v := session{Username: a.Username, Revision: a.Revision, Expires: now.Add(s.options.Lifetime), IdleUntil: now.Add(s.options.IdleTimeout),
-		Device: Device{Started: now, LastSeen: now, Label: deviceLabel(r.UserAgent())}}
+		Device: Device{Started: now, LastSeen: now, Label: deviceLabel(r.Header.Get("User-Agent"))}}
 	if err = s.store.start(r.Context(), key, previous, v); err != nil {
 		authError(w, r, err)
 		return
@@ -283,7 +306,7 @@ func (s *Sessions) login(w http.ResponseWriter, r *http.Request) {
 	setCookie(w, token, v.Expires)
 }
 
-func (s *Sessions) logout(w http.ResponseWriter, r *http.Request) {
+func (s *Sessions) logout(w *web.Response, r *web.Request) {
 	if key, ok := cookieDigest(r); ok {
 		name, err := s.store.revoke(r.Context(), key)
 		if err != nil {
@@ -295,7 +318,7 @@ func (s *Sessions) logout(w http.ResponseWriter, r *http.Request) {
 	setCookie(w, "", time.Time{})
 }
 
-func (s *Sessions) logoutAll(w http.ResponseWriter, r *http.Request) {
+func (s *Sessions) logoutAll(w *web.Response, r *web.Request) {
 	name, _ := Subject(r.Context())
 	if err := s.RevokeAll(r.Context(), name); err != nil {
 		authError(w, r, err)
@@ -304,8 +327,8 @@ func (s *Sessions) logoutAll(w http.ResponseWriter, r *http.Request) {
 	setCookie(w, "", time.Time{})
 }
 
-func (s *Sessions) password(w http.ResponseWriter, r *http.Request) {
-	in, err := shanraq.Decode[struct {
+func (s *Sessions) password(w *web.Response, r *web.Request) {
+	in, err := decode[struct {
 		Current string `json:"current_password"`
 		New     string `json:"new_password"`
 		Code    string `json:"code"`
@@ -351,9 +374,9 @@ func (s *Sessions) password(w http.ResponseWriter, r *http.Request) {
 
 // StreamAccess checks the browser cookie against current session state
 // without extending idle expiry. It is suitable for repeated channel checks.
-func (s *Sessions) StreamAccess(permissions ...string) func(*http.Request) bool {
+func (s *Sessions) StreamAccess(permissions ...string) func(*web.Request) bool {
 	required := slices.Clone(permissions)
-	return func(r *http.Request) bool {
+	return func(r *web.Request) bool {
 		key, ok := cookieDigest(r)
 		if !ok {
 			return false

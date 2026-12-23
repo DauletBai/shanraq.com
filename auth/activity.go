@@ -4,11 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/http"
 	"strings"
 	"time"
 
-	"shanraq.com"
+	"shanraq.com/jethttp/web"
 )
 
 // Device represents one active sign-in. ID is independent of the cookie.
@@ -67,7 +66,7 @@ func (s *Sessions) PurgeEvents(ctx context.Context, before time.Time) (int64, er
 	return s.store.purgeEvents(ctx, before)
 }
 
-func (s *Sessions) currentAccount(r *http.Request) (account, error) {
+func (s *Sessions) currentAccount(r *web.Request) (account, error) {
 	state := r.Context().Value(sessionKey{}).(requestSession)
 	a, err := s.store.load(r.Context(), state.identity.Username)
 	if err != nil {
@@ -79,12 +78,12 @@ func (s *Sessions) currentAccount(r *http.Request) (account, error) {
 	return a, nil
 }
 
-func (s *Sessions) overview(r *http.Request) (securityOverview, error) {
+func (s *Sessions) overview(r *web.Request) (securityOverview, error) {
 	var out securityOverview
 	a, err := s.currentAccount(r)
 	if err != nil {
 		if errors.Is(err, ErrInvalid) {
-			return out, &shanraq.Problem{Status: 401, Code: "unauthorized"}
+			return out, &sessionProblem{Status: 401, Code: "unauthorized"}
 		}
 		return out, err
 	}
@@ -99,10 +98,10 @@ func (s *Sessions) overview(r *http.Request) (securityOverview, error) {
 	return out, err
 }
 
-func (s *Sessions) disconnect(w http.ResponseWriter, r *http.Request) {
+func (s *Sessions) disconnect(w *web.Response, r *web.Request) {
 	name, _ := Subject(r.Context())
 	key, _ := cookieDigest(r)
-	err := s.store.disconnect(r.Context(), name, r.PathValue("id"), key)
+	err := s.store.disconnect(r.Context(), name, r.Param, key)
 	if errors.Is(err, ErrInvalid) {
 		reject(w, r, 404, "device_not_found")
 		return
@@ -112,5 +111,5 @@ func (s *Sessions) disconnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.record(r.Context(), name, "device_revoked")
-	w.WriteHeader(http.StatusNoContent)
+	w.WriteHeader(204)
 }

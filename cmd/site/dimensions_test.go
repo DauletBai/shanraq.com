@@ -2,10 +2,11 @@ package main
 
 import (
 	"encoding/json"
-	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+
+	"shanraq.com/jethttp/web"
 )
 
 func TestCountryLookup(t *testing.T) {
@@ -35,9 +36,9 @@ func TestDimensionPrivacy(t *testing.T) {
 	r.RemoteAddr = "127.0.0.1:8100"
 	r.Header.Set("X-Forwarded-For", "1.2.3.4, 8.8.8.8")
 	r.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; secret) Chrome/123 Safari/537.36 Edg/123")
-	stats.view(httptest.NewRecorder(), r)
+	stats.view(web.NewResponse("test"), r)
 	r.Header.Set("DNT", "1")
-	stats.view(httptest.NewRecorder(), r)
+	stats.view(web.NewResponse("test"), r)
 	h := stats.current()
 	if len(h.Dimensions) != 4 {
 		t.Fatal(h.Dimensions)

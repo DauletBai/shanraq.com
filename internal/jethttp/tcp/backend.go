@@ -17,6 +17,7 @@ type Options struct {
 	Host           string
 	Authenticate   func(context.Context, string) (string, bool)
 	AllowAnonymous bool
+	BrowserReads   bool
 	Polling        bool
 	BatchReads     bool
 	MaxConnections int
@@ -33,7 +34,8 @@ func NewBackend(o Options, endpoints []Endpoint, middleware ...Middleware) (*Ser
 	if o.AllowAnonymous == (o.Authenticate != nil) {
 		return nil, errors.New("jethttp: configure exactly one of Authenticate or AllowAnonymous")
 	}
-	if !jethttp.ValidAuthority(o.Host) {
+	parser, valid := jethttp.NewHeaderParser(o.Host)
+	if !valid {
 		return nil, errors.New("jethttp: invalid host or port")
 	}
 	if o.MaxConnections == 0 {
@@ -61,6 +63,7 @@ func NewBackend(o Options, endpoints []Endpoint, middleware ...Middleware) (*Ser
 		return nil, err
 	}
 	s.options = &o
+	s.parser = parser
 	if o.MaxInFlight < o.MaxConnections {
 		s.slots = make(chan struct{}, o.MaxInFlight)
 	}

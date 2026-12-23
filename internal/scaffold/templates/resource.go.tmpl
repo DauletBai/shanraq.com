@@ -2,9 +2,8 @@
 package {{.Name}}
 
 import (
- "shanraq.com"
- "shanraq.com/resource"
- "shanraq.com/api"
+ shnrq "shanraq.com"
+ store "shanraq.com/resource"
  {{if .Strings}}"shanraq.com/validation"{{end}}
 )
 
@@ -25,10 +24,23 @@ func Validate(in Input) map[string]string{
  return fields
 }
 
-func NewMemory() *api.Memory[Model,Input] {
- return &api.Memory[Model,Input]{Memory:resource.NewMemory(func(id int64,in Input)Model{return Model{ID:id,Input:in}})}
+func NewMemory() *store.Memory[Model,Input] {
+ return store.NewMemory(func(id int64,in Input)Model{return Model{ID:id,Input:in}})
 }
 
-func Register(mux shanraq.Registrar,store resource.Store[Model,Input]) {
- resource.Register(mux,"/api/{{.Name}}",store,Validate)
+func Routes(db store.Store[Model,Input]) []shnrq.Endpoint {
+ return store.Routes("/api/{{.Name}}",db,decode)
+}
+
+func decode(request shnrq.Input) (Input,shnrq.Reply){
+ var data struct{
+ {{range .Fields}}{{.Go}} *{{.Type}} `json:"{{.Name}}"`
+ {{end}}}
+ var in Input
+ if request.Decode(&data)!=nil{return in,shnrq.JSON(400,"invalid input")}
+ {{range .Fields}}if data.{{.Go}}==nil{return in,shnrq.JSON(422,"{{.Name}} is required")}
+ in.{{.Go}}=*data.{{.Go}}
+ {{end}}
+ if fields:=Validate(in);len(fields)!=0{return in,shnrq.JSON(422,fields)}
+ return in,shnrq.Reply{}
 }

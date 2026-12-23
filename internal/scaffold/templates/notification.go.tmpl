@@ -18,5 +18,5 @@ type Data struct {
 
 // Templates compiles the translations once at application startup.
 func Templates() (*mail.Templates[Data], error) {
- return mail.Parse[Data](files, "en")
+ return mail.ParseNative[Data](files, "en")
 }

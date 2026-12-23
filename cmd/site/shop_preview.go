@@ -1,16 +1,15 @@
 package main
 
 import (
-	"net/http"
 	"strings"
 
-	"shanraq.com"
 	"shanraq.com/examples/shop"
+	"shanraq.com/jethttp/web"
 )
 
 // Share the storefront, but expose only a tab-local checkout on the docs origin.
 // No account endpoints, registration form, database, or admin resources here.
-func registerShopPreview(mux shanraq.Registrar) {
+func registerShopPreview(mux *web.Routes) {
 	const base = "/examples/shop"
 	read := func(name string) []byte {
 		data, err := shop.Files.ReadFile("public/" + name)
@@ -30,10 +29,10 @@ func registerShopPreview(mux shanraq.Registrar) {
 		`src="/account.js"`, `src="/static/tea-preview.js?v=rewards-5"`,
 		`class="brand" href="/"`, `class="brand" href="/examples"`,
 		`id="all" href="/"`, `id="all" href="/examples/shop"`,
-		`Practice checkout only. No payment or shipping.`, `Orders stay in this tab. No payment or shipping. <a href="/cli#ecommerce">Get the starter →</a>`,
+		`Practice checkout only. No payment or shipping.`, `Orders stay in this tab. No payment or shipping. <a href="/docs#start">Build a website →</a>`,
 	).Replace(html) + "</body></html>"
 	serve := func(path, contentType string, data []byte) {
-		mux.HandleFunc("GET "+base+path, func(w http.ResponseWriter, r *http.Request) {
+		mux.Handle("GET "+base+path, func(w *web.Response, r *web.Request) {
 			w.Header().Set("Content-Type", contentType)
 			w.Header().Set("X-Robots-Tag", "noindex")
 			w.Write(data)

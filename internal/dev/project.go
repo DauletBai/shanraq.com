@@ -30,24 +30,15 @@ func target(ctx context.Context) (string, error) {
 	if _, err := os.Stat("go.mod"); err != nil {
 		return "", errors.New("run from the root of a Shanraq module containing go.mod")
 	}
-	cmd := tool(ctx, "go", "list", "-mod=readonly", "-m", "-f", "{{.Path}}")
-	cmd.Stdout = nil
-	module, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("cannot load go.mod with %s: %w", runtime.Version(), err)
-	}
-	if strings.TrimSpace(string(module)) == "shanraq.com" {
-		return "./cmd/site", nil
-	}
-	if _, err := os.Stat("routes_gen.go"); err != nil {
-		return "", errors.New("expected routes_gen.go in the generated application root")
+	if !scaffold.JetStarter() {
+		return "", errors.New("expected a generated JetHTTP project")
 	}
 	return ".", nil
 }
 
 // Run executes one CLI command. The project and its tests run with the
 // developer's permissions and environment.
-func Run(ctx context.Context, command, addr string) error {
+func Run(ctx context.Context, command string) error {
 	pkg, err := target(ctx)
 	if err != nil {
 		return err
@@ -57,11 +48,8 @@ func Run(ctx context.Context, command, addr string) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	if command == "dev" {
-		return watch(ctx, pkg, dir, addr)
-	}
 	binary := filepath.Join(dir, "app.exe")
-	if command == "routes" || command == "openapi" {
+	if command == "routes" {
 		if err := build(ctx, pkg, binary); err != nil {
 			return err
 		}

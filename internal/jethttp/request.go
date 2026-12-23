@@ -13,10 +13,13 @@ type Request struct {
 
 // End locates one complete header. Resume at the previous buffer length
 // after a short read. Zero means incomplete, -1 means over budget.
-func End(buf []byte, previous int) int {
+func End(buf []byte, previous int) int { return HeaderEnd(buf, previous, MaxHeader) }
+
+// HeaderEnd scans a bounded header under the selected listener profile.
+func HeaderEnd(buf []byte, previous, limitBytes int) int {
 	// Every byte of the delimiter is CR or LF. An ordinary byte
 	// excludes the next three possible endings as well as this one.
-	for i, limit := max(previous, 3), min(len(buf), MaxHeader); i < limit; {
+	for i, limit := max(previous, 3), min(len(buf), limitBytes); i < limit; {
 		switch buf[i] {
 		case '\n':
 			if string(buf[i-3:i]) == "\r\n\r" {
@@ -29,7 +32,7 @@ func End(buf []byte, previous int) int {
 			i += 4
 		}
 	}
-	if len(buf) >= MaxHeader {
+	if len(buf) >= limitBytes {
 		return -1
 	}
 	return 0
@@ -85,6 +88,9 @@ func (r Request) Allows(host string) bool {
 	if len(host) != len(r.Host) || len(host) == 0 {
 		return false
 	}
+	if string(r.Host) == host {
+		return true
+	}
 	for i, c := range r.Host {
 		if c != host[i] && (!alpha(c) || c|32 != host[i]|32) {
 			return false
@@ -109,11 +115,15 @@ func Parse(buf []byte) (Request, bool) {
 	default:
 		return Request{}, false
 	}
-	return parseTarget(buf, r, nil, nil)
+	return parseTarget(buf, r, nil, nil, "")
 }
 
-func parseTarget(buf []byte, r Request, size *int, fields *Fields) (Request, bool) {
-	i := 0
+func parseTarget(buf []byte, r Request, size *int, fields *Fields, hostLine string) (Request, bool) {
+	pathEnd := 0
+	for pathEnd < len(buf) && buf[pathEnd] != ' ' && buf[pathEnd] != '?' {
+		pathEnd++
+	}
+	i := pathEnd
 	for i < len(buf) && buf[i] != ' ' {
 		i++
 	}
@@ -122,10 +132,7 @@ func parseTarget(buf []byte, r Request, size *int, fields *Fields) (Request, boo
 		return Request{}, false
 	}
 	target := buf[:i]
-	pathEnd := 0
-	for pathEnd < len(target) && target[pathEnd] != '?' {
-		pathEnd++
-	}
+
 	r.Path = target[:pathEnd:pathEnd]
 	if !validPath(r.Path) {
 		return Request{}, false
@@ -139,7 +146,14 @@ func parseTarget(buf []byte, r Request, size *int, fields *Fields) (Request, boo
 		}
 	}
 	buf = buf[i+len(version):]
-	var seen uint16
+	var seen uint32
+	// Compare the entire field, including CRLF. Count it exactly like a
+	// parsed Host so a second field is rejected regardless of casing.
+	if n := len(hostLine); n != 0 && len(buf) >= n && string(buf[:n]) == hostLine {
+		r.Host = buf[len("Host: ") : n-2 : n-2]
+		seen = hostField
+		buf = buf[n:]
+	}
 	for len(buf) > 2 {
 		// A JSON content type has exactly one permitted value. Match the
 		// entire line, including CRLF, without scanning its value twice.
@@ -160,6 +174,9 @@ func parseTarget(buf []byte, r Request, size *int, fields *Fields) (Request, boo
 			return Request{}, false
 		}
 		field := fieldName(buf[:colon], fields != nil)
+		if field == 0 && fields != nil && fields.browser {
+			field = navigationField(buf[:colon])
+		}
 		if field == 0 || seen&field != 0 || (field&(lengthField|typeField) != 0 && size == nil) {
 			return Request{}, false
 		}
@@ -195,6 +212,12 @@ func parseTarget(buf []byte, r Request, size *int, fields *Fields) (Request, boo
 		switch field {
 		case typeField:
 			if string(buf[:end]) != "application/json" {
+				return Request{}, false
+			}
+		case cacheField:
+			// Preserve explicit revalidation for application response caches.
+			fields.NoCache = true
+			if !equalFold(buf[:end], "no-cache") && !(fields.browser && equalFold(buf[:end], "max-age=0")) {
 				return Request{}, false
 			}
 		case authField:
@@ -236,10 +259,10 @@ const MaxBody = 64 << 10
 // ParseAPI parses just the header. Callers must consume exactly size bytes
 // before parsing another message. The read-only Parse profile stays separate.
 func ParseAPI(buf []byte) (Request, string, int, bool) {
-	return parseAPI(buf, nil)
+	return parseAPI(buf, nil, "")
 }
 
-func parseAPI(buf []byte, fields *Fields) (req Request, method string, size int, ok bool) {
+func parseAPI(buf []byte, fields *Fields, hostLine string) (req Request, method string, size int, ok bool) {
 	if len(buf) > MaxHeader || len(buf) < 4 {
 		return
 	}
@@ -264,6 +287,9 @@ func parseAPI(buf []byte, fields *Fields) (req Request, method string, size int,
 	case "POST", "PUT", "PATCH":
 		length = &size
 	}
-	req, ok = parseTarget(buf[len(method)+1:], req, length, fields)
+	req, ok = parseTarget(buf[len(method)+1:], req, length, fields, hostLine)
 	return
 }
+
+// LiteralPath reports whether path can be registered as an exact route.
+func LiteralPath(path string) bool { return validPath(path) }

@@ -10,8 +10,8 @@ import (
 	"html/template"
 	"log/slog"
 	"mime"
-	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"shanraq.com/jethttp/web"
 	"shanraq.com/ratelimit"
 	"shanraq.com/validation"
 )
@@ -131,7 +132,7 @@ func receiptHash(token string) string {
 	return hex.EncodeToString(hash[:])
 }
 
-func siteClient(r *http.Request, production bool) string {
+func siteClient(r *web.Request, production bool) string {
 	addr, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		return "unknown"
@@ -151,23 +152,19 @@ type waitPage struct {
 	Section, Title, State, Message string
 }
 
-func (l *waitlist) handler(pages *template.Template) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func (l *waitlist) handler(pages *template.Template) web.Handler {
+	return func(w *web.Response, r *web.Request) {
 		// Keep the Origin on same-site form submissions without leaking external referrers.
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Cache-Control", "private, no-store")
 		render := func(code int, state, msg string) {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(code)
-			if err := pages.ExecuteTemplate(w, "layout", waitPage{"waitlist", "Early access · Shanraq Studio", state, msg}); err != nil {
-				slog.Error("waitlist template failed", "error", err)
-			}
+			web.Render(w, code, pages, "layout", waitPage{"waitlist", "Early access · Shanraq Studio", state, msg})
 		}
 		cookieName := "studio-interest"
 		if l.production {
 			cookieName = "__Host-studio-interest"
 		}
-		c, err := r.Cookie(cookieName)
+		c, err := getCookie(r, cookieName)
 		token := ""
 		if err == nil && len(c.Value) >= 26 && len(c.Value) <= 64 {
 			token = c.Value
@@ -176,7 +173,7 @@ func (l *waitlist) handler(pages *template.Template) http.HandlerFunc {
 			render(200, "disabled", "")
 			return
 		}
-		if r.Method != http.MethodPost {
+		if r.Method != "POST" {
 			state := "join"
 			if token != "" {
 				state = "joined"
@@ -189,7 +186,7 @@ func (l *waitlist) handler(pages *template.Template) http.HandlerFunc {
 			origin = "https://shanraq.com"
 		}
 		if r.Header.Get("Origin") != origin || len(r.Header.Values("Origin")) != 1 {
-			http.Error(w, "Invalid origin", 403)
+			web.Error(w, "Invalid origin", 403)
 			return
 		}
 		decision, err := l.limiter.Allow(r.Context(), ratelimit.Policy{Name: "studio", Every: time.Minute, Burst: 6}, siteClient(r, l.production))
@@ -199,18 +196,18 @@ func (l *waitlist) handler(pages *template.Template) http.HandlerFunc {
 			return
 		}
 		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		r.Body = http.MaxBytesReader(w, r.Body, 2048)
-		if media != "application/x-www-form-urlencoded" || r.ParseForm() != nil {
+		form, parseErr := url.ParseQuery(string(r.Body))
+		if len(r.Body) > 2048 || media != "application/x-www-form-urlencoded" || parseErr != nil {
 			render(400, "error", "Check the form and try again.")
 			return
 		}
-		form := r.PostForm
+
 		now := time.Now().UTC()
 		age := int(lifetime.Seconds())
 		switch form.Get("action") {
 		case "join":
 			if token != "" {
-				http.Redirect(w, r, waitPath, http.StatusSeeOther)
+				web.Redirect(w, waitPath, 303)
 				return
 			}
 			email := strings.TrimSpace(form.Get("email"))
@@ -231,7 +228,7 @@ func (l *waitlist) handler(pages *template.Template) http.HandlerFunc {
 			age = -1
 			token = ""
 		default:
-			http.Error(w, "Invalid action", 400)
+			web.Error(w, "Invalid action", 400)
 			return
 		}
 		if err != nil {
@@ -239,7 +236,7 @@ func (l *waitlist) handler(pages *template.Template) http.HandlerFunc {
 			render(503, "error", "We could not save your change. Please try again later.")
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, MaxAge: age, Path: "/", Secure: l.production, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-		http.Redirect(w, r, waitPath, http.StatusSeeOther)
+		setCookie(w, &cookie{Name: cookieName, Value: token, MaxAge: age, Path: "/", Secure: l.production, HttpOnly: true, SameSite: "Lax"})
+		web.Redirect(w, waitPath, 303)
 	}
 }

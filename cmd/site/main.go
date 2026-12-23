@@ -4,27 +4,24 @@ package main
 import (
 	"context"
 	"embed"
-	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"html/template"
 	"log/slog"
-	"net/http"
+	"net"
 	"os"
 	"os/signal"
-	"sync"
+	"strings"
 	"syscall"
 	"time"
 
-	"shanraq.com"
-	"shanraq.com/api"
 	"shanraq.com/assets"
 	"shanraq.com/config"
 	"shanraq.com/examples/catalog/menu"
+	"shanraq.com/jethttp/web"
 	"shanraq.com/observe"
 	"shanraq.com/ratelimit"
-	"shanraq.com/security"
-	"shanraq.com/view"
 )
 
 //go:embed templates/*.html
@@ -32,18 +29,6 @@ var site embed.FS
 
 //go:embed static/*
 var publicFiles embed.FS
-
-var benchmarkRevision = sync.OnceValue(func() string {
-	raw, err := publicFiles.ReadFile("static/benchmarks.json")
-	if err != nil {
-		panic(err)
-	}
-	var meta struct{ Framework string }
-	if err := json.Unmarshal(raw, &meta); err != nil {
-		panic(err)
-	}
-	return meta.Framework
-})
 
 type sample struct{ Label, URL, Code string }
 
@@ -63,30 +48,42 @@ var rustSamples = []sample{
 }
 
 var samples = []sample{
-	{"JetHTTP", "", `books := jethttp.Resource{Get: getBook}
-cfg := jethttp.Config{
+	{"JetHTTP", "", `books := shnrq.Resource{Get: getBook}
+cfg := shnrq.Config{
     Host:           "example.test",
     AllowAnonymous: true,
     MaxInFlight:    64,
 }
-srv, err := jethttp.New(cfg, books.Routes("/books"))`},
-	{"Routing", "/hello/Go", `mux := http.NewServeMux()
-
-mux.HandleFunc("GET /hello/{name}", func(w http.ResponseWriter, r *http.Request) {
-    name := r.PathValue("name")
-    fmt.Fprintf(w, "Hello, %s!", name)
+srv, err := shnrq.New(cfg, books.Routes("/books"))`},
+	{"Routing", "/hello/Go", `// import "shanraq.com/jethttp/web"
+routes := new(web.Routes)
+routes.Handle("GET /hello/{name}", func(w *web.Response, r *web.Request) {
+    w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+    fmt.Fprintf(w, "Hello, %s!", r.Param)
 })`},
-	{"JSON", "/api/menu", `type Menu struct {
-    Currency string ` + "\x60json:\"currency\"\x60" + `
-    Items    []Item ` + "\x60json:\"items\"\x60" + `
+	{"JSON", "/api/menu", `// Register on the same JetHTTP web router.
+routes.Handle("GET /api/menu", func(w *web.Response, r *web.Request) {
+    web.JSON(w, 200, data)
+})`},
+	{"HTML", "/examples/catalog", `type Row struct{ Name, Price string }
+type Menu struct{ Items []Row }
+
+page, err := jettmpl.CompileHTML[Menu](
+    "<ul>{{range .Items}}" +
+    "<li>{{.Name}} · {{.Price}}</li>" +
+    "{{else}}<li>No teas available</li>" +
+    "{{end}}</ul>",
+)
+if err != nil {
+    panic(err)
 }
-
-mux.Handle("GET /api/menu", shanraq.JSON(http.StatusOK, loadMenu))`},
-	{"HTML", "/examples/catalog", `page := template.Must(template.New("menu").
-    Funcs(template.FuncMap{"price": kz.Tenge}).
-    Parse(source))
-
-mux.Handle("GET /examples/catalog", shanraq.HTML(page, "menu", load))`},
+body, err := page.Render(Menu{Items: []Row{
+    {"Milk tea", kz.Tenge(65000)},
+}})
+if err != nil {
+    panic(err)
+}
+routes.Handle("GET /examples/catalog", web.DirectHTML(body))`},
 }
 
 // The original Go routes stay stable. Each menu links directly to its Rust counterpart.
@@ -107,29 +104,27 @@ type pageData struct {
 	Development    bool
 }
 
-func routes(ctx context.Context, mux *shanraq.Mux) http.Handler {
-	return siteHandler(ctx, mux, api.New(mux, "Tea API", "v1"), false)
+func routes(ctx context.Context, mux *web.Routes) web.Handler {
+	return siteHandler(ctx, mux, false)
 }
 
-func siteHandler(ctx context.Context, mux *shanraq.Mux, service *api.API, production bool) http.Handler {
-	return siteWithInterest(ctx, mux, service, production, &waitlist{})
+func siteHandler(ctx context.Context, mux *web.Routes, production bool) web.Handler {
+	return siteWithInterest(ctx, mux, production, &waitlist{})
 }
 
-func siteWithInterest(ctx context.Context, mux *shanraq.Mux, service *api.API, production bool, list *waitlist) http.Handler {
+func siteWithInterest(ctx context.Context, mux *web.Routes, production bool, list *waitlist) web.Handler {
 	payment, err := checkoutSettings(production)
 	if err != nil {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "Configuration error", 503) })
+		return web.Handler(func(w *web.Response, r *web.Request) { web.Error(w, "Configuration error", 503) })
 	}
-	return configuredSite(ctx, mux, service, production, list, payment)
+	return configuredSite(ctx, mux, production, list, payment)
 }
-func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, production bool, list *waitlist, payment checkoutConfig) http.Handler {
+func configuredSite(ctx context.Context, mux *web.Routes, production bool, list *waitlist, payment checkoutConfig) web.Handler {
 	if !production {
-		demoAPI(service)
-		liveDemo(ctx, mux)
+		demoAPI(ctx, mux)
 	}
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{
-		"dockerSnapshot":  dockerSnapshot,
 		"branchMenus":     func() []branchMenu { return branchMenus },
 		"metadata":        func(section string) *pageMetadata { return publicPages[section] },
 		"settlement":      settlementSteps,
@@ -137,21 +132,22 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 		"recoverySteps":   recoverySteps,
 		"decisions":       paymentDecisions,
 		"audienceEnabled": func() bool { return os.Getenv("SITE_STATS_DIR") != "" },
-		"offlineKits": func() []kit {
-			if os.Getenv("SITE_KIT_DIR") != "" {
-				return kits
-			}
-			return nil
-		},
-		"highlightGo": highlightGo, "highlightRust": highlightRust, "benchRevision": benchmarkRevision})
+		"highlightGo":     highlightGo, "highlightRust": highlightRust})
 	pages := template.Must(toggle.ParseFS(site, "templates/*.html"))
-	mux.HandleFunc("GET /privacy", privacy(pages))
-	mux.HandleFunc("POST /privacy", privacy(pages))
+	mux.Handle("GET /privacy", privacy(pages))
+	mux.Handle("POST /privacy", privacy(pages))
 	for path := range destinations {
-		mux.HandleFunc("GET "+path, demoRedirect)
+		mux.Handle("GET "+path, demoRedirect)
 	}
-	mux.HandleFunc("GET /healthz", observe.Health)
-	mux.HandleFunc("GET /readyz", observe.ReadyUntil(ctx, time.Second))
+	for _, path := range []string{"/healthz", "/readyz"} {
+		mux.Handle("GET "+path, func(w *web.Response, _ *web.Request) {
+			if path == "/readyz" && ctx.Err() != nil {
+				web.Error(w, "Draining", 503)
+				return
+			}
+			web.JSON(w, 200, map[string]string{"status": "ok"})
+		})
+	}
 	mux.Handle("GET "+waitPath, list.handler(pages))
 	mux.Handle("POST "+waitPath, list.handler(pages))
 	shop := &storefront{checkout: payment, dir: os.Getenv("SITE_STORE_DIR"), production: production, limiter: ratelimit.NewMemory(4096)}
@@ -164,54 +160,57 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 	}
 	indexable := []string{waitPath, "/store"}
 	for _, p := range []struct{ url, section, title string }{
-		{"/{$}", "home", "Shanraq · Go and Rust frameworks"},
-		{"/go", "go", "Shanraq Go · Web framework for JetHTTP and net/http"},
-		{"/rust", "rust", "Shanraq Rust · Financial infrastructure framework"},
-		{"/rust/docs", "rustdocs", "Financial core documentation · Shanraq Rust"},
+		{"/", "home", "Shanraq · Go and Rust frameworks"},
+		{"/go", "go", "Shanraq Go · Web framework powered by JetHTTP"},
+		{"/rust", "rust", "Shanraq Rust · Double-entry ledger and RTGS prototype"},
+		{"/rust/docs", "rustdocs", "Rust ledger, payment recovery and RTGS guide · Shanraq"},
 		{"/rust/benchmarks", "rustbenchmarks", "HTTP and payment benchmarks · Shanraq Rust"},
 		{"/rust/studio", "ruststudio", "Studio integration · Shanraq Rust"},
 		{"/rust/store", "ruststore", "Open core and license · Shanraq Rust"},
 		{"/rust/cli", "rustcli", "Cargo command reference · Shanraq Rust"},
-		{"/examples/settlement", "settlement", "Interbank settlement · Shanraq Rust examples"},
+		{"/examples/settlement", "settlement", "RTGS simulation with three banks · Shanraq Rust"},
 		{"/docs", "docs", "JetHTTP and Go web framework guide · Shanraq"},
 		{"/examples", "examples", "Examples · Shanraq"},
 		{"/cli", "cli", "CLI reference · Shanraq"},
-		{"/benchmarks", "benchmarks", "HTTP benchmarks · Shanraq"},
+		{"/benchmarks", "benchmarks", "Go HTTP benchmarks · JetHTTP, Fiber and fasthttp"},
 		{"/studio", "studio", "Shanraq Studio · Desktop tools and Shanraq Admin"},
 		{"/studio/desktop", "desktop", "Studio Desktop guide · Shanraq Studio"},
 		{"/studio/admin", "admin", "Shanraq Admin guide · Shanraq Studio"},
-		{"/examples/realtime", "realtime", "Real-time orders · Shanraq"},
 	} {
-		if production && p.section == "realtime" {
-			continue
-		}
-		if p.section != "realtime" {
-			path := p.url
-			if path == "/{$}" {
-				path = "/"
-			}
-			indexable = append(indexable, path)
-		}
+		indexable = append(indexable, p.url)
 		snippets := samples
 		if p.section == "rust" {
 			snippets = rustSamples
 		}
-		mux.Handle("GET "+p.url, view.StaticHTML(pages, "layout", pageData{p.section, p.title, snippets, !production}))
+		mux.Handle("GET "+p.url, web.DirectPage(pages, "layout", pageData{p.section, p.title, snippets, !production}))
 	}
-	mux.Handle("GET /static/", security.Static(publicFiles))
-	mux.Handle("GET /assets/", http.StripPrefix("/assets/", security.Static(assets.Public)))
-	mux.HandleFunc("GET /hello/{name}", func(w http.ResponseWriter, r *http.Request) {
+	if err := mux.Assets("/", publicFiles); err != nil {
+		panic(err)
+	}
+	if err := mux.Assets("/assets/", assets.Public); err != nil {
+		panic(err)
+	}
+	mux.Handle("GET /hello/{name}", func(w *web.Response, r *web.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintf(w, "Hello, %s!", r.PathValue("name"))
+		fmt.Fprintf(w, "Hello, %s!", r.Param)
 	})
 	const catalogPath = "/examples/catalog"
 	menu.Register(mux, catalogPath)
 	registerShopPreview(mux)
 	registerDiscovery(mux, append(indexable, catalogPath))
-	handler := view.WithNotFound(mux, shanraq.HTML(pages, "layout", func(*http.Request) (pageData, error) {
-		return pageData{"missing", "Page not found · Shanraq", samples, !production}, nil
-	}))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	missing := web.Page(pages, "layout", pageData{"missing", "Page not found · Shanraq", samples, !production})
+	mux.Missing = func(w *web.Response, r *web.Request) {
+		if (r.Method == "GET" || r.Method == "HEAD") && !strings.HasPrefix(r.URL.Path, "/api/") && strings.Contains(r.Header.Get("Accept"), "text/html") {
+			missing(w, r)
+			w.Header().Del("ETag")
+			w.WriteHeader(404)
+			w.Header().Set("Cache-Control", "no-store")
+			return
+		}
+		web.Error(w, "Not found", 404)
+	}
+	handler := mux.Compile()
+	return web.Handler(func(w *web.Response, r *web.Request) {
 		w.Header().Set("Content-Language", "en")
 		if (r.Method == "GET" || r.Method == "HEAD") && goImportRequest(r) {
 			w.Header().Set("X-Robots-Tag", "noindex")
@@ -219,11 +218,11 @@ func configuredSite(ctx context.Context, mux *shanraq.Mux, service *api.API, pro
 			fmt.Fprint(w, `<!doctype html><html><head><meta name="go-import" content="shanraq.com git https://github.com/DauletBai/shanraq.com"></head></html>`)
 			return
 		}
-		handler.ServeHTTP(w, r)
+		handler(w, r)
 	})
 }
 
-func goImportRequest(r *http.Request) bool {
+func goImportRequest(r *web.Request) bool {
 	return r.URL.RawQuery != "" && r.URL.Query().Get("go-get") == "1"
 }
 
@@ -231,27 +230,30 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	check := flag.Bool("check", false, "validate configuration and routes without listening")
 	list := flag.Bool("routes", false, "print registered patterns without listening")
-	spec := flag.Bool("openapi", false, "print the demo OpenAPI contract")
+	spec := flag.Bool("openapi", false, "print the development Tea API contract")
 	flag.Parse()
+	if *spec {
+		fmt.Print(string(teaSpec))
+		return
+	}
 	if flag.NArg() != 0 {
 		slog.Error("unexpected arguments")
 		os.Exit(2)
 	}
-	if err := run(*check, *list, *spec); err != nil {
+	if err := run(*check, *list); err != nil {
 		slog.Error("server", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(check, list, spec bool) error {
+func run(check, list bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg, err := config.LoadHTTP()
 	if err != nil {
 		return err
 	}
-	mux := new(shanraq.Mux)
-	service := api.New(mux, "Tea API", "v1")
+	mux := new(web.Routes)
 	interest, err := openWaitlist(ctx, os.Getenv("STUDIO_WAITLIST_DIR"), cfg.Production)
 	if err != nil {
 		return err
@@ -263,10 +265,7 @@ func run(check, list, spec bool) error {
 	if _, err := (&storefront{dir: os.Getenv("SITE_STORE_DIR")}).catalog(); err != nil {
 		return err
 	}
-	handler := configuredSite(ctx, mux, service, cfg.Production, interest, payment)
-	if spec {
-		return service.Export(os.Stdout)
-	}
+	handler := configuredSite(ctx, mux, cfg.Production, interest, payment)
 	if list {
 		for _, pattern := range mux.Patterns() {
 			fmt.Println(pattern)
@@ -289,24 +288,50 @@ func run(check, list, spec bool) error {
 			}
 		}
 	}
-	if dir := os.Getenv("SITE_KIT_DIR"); dir != "" {
-		if stats == nil {
-			return fmt.Errorf("SITE_KIT_DIR requires SITE_STATS_DIR")
-		}
-		if err := checkKits(dir); err != nil {
-			return err
-		}
-		stats.kits = dir
+	if stats != nil && !check {
+		monitor := observe.New(observe.Options{AccessLog: cfg.AccessLog})
+		stopExport := stats.export(monitor, interest)
+		defer stopExport()
+		handler = monitor.Measure(stats.wrap(handler))
+	}
+	return listen(ctx, cfg, handler, check)
+}
+
+func listen(ctx context.Context, cfg config.HTTP, h web.Handler, check bool) error {
+	addr, port, err := net.SplitHostPort(cfg.Addr)
+	if err != nil {
+		return err
+	}
+	hosts := cfg.AllowedHosts
+	if len(hosts) == 0 {
+		hosts = []string{"localhost:" + port, "127.0.0.1:" + port}
+	}
+	ip := net.ParseIP(addr)
+	if ip == nil || !(ip.IsLoopback() || ip.IsPrivate()) {
+		return errors.New("JetHTTP site requires a private IP or loopback listener")
+	}
+	server, err := web.New(hosts, 4096, h)
+	if err != nil {
+		return err
 	}
 	if check {
 		slog.Info("configuration valid", "production", cfg.Production)
 		return nil
 	}
-	if stats != nil {
-		monitor := observe.New(observe.Options{AccessLog: cfg.AccessLog})
-		stopExport := stats.export(monitor, interest)
-		defer stopExport()
-		return shanraq.RunWithMonitor(ctx, cfg, stats.wrap(handler), monitor)
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return err
 	}
-	return shanraq.Run(ctx, cfg, handler)
+	slog.Info("listening", "addr", ln.Addr(), "engine", "jethttp", "production", cfg.Production)
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(ln) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		time.Sleep(cfg.DrainDelay)
+		drain, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+		defer cancel()
+		return server.Shutdown(drain)
+	}
 }

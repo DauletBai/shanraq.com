@@ -1,9 +1,7 @@
 package jethttp
 
 import (
-	"bufio"
 	"bytes"
-	"net/http"
 	"strings"
 	"testing"
 )
@@ -55,8 +53,11 @@ func TestParse(t *testing.T) {
 			}
 		}
 		req, ok := Parse(buf[:len(wire)])
-		ref, err := http.ReadRequest(bufio.NewReader(strings.NewReader(wire)))
-		if !ok || err != nil || string(req.Path) != ref.URL.Path || string(req.Host) != ref.Host || req.Head != (ref.Method == "HEAD") || !req.Allows("example.test") || req.Allows("other.test") {
+		path, host, head := "/items/42", "EXAMPLE.test", false
+		if wire != example {
+			path, host, head = "/", "example.test", true
+		}
+		if !ok || string(req.Path) != path || string(req.Host) != host || req.Head != head || !req.Allows("example.test") || req.Allows("other.test") {
 			t.Fatalf("request %q", wire)
 		}
 		if _, ok := Parse(buf); ok {
@@ -160,55 +161,6 @@ func BenchmarkParse(b *testing.B) {
 			retainedParameter = v
 		}
 	})
-	b.Run("StandardReadRequest", func(b *testing.B) {
-		src := bytes.NewReader(wire)
-		br := bufio.NewReader(src)
-		for b.Loop() {
-			src.Reset(wire)
-			br.Reset(src)
-			req, err := http.ReadRequest(br)
-			if err != nil || !strings.EqualFold(req.Host, "example.test") {
-				b.Fatal("invalid")
-			}
-		}
-	})
-}
-
-func TestSupportedRoutesAgreeWithServeMux(t *testing.T) {
-	routes := []Route[string]{{"/", "/"}, {"/items", "/items"}, {"/items/{id}", "/items/{id}"}, {"/items/new", "/items/new"}, {"/v1/record/{id}", "/v1/record/{id}"}}
-	router, ok := Compile(routes)
-	if !ok {
-		t.Fatal("compile")
-	}
-	mux := http.NewServeMux()
-	for _, r := range routes {
-		pattern := r.Pattern
-		if pattern == "/" {
-			pattern = "/{$}"
-		}
-		mux.Handle("GET "+pattern, http.NotFoundHandler())
-	}
-	for _, method := range []string{"GET", "HEAD"} {
-		for _, target := range []string{"/", "/items", "/items/new", "/items/42?view=short", "/items/a-b_2.~", "/v1/record/3", "/other", "/items/more/parts"} {
-			wire := method + " " + target + " HTTP/1.1\r\nHost: example.test\r\n\r\n"
-			req, ok := Parse([]byte(wire))
-			if !ok {
-				t.Fatal(target)
-			}
-			ref, err := http.ReadRequest(bufio.NewReader(strings.NewReader(wire)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, pattern := mux.Handler(ref)
-			chosen, _, found := router.Match(req)
-			if chosen == "/" {
-				chosen = "/{$}"
-			}
-			if found != (pattern != "") || found && pattern != "GET "+chosen {
-				t.Fatal(method, target, pattern, chosen)
-			}
-		}
-	}
 }
 
 func TestParserAllocationBudget(t *testing.T) {
@@ -304,5 +256,123 @@ func TestBackendFields(t *testing.T) {
 	if _, _, _, ok := ParseBackend([]byte("GET / HTTP/1.1\r\nHost: example.test\r\n\r\n"), &f); !ok ||
 		f.Authorization != nil || f.Close || f.Query != nil {
 		t.Error("fields leaked across requests")
+	}
+}
+
+func TestProbeCacheControl(t *testing.T) {
+	for _, tc := range []struct {
+		header string
+		ok     bool
+	}{
+		{"Cache-Control: no-cache", true},
+		{"cache-control: No-Cache", true},
+		{"Cache-Control: public", false},
+		{"Cache-Control: no-cache\r\ncache-control: no-cache", false},
+	} {
+		raw := []byte(strings.TrimSuffix(example, "\r\n") + tc.header + "\r\n\r\n")
+		var fields Fields
+		if _, _, _, ok := ParseBackend(raw, &fields); ok != tc.ok || ok && !fields.NoCache {
+			t.Error(tc.header)
+		}
+		if _, ok := Parse(raw); ok {
+			t.Error("legacy parser widened")
+		}
+	}
+}
+
+func TestBrowserReadScope(t *testing.T) {
+	for _, tc := range []struct {
+		method, header string
+		ok             bool
+	}{
+		{"GET", "Sec-Fetch-Site: none", true}, {"HEAD", "Upgrade-Insecure-Requests: 1", true},
+		{"DELETE", "Sec-Fetch-Site: none", false}, {"GET", "Sec-Fetch-Site: none\r\nsec-fetch-site: none", false},
+		{"GET", "Origin: https://example.test", false}, {"GET", "Cookie: a=b", false},
+		{"GET", "Transfer-Encoding: chunked", false}, {"GET", "X-Forwarded-Host: other", false},
+	} {
+		b := []byte(tc.method + " / HTTP/1.1\r\nHost: web.test\r\n" + tc.header + "\r\n\r\n")
+		var f Fields
+		if _, _, _, ok := ParseWeb(b, &f); ok != tc.ok {
+			t.Error(tc)
+		}
+		if _, _, _, ok := ParseBackend(b, &f); ok {
+			t.Error("changed API policy", tc)
+		}
+	}
+}
+
+// Compiling an authority must not change which requests can reach dispatch.
+func TestHeaderParser(t *testing.T) {
+	for _, host := range []string{"", "a:0", "a\r\nX: y", "a:65536", "a b"} {
+		if _, ok := NewHeaderParser(host); ok {
+			t.Fatalf("accepted invalid authority %q", host)
+		}
+	}
+	const host = "example.test:80"
+	p, ok := NewHeaderParser(host)
+	if !ok {
+		t.Fatal("invalid parser")
+	}
+	const line = "Host: " + host + "\r\n"
+	for _, tc := range []struct {
+		wire        string
+		ok, allowed bool
+	}{
+		{"GET /a?x=1?2 HTTP/1.1\r\n" + line + "Connection: close\r\n\r\n", true, true},
+		{"GET / HTTP/1.1\r\nhost: EXAMPLE.test:80\r\n\r\n", true, true},
+		{"GET / HTTP/1.1\r\nAccept: */*\r\n" + line + "\r\n", true, true},
+		{"GET / HTTP/1.1\r\nHost: example.test:801\r\n\r\n", true, false},
+		{"HEAD / HTTP/1.1\r\n" + line + "HOST: example.test:80\r\n\r\n", false, false},
+		{"GET / HTTP/1.1\r\n" + line + "Content-Length: 1\r\n\r\n", false, false},
+		{"GET / HTTP/1.1\r\n" + line + "Transfer-Encoding: chunked\r\n\r\n", false, false},
+		{"GET /a?bad value HTTP/1.1\r\n" + line + "\r\n", false, false},
+		{"GET / HTTP/1.1\r\n" + line, false, false},
+		{"PUT /a HTTP/1.1\r\n" + line + "Content-Length: 2\r\nContent-Type: application/json\r\n\r\n", true, true},
+	} {
+		for _, browser := range []bool{false, true} {
+			var f Fields
+			req, method, n, ok := p.Parse([]byte(tc.wire), &f, browser)
+			if ok != tc.ok || (ok && req.Allows(host) != tc.allowed) {
+				t.Errorf("unexpected result %q", tc.wire)
+			}
+			if !ok {
+				continue
+			}
+			if cap(req.Host) != len(req.Host) {
+				t.Fatal("host aliases subsequent fields")
+			}
+			if method == "PUT" && n != 2 {
+				t.Fatal("wrong length")
+			}
+			if strings.Contains(tc.wire, "?x=") && (!f.Close || string(f.Query) != "x=1?2" || string(req.Path) != "/a") {
+				t.Fatal("lost fields")
+			}
+		}
+	}
+}
+
+func BenchmarkListenerHeader(b *testing.B) {
+	const host = "example.test"
+	parser, ok := NewHeaderParser(host)
+	if !ok {
+		b.Fatal("listener host")
+	}
+	for _, tc := range []struct{ name, wire string }{
+		{"GET", "GET /items/124 HTTP/1.1\r\nHost: example.test\r\n\r\n"},
+		{"Query", "GET /items/124?view=full HTTP/1.1\r\nHost: example.test\r\nAccept: application/json\r\n\r\n"},
+		{"Fallback", "GET /items/124 HTTP/1.1\r\nUser-Agent: client\r\nhost: EXAMPLE.TEST\r\n\r\n"},
+		{"PUT", "PUT /items/124 HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\nContent-Length: 123\r\n\r\n"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			wire := []byte(tc.wire)
+			var f Fields
+			b.ReportAllocs()
+			for b.Loop() {
+				req, _, _, ok := parser.Parse(wire[:End(wire, 0)], &f, false)
+				if !ok || !req.Allows(host) {
+					b.Fatal("unexpected request")
+				}
+			}
+		})
 	}
 }

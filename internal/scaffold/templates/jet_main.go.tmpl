@@ -1,0 +1,109 @@
+// Shanraq JetHTTP starter
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"log/slog"
+	"net"
+	"net/netip"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"shanraq.com/config"
+	shnrq "shanraq.com"
+)
+
+//go:generate go run shanraq.com/cmd/shnrq wire
+
+func endpoints(ctx context.Context, db *sql.DB, production bool) ([]shnrq.Endpoint,error) {
+	health := func(context.Context, shnrq.Input) shnrq.Reply {
+		return shnrq.JSON(200, map[string]string{"status": "ok"})
+	}
+	ready := func(c context.Context, in shnrq.Input) shnrq.Reply {
+		if ctx.Err() != nil {
+			return shnrq.JSON(503, "draining")
+		}
+		if db != nil && db.PingContext(c) != nil {
+			return shnrq.JSON(503, "database unavailable")
+		}
+		return health(c, in)
+	}
+	routes := []shnrq.Endpoint{
+		{{if not .Web}}{Method: "GET", Path: "/", Handle: func(context.Context, shnrq.Input) shnrq.Reply { return shnrq.JSON(200, "Shanraq JetHTTP") }},{{end}}
+		{Method: "GET", Path: "/healthz", Handle: health},
+		{Method: "GET", Path: "/readyz", Handle: ready},
+	}
+	{{if .Web}}pages,err:=webRoutes()
+ if err!=nil{return nil,err}
+ routes=append(routes,pages...){{end}}
+ // Keep demonstration data out of production. Add authorized routes explicitly.
+ if !production {routes=append(routes,resources(db)...)}
+ return routes,nil
+}
+
+func validate(cfg config.HTTP) error {
+	addr, err := netip.ParseAddrPort(cfg.Addr)
+	if err != nil || !addr.Addr().Is4() || !addr.Addr().IsLoopback() {
+		return errors.New("JetHTTP starter requires an IPv4 loopback listener")
+	}
+	if cfg.Production && len(cfg.AllowedHosts)!=1{return errors.New("production requires one trusted HTTP_ALLOWED_HOSTS authority")}
+ if cfg.AccessLog || cfg.DrainDelay != 0 || !cfg.Production && len(cfg.AllowedHosts) != 0 {
+		return errors.New("unsupported HTTP policy in the JetHTTP starter")
+	}
+	return nil
+}
+
+func run(ctx context.Context) error {
+	check := flag.Bool("check", false, "validate configuration and routes")
+	list := flag.Bool("routes", false, "list registered endpoints")
+	flag.Parse()
+	cfg, err := config.LoadHTTP()
+	if err != nil {
+		return err
+	}
+	if err = validate(cfg); err != nil {
+		return err
+	}
+	routes,err := endpoints(ctx, nil,cfg.Production)
+ if err!=nil{return err}
+ engine:=shnrq.Config{Host:cfg.Addr,AllowAnonymous:true, BrowserReads:{{.Web}}}
+ if cfg.Production {engine.Host=cfg.AllowedHosts[0]} else if _,port,_:=net.SplitHostPort(cfg.Addr);port=="0"{engine.Host="127.0.0.1"}
+	if *check || *list {
+		if _, err = shnrq.New(engine, routes); err != nil {
+			return err
+		}
+		if *list {
+			for _, r := range routes {
+				fmt.Println(r.Method, r.Path)
+			}
+		}
+		return nil
+	}
+	ln, err := net.Listen("tcp4", cfg.Addr)
+	if err != nil {
+		return err
+	}
+	addr := ln.Addr().String()
+	if !cfg.Production {engine.Host=addr}
+ srv, err := shnrq.New(engine, routes)
+	if err != nil {
+		ln.Close()
+		return err
+	}
+	slog.New(slog.NewJSONHandler(os.Stdout, nil)).Info("listening", "addr", addr, "production", cfg.Production, "engine", "jethttp")
+	return srv.Run(ctx, ln, cfg.ShutdownTimeout)
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
+		log.Fatal(err)
+	}
+}

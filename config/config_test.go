@@ -21,22 +21,18 @@ func from(env map[string]string) (HTTP, error) {
 
 func TestHTTP(t *testing.T) {
 	c, err := from(nil)
-	if err != nil || c.Production || c.Addr != "127.0.0.1:8080" || c.AccessLog || c.NativeHTTP || c.StandardHTTP ||
+	if err != nil || c.Production || c.Addr != "127.0.0.1:8080" || c.AccessLog ||
 		c.DrainDelay != 0 || c.ShutdownTimeout != 10*time.Second || len(c.AllowedHosts) != 0 {
 		t.Fatal(c, err)
 	}
 	c, err = from(map[string]string{
 		"APP_ENV": "production", "HTTP_ALLOWED_HOSTS": "example.com, [::1]:8443, localhost, [::1]",
-		"HTTP_ADDR": "[::1]:9000", "HTTP_ACCESS_LOG": "1", "HTTP_NATIVE": "true",
+		"HTTP_ADDR": "[::1]:9000", "HTTP_ACCESS_LOG": "1",
 		"HTTP_DRAIN_DELAY": "500ms", "HTTP_SHUTDOWN_TIMEOUT": "1m",
 	})
-	if err != nil || !c.Production || !c.AccessLog || !c.NativeHTTP || c.DrainDelay != time.Second/2 ||
+	if err != nil || !c.Production || !c.AccessLog || c.DrainDelay != time.Second/2 ||
 		c.ShutdownTimeout != time.Minute || len(c.AllowedHosts) != 4 || c.AllowedHosts[1] != "[::1]:8443" {
 		t.Fatal(c, err)
-	}
-	disabled, err := from(map[string]string{"HTTP_NATIVE": "0"})
-	if err != nil || !disabled.StandardHTTP || disabled.NativeHTTP {
-		t.Fatal(disabled, err)
 	}
 	if _, err = from(map[string]string{"APP_ENV": "production"}); err == nil {
 		t.Fatal("missing production host list")
@@ -48,20 +44,13 @@ func TestHTTP(t *testing.T) {
 		"HTTP_DRAIN_DELAY":      {"-1s", "3"},
 		"HTTP_SHUTDOWN_TIMEOUT": {"0", "-1s", "99years"},
 		"HTTP_ACCESS_LOG":       {"sometimes"},
-		"HTTP_NATIVE":           {"auto", ""},
+		"HTTP_NATIVE":           {"0", "1", "auto", ""},
+		"HTTP_PUBLIC_NATIVE":    {"1", "0"},
 	} {
 		for _, input := range inputs {
 			if _, err := from(map[string]string{name: input}); err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "secret-value") {
 				t.Errorf("invalid %s %q: %v", name, input, err)
 			}
-		}
-	}
-}
-
-func TestNativeLoopback(t *testing.T) {
-	for _, addr := range []string{"localhost:8080", ":8080", "0.0.0.0:0", "192.0.2.1:0", "[::]:0"} {
-		if _, err := from(map[string]string{"HTTP_NATIVE": "1", "HTTP_ADDR": addr}); err == nil || !strings.Contains(err.Error(), "HTTP_NATIVE") {
-			t.Errorf("address %q: %v", addr, err)
 		}
 	}
 }
@@ -110,28 +99,6 @@ func TestRedaction(t *testing.T) {
 	for _, text := range []string{out.String(), string(b), fmt.Sprintf("%v %#v %q %s", s, s, s, s)} {
 		if !strings.Contains(text, redacted) || strings.Contains(text, value) {
 			t.Error("missing secret redaction")
-		}
-	}
-}
-
-func TestPublicNativeHTTP(t *testing.T) {
-	for _, addr := range []string{"0.0.0.0:8080", "[::]:80", "10.0.0.2:8000", "127.0.0.1:0"} {
-		cfg, err := from(map[string]string{"HTTP_PUBLIC_NATIVE": "1", "HTTP_ADDR": addr, "HTTP_ALLOWED_HOSTS": "example.test,example.test:8080"})
-		if err != nil || !cfg.PublicNativeHTTP || cfg.NativeHTTP || cfg.StandardHTTP {
-			t.Fatalf("%q: %+v %v", addr, cfg, err)
-		}
-	}
-	for _, env := range []map[string]string{
-		{"HTTP_PUBLIC_NATIVE": "maybe"},
-		{"HTTP_PUBLIC_NATIVE": "true"},
-		{"HTTP_PUBLIC_NATIVE": "true", "HTTP_ALLOWED_HOSTS": "*"},
-		{"HTTP_PUBLIC_NATIVE": "true", "HTTP_ALLOWED_HOSTS": "example.test", "HTTP_ADDR": ":8080"},
-		{"HTTP_PUBLIC_NATIVE": "1", "HTTP_ALLOWED_HOSTS": "example.test", "HTTP_ADDR": "localhost:8080"},
-		{"HTTP_PUBLIC_NATIVE": "1", "HTTP_ALLOWED_HOSTS": "example.test", "HTTP_NATIVE": "0"},
-		{"HTTP_PUBLIC_NATIVE": "1", "HTTP_ALLOWED_HOSTS": "example.test", "HTTP_NATIVE": "1"},
-	} {
-		if _, err := from(env); err == nil {
-			t.Errorf("accepted %v", env)
 		}
 	}
 }

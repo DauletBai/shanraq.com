@@ -21,7 +21,8 @@ type Policy struct {
 	Burst int
 }
 
-func (p Policy) validate() error {
+// Validate checks the refill interval, name and burst before registration.
+func (p Policy) Validate() error {
 	switch {
 	case strings.TrimSpace(p.Name) == "":
 		return errors.New("ratelimit: policy name required")
@@ -54,7 +55,7 @@ type Limiter struct{ store store }
 
 // Allow attempts to consume one unit for a trusted identity.
 func (l *Limiter) Allow(ctx context.Context, p Policy, key string) (Decision, error) {
-	if err := p.validate(); err != nil {
+	if err := p.Validate(); err != nil {
 		return Decision{}, err
 	}
 	if key == "" {

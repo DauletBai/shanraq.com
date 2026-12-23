@@ -3,7 +3,7 @@ package observe
 import (
 	"bufio"
 	"fmt"
-	"net/http"
+	"shanraq.com/jethttp/web"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -80,8 +80,8 @@ func (m *Monitor) Snapshot() Snapshot {
 	return s
 }
 
-// Metrics exposes Prometheus text format 0.0.4. Mount on a protected mux.
-func (m *Monitor) Metrics(w http.ResponseWriter, _ *http.Request) {
+// Metrics exposes Prometheus text format 0.0.4. Mount on a private JetHTTP route.
+func (m *Monitor) Metrics(w *web.Response, _ *web.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	out := bufio.NewWriter(w)

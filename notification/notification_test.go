@@ -7,14 +7,12 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"shanraq.com/auth"
+	shnrq "shanraq.com"
 	"shanraq.com/mail"
 	"shanraq.com/queue"
 	"shanraq.com/scheduler"
@@ -138,57 +136,50 @@ func TestInboxPagination(t *testing.T) {
 	}
 }
 
-func TestPrivateInbox(t *testing.T) {
+func TestNativeInbox(t *testing.T) {
 	ctx := t.Context()
-	sessions, err := auth.NewSessions(auth.NewMemoryStore(), auth.SessionOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = sessions.CreateUser(ctx, "sam", "example passphrase"); err != nil {
-		t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	sessions.Register(mux)
-	s := Service{Inbox: NewMemoryInbox()}
-	Register(mux, sessions, s.Inbox)
-	for _, name := range []string{"bob", "sam"} {
-		if err = s.Deliver(ctx, Message{Username: name, Key: "welcome", Content: mail.Content{Subject: name, Text: "Hi"}}); err != nil {
+	svc := Service{Inbox: NewMemoryInbox()}
+	for _, user := range []string{"bob", "sam"} {
+		if err := svc.Deliver(ctx, Message{Username: user, Key: "welcome", Content: mail.Content{Subject: user, Text: "hello"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	var cookie *http.Cookie
-	do := func(method, path string, header bool, want int) *httptest.ResponseRecorder {
-		t.Helper()
-		r := httptest.NewRequest(method, path, strings.NewReader(`{"username":"sam","password":"example passphrase"}`))
-		if cookie != nil {
-			r.AddCookie(cookie)
-		}
-		r.Header.Set("Content-Type", "application/json")
-		if header {
-			r.Header.Set("X-Shanraq-Request", "1")
-		}
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
-		if w.Code != want {
-			t.Fatalf("%s: got %d, want %d", path, w.Code, want)
-		}
-		return w
+	routes := Routes(svc.Inbox)
+	server, err := shnrq.New(shnrq.Config{Host: "inbox.test", Authenticate: func(context.Context, string) (string, bool) { return "sam", true }}, routes)
+	if err != nil {
+		t.Fatal(err)
 	}
-	do("GET", "/notifications", false, 401)
-	cookie = do("POST", "/auth/login", true, 204).Result().Cookies()[0]
-	w := do("GET", "/notifications?username=bob", false, 200)
+	defer server.Close()
+	list, read := routes[0].Handle, routes[1].Handle
+	if list(ctx, shnrq.Input{}).Status != 401 {
+		t.Fatal("missing authentication")
+	}
+	in := shnrq.Input{Subject: "sam"}
 	var p Page
-	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || len(p.Items) != 1 || p.Items[0].Subject != "sam" || p.Items[0].Read != nil {
-		t.Fatal(w.Body.String())
+	if err := json.Unmarshal(list(ctx, in).Body, &p); err != nil || len(p.Items) != 1 || p.Items[0].Subject != "sam" {
+		t.Fatal(p, err)
 	}
-	do("GET", "/notifications?before=-1", false, 400)
-	do("POST", "/notifications/2/read", false, 403)
-	do("POST", "/notifications/1/read", true, 404)
+	in.Query = map[string][]string{"before": {"1", "2"}}
+	if list(ctx, in).Status != 400 {
+		t.Fatal("ambiguous cursor")
+	}
+	in.Query = nil
+	in.Param = []byte("1")
+	in.Body = []byte("{}")
+	if read(ctx, in).Status != 404 {
+		t.Fatal("cross-user update")
+	}
+	in.Param = []byte("2")
 	for range 2 {
-		do("POST", "/notifications/2/read", true, 204)
+		if read(ctx, in).Status != 204 {
+			t.Fatal("mark read")
+		}
 	}
-	p, _ = s.Inbox.List(ctx, "sam", 0)
-	if p.Items[0].Read == nil {
+	if p, err := svc.Inbox.List(ctx, "sam", 0); err != nil || p.Items[0].Read == nil {
 		t.Fatal("unread")
+	}
+	in.Body = []byte(`{"username":"bob"}`)
+	if read(ctx, in).Status != 400 {
+		t.Fatal("unexpected selector")
 	}
 }

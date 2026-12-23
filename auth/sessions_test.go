@@ -3,27 +3,28 @@ package auth
 import (
 	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"shanraq.com/jethttp/web"
 )
 
 const accountJSON = `{"username":"Sam","password":"a long test passphrase"}`
 
-func request(t *testing.T, h http.Handler, method, path, body string, code int, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+func request(t *testing.T, h *web.Routes, method, path, body string, code int, cookies ...string) *web.Response {
 	t.Helper()
-	r := httptest.NewRequest(method, "https://example.test"+path, strings.NewReader(body))
+	r := sessionRequest(t, method, "https://example.test"+path, []byte(body))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("X-Shanraq-Request", "1")
 	r.Header.Set("Origin", "https://example.test")
 	for _, c := range cookies {
-		r.AddCookie(c)
+		r.Header.Add("Cookie", cookieName+"="+c)
 	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
+	w := web.NewResponse("test")
+	h.Compile()(w, r)
 	if w.Code != code {
 		t.Fatalf("%s %s: %d, want %d: %s", method, path, w.Code, code, w.Body)
 	}
@@ -33,18 +34,40 @@ func request(t *testing.T, h http.Handler, method, path, body string, code int, 
 	return w
 }
 
-func login(t *testing.T, h http.Handler) *http.Cookie {
+func login(t *testing.T, h *web.Routes) string {
 	t.Helper()
 	w := request(t, h, "POST", "/auth/login", accountJSON, 204)
-	cookies := w.Result().Cookies()
-	if len(cookies) != 1 {
-		t.Fatal("expected a session cookie")
+
+	return sessionCookie(t, w)
+}
+
+func sessionRequest(t *testing.T, method, target string, body []byte) *web.Request {
+	t.Helper()
+	u, err := url.Parse(target)
+	if err != nil {
+		t.Fatal(err)
 	}
-	c := cookies[0]
-	if c.Name != cookieName || !c.Secure || !c.HttpOnly || c.Domain != "" || c.Path != "/" || c.SameSite != http.SameSiteLaxMode || !validToken(c.Value) {
+	return web.RequestForTest(t.Context(), method, u, body)
+}
+func sessionCookie(t *testing.T, w *web.Response) string {
+	t.Helper()
+	fields := w.Header().Values("Set-Cookie")
+	if len(fields) != 1 {
+		t.Fatal("expected one cookie")
+	}
+	pair, attrs, _ := strings.Cut(fields[0], "; ")
+	key, value, ok := strings.Cut(pair, "=")
+	if !ok || key != cookieName || !strings.HasPrefix(attrs, "Path=/; Secure; HttpOnly; SameSite=Lax; Expires=") || strings.Contains(attrs, "Domain=") {
 		t.Fatal("invalid session cookie")
 	}
-	return c
+	if value == "" {
+		if !strings.HasSuffix(attrs, "; Max-Age=0") {
+			t.Fatal("expected cookie deletion")
+		}
+	} else if !ValidTokenFormat(value) {
+		t.Fatal("invalid session secret")
+	}
+	return value
 }
 
 func TestSessions(t *testing.T) {
@@ -55,9 +78,9 @@ func TestSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	roles["editor"][0] = "manage"
-	mux := http.NewServeMux()
+	mux := new(web.Routes)
 	s.Register(mux)
-	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	page := web.Handler(func(w *web.Response, r *web.Request) {
 		id, ok := Current(r.Context())
 		name, authenticated := Subject(r.Context())
 		if !ok || !authenticated || id.Username != name || name != "sam" || id.Can("manage") {
@@ -96,14 +119,14 @@ func TestSessions(t *testing.T) {
 	request(t, mux, "GET", "/edit", "", 204, c)
 	request(t, mux, "GET", "/editor", "", 204, c)
 	request(t, mux, "GET", "/admin", "", 403, c)
-	rotated := request(t, mux, "POST", "/auth/login", accountJSON, 204, c).Result().Cookies()[0]
-	if rotated.Value == c.Value {
+	rotated := sessionCookie(t, request(t, mux, "POST", "/auth/login", accountJSON, 204, c))
+	if rotated == c {
 		t.Fatal("reused session")
 	}
 	request(t, mux, "GET", "/auth/me", "", 401, c)
 	other := login(t, mux)
-	cleared := request(t, mux, "POST", "/auth/logout", "", 204, rotated).Result().Cookies()[0]
-	if cleared.Value != "" || cleared.MaxAge >= 0 {
+	cleared := sessionCookie(t, request(t, mux, "POST", "/auth/logout", "", 204, rotated))
+	if cleared != "" {
 		t.Fatal("cookie not cleared")
 	}
 	request(t, mux, "GET", "/auth/me", "", 401, rotated)
@@ -120,7 +143,7 @@ func TestSessionPasswordAndDisable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
+	mux := new(web.Routes)
 	s.Register(mux)
 	request(t, mux, "POST", "/auth/register", accountJSON, 404)
 	if err = s.CreateUser(ctx, "sam", "a long test passphrase"); err != nil {
@@ -132,7 +155,7 @@ func TestSessionPasswordAndDisable(t *testing.T) {
 	request(t, mux, "GET", "/auth/me", "", 401, c)
 	request(t, mux, "POST", "/auth/login", accountJSON, 401)
 	updated := strings.Replace(accountJSON, "a long test", "another test", 1)
-	c = request(t, mux, "POST", "/auth/login", updated, 204).Result().Cookies()[0]
+	c = sessionCookie(t, request(t, mux, "POST", "/auth/login", updated, 204))
 	if err = s.SetDisabled(ctx, "sam", true); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +180,7 @@ func TestSessionTimeouts(t *testing.T) {
 	if err = s.CreateUser(t.Context(), "sam", "a long test passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
+	mux := new(web.Routes)
 	s.Register(mux)
 	c := login(t, mux)
 	idle := login(t, mux)
@@ -178,17 +201,17 @@ func TestSessionRequestProtection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
+	mux := new(web.Routes)
 	s.Register(mux)
 	for _, path := range []string{"/auth/login", "/auth/password", "/auth/logout", "/auth/logout-all"} {
 		for _, origin := range []string{"", "https://other.test"} {
-			r := httptest.NewRequest("POST", "https://example.test"+path, nil)
+			r := sessionRequest(t, "POST", "https://example.test"+path, nil)
 			if origin != "" {
 				r.Header.Set("X-Shanraq-Request", "1")
 				r.Header.Set("Origin", origin)
 			}
-			w := httptest.NewRecorder()
-			mux.ServeHTTP(w, r)
+			w := web.NewResponse("test")
+			mux.Compile()(w, r)
 			if w.Code != 403 {
 				t.Fatalf("%s: %d", path, w.Code)
 			}
@@ -246,7 +269,7 @@ func TestSessionStoreFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
+	mux := new(web.Routes)
 	s.Register(mux)
 	w := request(t, mux, "POST", "/auth/login", accountJSON, 500)
 	if strings.Contains(w.Body.String(), "database") || w.Header().Get("Set-Cookie") != "" {
@@ -284,15 +307,15 @@ func TestSessionPolicy(t *testing.T) {
 }
 
 func TestAmbiguousSessionHeaders(t *testing.T) {
-	h := new(Sessions).guard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Fatal("unexpected call") }))
+	h := new(Sessions).guard(web.Handler(func(*web.Response, *web.Request) { t.Fatal("unexpected call") }))
 	for _, key := range []string{"X-Shanraq-Request", "Origin", "Sec-Fetch-Site"} {
-		r := httptest.NewRequest("POST", "https://example.test/", nil)
+		r := sessionRequest(t, "POST", "https://example.test/", nil)
 		r.Header.Set("X-Shanraq-Request", "1")
 		r.Header.Set("Origin", "https://example.test")
 		r.Header.Set("Sec-Fetch-Site", "same-origin")
 		r.Header.Add(key, r.Header.Get(key))
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
+		w := web.NewResponse("test")
+		h(w, r)
 		if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal(key, w)
 		}
@@ -307,19 +330,19 @@ func TestStreamAccess(t *testing.T) {
 	}
 	now := time.Now()
 	s.now = func() time.Time { return now }
-	mux := http.NewServeMux()
+	mux := new(web.Routes)
 	s.Register(mux)
 	request(t, mux, "POST", "/auth/register", accountJSON, 201)
 	if err := s.SetAccess(t.Context(), "sam", Access{Permissions: []string{"orders.read"}}); err != nil {
 		t.Fatal(err)
 	}
 	check := s.StreamAccess("orders.read")
-	r := httptest.NewRequest("GET", "https://example.test/events", nil)
+	r := sessionRequest(t, "GET", "https://example.test/events", nil)
 	if check(r) {
 		t.Fatal("anonymous access")
 	}
 	c := login(t, mux)
-	r.AddCookie(c)
+	r.Header.Add("Cookie", cookieName+"="+c)
 	now = now.Add(45 * time.Second)
 	if !check(r) || s.StreamAccess("orders.write")(r) {
 		t.Fatal("wrong permissions")
@@ -330,7 +353,7 @@ func TestStreamAccess(t *testing.T) {
 	}
 	c = login(t, mux)
 	r.Header.Del("Cookie")
-	r.AddCookie(c)
+	r.Header.Add("Cookie", cookieName+"="+c)
 	if !check(r) {
 		t.Fatal("fresh session rejected")
 	}

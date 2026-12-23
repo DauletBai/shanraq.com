@@ -1,0 +1,127 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestWebsiteTransport(t *testing.T) {
+	routes := new(Routes)
+	routes.Handle("GET /asset", Asset("text/plain", []byte("asset")))
+	routes.Handle("GET /stream", func(w *Response, r *Request) {
+		if _, err := w.Stream(strings.NewReader("content"), 7); err != nil {
+			t.Error(err)
+		}
+	})
+	routes.Handle("POST /save/{id}", func(w *Response, r *Request) {
+		if r.ID == "" || r.Context().Err() != nil || r.Param != "42" || !bytes.Equal(r.Body, []byte("abc")) {
+			t.Error("lost request data")
+		}
+		w.WriteHeader(201)
+		w.Write([]byte("saved"))
+	})
+	srv, err := New([]string{"site.test"}, 3, routes.Compile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ln) }()
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(ctx); err != nil {
+			t.Error(err)
+		}
+		if err := <-done; !errors.Is(err, net.ErrClosed) {
+			t.Error(err)
+		}
+	}()
+	exchange := func(request string) string {
+		t.Helper()
+		c, err := net.DialTimeout("tcp4", ln.Addr().String(), 2*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(3 * time.Second))
+		if _, err = io.WriteString(c, request); err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	const prefix = " HTTP/1.1\r\nHost: site.test\r\n"
+	const closeConn = "Connection: close\r\n\r\n"
+	reply := exchange("HEAD /asset" + prefix + "\r\nPOST /save/42" + prefix + "Content-Length: 3\r\n\r\nabcGET /stream" + prefix + closeConn)
+	for _, match := range []string{"Content-Length: 5\r\n\r\nHTTP/1.1 201", "savedHTTP/1.1 200", "Content-Length: 7\r\n\r\ncontent"} {
+		if !strings.Contains(reply, match) {
+			t.Fatalf("bad pipeline %q", reply)
+		}
+	}
+	for _, bad := range []string{"Content-Length: 4", "Content-Length: 1\r\ncontent-length: 1", "Content-Length: -1", "Transfer-Encoding: chunked", "Host: site.test", "Upgrade: websocket"} {
+		got := exchange("POST /save/42" + prefix + bad + "\r\n" + closeConn)
+		if !strings.HasPrefix(got, "HTTP/1.1 400 ") {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	if got := exchange("GET /asset HTTP/1.1\r\nHost: other.test\r\n" + closeConn); !strings.HasPrefix(got, "HTTP/1.1 421 ") {
+		t.Error(got)
+	}
+	if got := exchange("POST /asset" + prefix + closeConn); !strings.Contains(got, "Allow: GET, HEAD\r\n") {
+		t.Error(got)
+	}
+}
+
+func TestWebsiteResponseFraming(t *testing.T) {
+	for _, field := range []string{"Content-Length", "Transfer-Encoding", "Connection", "X-Test", "X-Bad\nKey"} {
+		var b bytes.Buffer
+		w := NewResponse("test")
+		w.out = &b
+		v := "1"
+		if field == "X-Test" {
+			v = "one\r\nextra: two"
+		}
+		w.Header().Set(field, v)
+		if w.send() == nil || b.Len() != 0 {
+			t.Error(field)
+		}
+	}
+}
+
+type shortWriter struct{}
+
+func (shortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
+
+func TestBufferedSendFailure(t *testing.T) {
+	for _, head := range []bool{true, false} {
+		w := NewResponse("test")
+		w.head = head
+		w.out = shortWriter{}
+		w.Write([]byte("body"))
+		if err := w.send(); !errors.Is(err, io.ErrShortWrite) || !w.Failed() {
+			t.Fatal(head, err)
+		}
+	}
+	w := NewResponse("test")
+	var dst bytes.Buffer
+	w.out = &dst
+	clear(w.Header())
+	// The user field and status line fit. The final framing does not.
+	w.Header().Set("X-Test", strings.Repeat("a", maxResponseHeader-80))
+	if err := w.send(); err != io.ErrShortWrite || dst.Len() != 0 {
+		t.Fatal(err, dst.Len())
+	}
+}

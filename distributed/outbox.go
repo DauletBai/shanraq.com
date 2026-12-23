@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"shanraq.com/postgres"
-	"shanraq.com/realtime"
 )
 
 var ErrGap = errors.New("distributed: missing outbox event")
@@ -142,14 +141,13 @@ func (s *Subscription) Next(ctx context.Context, handle Handler) (bool, error) {
 	return handled && err == nil, err
 }
 
-// Forward broadcasts the full durable event through a local SSE/WebSocket
-// channel. Clients can deduplicate by topic and sequence across reconnects.
-func Forward(channel *realtime.Channel) Handler {
+// Forward delivers a durable event to the supplied publisher.
+func Forward(publish func(any) error) Handler {
 	return func(_ context.Context, _ *sql.Tx, e Event) error {
-		if channel == nil {
+		if publish == nil {
 			return ErrInvalid
 		}
-		return channel.Publish(e)
+		return publish(e)
 	}
 }
 

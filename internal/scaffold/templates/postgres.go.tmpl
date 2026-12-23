@@ -4,17 +4,16 @@ import (
  "context"
  "database/sql"
  "errors"
- "strconv"
-
- "shanraq.com/api"
- "shanraq.com/postgres"
- "shanraq.com/resource"
+ resource "shanraq.com/resource/store"
 )
 
 // Postgres uses an application-provided database/sql pool or transaction.
-type Postgres struct{DB postgres.DBTX}
-
-var _ api.Store[Model,Input] = Postgres{}
+type Postgres struct{DB interface{
+ ExecContext(context.Context,string,...any)(sql.Result,error)
+ QueryContext(context.Context,string,...any)(*sql.Rows,error)
+ QueryRowContext(context.Context,string,...any)*sql.Row
+}}
+var _ resource.Store[Model,Input]=Postgres{}
 
 func scan(row interface{Scan(...any)error})(Model,error){
  var m Model
@@ -28,12 +27,6 @@ const listSQL = "SELECT "+columns+` FROM "{{.Name}}" WHERE "id" > $1 ORDER BY "i
 
 func (s Postgres) List(ctx context.Context,after int64,limit int)([]Model,error){
  return s.selectRows(ctx,listSQL,limit,after,limit)
-}
-
-// Search pushes typed filters, stable keyset ordering and the row limit into PostgreSQL.
-func (s Postgres) Search(ctx context.Context,q api.Query[Model])([]Model,error){
- suffix,args:=q.PostgreSQL()
- return s.selectRows(ctx,"SELECT "+columns+` FROM "{{.Name}}"`+suffix,q.Limit()+1,args...)
 }
 
 func (s Postgres) selectRows(ctx context.Context,query string,limit int,args ...any)([]Model,error){
@@ -66,45 +59,8 @@ func (s Postgres) Page(ctx context.Context,after int64,limit int)(items []Model,
 func (s Postgres) Get(ctx context.Context,id int64)(Model,error){
  return scan(s.DB.QueryRowContext(ctx,"SELECT "+columns+` FROM "{{.Name}}" WHERE "id" = $1`,id))
 }
-// GetMany reads up to postgres.MaxBatchRows IDs in one statement.
-// Results follow input order, repeat duplicate IDs and omit missing rows.
-func (s Postgres) GetMany(ctx context.Context,ids []int64)([]Model,error){
- if err:=ctx.Err();err!=nil{return nil,err}
- if len(ids)==0{return []Model{},nil}
- if len(ids)>postgres.MaxBatchRows{return nil,errors.New("too many lookup IDs")}
- // Bind one text parameter so database/sql drivers need no array extension.
- buf:=make([]byte,0,len(ids)*21+1)
- buf=append(buf,'{')
- for i,id:=range ids {
- if i>0 {buf=append(buf,',')}
- buf=strconv.AppendInt(buf,id,10)
- }
- buf=append(buf,'}')
- const query=`SELECT p."id"{{range .Fields}}, p."{{.Name}}"{{end}}
- FROM unnest($1::text::bigint[]) WITH ORDINALITY AS k(key_id, position)
- JOIN "{{.Name}}" AS p ON p."id" = k.key_id ORDER BY k.position`
- return s.selectRows(ctx,query,len(ids),string(buf))
-}
-
 func (s Postgres) Create(ctx context.Context,in Input)(Model,error){
  return scan(s.DB.QueryRowContext(ctx,`INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES ({{.Params}}) RETURNING `+columns{{range .Fields}},in.{{.Go}}{{end}}))
-}
-
-// InsertBatch writes up to postgres.MaxBatchRows in one statement.
-// Like Create, it expects validated input. It returns the affected row count.
-func (s Postgres) InsertBatch(ctx context.Context,inputs []Input)(int64,error){
- if err:=ctx.Err();err!=nil{return 0,err}
- if len(inputs)==0{return 0,nil}
- const width={{len .Fields}}
- values,err:=postgres.BatchValues(len(inputs),width)
- if err!=nil{return 0,err}
- args:=make([]any,0,len(inputs)*width)
- for _,in:=range inputs{
- args=append(args{{range .Fields}},in.{{.Go}}{{end}})
- }
- result,err:=s.DB.ExecContext(ctx,`INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES `+values,args...)
- if err!=nil{return 0,err}
- return result.RowsAffected()
 }
 
 func (s Postgres) Update(ctx context.Context,id int64,in Input)(Model,error){

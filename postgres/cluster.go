@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"shanraq.com/observe"
+	"shanraq.com/observe/cluster"
 )
 
 var (
@@ -38,7 +38,7 @@ type Cluster struct {
 	mu          sync.Mutex
 	checking    *discovery
 	last        *discovery
-	monitor     *observe.ClusterMonitor
+	monitor     *cluster.ClusterMonitor
 	previous    *sql.DB
 	switches    uint64
 	unconfirmed atomic.Uint64
@@ -64,12 +64,12 @@ func NewCluster(cfg ClusterConfig, pools ...*sql.DB) (*Cluster, error) {
 			return nil, errors.New("postgres: expected distinct non-nil pools")
 		}
 	}
-	return &Cluster{cfg: cfg, pools: slices.Clone(pools), monitor: observe.NewClusterMonitor("postgres", len(pools))}, nil
+	return &Cluster{cfg: cfg, pools: slices.Clone(pools), monitor: cluster.NewClusterMonitor("postgres", len(pools))}, nil
 }
 
 // Snapshot copies the latest discovery and pool statistics without opening
 // connections. A read-only result does not establish replication status.
-func (c *Cluster) Snapshot() observe.ClusterSnapshot {
+func (c *Cluster) Snapshot() cluster.ClusterSnapshot {
 	c.mu.Lock()
 	d := c.monitor.Snapshot()
 	d.PrimaryChanges = c.switches

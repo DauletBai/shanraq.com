@@ -33,7 +33,6 @@ import (
 	"shanraq.com/internal/jethttp/tcp"
 )
 
-var serveRead func(net.Listener)
 var newID = func() string { return rand.Text()[:26] }
 var runAction = legacyAction
 
@@ -309,8 +308,6 @@ func serve(name string) {
 	must(err)
 	go statsServer()
 	switch name {
-	case "readhttp":
-		serveRead(l)
 	case "jethttp", "jet-single":
 		var routes []tcp.Endpoint
 		for _, v := range verbs {

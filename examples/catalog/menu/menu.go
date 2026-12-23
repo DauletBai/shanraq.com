@@ -1,26 +1,28 @@
-// Package menu demonstrates two representations of the same catalog.
+// Package menu demonstrates HTML and JSON representations of a tea catalog.
 package menu
 
 import (
-	"embed"
-	"html/template"
-	"net/http"
+	_ "embed"
+	"html"
 
-	"shanraq.com"
 	"shanraq.com/assets"
+	"shanraq.com/jethttp/web"
+	"shanraq.com/jettmpl"
 	"shanraq.com/kz"
-	"shanraq.com/security"
 )
 
 //go:embed menu.css
-var styles embed.FS
+var styles []byte
 
 //go:embed menu.html
 var source string
 
+//go:embed discovery.html
+var discovery string
+
 type item struct {
 	Name string `json:"name"`
-	Tiyn int64  `json:"price_tiyn"` // 100 tiyn equal one Kazakhstani tenge (KZT).
+	Tiyn int64  `json:"price_tiyn"`
 }
 type menu struct {
 	Currency string `json:"currency"`
@@ -28,17 +30,59 @@ type menu struct {
 	Items    []item `json:"items"`
 }
 
-func load(*http.Request) (menu, error) {
-	return menu{"KZT", "Tea menu", []item{
-		{"Milk tea", 65000}, {"Sea buckthorn tea", 120000}, {"Millet tea", 95000}, {"Mint tea", 80000},
-	}}, nil
+type listing struct {
+	Title string
+	Items []row
 }
 
-// Register mounts the HTML catalog at path and its JSON representation at /api/menu.
-func Register(mux shanraq.Registrar, path string) {
-	base := template.Must(template.New("menu").Funcs(template.FuncMap{"price": kz.Tenge, "siteExample": func() bool { return path == "/examples/catalog" }}).ParseFS(assets.Files, "toggle.html"))
-	page := template.Must(base.Parse(source))
-	mux.Handle("GET /menu.css", security.Static(styles))
-	mux.Handle("GET "+path, shanraq.HTML(page, "menu", load))
-	mux.Handle("GET /api/menu", shanraq.JSON(http.StatusOK, load))
+type row struct{ Name, Price string }
+
+// Render the variable part once. Scripts, JSON-LD and the SVG toggle are
+// fixed site assets, never supplied by the catalog or accepted as slots.
+func render(path string, data menu) ([]byte, error) {
+	page, err := jettmpl.CompileHTML[listing](source)
+	if err != nil {
+		return nil, err
+	}
+	list := listing{Title: data.Title, Items: make([]row, len(data.Items))}
+	for i, it := range data.Items {
+		list.Items[i] = row{it.Name, kz.Tenge(it.Tiyn)}
+	}
+	body, err := page.Render(list)
+	if err != nil {
+		return nil, err
+	}
+	toggle, err := assets.Files.ReadFile("toggle.html")
+	if err != nil {
+		return nil, err
+	}
+	meta := ""
+	if path == "/examples/catalog" {
+		meta = discovery
+	}
+	head := `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>` + html.EscapeString(data.Title) + ` · Shanraq.com</title>
+
+<meta name="description" content="See Shanraq render an Almaty tea menu as HTML and JSON. Prices use Kazakhstani tenge, with 100 tiyn per tenge.">
+` + meta + `<link rel="icon" href="/assets/brand/shanraq.svg">
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/menu.css">
+<main>
+<header><a class="brand" href="/"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a><span>Almaty · ` + html.EscapeString(data.Currency) + `</span>`
+	return []byte(head + string(toggle) + "\n</header>\n" + string(body) + "</main>\n</html>\n"), nil
+}
+
+func Register(routes *web.Routes, path string) {
+	data := menu{"KZT", "Tea menu", []item{{"Milk tea", 65000}, {"Sea buckthorn tea", 120000}, {"Millet tea", 95000}, {"Mint tea", 80000}}}
+	page, err := render(path, data)
+	if err != nil {
+		panic(err)
+	}
+	routes.Handle("GET /menu.css", web.Asset("text/css; charset=utf-8", styles))
+	routes.Handle("GET "+path, web.DirectHTML(page))
+	routes.Handle("GET /api/menu", func(w *web.Response, r *web.Request) { web.JSON(w, 200, data) })
 }

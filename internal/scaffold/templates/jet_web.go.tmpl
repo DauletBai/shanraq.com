@@ -1,0 +1,45 @@
+package main
+
+import (
+	"embed"
+	"io/fs"
+
+	shnrq "shanraq.com"
+	"shanraq.com/view"
+)
+
+//go:embed views public
+var files embed.FS
+
+func webRoutes() ([]shnrq.Endpoint, error) {
+	templates, err := fs.Sub(files, "views")
+	if err != nil {
+		return nil, err
+	}
+	set, err := view.Parse(templates, "base", nil)
+	if err != nil {
+		return nil, err
+	}
+	pages, err := set.PublicPages()
+	if err != nil {
+		return nil, err
+	}
+	public, err := fs.Sub(files, "public")
+	if err != nil {
+		return nil, err
+	}
+	assets, err := view.Static(public)
+	if err != nil {
+		return nil, err
+	}
+	type Home struct {
+		Heading     string
+		Development bool
+	}
+	home, err := set.PreRender("home", Home{Heading: "Your JetHTTP application is running."})
+	if err != nil {
+		return nil, err
+	}
+	pages = append(pages, shnrq.Endpoint{Method: "GET", Path: "/", Handle: home})
+	return append(pages, assets...), nil
+}

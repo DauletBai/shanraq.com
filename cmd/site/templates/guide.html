@@ -3,15 +3,15 @@
 <div class="guide wrap">
 <aside aria-label="Documentation topics">
   <b>On this page</b>
-  <a href="#jethttp">JetHTTP preview</a>
-  <a href="#start">RC4 quick start</a>
-  <a href="#http">HTTP handlers</a>
+  <a href="#jethttp">JetHTTP</a>
+  <a href="#start">Quick start</a>
+  <a href="#http">Native actions</a>
   <a href="#api">Versioned APIs</a>
-  <a href="#realtime">Real-time channels</a>
   <a href="#distributed">Distributed systems</a>
   <a href="#security">HTTP security</a>
   <a href="#validation">Validation</a>
-  <a href="#views">Templates</a>
+  <a href="#views">Jet Templates</a>
+  <a href="#websocket">WebSocket</a>
   <a href="#data">PostgreSQL</a>
   <a href="#auth">Authentication</a>
   <a href="#jobs">Background jobs</a>
@@ -22,361 +22,199 @@
   <a href="#observe">Observability</a>
   <a href="#cluster">Cluster monitoring</a>
   <a href="#production">Production readiness</a>
-  <a href="#http-engine">ReadHTTP in RC4</a>
   <a href="#performance">Performance</a>
 </aside>
 <article>
   <h1>Documentation</h1>
-  <p>Start with <a href="#jethttp">JetHTTP</a> for a native JSON API or <a href="#start">generate a web app with shnrq</a> for standard Go handlers. See the {{template "go-readme"}} for the tagged release.</p>
+  <p>Build a <a href="#start">website or JSON service</a> with the source CLI. The {{template "go-readme"}} describes the tagged release.</p>
   <p>For the commercial package, see the <a href="/studio/desktop">Studio Desktop guide</a> and the <a href="/studio/admin">Shanraq Admin guide</a>.</p>
   <section id="jethttp">
-    <h2>JetHTTP preview</h2>
-    <p>Use <code>shanraq.com/jethttp</code> for bounded JSON APIs behind a trusted proxy. Its HTTP/1.1 parser, router and TCP server handle CRUD requests without switching to <code>net/http</code>. Existing applications keep their current transport.</p>
-    <p>Try the main branch in a separate test module with <code>go get shanraq.com/jethttp@main</code>. RC4 predates this package. To run the <a href="https://github.com/DauletBai/shanraq.com/blob/main/examples/jethttp/main.go">book API</a> with Go 1.27.5, use a source checkout.</p>
+    <h2>JetHTTP</h2>
+    <p>Import <code>shnrq "shanraq.com"</code>. JetHTTP parses HTTP/1.1, matches routes and sends HTML, static files and JSON on one private listener. The same engine handles reads and writes.</p>
+    <p>Build from <code>main</code> for JetHTTP. The last tagged release uses an earlier architecture. To run the <a href="https://github.com/DauletBai/shanraq.com/blob/main/examples/jethttp/main.go">book API</a>, use Go 1.27.5 and a source checkout.</p>
     <pre><code>git clone https://github.com/DauletBai/shanraq.com.git
 cd shanraq.com
 go run ./examples/jethttp</code></pre>
     <p>In a second terminal, request the book using the configured host.</p>
     <pre><code>curl -i -H 'Host: example.test' http://127.0.0.1:18082/books/42</code></pre>
     <p>Expect HTTP 200 and <code>{"title":"A short history of Go"}</code>. Try <code>/books/43</code> for a 404. Press Ctrl+C to drain the server.</p>
+    <h3>Choose a listener at startup</h3>
+    <p>Use <code>shnrq.New</code> for actions, including the generated website with bounded HTML and assets. This site uses <a href="https://github.com/DauletBai/shanraq.com/tree/main/jethttp/web">jethttp/web</a> for browser requests. Register routes on <code>web.Routes</code> and pass <code>routes.Compile()</code> to <code>web.New</code> for forms, cookies and file transfers.</p>
+    <p>Both profiles share JetHTTP’s router and connection lifecycle. The profile stays fixed as load changes. Run <a href="#websocket">WebSocket</a> on a separate listener.</p>
     <h3>From a lookup to a resource</h3>
-    <p>Define actions on <code>jethttp.Resource</code> and pass <code>books.Routes("/books")</code> to <code>jethttp.New</code>. Set <code>Host</code> and choose <code>Authenticate</code> or explicit <code>AllowAnonymous</code>. Bind to loopback and terminate TLS at the proxy.</p>
-    <p>Map GET, POST, PUT, PATCH and DELETE to resource actions. Each receives a context and <code>jethttp.Input</code>. Pass the context to database calls, copy any path bytes you keep and return <code>jethttp.JSON</code>. Check each caller’s permission for the requested resource.</p>
+    <p>Define actions on <code>shnrq.Resource</code> and pass <code>books.Routes("/books")</code> to <code>shnrq.New</code>. Set <code>Host</code> and choose <code>Authenticate</code> or explicit <code>AllowAnonymous</code>. Bind to loopback and terminate TLS at the proxy.</p>
+    <p>Map GET, POST, PUT, PATCH and DELETE to resource actions. Each receives a context and <code>shnrq.Input</code>. Pass the context to database calls, copy any path bytes you keep and return <code>shnrq.JSON</code>. Check each caller’s permission for the requested resource.</p>
     <p><code>MaxConnections</code> caps sockets. <code>MaxInFlight</code> limits concurrent actions and authentication. A full in-flight limit returns 503. Keep timers enabled for database calls. Enable <code>BatchReads</code> only for independent, fast reads because one slow handler can delay the group.</p>
-    <p>Moving an existing route? Use a separate private listener and <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/jethttp.md#move-an-existing-route">route that path through the proxy</a>. Keep HTML, sessions and streams on the <a href="#http-engine">standard handler path</a>.</p>
     <p><a href="/benchmarks#jethttp">Compare CRUD with and without PostgreSQL</a> or review the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/jethttp.md">API limits and proxy requirements</a>.</p>
   </section>
   <section id="start">
-    <h2>Getting started with RC4</h2>
-    <p>Run <code>go version</code> in an empty directory. A checkout can select a different Go version. Use Go 1.27.5 or later and add the directory printed by <code>go env GOBIN</code> to PATH. If it is empty, use the <code>bin</code> directory under <code>go env GOPATH</code>.</p>
-    <pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.4
-shnrq new shop example.com/shop
-cd shop
+    <h2>Generate a JetHTTP website</h2>
+    <p>From the source checkout, build the matching CLI. Keep the checkout in place for the local module replacement.</p>
+    <pre><code>go build -o bin/shnrq ./cmd/shnrq
+export PATH="$PWD/bin:$PATH"
+shnrq new ../shop example.com/shop
+cd ../shop
 shnrq page about
 shnrq check
-shnrq dev</code></pre>
-    <p>Open <code>http://127.0.0.1:8080/about</code>. If this site is using port 8080, start the application with <code>shnrq dev -addr 127.0.0.1:8090</code> and use port 8090 instead.</p>
-    {{with offlineKits}}
-    <div id="kits">
-      <h3>Download a free offline kit</h3>
-      <p>These archived kits contain RC2. For the current CLI and shop, install RC4 above or check the <a href="https://github.com/DauletBai/shanraq.com/releases/tag/v0.1.0-rc.4">RC4 release</a>. Enable JavaScript for verified downloads.</p>
-      <div class="kit-links">{{range .}}<a href="https://github.com/DauletBai/shanraq.com/releases" data-kit="{{.Name}}" data-sha="{{.Sum}}">{{.Label}} ↓</a>{{end}}</div>
-      <small role="status">The browser checks SHA-256 before saving. <a href="https://github.com/DauletBai/shanraq.com/releases">Release files on GitHub ↗</a></small>
-    </div>
-    {{end}}
-    <h3 id="source">Build the current source</h3>
-    <p>RC4 includes the <a href="/cli#ecommerce">e-commerce starter</a>, generated JSON encoders, deployment commands, PostgreSQL primary discovery and cluster reports. For development, build the CLI and framework from the same checkout.</p>
-    <pre><code>git clone https://github.com/DauletBai/shanraq.com.git
-cd shanraq.com
-make build
+go run .</code></pre>
+    <p>Open <code>http://127.0.0.1:8080/about</code>. If this site is using port 8080, start the application with <code>HTTP_ADDR=127.0.0.1:8090 go run .</code> and use port 8090 instead.</p>
+    <p>Check the build with <code>shnrq version -json</code>. Use the same source revision for the CLI and framework.</p>
+    <h3 id="source">Build a JSON API</h3>
+    <p>From the same checkout, generate an API without web assets. Demo data is local to the process. Production mode omits the example resources.</p>
+    <pre><code>go build -o bin/shnrq ./cmd/shnrq
 export PATH="$PWD/bin:$PATH"
-shnrq version
-shnrq new ../demo example.com/demo
+shnrq new ../demo example.com/demo --template api
 cd ../demo
-shnrq page about
-shnrq dev</code></pre>
-    <p>Save a change in <code>views/pages/public/about.html</code> to see the browser refresh. See the <a href="/cli#dev">development commands</a> for reload, diagnostics and route inspection. The installed CLI pins the module version. For an offline kit or a checkout, keep the local framework directory in place.</p>
+shnrq resource books title:string
+shnrq check
+shnrq routes
+go run .</code></pre>
+    <p>Inspect <code>/api/books</code> locally. For production, set one trusted <code>HTTP_ALLOWED_HOSTS</code> authority and keep the listener on IPv4 loopback.</p>
+
   </section>
   <section id="http">
-    <h2>HTTP handlers</h2>
-    <p>Register a method and path on the application's <code>http.ServeMux</code>. For JSON endpoints, return a typed result and an error.</p>
-    <pre>{{template "go" `mux.Handle("GET /version", shanraq.JSON(http.StatusOK,
-    func(r *http.Request) (string, error) {
-        return "1.0", nil
+    <h2>Native actions</h2>
+    <p>Define an endpoint and pass it to <code>shnrq.New</code> in the route slice.</p>
+    <pre>{{template "go" `version := shnrq.Endpoint{
+    Method: "GET", Path: "/version",
+    Handle: func(ctx context.Context, in shnrq.Input) shnrq.Reply {
+        return shnrq.JSON(200, "1.0")
     },
-))`}}</pre>
-    <p>Use <code>shanraq.Decode[T](r, 1&lt;&lt;20)</code> to accept a single JSON value up to 1 MiB. Return a <code>*shanraq.Problem</code> for a public 4xx response. Unexpected errors return a generic 500.</p>
+}`}}</pre>
+    <p>Use <code>in.Decode</code> to read JSON. Use <code>view.Handler</code> for dynamic data, <code>set.PreRender</code> for identical public pages and <code>view.Static</code> for trusted embedded assets. Keep user input in template data.</p>
   </section>
+
   <section id="api">
     <h2>Versioned APIs</h2>
-    <p>Generate a resource to get five operations, an OpenAPI 3.1.1 contract and tests. In development, open <code>/api/docs</code> in your application to send requests and inspect responses.</p>
-    <pre><code>shnrq resource products \
-  name:string price_tiyn:int64 \
-  active:bool
-shnrq openapi &gt; openapi.json
-shnrq check
-shnrq dev</code></pre>
-    <p>Try <code>GET /api/v1/products?filter[active]=true&amp;sort=-price_tiyn&amp;limit=10</code>. Pass <code>next_cursor</code> as <code>cursor</code> with the same sort and filters. An empty cursor marks the end. POST and PUT require all writable fields. Errors include a machine-readable code and, when available, a request ID.</p>
-    <p>{{if .Development}}<a href="/api/docs">Explore the tea API ↗</a> · <a href="/openapi.json">OpenAPI JSON ↗</a> · {{end}}<a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/api.md">API guide ↗</a></p>
-  </section>
-  <section id="realtime">
-    <h2>Real-time channels</h2>
-    <p>Use <code>realtime.New(ctx, realtime.Options{})</code> with your application lifetime context. Declare a channel with an explicit access policy. Mount <code>channel.SSE()</code> or <code>channel.WebSocket(nil)</code> and publish JSON with <code>channel.Publish(value)</code>.</p>
-    <p>For private streams, pass <code>sessions.StreamAccess("orders.read")</code> as the policy. Check write permissions separately. A reconnect can replay recent events. On a reset, reload the latest snapshot from your API.</p>
-    <p>{{if .Development}}<a href="/examples/realtime">Try live tea orders ↗</a> · {{end}}<a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/realtime.md">Real-time guide ↗</a></p>
+    <p>Mount each version with a distinct path. Give each resource its own decoder so a new field can be introduced without changing earlier clients.</p>
+    <pre>{{template "go" `routes := books.Routes("/v1/books")
+routes = append(routes, revised.Routes("/v2/books")...)
+srv, err := shnrq.New(cfg, routes)`}}</pre>
   </section>
   <section id="distributed">
-    <h2>Distributed systems</h2>
-    <p>Record the business change and its event in the same PostgreSQL transaction. Use <code>distributed.Once</code> to recognize retries of a command. Reusing a key with different input returns <code>distributed.ErrConflict</code>.</p>
-    <pre>{{template "go" `applied, err := distributed.Once(ctx, db, "shop.order.v1", key, input,
-    func(tx *sql.Tx) error {
-        order, err := createOrder(ctx, tx, input)
-        if err != nil {
-            return err
-        }
-        _, err = distributed.Publish(ctx, tx, "orders", order.ID)
-        return err
-    })`}}</pre>
-    <p>Each consumer group has a durable position. Use a unique, stable group per server to broadcast to every replica. Share a group to divide work. PostgreSQL notifications wake listeners and periodic reads recover missed events.</p>
-    <pre>{{template "go" `sub, err := distributed.Subscribe(ctx, db, "orders", nodeID, distributed.Latest)
-if err != nil {
-    return err
-}
-return sub.Run(ctx, distributed.Options{}, distributed.Forward(orders))`}}</pre>
-    <p>Here <code>orders</code> is a local real-time channel. Clients can deduplicate external deliveries using the topic and sequence. Use <code>distributed.TryRun</code> for a short, exclusive database operation. Run <code>make test-distributed</code> to exercise failure recovery in an isolated cluster.</p>
-    <p><a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/distributed.md">Distributed systems guide ↗</a></p>
+    <h2>Distributed events</h2>
+    <p>Record outgoing events in the same PostgreSQL transaction as the business change. Use stable event IDs and idempotent subscribers so retrying delivery is safe.</p>
   </section>
   <section id="security">
     <h2>HTTP security</h2>
-    <p>New projects apply <code>security.Policy</code> through <code>shanraq.Run</code>. It sets browser security headers and checks cross-origin writes. Keep scripts and styles in local files. Use <code>security.Static</code> for a dedicated public directory.</p>
-    <pre>{{template "go" `policy := security.Policy{
-    AllowedHosts: []string{"app.example.com"},
-}
-return monitor.HTTP(policy.Wrap(mux))`}}</pre>
-    <p>Demo CRUD routes are public in development and disabled in production. Add authentication and permissions before publishing private data. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/security.md">security guide</a> for TLS, HSTS, host checks and request limits.</p>
+    <p>Place a TLS proxy in front of a private HTTP/1.1 listener. Keep the configured host value intact, reject ambiguous message framing at the edge and bound incoming request bodies. Use separate authorization checks for writes.</p>
   </section>
   <section id="validation">
     <h2>Validation</h2>
-    <p>Import <code>shanraq.com/validation</code> and edit <code>Validate</code> in a generated resource. Each field keeps the first error code. The Go field <code>PriceTiyn</code> maps to <code>price_tiyn</code> in JSON. A tiyn is one hundredth of a Kazakhstani tenge (KZT). Storing 15000 tiyn as an integer represents 150.00 KZT exactly.</p>
-    <pre>{{template "go" `func Validate(in Input) map[string]string {
-    fields := map[string]string{}
-    validation.Check(fields, "name", in.Name,
-        validation.Required, validation.Text, validation.MaxLength(80))
-    validation.Check(fields, "price_tiyn", in.PriceTiyn,
-        validation.Min[int64](0))
-    return fields
-}`}}</pre>
-    <p>Invalid input returns HTTP 422 with field codes. To add translated messages, wrap the router with <code>shanraq.WithValidationMessages(kz.ValidationMessages)(mux)</code>. The optional <code>kz</code> package selects Kazakh, Russian or English from <code>?lang=</code> or <code>Accept-Language</code> and defaults to Kazakh.</p>
+    <p>Decode into a dedicated input type and check required fields, lengths and ranges before calling the store. Return field errors without echoing private input.</p>
   </section>
   <section id="views">
-    <h2>Templates and pages</h2>
-    <p>Run <code>shnrq page about-us</code> and edit <code>views/pages/public/about-us.html</code>. This file defines the body of the page and can override the shared title.</p>
-    <pre><code class="syntax">{{"{{"}}<span class="kw">define</span> <span class="str">"title"</span>{{"}}"}}About us{{"{{"}}<span class="kw">end</span>{{"}}"}}
-<span class="fn">&lt;h1&gt;</span>About our team<span class="fn">&lt;/h1&gt;</span></code></pre>
-    <p>Change shared markup in <code>views/layouts/base.html</code>, reusable fragments in <code>views/partials/</code> and styles in <code>public/app.css</code>. Restart to rebuild embedded files. Pages outside the public directory need an explicit handler.</p>
-    <p>For a public page that looks the same for every visitor, register <code>mux.Handle("GET /about", view.StaticHTML(t, "layout", data))</code>. The first request renders the template once. Later requests reuse the HTML and can revalidate it with an ETag. Replace the handler to refresh it. Keep session data, form tokens and live prices in request-specific handlers such as <code>shanraq.HTML</code>.</p>
+    <h2>Jet Templates</h2>
+    <p>For pages with dynamic text, use <a href="/cli#html">Jet Templates</a> (<code>shanraq.com/jettmpl</code>). Generate a typed Go page with <code>shnrq html</code>. Use <code>Reply()</code> for plain HTML or <code>Live()</code> with the browser helper to update text and product lists. Use shared layouts, components, loops and conditions in generated pages. For immediate GET replies, <code>page.ReplyInto(in.HTMLBuffer())</code> or <code>page.LiveInto(in.HTMLBuffer())</code> can reuse connection memory. Never cache a borrowed body.</p>
+    <h3>Links and shared layouts</h3>
+    <p>For a script-free page, use <code>jettmpl.CompileHTML</code> with a struct of string fields. Put the complete link in a double-quoted <code>href</code>. Jet Templates escapes the link and visible text separately.</p>
+    <pre>{{template "go" `type Book struct{ Name, URL string }
+
+const link = "<a href=\"{{.URL}}\">" +
+    "{{.Name}}</a>"
+
+func bookPage() (shnrq.Action, error) {
+    p, err := jettmpl.CompileHTML[Book](
+        link,
+    )
+    if err != nil {
+        return nil, err
+    }
+    return func(
+        _ context.Context,
+        in shnrq.Input,
+    ) shnrq.Reply {
+        book := Book{
+            Name: "Tea & coffee",
+            URL:  "/books/42",
+        }
+        return p.ReplyFor(in, book)
+    }, nil
+}`}}</pre>
+    <p>For GET and HEAD, <code>ReplyFor</code> can reuse the connection buffer for pages up to 4 KiB. Larger pages borrow a shared buffer up to the 64 KiB response limit. Return the reply immediately. Use <code>Reply</code> if you need to keep the body.</p>
+    <p>Use <code>view.ParseNative[Book](files, "base", "book")</code> to combine <code>layouts/base.html</code>, <code>pages/book.html</code> and named partials. Bind a loader with <code>view.NativeHandler</code> to get the same reuse automatically. Unsupported markup fails at startup. For localized emails, <code>shnrq notification welcome</code> generates an example using <code>mail.ParseNative</code>.</p>
+    <h3>Lists and components</h3>
+    <p>The <a href="/examples/catalog">tea menu</a> uses <code>range</code> to show one price per tea. Format prices in Go before rendering. When the list is empty, <code>else</code> uses the parent data.</p>
+    <pre><code>{{`{{range .Items}}
+  {{template "partials/book" .}}
+{{else}}
+  <p>No books yet</p>
+{{end}}`}}</code></pre>
+    <p>Save the row in <code>partials/book.html</code>. Use <code>{{"{{if .Available}}"}}</code> with a boolean field to show a link only when a book is available. Pass <code>.Featured</code> instead of <code>.</code> to show a separate book with the same component. Balance tags in each branch. Keep the total across all lists within 512 rows and the escaped document within 64 KiB.</p>
+    <h3>Starter layouts and pre-rendering</h3>
+    <p>The starter and the documentation layout use contextual escaping for complex markup. The native compiler accepts a narrower HTML grammar. <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/template-engines.md">Compare template engines</a>.</p>
+    <p>Parse trusted layouts at startup with <code>html/template</code>. Use <code>shnrq.HTML</code> inside a dynamic action. To create a page in a web project, run <code>shnrq page about</code>.</p>
+    <pre>{{template "go" `func about(ctx context.Context, in shnrq.Input) shnrq.Reply {
+    return shnrq.HTML(page, "About our shop")
+}`}}</pre>
+    <p>For a public page that looks the same for everyone, render it once at startup. In a generated web project, <code>set</code> comes from <code>view.Parse</code>. Keep personal data, tokens and expiring links in dynamic handlers.</p>
+    <pre>{{template "go" `home, err := set.PreRender("home", Home{Heading: "Our shop"})
+if err != nil {
+    return nil, err
+}
+pages = append(pages, shnrq.Endpoint{
+    Method: "GET", Path: "/", Handle: home,
+})`}}</pre>
+  </section>
+  <section id="websocket">
+    <h2>WebSocket</h2>
+    <p>Try a live deployment feed with <code>shanraq.com/jethttp/ws</code>. This experimental package serves UTF-8 text on a dedicated socket. The example sends a synthetic snapshot every second.</p>
+    <pre><code>go run ./examples/websocket</code></pre>
+    <p>Route <code>wss://localhost:8443/ws</code> through a local TLS proxy to <code>127.0.0.1:8091</code>. Use the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/websocket.md">proxy and browser client instructions</a>. The demo channel is public.</p>
+    <p>For a private feed, verify the session and project permissions in <code>Authorize</code>. Return a server-selected channel or an empty string to deny access. <code>Publish</code> counts queued messages. Slow subscribers disconnect when their queues fill. Send a fresh snapshot on reconnect.</p>
   </section>
   <section id="data">
     <h2>PostgreSQL</h2>
-    <p>Generate a resource with typed handlers, tests, two stores and reviewable SQL. Run these commands inside the application.</p>
-    <pre><code>shnrq resource products \
-  name:string price_tiyn:int64 \
-  active:bool
-shnrq migrate &gt; migrate.sql
-shnrq seed &gt; seed.sql</code></pre>
-    <p>Review the scripts before running them in PostgreSQL. The application starts with in-memory data. To persist records, supply a PostgreSQL driver and connection pool, then use <code>registerPostgres(mux, db, service)</code> with authorization in place of the entire development-only block.</p>
-    <p>Use <code>postgres.PoolConfig</code> to set a connection budget and <code>observe.PoolMetrics(db)</code> to monitor waits on a protected listener. Generated repositories provide <code>Page</code> for cursor pagination and <code>InsertBatch</code> for up to 256 rows per statement.</p>
-    <p><code>GetMany</code> reads up to 256 IDs in one query. It preserves their order and skips missing rows. Use <code>postgres.NewGate</code> to limit active work and queue time on busy routes. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md">PostgreSQL guide</a>.</p>
-    <h3>Primary failover</h3>
-    <p>Give <code>postgres.NewCluster</code> a pool for each server. Use <code>cluster.Check</code> for readiness and <code>cluster.Transaction</code> for writes. After your database service promotes a standby, Shanraq can find the new primary without restarting the application.</p>
-    <p>Use <code>distributed.OnceOnCluster</code> for commands with an operation key. If a commit loses its acknowledgment, verify the result before retrying. See <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md#primary-discovery">primary discovery and recovery</a>.</p>
+    <p>Generate a resource in a starter project. Review the SQL before applying it. Supply your database driver, configure a bounded pool and pass the request context through to queries. The generated example starts with local data.</p>
+    <pre><code>shnrq resource products name:string price_tiyn:int64
+shnrq migrate
+shnrq seed</code></pre>
   </section>
   <section id="auth">
     <h2>Authentication and permissions</h2>
-    <p>Run <code>go run ./examples/accounts</code> and open <code>http://localhost:8082</code>. Create a test account, then try both protected routes. Members can read reports. The admin route requires a separate role.</p>
-    <pre>{{template "go" `sessions, err := auth.NewSessions(auth.NewMemoryStore(), auth.SessionOptions{
-    AllowRegistration: true,
-    DefaultRoles: []string{"member"},
-    Roles: map[string][]string{
-        "member": {"reports:read"},
-        "admin":  {"reports:read", "reports:publish"},
-    },
-})
-if err != nil {
-    return err
-}
-sessions.Register(mux)
-mux.Handle("GET /reports", sessions.Require("reports:read")(list))
-mux.Handle("GET /admin", sessions.RequireRole("admin")(admin))`}}</pre>
-    <p>Registration is off by default. Send JSON with <code>username</code> and <code>password</code> to <code>POST /auth/register</code>, then <code>POST /auth/login</code>. Include <code>X-Shanraq-Request: 1</code> on every write. <code>GET /auth/me</code> returns the current roles and permissions. <code>POST /auth/logout-all</code> ends all browser sessions.</p>
-    <p>Use <code>auth.NewPostgresStore(db)</code> for persistent accounts. Only trusted server code should call <code>sessions.SetAccess</code>. Changing access or a password revokes existing sessions. Generated CRUD endpoints remain public until you protect them.</p>
-    <p>Open <strong>Two-factor authentication</strong> in the accounts demo. Add the setup key to your authenticator, confirm the six-digit code and save the recovery code. The next sign-in needs a fresh code. Under <strong>Recovery email</strong>, verify a test address using the local folder shown in the form. No external mail is sent.</p>
-    <p>Use <code>GET /auth/security</code> to see your devices and recent activity. <code>DELETE /auth/devices/{id}</code> signs out another browser. To enable enrollment in your own application, configure a persistent 32-byte <code>SecurityKey</code> and use <code>SendMail</code> for email recovery. Apply the sessions security migration before upgrading PostgreSQL applications.</p>
-    <p>API clients can use independent bearer tokens. After verifying an identity, issue a short-lived token with server-selected permissions.</p>
-    <pre>{{template "go" `tokens := auth.Tokens{DB: db}
-protect := auth.Require(tokens.Lookup, "reports:create")
-mux.Handle("POST /reports", protect(create))`}}</pre>
-    <p>Use <code>auth.Subject(r.Context())</code> for ownership checks and <code>tokens.Revoke</code> for logout. Keep tokens out of logs and require HTTPS in production.</p>
+    <p>Use <code>auth.Bearer</code> with a token lookup and required permissions. Verify ownership inside each action. Keep anonymous access limited to explicitly public services.</p>
+    <p>For browser sign-in, register <code>auth.NewSessions</code> routes before compiling <code>web.Routes</code>. Use <code>sessions.Require</code> to check permissions. Send the matching HTTPS origin and <code>X-Shanraq-Request: 1</code> on writes.</p>
   </section>
   <section id="jobs">
     <h2>Background jobs</h2>
-    <p>Enqueue work in the same PostgreSQL transaction as your business write. Each worker claims only the job kinds in its <code>Handlers</code> map, so mail and report workers can share a queue. Handlers must tolerate retries.</p>
-    <pre>{{template "go" `_, err := queue.Enqueue(ctx, tx, queue.Job{
-    Kind: "report", Payload: reportID,
-})`}}</pre>
-    <p>Use <code>scheduler.Run</code> to publish jobs at a fixed interval. The reports example in <code>examples/reports</code> combines a protected endpoint, an hourly schedule and a worker.</p>
+    <p>Enqueue work with the business change. Handle retries in a worker and choose an idempotency key for each external effect.</p>
   </section>
   <section id="notifications">
     <h2>Notifications</h2>
-    <p>Run <code>go run ./examples/accounts</code>, sign in at <code>http://localhost:8082</code> and open <strong>Notifications</strong>. Send a sample in English, Kazakh or Russian, preview the HTML email and mark the message as read. The demo keeps delivery local.</p>
+    <p>Create localized templates for email and inbox delivery in a generated module.</p>
     <pre><code>shnrq notification report_ready
-go test ./internal/notifications/report_ready</code></pre>
-    <p>In a generated application, edit the template pairs and the Go input type in <code>internal/notifications/report_ready</code>. Compile the translations once with <code>report_ready.Templates()</code>. Render the message in the recipient’s language before adding it to the queue.</p>
-    <pre>{{template "go" `content, err := templates.Render(locale, data)
-if err != nil {
-    return err
-}
-job, err := (notification.Message{
-    Username: username, Key: eventKey, Email: true, Content: content,
-}).Job()
-if err != nil {
-    return err
-}
-_, err = queue.Enqueue(ctx, tx, job)
-return err`}}</pre>
-    <p>Register <code>service.Handle</code> under <code>notification.Kind</code> in the worker. The inbox uses one entry per recipient and event key, including retries. Use <code>notification.Register(mux, sessions, service.Inbox)</code> to protect the list and read actions. Email delivery needs a verified address and a configured transport.</p>
+go test ./...</code></pre>
   </section>
   <section id="storage">
     <h2>File storage</h2>
-    <p>Run <code>go run ./examples/accounts</code>, sign in at <code>http://localhost:8082</code> and open <strong>My files</strong>. Upload a private file, try its five-minute link, then delete the file to revoke the link. The demo discards uploads on restart.</p>
-    <pre>{{template "go" `disk, err := storage.NewLocal("./data/uploads")
-if err != nil {
-    return err
-}
-defer disk.Close()
-files, err := storage.New(disk, storage.NewPostgresCatalog(db),
-    storage.Options{MaxBytes: 8 << 20, SigningKey: key})
-if err != nil {
-    return err
-}
-files.Register(mux, sessions)`}}</pre>
-    <p>Keep the disk open for the lifetime of the server. Supply a separate random 32-byte key for temporary links. Use <code>storage.NewS3</code> with a private bucket to switch backends.</p>
-    <p>Grant <code>files:read</code> and <code>files:write</code> to manage personal files. Public uploads require <code>files:publish</code> too. Temporary links require <code>files:share</code> and read access. Send one multipart field named <code>file</code> to <code>POST /files</code> with <code>X-Shanraq-Request: 1</code>. JPEG and PNG uploads support a 320-pixel preview. PDF and UTF-8 text files download as attachments.</p>
+    <p>Register a local store with <code>jethttp/web.Routes</code> and an authenticated lookup. Keep uploads outside public assets. Only the owner can issue a temporary download link. Anyone with that link can download the file until it expires.</p>
   </section>
   <section id="cache">
     <h2>Caching</h2>
-    <p>Share one cache across handlers. Use <code>cache.NewMemory</code> with an entry limit or <code>cache.NewPostgres(db)</code> with the generated cache migration. A miss runs the loader once for concurrent callers of the same key on this instance.</p>
-    <pre>{{template "go" `c := cache.NewMemory(1000)
-count, err := cache.Remember(ctx, c, "products:count", time.Minute,
-    func(ctx context.Context) (int64, error) {
-        var n int64
-        err := db.QueryRowContext(ctx, "SELECT count(*) FROM products").Scan(&n)
-        return n, err
-    }, "products")`}}</pre>
-    <p>After committing a change, call <code>c.Invalidate(ctx, "products")</code> and check the error. Expired entries stop matching immediately. Run <code>c.RunCleanup(ctx, time.Minute)</code> in a background goroutine to reclaim space.</p>
-    <p>Wrap a public GET handler with <code>cache.HTTP</code> and mark its response <code>Cache-Control: public</code>. Run <code>go run ./examples/cache</code> and open <a href="http://localhost:8083">localhost:8083</a> to compare HTTP hits with query runs and clear both by tag.</p>
+    <p>Use <code>cache.PublicJSON</code> only for public JSON reads. Give each resource a separate scope and expire entries when the underlying data changes.</p>
   </section>
   <section id="ratelimit">
     <h2>Rate limits</h2>
-    <p>Share one limiter across handlers. This policy allows five requests immediately and restores one every two seconds. Extra requests return <code>429</code> with a <code>Retry-After</code> delay in seconds.</p>
-    <pre>{{template "go" `limits := ratelimit.NewMemory(10_000)
-policy := ratelimit.Policy{
-    Name: "reports", Every: 2 * time.Second, Burst: 5,
-}
-mux.Handle("GET /reports", shanraq.Chain(reports,
-    sessions.Require("reports:read"),
-    limits.HTTP(policy, ratelimit.ByUser),
-))`}}</pre>
-    <p>Use <code>ByIP</code> for the direct peer or <code>ByAPIKey</code> after <code>auth.Require</code> for each verified bearer token. Place the limiter before HTTP caching to count cache hits. Use <code>ratelimit.NewPostgres(db)</code> and the generated migration for shared quotas across processes. Call <code>limits.Prune(ctx)</code> periodically to reclaim fully refilled rows.</p>
-    <p>Run <code>go run ./examples/ratelimit</code> and open <a href="http://localhost:8084">localhost:8084</a> to try all three modes with disposable clients.</p>
+    <p>Create a limiter with <code>ratelimit.NewMemory</code> and apply <code>limits.BySubject</code> to authenticated actions. Bound outstanding work with <code>MaxInFlight</code> and apply edge limits before requests reach the service.</p>
   </section>
   <section id="observe">
     <h2>Observability</h2>
-    <p>Generated apps assign a fresh <code>X-Request-ID</code> and log server failures. Set <code>HTTP_ACCESS_LOG=1</code> to log every request. Call <code>observe.Logger(r.Context())</code> inside a handler to include its ID in application logs.</p>
-    <pre>{{template "go" `monitor := observe.New(observe.Options{
-    Logger: slog.New(slog.NewJSONHandler(os.Stdout, nil)),
-    AccessLog: true,
-})
-mux.HandleFunc("GET /healthz", observe.Health)
-mux.HandleFunc("GET /readyz", observe.Ready(time.Second, db.PingContext))
-admin.HandleFunc("GET /metrics", monitor.Metrics)
-handler := monitor.HTTP(mux)`}}</pre>
-    <p>Serve <code>admin</code> on a separate, protected listener. Use <code>monitor.Measure(mux)</code> for metrics and panic handling without request IDs or routine access logs. Run <code>make bench</code> to measure the cost of each mode.</p>
-    <p>Run <code>go run ./examples/observe</code> and open <a href="http://localhost:8085">localhost:8085</a>. Pause the sample dependency to see readiness change while liveness stays healthy.</p>
+    <p>Use <code>Monitor.Middleware</code> for native actions and <code>Monitor.Measure</code> for website handlers. Expose <code>Monitor.Metrics</code> only on a restricted monitoring route.</p>
   </section>
   <section id="cluster">
     <h2>Cluster monitoring</h2>
-    <p>Use the <a href="#start">CLI</a> to see why a node stopped receiving requests. Give each process its own file in a private directory outside the web root. Set <code>-cluster-file</code> before the application path or server list in <a href="/cli#recovery">supervise</a> and <a href="/cli#failover">failover</a>.</p>
-    <p>For PostgreSQL, register <code>cluster.Check</code> with readiness and start the exporter in your server function. It reads the last discovery result and pool counters without running extra SQL.</p>
-    <pre>{{template "go" `stop, err := observe.StartClusterExport(
-    "/var/lib/myapp/metrics/postgres.json", cluster.Snapshot,
-)
-if err != nil {
-    return err
-}
-defer stop()`}}</pre>
-    <p>Check <code>Updated</code> and <code>Stopped</code> first. Compare the latest 30 probe times with the 32 most recent state changes. A slow probe measures a health check, not the latency of a customer request.</p>
-    <p>Alert when a fresh report shows zero or multiple writable pools. If the unconfirmed commit count increases, check the operation key before retrying. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/observability.md#cluster-reports">report format and recovery notes</a>.</p>
+    <p>Monitor readiness on each replica separately. Check pool availability before directing writes to a new primary. Record the share of failed requests alongside response times.</p>
   </section>
   <section id="production">
     <h2>Production readiness</h2>
-    <p>Run these commands in a generated application directory. The release target runs vet and tests before building a single executable. Use <code>-check</code> to validate settings and routes without opening a port.</p>
-    <pre><code>make release
-export APP_ENV=production
-export HTTP_ADDR=127.0.0.1:8090
-export HTTP_ALLOWED_HOSTS=127.0.0.1:8090
-bin/server -check
-bin/server</code></pre>
-    <p>Open <a href="http://127.0.0.1:8090/readyz">the readiness probe</a>. For deployment, set the allowed hosts to match your proxy and health checks. The production starter skips in-memory resource routes. Connect a persistent store and add authorization before enabling private endpoints.</p>
-    <p>Load required credentials with <code>config.LoadSecret</code> before the check branch. Provide either a direct value or a private file using the <code>_FILE</code> suffix. Keep credentials outside the public asset tree.</p>
-    <p>For a dedicated, bounded GET and HEAD service behind a trusted local HTTP/1.1 proxy, see <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md#read-only-http-backend"><code>shanraq.RunReadOnly</code></a>. It keeps host checks, request IDs, metrics and graceful shutdown. Use the standard server for public listeners, uploads and streams.</p>
-    <p>Check a running build with <a href="/cli#ready">shnrq ready</a>. With two labeled builds and a routing adapter, <a href="/cli#rollout">shnrq rollout</a> can switch traffic and restore the previous route if a check fails. Use a <a href="/cli#canary">canary rollout</a> to start at 5% and check errors and latency before increasing traffic.</p>
-    <p>On SIGTERM, readiness changes to 503. Set <code>HTTP_DRAIN_DELAY</code> for the load balancer to react. Active requests then have <code>HTTP_SHUTDOWN_TIMEOUT</code> to finish. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md">deployment guide</a> for Linux service settings and rollback.</p>
-  </section>
-  <section id="http-engine">
-    <h2>How ReadHTTP and net/http share a port</h2>
-
-    <p>The mixed server uses <a href="https://pkg.go.dev/shanraq.com/readhttp#Server"><code>readhttp.Server</code></a>. One <code>shanraq.Run</code> or <code>shanraq.RunWithMonitor</code> call serves bounded reads and ordinary Go handlers on the same port.</p>
-    <p><strong>At startup.</strong> Behind a trusted local proxy, mount a <code>*shanraq.Mux</code> directly, bind to a numeric loopback address and set an explicit host allowlist. Mark short, side-effect-free reads with <code>GetBoundedJSON</code>. With these settings, Shanraq calls <code>readhttp.NewMixed</code>. Other listeners use Go’s standard server by default. Direct TLS always uses it.</p>
-    <p><strong>New in RC4.</strong> To test a separate backend behind a trusted proxy, use <a href="https://pkg.go.dev/shanraq.com/readhttp#NewPublic"><code>readhttp.NewPublic</code></a> through <code>shanraq.Run</code>. Set <code>HTTP_PUBLIC_NATIVE=1</code>, a numeric <code>HTTP_ADDR</code> and explicit <code>HTTP_ALLOWED_HOSTS</code>. Leave <code>HTTP_NATIVE</code> unset. Restrict network access to the proxy and terminate TLS there. This mode is experimental.</p>
-    <p><strong>On a new connection.</strong> A complete, eligible <code>GET /catalog/42</code> or <code>HEAD</code> can take the fast path immediately. Traffic volume plays no role. The engine parses the first header with <code>http.ReadRequest</code>, reuses the layout of identical headers and checks Go’s router on every lookup.</p>
-    <p><strong>On the same connection.</strong> Send a cookie, an authorization header or <code>POST /orders</code> and the engine passes the socket and buffered bytes to <code>net/http</code> before dispatch. Even a later <code>GET /catalog/43</code> without credentials stays there until close. A new connection can qualify again.</p>
-    <p>Bound the work, set downstream timeouts and keep encoded responses within 1 MiB. A peer disconnect does not cancel a running native callback. Preserve headers required by your app. To use Go’s standard server for all routes, unset <code>HTTP_PUBLIC_NATIVE</code>, set <code>HTTP_NATIVE=0</code> and restart. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md#mixed-http-backend">configuration and code example</a>.</p>
+    <p>Set <code>APP_ENV=production</code> and <code>HTTP_ALLOWED_HOSTS</code> to the public authority. Run the generated application on IPv4 loopback behind your proxy. Add authorized production routes explicitly. Probe <code>/readyz</code> before forwarding traffic.</p>
+    <pre><code>go build -o bin/server .
+APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com bin/server -check</code></pre>
   </section>
   <section id="performance">
     <h2>Performance</h2>
-    <p><a href="/benchmarks#jethttp">Compare twelve configurations including JetHTTP and ReadHTTP</a> at 8 and 128 connections. Run <code>make perf-jethttp-inmemory</code> for JSON CRUD in memory and <code>make perf-jethttp-crud64</code> for PostgreSQL. Compare like workloads within each table. The older GET studies below measure a different workload.</p>
-    <p><a href="/benchmarks#docker">Compare ten HTTP configurations in Docker</a> at 8 and 128 connections, including standalone fasthttp. Run <code>make perf-docker</code> from the repository root. Use <code>make perf-docker-profile</code> separately to inspect server CPU costs without mixing profiled runs into the ranking.</p>
-    <p><a href="/benchmarks">Compare cold and warm HTTP benchmarks</a> for eight servers and a separate transport check. Choose one or 20 items, then 1, 8, 32 or 128 workers. Inspect the median and range across 36 rounds, or select Peaks and expand a row to find its fastest round. The <a href="/benchmarks?sample=ci">Linux CI report</a> is a separate comparison.</p>
-    <p>Run <code>make perf-native</code> in a clean checkout. Every server sends fresh request IDs with identical JSON. The monitored profile adds host checks, security headers and metrics. The <a href="/benchmarks?sample=basic">basic profile</a> measures the lighter workload. The ranking shows Shanraq’s readhttp result whenever both engines were measured. Expand the transport check to compare the same routes served entirely by Go’s <code>net/http</code>.</p>
-    <p>The comparison labels the two measurements <strong>shanraq readhttp</strong> for Shanraq’s own engine and <strong>shanraq net/http</strong> for the same application on Go’s standard server. The standalone <code>net/http</code> row measures a separate Go application. Fiber runs on its own <a href="https://pkg.go.dev/github.com/gofiber/fiber/v3#App.Server"><code>fasthttp.Server</code></a> without a compatibility adapter. See <a href="#http-engine">how Shanraq selects a transport</a> and the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md#mixed-http-transport">benchmark methodology</a>.</p>
-    <p>To investigate a slow first request, run <code>make perf-cold</code>. Compare process startup, connection setup, time from connection to first byte and response validation. Tracing runs in separate processes. The <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/benchmarks/cold-start.md">cold start guide</a> explains the intervals.</p>
-    <p>To measure a service with monitoring enabled, run <code>PERF_BASE=bfc0024 make perf-production-pair</code>. The <a href="/benchmarks#production-transport">monitored comparison</a> measures the server separately from the client and checks the host policy, request ID and security headers. Use <code>net/http</code> for public listeners. The experimental backend accepts bounded GET and HEAD requests behind a trusted local proxy.</p>
-    <p>Run <code>make perf-extreme</code> to measure p99.99 under scheduled load. Check missed starts and server CPU alongside latency. A late client can miss requests entirely, which makes the measured latency look better.</p>
-    <p>Run <code>make perf-parser</code> to measure scanning and request creation separately. Use <code>make perf-lifecycle</code> to measure how checking a request’s status, waiting for cancellation or creating a child context affects allocations.</p>
-    <p>Use <code>make perf-stability</code> to compare the loopback server against the previous revision at 1, 8, 32 and 128 clients. Check the throughput range and worst p99 alongside the median. Run <code>make perf-transfer</code> to measure how response size affects transfer speed and allocations.</p>
-    <p>Run <code>make perf-tail</code> to compare p99 and p99.9 at 8 and 128 persistent TCP connections. The mixed workload sends a 256 KiB response every 16 requests per worker. Use <code>make perf-phases</code> to separate handler time from client and transport delays.</p>
-    <p>Run <code>make perf-soak</code> to schedule 20,000 requests per second for five minutes on loopback. Check missed starts alongside p99 and p99.9. The report separates client delay from response time and tracks the loopback server’s heap and GC pauses. Use <code>go run ./cmd/perf/soak -report bin/perf/soak.json</code> to review it offline.</p>
-    <p>Run <code>make perf-scheduler</code> to compare one and two Go execution slots on the server with the same client budget. Check missed starts and the worst p99 before choosing a setting. In your application, call <code>observe.SchedulerProbe.Sample</code> twice on the same probe to measure runnable waits over the interval.</p>
-    <p>Use <code>PERF_BASE=dcdc57e make perf-transport</code> to compare GET and HEAD responses over persistent TCP connections. Check throughput, p99, p99.9 and allocations in <code>bin/perf/transport.txt</code>. To measure 32 KiB strings through the request monitor at a fixed rate, run <code>make perf-soak PERF_ARGS="-text -rate 20000 -windows 4"</code>.</p>
-    <p>Run <code>PERF_BASE=a14e577 make perf-small</code> to compare short JSON requests in memory and 256-byte responses over TCP. For a fixed rate, run <code>make perf-soak PERF_ARGS="-json -rate 30000 -windows 6"</code>. Check missed starts alongside p99 and p99.9. The client verifies both item IDs and their response bodies.</p>
-    <p>Use <code>shanraq.RunTLS</code> to serve HTTPS with the usual host policy, monitoring and graceful shutdown. Use <code>shanraq.ServeTLS</code> for a custom listener or HTTP/2 stream limit. Run <code>make perf-network</code> to check HTTP/1.1 and HTTP/2 with direct TLS and both proxy backends.</p>
-    <p>Compare <code>soak edge -backend direct</code> with <code>-backend standard</code> and <code>-backend read</code> at the same request rate and connection count. Check allocated bytes and objects per verified request alongside missed starts, p99 and p99.9.</p>
-    <p>On a private Linux network, run <code>soak edge</code> on the server and <code>soak -connect</code> on a separate generator. Keep <code>-workers 32</code> fixed and compare <code>-protocol h1</code> with <code>-protocol h2 -connections 4</code>. Check the first connection, verified requests per second, missed starts and p99.9 across repeated runs.</p>
-    <p>Use <code>soak -report</code> to investigate slow HTTP/2 requests. For requests taking at least 2 ms, it counts which part took longest — waiting for the worker, starting the request or completing the round trip. On a Linux generator with up to 32 workers, compare the default timer with <code>-nanosleep</code>. Check generator CPU and missed starts alongside p99 and p99.9. Keep the timer the same when comparing servers.</p>
-    <p>To check whether large transfers delay small responses, add <code>-stream-stats</code> to <code>soak edge</code> and run the generator with <code>-mixed -protocol h2</code>. Compare one and four connections at the same rate. The server groups handler durations by overlap on the same socket. For a separate diagnostic run, pass <code>-profile-dir profiles-01</code> to the edge. Inspect the CPU, mutex and block profiles locally after shutdown.</p>
-    <p>Pass <code>-resume</code> to the private load generator to compare TLS 1.3 session resumption with full handshakes. The first connection is always cold. Use <code>-no-reuse</code> on the benchmark edge to measure the cost of opening a new upstream connection for each request.</p>
-    <p>Use <code>shanraq.LimitConcurrency(n)</code> to cap simultaneous calls to expensive handlers. A full group responds with HTTP 503 immediately. Keep health probes outside the group and count rejected requests separately.</p>
-    <p>When a shared service slows under load, wrap its routes with <code>shanraq.NewAdaptiveLimit</code>. Choose bounds for active handlers and a target execution time. Waiting is optional and bounded. Run <code>make perf-adaptive</code> to compare throughput and p99 with the limiter on and off.</p>
-    <p>For a focused comparison with Fiber, run <code>make perf-fiber</code> and open <code>bin/perf/fiber.json</code> in the <a href="/benchmarks">benchmark viewer</a>.</p>
-    <p>Run <code>make perf-production</code> to measure a fresh server and persistent connections with security headers and monitoring enabled. The cookie workload exercises Go’s full request parser. These results are separate from the nine-server charts.</p>
-    <p>The historical reports below show median results from local HTTP runs on an Apple M2. Each worker waits for its response before sending the next request. Client and server share one machine. The net/http and PostgreSQL reports use the optimized handlers. The other bundled reports predate that change. Compare results within each report.</p>
-    <div class="perf-report">
-      <div class="perf-controls">
-        <select id="perf-set" aria-label="Report">
-          <option value="net-http">Shanraq vs net/http</option>
-          <option value="frameworks">Frameworks · JSON</option>
-          <option value="handlers">Shanraq handlers</option>
-          <option value="postgres">PostgreSQL API</option>
-        </select>
-        <select id="perf-metric" aria-label="Metric">
-          <option value="rps">Requests / sec</option>
-          <option value="p50_us">p50 latency</option>
-          <option value="p95_us">p95 latency</option>
-          <option value="p99_us">p99 latency</option>
-        </select>
-      </div>
-      <p id="perf-note" role="status">Loading samples…</p>
-      <div id="perf-bars"></div>
-      <div class="perf-controls">
-        <label class="perf-open">Open local JSON<input type="file" id="perf-file" accept=".json"></label>
-        <a id="perf-source" href="/static/perf-net-http.json" download>Download samples ↓</a>
-      </div>
-    </div>
-    <p>Run <code>make perf</code> for four workloads or <code>make perf PERF_ARGS="-compare-http"</code> for a direct comparison with net/http. Open <code>bin/perf/current.json</code> above. Files are read locally in your browser. Use <code>make perf-profile</code> for CPU and memory profiles.</p>
-    <p>Run <code>make perf-frameworks</code> for the nine-server comparison or <code>make perf-postgres</code> for a temporary database. Run <code>make bench-postgres</code> to measure queries and inserts directly. These commands use separate modules. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md">performance guide</a> for setup and regression thresholds.</p>
+    <p>Compare the same request mix at the same concurrency. Review <a href="/benchmarks#jethttp">the two Docker tables</a> separately. Storage changes both the throughput ceiling and latency.</p>
   </section>
-  <script defer src="/static/performance.js"></script>
 </article>
 </div>
 {{end}}
@@ -384,120 +222,38 @@ bin/server</code></pre>
 <div class="guide wrap">
 <aside aria-label="Commands"><b>Commands</b>
 <a href="#version">version</a>
-<a href="#new">new</a><a href="#dev">dev</a><a href="#doctor">doctor</a><a href="#routes">routes</a><a href="#openapi">openapi</a><a href="#check">check</a><a href="#ready">ready</a><a href="#rollout">rollout</a><a href="#canary">rollout -canary</a><a href="#adaptive">rollout -adaptive</a><a href="#recovery">supervise</a><a href="#failover">failover</a><a href="#page">page</a><a href="#resource">resource</a><a href="#json">json</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
+<a href="#new">new</a><a href="#doctor">doctor</a><a href="#routes">routes</a><a href="#check">check</a><a href="#page">page</a><a href="#html">html</a><a href="#resource">resource</a><a href="#json">json</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
 </aside>
 <article>
 <h1>CLI reference</h1>
-<p>For the <a href="/docs#jethttp">JetHTTP preview</a>, run <code>go run ./examples/jethttp</code> from the main branch. The RC4 generator below uses standard Go handlers.</p>
-<p>Install <code>shnrq</code> using the <a href="/docs#start">installation guide</a> or the {{template "go-readme"}}. Run project commands from the application root. Deployment commands require RC2 or newer. Run <code>version</code>, <code>ready</code>, <code>rollout</code>, <code>supervise</code> and <code>failover</code> from any directory. Use absolute paths for binaries and reports.</p>
+<p>Build the <a href="/docs#start">source CLI</a> for JetHTTP. The default web template includes HTML, assets and JSON. Add <code>--template api</code> for JSON alone. Try <code>go run ./examples/jethttp</code> from the framework checkout.</p>
+<p>Run project commands from the application root. The {{template "go-readme"}} covers the tagged release.</p>
 <section id="version"><h2>version</h2>
-<p>Check the version, source revision, Go toolchain and target platform from any directory. Use JSON in build scripts. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/releases.md">release guide</a> for offline kits and checksum verification.</p>
+<p>Check the version, source revision, Go toolchain and target platform from any directory. Use JSON in build scripts.</p>
 <pre><code>shnrq version
 shnrq version -json</code></pre></section>
 <section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a matching framework dependency. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
 cd shop</code></pre>
-<h3 id="ecommerce">E-commerce starter</h3>
-<p>Use Go 1.27.5 or later with Bash, PostgreSQL tools and your Go binary directory on PATH. The <a href="https://pkg.go.dev/shanraq.com/examples/shop">shop package</a> includes the editable source.</p>
-<pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.4
-shnrq new tea-house --template ecommerce
-cd tea-house
-bash demo.sh</code></pre>
-<p>Open <code>http://127.0.0.1:8091/</code>. Register a test customer or sign in with the temporary manager credentials printed in your terminal. Open Products to add variants, photos and discounts. Open Storefront to change the name, headline, accent and default display currency. The first run downloads pgx. Ctrl+C removes the private database. See the <a href="https://github.com/DauletBai/shanraq.com/tree/main/examples/shop">shop guide</a> to keep orders between runs.</p>
-<p>RC4 includes promo codes, member rewards, inventory alerts, sales reports, itemized receipts, repeat purchases and cancellation before processing. Try them in the <a href="/examples/shop">browser demo</a> or run <code>make review-shop</code> from the framework checkout.</p>
-<p>Sign in as manager. Use Inventory to set stock counts and alert thresholds for each size. Complete an order under All orders, then open Sales to see revenue, average order value and best sellers over 7, 30 or 90 days. Reports use USD receipt prices and the date each completed order was placed in UTC.</p>
-<p>In Promotions, set the discount, minimum subtotal and last valid day (UTC). Customers who sign in earn one point per full dollar on completed orders. Each point saves $0.01. Spending $100 unlocks 5% off future orders and $250 unlocks 10%. The higher of the promo and member discounts applies.</p></section>
-<section id="dev"><h2>dev</h2>
-<p>Start the local development server. Save a Go file, view or public asset to rebuild the app and refresh open pages. Each successful restart clears in-memory data.</p>
-<pre><code>shnrq dev
-shnrq dev -addr 127.0.0.1:8090</code></pre>
-<p>Choose one command. Use the second if port 8080 is busy. Build failures appear in the terminal. The last working API remains available while you fix the error. Press Ctrl+C to stop.</p></section>
+</section>
 <section id="doctor"><h2>doctor</h2>
 <p>Check HTTP settings, generated wiring, compilation and application startup without binding a port. Run only in a trusted project.</p><pre><code>shnrq doctor</code></pre></section>
 <section id="routes"><h2>routes</h2>
 <p>Print the registered HTTP patterns for the current environment. Compare development routes with the production configuration.</p>
 <pre><code>shnrq routes
 APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com shnrq routes</code></pre></section>
-<section id="openapi"><h2>openapi</h2>
-<p>Export the active versioned resource contract without starting a listener. Run this command in a generated project or the framework checkout. See <a href="/docs#api">versioned APIs</a>.</p>
-<pre><code>shnrq openapi &gt; openapi.json</code></pre></section>
 <section id="check"><h2>check</h2>
 <p>Run diagnostics, check formatting, run go vet and execute the test suite. The command exits with a nonzero status if a check fails.</p>
 <pre><code>shnrq check</code></pre></section>
-<section id="ready"><h2>ready</h2>
-<p>Check each new instance before sending it traffic. By default, both <code>/healthz</code> and <code>/readyz</code> must pass twice in a row within 30 seconds.</p>
-<pre><code>shnrq ready https://app.example.com
-shnrq ready -host app.example.com \
-  -release build-42 -json \
-  http://127.0.0.1:8090</code></pre>
-<p>For the second example, build a new starter with <code>RELEASE_ID=build-42 make release</code> and start it on port 8090. The command checks the release on both probes. Use <code>-timeout</code> and <code>-successes</code> to adjust the wait. Only proceed on exit code zero.</p></section>
-<section id="rollout"><h2>rollout</h2>
-<p>Keep both releases running. The CLI checks the new build and the current route, switches traffic, then monitors the visitor URL. If a check fails, it tries to restore the previous release and verifies the route.</p>
-<p>Build from the current checkout. This example uses the local proxy in <code>examples/bluegreen</code>. Run <code>make test-production</code> to rehearse promotion and rollback automatically.</p>
-<pre><code>bin/shnrq rollout -from v1 -to v2 \
-  -host app.example.com -smoke / \
-  -current http://127.0.0.1:8091 \
-  -candidate http://127.0.0.1:8092 \
-  -switch "$PWD/bin/bluegreen" \
-  -observe 10s -json \
-  http://127.0.0.1:8090</code></pre>
-<p>Only <code>promoted</code> exits zero. If you see <code>manual_intervention</code>, keep both versions running and inspect the route. The <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md#blue-green-deployment">deployment guide</a> covers setup, adapter requirements and recovery.</p></section>
-<section id="canary"><h2>rollout -canary</h2>
-<p>Send 5%, 25%, 50% and finally 100% of requests to the new release. Each stage gets its own observation window. Use a <code>canary-v1</code> adapter and two running releases as described in the <a href="/cli#rollout">rollout setup</a>.</p>
-<pre><code>bin/shnrq rollout -canary \
-  -from v1 -to v2 -observe 30s \
-  -host app.example.com -smoke / \
-  -current http://127.0.0.1:8091 \
-  -candidate http://127.0.0.1:8092 \
-  -switch "$PWD/bin/bluegreen" \
-  -min-requests 20 -max-errors 1 \
-  -max-p95 500ms -json \
-  http://127.0.0.1:8090</code></pre>
-<p>With these defaults, the new release needs at least 20 completed requests per stage. The error rate must stay at or below 1%, and 95% of responses must complete within 500 ms. Probe requests do not count.</p>
-<p>At 5%, plan for at least 400 total requests in the first window. If traffic is too low or a limit is exceeded, the CLI attempts to restore the previous route. Run <code>make test-production</code> for a local rehearsal with generated traffic.</p></section>
-<section id="adaptive"><h2>rollout -adaptive</h2>
-<p>Compare the new release with the one serving visitors. If p95 rises from 100 ms to 140 ms, the default policy triggers rollback even though both releases meet the 500 ms limit.</p>
-<pre><code>bin/shnrq rollout -adaptive \
-  -from v1 -to v2 -observe 30s \
-  -host app.example.com -smoke / \
-  -current http://127.0.0.1:8091 \
-  -candidate http://127.0.0.1:8092 \
-  -switch "$PWD/bin/bluegreen" \
-  -max-p95-growth 25 -p95-slack 2ms \
-  -max-error-rise 0.5 -json \
-  http://127.0.0.1:8090</code></pre>
-<p>Use a <code>canary-v2</code> adapter. At 5%, 25% and 50%, the CLI compares both releases over the same window. At 100% it uses the previous release’s measurements from the 50% stage.</p>
-<p>With enough error-free traffic and no slowdown, a mixed stage can finish in 15 seconds. Sparse traffic can extend the window to 60 seconds. The final stage always gets at least 30 seconds before promotion. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md#adaptive-delivery">decision rules</a>.</p></section>
-<section id="recovery"><h2>supervise</h2>
-<p>Run two copies of one release on a single host. If a process exits, its peer keeps serving requests while Shanraq starts a replacement.</p>
-<pre><code>RELEASE_ID=v1 make release
-shnrq supervise -release v1 \
-  -host app.example.com \
-  -listen 127.0.0.1:8091 \
-  -replicas 2 "$PWD/bin/server"</code></pre>
-<p>Run this from a generated application with the CLI built from source. Two successful checks admit a replica. A failed readiness check pauses traffic. Three consecutive health failures trigger a restart.</p>
-<p>Add <code>-cluster-file /var/lib/myapp/metrics/replicas.json</code> before the binary path to track restarts, quarantine and probe times. Create the private directory first.</p>
-<p>Each process slot has five retries by default. See <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md#replica-recovery">replica recovery</a> for restart limits and multi-release deployment.</p></section>
-<section id="failover"><h2>failover</h2>
-<p>Route requests across hosts running the same release. Each gateway checks the hosts independently and returns a recovered host to service after two successful checks.</p>
-<pre><code>shnrq failover -release v1 \
-  -host app.example.com \
-  -cert gateway.pem \
-  -key gateway.key \
-  -ca nodes-ca.pem \
-  https://node-a.internal:8443 \
-  https://node-b.internal:8443</code></pre>
-<p>To record gateway admission changes, add <code>-cluster-file /var/lib/myapp/metrics/gateway.json</code> before the origins. See <a href="/docs#cluster">cluster monitoring</a>.</p>
-<p>Use mutual TLS between hosts. Run a gateway on each ingress server and check <code>/readyz</code> to confirm that it can reach a healthy node.</p>
-<p>See <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/production.md#host-failover">host failover</a> for certificate setup, traffic routing and recovery limits.</p></section>
 <section id="page"><h2>page</h2><p>Create a public HTML page. Use lowercase words separated by hyphens.</p><pre><code>shnrq page about-us</code></pre></section>
+<section id="html"><h2>html</h2><p>Generate an experimental Jet Templates page from <code>views/native/book.html</code>. Use plain text fields inside tags without attributes. Generate typed pages with shared layouts, components, <code>if</code> and <code>range</code>. Rebuild the entry page after editing any component. Register it on a GET route. Run <code>go run ./examples/reactive</code> and open <code>/shop</code> on port 18087 for a searchable catalog.</p><pre><code>shnrq html book</code></pre></section>
 <section id="resource"><h2>resource</h2><p>Generate a CRUD API, typed Go models, PostgreSQL queries, migrations and sample data. Supported types are string, int64 and bool. The example stores prices in tiyn, the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).</p><pre><code>shnrq resource products \
   name:string price_tiyn:int64 \
   active:bool</code></pre></section>
 <section id="json"><h2>json</h2>
-<p>New resources in RC2 include a typed JSON encoder for records, lists and versioned pages. To update an existing resource, run these commands from your application root.</p>
+<p>Regenerate the typed JSON encoder after changing the resource model.</p>
 <pre><code>shnrq json products
 go test ./...</code></pre>
-<p>Use matching CLI and framework versions starting with RC2. It updates only <code>internal/products/json_gen.go</code>. If a field or tag changes, the compiler catches stale code. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/cli.md#generate-a-json-encoder">supported model shapes</a>.</p></section>
+</section>
 <section id="notification"><h2>notification</h2><p>Generate a typed Go package with editable English, Kazakh and Russian HTML and text templates, plus a rendering test. The command leaves existing packages untouched.</p><pre><code>shnrq notification report_ready</code></pre></section>
 <section id="wire"><h2>wire</h2><p>Rebuild constructor calls in routes_gen.go after changing the set of resources.</p><pre><code>shnrq wire</code></pre></section>
 <section id="migrate"><h2>migrate</h2><p>Print a transactional PostgreSQL script. Applied files are skipped and checksums guard against edits.</p><pre><code>shnrq migrate &gt; migrate.sql</code></pre></section>
@@ -508,18 +264,23 @@ go test ./...</code></pre>
 {{define "examples"}}
 <div class="examples">
   <h1>Live examples</h1>
-  <p class="lede">Explore the <a href="#rust-examples">Rust walkthrough</a> or choose a Go snippet and open its HTTP response. For a local failover exercise, run <a href="/cli#rollout">the blue-green example</a> from a source checkout.</p>
+  <p class="lede">Read the {{template "go-readme"}}, try the book API locally, open the <a href="#tea-house">storefront</a> or explore the <a href="#rust-examples">Rust walkthrough</a>.</p>
   <section id="book-api">
     <h2>Book API · JetHTTP</h2>
     <p>Run <code>go run ./examples/jethttp</code> locally from the Go repository on main. Look up book 42 and try a missing ID. Follow the <a href="/docs#jethttp">JetHTTP quick start</a> or <a href="https://github.com/DauletBai/shanraq.com/blob/main/examples/jethttp/main.go">read the Go source</a> for the host check, request limits and graceful shutdown.</p>
   </section>
+  <section id="native-examples">
+    <h2>Pages and live updates</h2>
+    <p>Open the <a href="/examples/catalog">tea menu</a> and compare its <a href="/api/menu">JSON data</a> with the HTML rendered by Jet Templates. For a searchable catalog, run <code>go run ./examples/reactive</code> and visit <code>http://127.0.0.1:18087/shop</code>.</p>
+    <p>For a stream of deployment snapshots, follow the <a href="/docs#websocket">WebSocket guide</a>. Both examples run locally from the source checkout.</p>
+  </section>
   <section id="tea-house">
     <h2>Tea House · Go</h2>
-    <p>Choose a tin size, switch currencies and try checkout. Open Orders to review the receipt, cancel a demo order or add its items to your cart again. Try <code>TEA10</code> at checkout. Open Demo manager below the cart to adjust stock, manage promotions or complete an order under Sales. Check Orders for points to spend on your next purchase. Changes stay in this tab. See the {{template "go-readme"}} for installation and the <a href="/cli#ecommerce">CLI guide</a> for the latest manager tools.</p>
-    <div class="actions"><a href="/examples/shop" class="btn primary">Open demo store ↗</a><a href="/cli#ecommerce" class="btn">Build your own store →</a></div>
+    <p>Choose a tin size, switch currencies and try checkout. Open Orders to review the receipt, cancel a demo order or add its items to your cart again. Try <code>TEA10</code> at checkout. Open Demo manager below the cart to adjust stock, manage promotions or complete an order under Sales. Check Orders for points to spend on your next purchase. Changes stay in this tab.</p>
+    <div class="actions"><a href="/examples/shop" class="btn primary">Open demo store ↗</a><a href="/docs#start" class="btn">Create a website →</a></div>
   </section>
   {{template "playground" .}}
-  <div class="actions">{{if .Development}}<a href="/examples/realtime" class="btn primary">Real-time orders ↗</a>{{end}}<a href="/examples/catalog" class="btn">Tea menu ↗</a><a class="btn" href="/api/menu">JSON response ↗</a></div>
+  <div class="actions"><a href="/examples/catalog" class="btn">Tea menu ↗</a><a class="btn" href="/api/menu">JSON response ↗</a></div>
   <section id="rust-examples">
     <h2>Shanraq Rust examples</h2>
     <p>Replay a transfer, follow a three-bank RTGS queue and <a href="/examples/settlement#recovery">recover a payment after an interruption</a>.</p>

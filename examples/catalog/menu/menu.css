@@ -6,7 +6,7 @@ header,footer{flex-wrap:wrap}
 header{border-bottom:1px solid var(--line);padding-bottom:1.25rem}
 a{color:inherit;text-underline-offset:.3em}
 h1{font:normal clamp(2.4rem,8vw,4rem)/1.05 Georgia,serif;letter-spacing:-.04em;margin:1.25em 0 .55em}
-ul{list-style:none;padding:0;margin:auto 0}
+ul{list-style:none;padding:0;margin:0 0 auto}
 li{font-size:clamp(1rem,3vw,1.25rem);padding:1.2rem 0;border-bottom:1px solid var(--line)}
 strong{font-variant-numeric:tabular-nums;color:var(--accent)}
 footer{font-size:.875rem;margin-top:3rem}

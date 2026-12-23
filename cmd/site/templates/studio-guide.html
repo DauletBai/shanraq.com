@@ -84,7 +84,7 @@ go vet ./...</code></pre>
     <li>In <strong>Provider → Infrastructure</strong>, compare the reserved CPU, memory and storage with the available pool. Try reducing the pool below the reserved total to see how the panel handles a conflict.</li>
     <li>Under <strong>Deployments</strong>, choose <strong>Provision &amp; deploy</strong> for Atlas Design, then <strong>Deploy update</strong>. Select <strong>Test failed health check</strong>. The active release stays at v1.1.0. Choose <strong>Roll back</strong> to restore v1.0.0.</li>
   </ol>
-  <p class="guide-note">The sandbox simulates payments and hosting. For a real deployment, verify the application release and both health probes with <a href="/cli#ready">shnrq ready</a> before switching traffic. In a generated PostgreSQL project, the local provider panel queues approved releases for a separate worker. Your hosting partner supplies the HTTPS adapter that provisions resources, checks readiness and switches traffic. See <code>STUDIO.md</code> in the export for setup and recovery steps.</p>
+  <p class="guide-note">The sandbox simulates payments and hosting. For a real deployment, verify the application release and both health probes using the <a href="/docs#production">deployment guide</a> before switching traffic. In a generated PostgreSQL project, the local provider panel queues approved releases for a separate worker. Your hosting partner supplies the HTTPS adapter that provisions resources, checks readiness and switches traffic. See <code>STUDIO.md</code> in the export for setup and recovery steps.</p>
 </section>
 
 <section id="ai">

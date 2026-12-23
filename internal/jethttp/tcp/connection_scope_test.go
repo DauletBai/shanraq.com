@@ -4,10 +4,11 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"shanraq.com/internal/jettest"
 
 	"shanraq.com/internal/jethttp"
 )
@@ -39,13 +40,9 @@ func TestPipelineRetainsRequestIdentity(t *testing.T) {
 		r := bufio.NewReader(strings.NewReader(strings.Join(c.writes, "")))
 		seen := map[string]bool{}
 		for i, ctx := range saved {
-			res, err := http.ReadResponse(r, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			res.Body.Close()
+			res, _ := jettest.Read(t, r, "GET", 204)
 			id := res.Header.Get("X-Request-Id")
-			if res.StatusCode != 204 || len(id) != 26 || seen[id] || RequestID(ctx) != id || context.Cause(ctx) != context.Canceled {
+			if len(id) != 26 || seen[id] || RequestID(ctx) != id || context.Cause(ctx) != context.Canceled {
 				t.Fatal("lost response identity", i)
 			}
 			seen[id] = true
@@ -75,7 +72,7 @@ func BenchmarkConnectionScopes(b *testing.B) {
 			for b.Loop() {
 				ids := requestIDs{parent: parent}
 				for range n {
-					r, _ := s.api.run(parent, req, "DELETE", nil, &jethttp.Fields{}, s.options, &ids)
+					r, _ := s.api.run(parent, req, "DELETE", nil, &jethttp.Fields{}, s.options, &ids, nil)
 					if r.Status != 204 {
 						b.Fatal(r.Status)
 					}

@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/rand"
 	"encoding/json"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -11,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"shanraq.com"
+	"shanraq.com/jethttp/web"
 )
 
 func TestStoreRequest(t *testing.T) {
@@ -28,10 +27,10 @@ func TestStoreRequest(t *testing.T) {
 		}
 	}
 	publish()
-	h := routes(t.Context(), new(shanraq.Mux))
-	get := func() *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", "/store", nil))
+	h := routes(t.Context(), new(web.Routes))
+	get := func() *web.Response {
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", "/store", nil))
 		return w
 	}
 	w := get()
@@ -43,11 +42,11 @@ func TestStoreRequest(t *testing.T) {
 	form := url.Values{"token": {token[1]}, "offer": {p.Offer}, "email": {"buyer@example.com"}, "currency": {"KZT"}, "consent": {"yes"}}
 	send := func(origin string, want int) string {
 		t.Helper()
-		r := httptest.NewRequest("POST", "http://example.com/store", strings.NewReader(form.Encode()))
+		r := testRequest("POST", "http://example.com/store", strings.NewReader(form.Encode()))
 		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
+		w := web.NewResponse("test")
+		h(w, r)
 		if w.Code != want || want == 200 && !strings.Contains(w.Body.String(), "Review order") {
 			t.Fatalf("got %d, want %d", w.Code, want)
 		}

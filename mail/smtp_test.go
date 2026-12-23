@@ -2,13 +2,15 @@ package mail
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math/big"
 	"net"
-	"net/http/httptest"
 	"net/textproto"
 	"strings"
 	"testing"
@@ -35,12 +37,24 @@ func TestSMTPValidation(t *testing.T) {
 }
 
 func TestSMTPDelivery(t *testing.T) {
-	// Use the standard library's loopback certificate with a private trust pool.
-	fixture := httptest.NewTLSServer(nil)
+	// Use a fresh loopback-only certificate and private trust pool.
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, pub, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
 	roots := x509.NewCertPool()
-	roots.AddCert(fixture.Certificate())
-	certs := fixture.TLS.Certificates
-	fixture.Close()
+	roots.AddCert(leaf)
+	certs := []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}
 
 	for _, tc := range []struct {
 		name   string

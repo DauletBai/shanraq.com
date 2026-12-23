@@ -6,15 +6,16 @@ import (
 	"encoding/base32"
 	"encoding/json/v2"
 	"fmt"
-	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"shanraq.com/jethttp/web"
 )
 
-func securitySetup(t *testing.T) (*Sessions, http.Handler, chan Mail) {
+func securitySetup(t *testing.T) (*Sessions, *web.Routes, chan Mail) {
 	t.Helper()
 	key := make([]byte, 32)
 	rand.Read(key)
@@ -26,7 +27,7 @@ func securitySetup(t *testing.T) (*Sessions, http.Handler, chan Mail) {
 	if err = s.CreateUser(t.Context(), "sam", "a long test passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
+	mux := new(web.Routes)
 	s.Register(mux)
 	return s, mux, out
 }
@@ -81,7 +82,7 @@ func TestMFA(t *testing.T) {
 	now = now.Add(time.Minute)
 	code = totp(secret, now.Unix()/30)
 	w = request(t, h, "POST", "/auth/login", credentials(code), 204)
-	current = w.Result().Cookies()[0]
+	current = sessionCookie(t, w)
 	request(t, h, "POST", "/auth/login", credentials(code), 401)
 	request(t, h, "POST", "/auth/mfa/disable", credentials(code), 401, current)
 	request(t, h, "POST", "/auth/mfa/recover", credentials(rescue), 204)
@@ -195,13 +196,13 @@ func TestDeviceOwnershipAndActivity(t *testing.T) {
 	if err := s.CreateUser(t.Context(), "bob", "a long test passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	bob := request(t, h, "POST", "/auth/login", strings.Replace(accountJSON, "Sam", "bob", 1), 204).Result().Cookies()[0]
+	bob := sessionCookie(t, request(t, h, "POST", "/auth/login", strings.Replace(accountJSON, "Sam", "bob", 1), 204))
 	w := request(t, h, "GET", "/auth/security", "", 200, current)
 	var overview securityOverview
 	if err := json.Unmarshal(w.Body.Bytes(), &overview); err != nil {
 		t.Fatal(err)
 	}
-	if len(overview.Devices) != 2 || len(overview.Events) != 3 || strings.Contains(w.Body.String(), current.Value) || strings.Contains(w.Body.String(), "bob") {
+	if len(overview.Devices) != 2 || len(overview.Events) != 3 || strings.Contains(w.Body.String(), current) || strings.Contains(w.Body.String(), "bob") {
 		t.Fatal("invalid device list or activity")
 	}
 	var path string
@@ -252,7 +253,7 @@ func TestResetPreservesFactor(t *testing.T) {
 	now := time.Now()
 	s.now = func() time.Time { return now }
 	loginBody := strings.TrimSuffix(plain, "}") + fmt.Sprintf(`,"code":%q}`, totp(secret, now.Unix()/30))
-	current := request(t, h, "POST", "/auth/login", loginBody, 204).Result().Cookies()[0]
+	current := sessionCookie(t, request(t, h, "POST", "/auth/login", loginBody, 204))
 	now = now.Add(30 * time.Second)
 	request(t, h, "POST", "/auth/mfa/disable", fmt.Sprintf(`{"password":"new password after reset","code":%q}`, totp(secret, now.Unix()/30)), 204, current)
 	request(t, h, "GET", "/auth/me", "", 401, current)

@@ -6,17 +6,39 @@ import (
 	"html/template"
 	"io/fs"
 	"strings"
+	"sync"
 	text "text/template"
+
+	"shanraq.com/jettmpl"
 )
 
-type translation struct {
+type renderHTML[T any] func(*bytes.Buffer, T) ([]byte, error)
+
+// All three parts use one private workspace. Copy each result to an owned
+// string before resetting. Clear even the unused tail before another render.
+var workspaces = sync.Pool{New: func() any {
+	b := new(bytes.Buffer)
+	b.Grow(512)
+	return b
+}}
+
+func releaseWorkspace(b *bytes.Buffer) {
+	if b.Cap() > 4096 {
+		return
+	}
+	b.Reset()
+	clear(b.AvailableBuffer()[:b.Cap()])
+	workspaces.Put(b)
+}
+
+type translation[T any] struct {
 	plain *text.Template
-	html  *template.Template
+	html  renderHTML[T]
 }
 
 // Templates holds one message in several languages. Parse once at startup.
 type Templates[T any] struct {
-	languages map[string]translation
+	languages map[string]translation[T]
 	fallback  string
 }
 
@@ -25,13 +47,44 @@ func normalize(lang string) string {
 }
 
 // Parse reads matching LANG.txt and LANG.html files from the root.
+// HTML messages use html/template for contextual escaping in links,
+// attributes and text. Only load templates from a trusted source.
 // Each text template defines "subject" and uses its remaining text as the body.
 func Parse[T any](files fs.FS, fallback string) (*Templates[T], error) {
+	return parse[T](files, fallback, func(name, source string) (renderHTML[T], error) {
+		page, err := template.New(name).Option("missingkey=error").Parse(source)
+		if err != nil {
+			return nil, err
+		}
+		return func(b *bytes.Buffer, data T) ([]byte, error) {
+			if err := page.Execute(b, data); err != nil {
+				return nil, err
+			}
+			return b.Bytes(), nil
+		}, nil
+	})
+}
+
+// ParseNative compiles every localized HTML body with jettmpl. Unsupported
+// markup fails at startup. Subject and plain text retain the Parse grammar.
+func ParseNative[T any](files fs.FS, fallback string) (*Templates[T], error) {
+	return parse[T](files, fallback, func(name, source string) (renderHTML[T], error) {
+		page, err := jettmpl.CompileHTML[T](source)
+		if err != nil {
+			return nil, fmt.Errorf("mail: %s: %w", name, err)
+		}
+		return func(b *bytes.Buffer, data T) ([]byte, error) {
+			return page.RenderInto(b.AvailableBuffer(), data)
+		}, nil
+	})
+}
+
+func parse[T any](files fs.FS, fallback string, compile func(string, string) (renderHTML[T], error)) (*Templates[T], error) {
 	entries, err := fs.ReadDir(files, ".")
 	if err != nil {
 		return nil, err
 	}
-	set := &Templates[T]{map[string]translation{}, normalize(fallback)}
+	set := &Templates[T]{map[string]translation[T]{}, normalize(fallback)}
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
@@ -59,7 +112,7 @@ func Parse[T any](files fs.FS, fallback string) (*Templates[T], error) {
 			if pair.html != nil {
 				return nil, fmt.Errorf("mail: duplicate locale %s", lang)
 			}
-			pair.html, err = template.New(name).Option("missingkey=error").Parse(string(src))
+			pair.html, err = compile(name, string(src))
 		}
 		if err != nil {
 			return nil, err
@@ -87,17 +140,24 @@ func (t *Templates[T]) Render(locale string, data T) (Content, error) {
 			pair = t.languages[t.fallback]
 		}
 	}
-	var subject, body, html bytes.Buffer
-	if err := pair.plain.ExecuteTemplate(&subject, "subject", data); err != nil {
+	b := workspaces.Get().(*bytes.Buffer)
+	defer releaseWorkspace(b)
+	value := any(data)
+	if err := pair.plain.ExecuteTemplate(b, "subject", value); err != nil {
 		return Content{}, err
 	}
-	if err := pair.plain.Execute(&body, data); err != nil {
+	c := Content{Subject: b.String()}
+	b.Reset()
+	if err := pair.plain.Execute(b, value); err != nil {
 		return Content{}, err
 	}
-	if err := pair.html.Execute(&html, data); err != nil {
+	c.Text = strings.TrimSpace(b.String())
+	b.Reset()
+	html, err := pair.html(b, data)
+	if err != nil {
 		return Content{}, err
 	}
-	c := Content{subject.String(), strings.TrimSpace(body.String()), strings.TrimSpace(html.String())}
+	c.HTML = strings.TrimSpace(string(html))
 	if err := c.Validate(); err != nil {
 		return Content{}, err
 	}

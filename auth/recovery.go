@@ -5,10 +5,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"log/slog"
-	"net/http"
 	"time"
 
-	"shanraq.com"
+	"shanraq.com/jethttp/web"
 	"shanraq.com/mail"
 )
 
@@ -19,8 +18,8 @@ type Mail struct {
 	Code    string
 }
 
-func (s *Sessions) beginEmail(w http.ResponseWriter, r *http.Request) {
-	in, err := shanraq.Decode[struct {
+func (s *Sessions) beginEmail(w *web.Response, r *web.Request) {
+	in, err := decode[struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 		Code     string `json:"code"`
@@ -51,11 +50,11 @@ func (s *Sessions) beginEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.record(r.Context(), a.Username, "verification_sent")
-	w.WriteHeader(http.StatusAccepted)
+	w.WriteHeader(202)
 }
 
-func (s *Sessions) confirmEmail(w http.ResponseWriter, r *http.Request) {
-	in, err := shanraq.Decode[struct {
+func (s *Sessions) confirmEmail(w *web.Response, r *web.Request) {
+	in, err := decode[struct {
 		Token string `json:"token"`
 	}](r, 8192)
 	if err != nil {
@@ -82,8 +81,8 @@ func (s *Sessions) confirmEmail(w http.ResponseWriter, r *http.Request) {
 
 // Queue bounded work before looking up the account so the HTTP response
 // does not depend on whether a mailbox exists or how long delivery takes.
-func (s *Sessions) forgot(w http.ResponseWriter, r *http.Request) {
-	in, err := shanraq.Decode[struct {
+func (s *Sessions) forgot(w *web.Response, r *web.Request) {
+	in, err := decode[struct {
 		Username string `json:"username"`
 	}](r, 1024)
 	if err != nil {
@@ -101,7 +100,7 @@ func (s *Sessions) forgot(w http.ResponseWriter, r *http.Request) {
 			}
 		}()
 	}
-	w.WriteHeader(http.StatusAccepted)
+	w.WriteHeader(202)
 }
 
 func (s *Sessions) sendReset(ctx context.Context, name string) error {
@@ -126,8 +125,8 @@ func (s *Sessions) sendReset(ctx context.Context, name string) error {
 	return nil
 }
 
-func (s *Sessions) reset(w http.ResponseWriter, r *http.Request) {
-	in, err := shanraq.Decode[struct {
+func (s *Sessions) reset(w *web.Response, r *web.Request) {
+	in, err := decode[struct {
 		Username string `json:"username"`
 		Token    string `json:"token"`
 		New      string `json:"new_password"`

@@ -7,11 +7,12 @@ import (
 	"errors"
 	"io"
 	"net"
-	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"shanraq.com/internal/jettest"
 
 	"shanraq.com/internal/jethttp"
 )
@@ -117,14 +118,9 @@ func TestAPIStream(t *testing.T) {
 				{"GET", 405, `{"error":"method_not_allowed"}`, "POST"},
 				{"POST", 400, "", ""},
 			} {
-				r, err := http.ReadResponse(br, &http.Request{Method: tc.m})
-				if err != nil {
-					t.Fatal(tc, err)
-				}
-				body, err := io.ReadAll(r.Body)
-				r.Body.Close()
-				if err != nil || r.StatusCode != tc.status || string(body) != tc.body || r.Header.Get("Allow") != tc.allow || r.Close != (tc.status == 400 && tc.body == "") {
-					t.Fatal(tc, r.Status, string(body), r.Header, err)
+				r, body := jettest.Read(t, br, tc.m, tc.status)
+				if body != tc.body || r.Header.Get("Allow") != tc.allow || r.Close != (tc.status == 400 && tc.body == "") {
+					t.Fatal(tc, body, r)
 				}
 				if tc.status == 204 && r.Header.Get("Content-Length") != "" || tc.m == "HEAD" && r.ContentLength != 13 {
 					t.Fatal(r.Header)
@@ -180,7 +176,7 @@ func TestAPILimitsAndCancellation(t *testing.T) {
 				{"panic", "example.test", "{}", 500}, {"timeout", "example.test", "{}", 503}, {"invalid", "example.test", "{}", 500},
 				{"other", "bad.test", "{}", 421}, {"other", "example.test", "{}{}", 400}, {"other", "example.test", "\"\xff\"", 400},
 			} {
-				r, _ := s.api.run(context.Background(), jethttp.Request{Path: []byte("/v/" + tc.key), Host: []byte(tc.host)}, "PUT", []byte(tc.body), &jethttp.Fields{}, s.options, &requestIDs{})
+				r, _ := s.api.run(context.Background(), jethttp.Request{Path: []byte("/v/" + tc.key), Host: []byte(tc.host)}, "PUT", []byte(tc.body), &jethttp.Fields{}, s.options, &requestIDs{}, nil)
 				if r.Status != tc.status {
 					t.Fatal(tc, r)
 				}

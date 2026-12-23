@@ -3,13 +3,11 @@ package main
 import (
 	"html"
 	"html/template"
-	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
 
-	"shanraq.com"
-	"shanraq.com/config"
+	"shanraq.com/jethttp/web"
 )
 
 func TestGoSourceText(t *testing.T) {
@@ -39,28 +37,26 @@ func TestGoSourceText(t *testing.T) {
 }
 
 func TestSyntaxHighlighting(t *testing.T) {
-	h := shanraq.Handler(config.HTTP{}, routes(t.Context(), new(shanraq.Mux)))
-	for path, want := range map[string]int{"/go": 4, "/rust": 3, "/examples/settlement": 0, "/examples": 4, "/docs": 15, "/cli": 0} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+	h := routes(t.Context(), new(web.Routes))
+	for path, want := range map[string]int{"/go": 4, "/rust": 3, "/examples/settlement": 0, "/examples": 4, "/docs": 5, "/cli": 0} {
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		body := w.Body.String()
 		if got := strings.Count(body, `<code class="syntax">`); got != want {
 			t.Errorf("%s: got %d highlighted snippets, want %d", path, got, want)
 		}
 		if path == "/docs" {
 			for _, part := range []string{
-				`<span class="kw">return</span>`, `<span class="fn">Handle</span>`,
-				`<span class="type">Request</span>`, `<span class="value">nil</span>`,
-				`<span class="str">"GET /version"</span>`,
-				`<pre><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.4`, `<pre><code>shnrq resource`, `<pre><code>shnrq notification report_ready`, `<section id="storage">`, `<section id="cache">`,
+				`<span class="kw">return</span>`, `<span class="fn">JSON</span>`,
+				`<span class="type">Input</span>`, `<span class="fn">HTML</span>`,
+				`<span class="fn">PreRender</span>`, `{{.URL}}`, `{{.Name}}`, `<span class="str">"/version"</span>`,
+				`<pre><code>go build -o bin/shnrq ./cmd/shnrq`, `<pre><code>shnrq resource`, `<pre><code>shnrq notification report_ready`, `<section id="storage">`, `<section id="cache">`,
 				`<section id="ratelimit">`, `href="/docs#ratelimit"`,
 				`<section id="observe">`, `href="/docs#observe"`,
-				`<section id="cluster">`, `href="/docs#cluster"`, `<span class="fn">StartClusterExport</span>`,
+				`<section id="cluster">`, `href="/docs#cluster"`, `/readyz`,
 				`<section id="distributed">`, `href="/docs#distributed"`,
 				`<section id="security">`, `href="/docs#security"`,
 				`<section id="production">`, `href="/docs#production"`, `bin/server -check`,
-				`<section id="http-engine">`, `href="/docs#http-engine"`, `readhttp.Server`, `readhttp.NewMixed`,
-				`http.ReadRequest`, `readhttp.NewPublic`, `HTTP_PUBLIC_NATIVE=1`, `href="/benchmarks#docker"`, `HTTP_NATIVE=0`, `fasthttp.Server`,
 				`<section id="performance">`, `href="/docs#performance"`,
 			} {
 				if !strings.Contains(html.UnescapeString(body), part) {

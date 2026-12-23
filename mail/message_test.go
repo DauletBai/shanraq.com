@@ -3,7 +3,9 @@ package mail
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"mime/multipart"
 	"net/mail"
@@ -11,6 +13,98 @@ import (
 	"testing"
 	"testing/fstest"
 )
+
+func TestHTMLMailContexts(t *testing.T) {
+	files := fstest.MapFS{
+		"en.txt":  {Data: []byte(`{{define "subject"}}Welcome{{end}}Welcome`)},
+		"en.html": {Data: []byte(`<a href="{{.URL}}" title="{{.Name}}">{{.Name}}</a>`)},
+	}
+	set, err := Parse[map[string]string](files, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const escaped = `A &amp; &#34;B&#34; &lt;go&gt;`
+	for _, tc := range []struct{ url, want string }{
+		{"https://example.test/?x=1&y=2", "https://example.test/?x=1&amp;y=2"},
+		{"javascript:alert(1)", "#ZgotmplZ"},
+	} {
+		got, err := set.Render("en", map[string]string{"URL": tc.url, "Name": `A & "B" <go>`})
+		want := `<a href="` + tc.want + `" title="` + escaped + `">` + escaped + `</a>`
+		if err != nil || got.HTML != want {
+			t.Errorf("URL %q: got %q, want %q, err %v", tc.url, got.HTML, want, err)
+		}
+	}
+	if got, err := set.Render("en", map[string]string{"URL": "https://example.test/"}); err == nil || got != (Content{}) {
+		t.Errorf("missing name returned partial message or no error: %+v, %v", got, err)
+	}
+}
+
+func TestNativeMail(t *testing.T) {
+	type data struct{ Name, URL string }
+	files := fstest.MapFS{
+		"en.txt":  {Data: []byte(`{{define "subject"}}Hello{{end}}Hello {{.Name}}`)},
+		"en.html": {Data: []byte(`<a href="{{.URL}}" title="{{.Name}}">{{.Name}}</a>`)},
+		"kk.txt":  {Data: []byte(`{{define "subject"}}Сәлем{{end}}Сәлем {{.Name}}`)},
+		"kk.html": {Data: []byte(`<p>Сәлем, {{.Name}}</p>`)},
+	}
+	native, err := ParseNative[data](files, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := Parse[data](files, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, locale := range []string{"kk_KZ", "fr", "en"} {
+		for _, link := range []string{"https://example.test/?a=1&b=2", "javascript:bad", "mailto:user@example.test"} {
+			v := data{`Абaй & "Go"`, link}
+			got, err := native.Render(locale, v)
+			want, refErr := ref.Render(locale, v)
+			if err != nil || refErr != nil || got != want {
+				t.Fatalf("%s: %+v %v, want %+v %v", locale, got, err, want, refErr)
+			}
+		}
+	}
+	if got, err := native.Render("en", data{"private", strings.Repeat("x", 65537)}); err == nil || got != (Content{}) {
+		t.Fatal("partial message")
+	}
+	files["kk.html"].Data = []byte(`<style>{{.Name}}</style>`)
+	if _, err := ParseNative[data](files, "en"); err == nil || !strings.Contains(err.Error(), "kk.html") {
+		t.Fatal(err)
+	}
+}
+
+func BenchmarkNotification(b *testing.B) {
+	type data struct{ Name, URL string }
+	files := fstest.MapFS{
+		"en.txt":  {Data: []byte(`{{define "subject"}}Your book{{end}}Hello {{.Name}}! {{.URL}}`)},
+		"en.html": {Data: []byte(`<main><h1>Your book</h1><p>Hello {{.Name}}!</p><a href="{{.URL}}">View</a></main>`)},
+	}
+	standard, err := Parse[data](files, "en")
+	if err != nil {
+		b.Fatal(err)
+	}
+	native, err := ParseNative[data](files, "en")
+	if err != nil {
+		b.Fatal(err)
+	}
+	v := data{"Абай & Go", "https://example.test/books/1?lang=kk&view=full"}
+	want, err := standard.Render("en", v)
+	if err != nil {
+		b.Fatal(err)
+	}
+	run := func(b *testing.B, set *Templates[data]) {
+		b.ReportAllocs()
+		for b.Loop() {
+			got, err := set.Render("en", v)
+			if err != nil || got != want {
+				b.Fatalf("got %+v %v, want %+v", got, err, want)
+			}
+		}
+	}
+	b.Run("Standard", func(b *testing.B) { run(b, standard) })
+	b.Run("Native", func(b *testing.B) { run(b, native) })
+}
 
 func TestTranslationsAndMIME(t *testing.T) {
 	files := fstest.MapFS{
@@ -159,6 +253,43 @@ func TestEncodePropagatesWriteErrors(t *testing.T) {
 			if err := msg.Encode(&budget, from); !errors.Is(err, io.ErrShortWrite) {
 				t.Fatalf("failure at %q: %v", marker, err)
 			}
+		}
+	}
+}
+
+func TestNotificationWorkspaceIsolation(t *testing.T) {
+	type fields struct{ Name string }
+	files := fstest.MapFS{
+		"en.txt":  {Data: []byte(`{{define "subject"}}Message{{end}}Hi {{.Name}}`)},
+		"en.html": {Data: []byte(`<p>{{.Name}}</p>`)},
+	}
+	for _, parse := range []func(fs.FS, string) (*Templates[fields], error){ParseNative[fields], Parse[fields]} {
+		set, err := parse(files, "en")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range 8 {
+			t.Run(fmt.Sprint(i), func(t *testing.T) {
+				t.Parallel()
+				var saved []Content
+				for _, n := range []int{20, 400, 5000, 1} {
+					name := strings.Repeat(string(rune('A'+i)), n)
+					got, err := set.Render("en", fields{name})
+					if err != nil || got.Subject != "Message" || got.Text != "Hi "+name || got.HTML != "<p>"+name+"</p>" {
+						t.Fatal("incorrect output", n, err)
+					}
+					saved = append(saved, got)
+					if bad, err := set.Render("en", fields{"private\x00data"}); err == nil || bad != (Content{}) {
+						t.Fatal("unvalidated content")
+					}
+				}
+				for j, n := range []int{20, 400, 5000, 1} {
+					name := strings.Repeat(string(rune('A'+i)), n)
+					if saved[j].Text != "Hi "+name || saved[j].HTML != "<p>"+name+"</p>" {
+						t.Fatal("retained message changed")
+					}
+				}
+			})
 		}
 	}
 }

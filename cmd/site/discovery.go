@@ -5,10 +5,9 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"io"
-	"net/http"
 	"strings"
 
-	"shanraq.com"
+	"shanraq.com/jethttp/web"
 )
 
 type pageMetadata struct {
@@ -17,18 +16,18 @@ type pageMetadata struct {
 
 var publicPages = map[string]*pageMetadata{
 	"home":           {"/", "Explore Shanraq Go for web applications and Shanraq Rust for financial infrastructure. Compare their goals, code examples and development status."},
-	"rust":           {"/rust", "Explore Shanraq Rust, a financial core for JSON and ISO 20022 payments, double-entry accounting, replicated RTGS and verified leader snapshots."},
-	"rustdocs":       {"/rust/docs", "Explore the Shanraq Rust ledger, RTGS queues and durable writes. Learn how three voters handle pipelined consensus, shared storage and recovery over mutual TLS."},
+	"rust":           {"/rust", "Run a simulated settlement day in Rust. Explore double-entry accounting, payment queues and recovery with synthetic data in this research prototype."},
+	"rustdocs":       {"/rust/docs", "Follow a payment from integer amounts to a durable receipt. Run the Rust examples for queue priorities, duplicate retries and recovery after a restart."},
 	"rustbenchmarks": {"/rust/benchmarks", "Compare Shanraq Native, Shanraq Hyper, Laravel Rust, Axum, Actix Web and Hyper on JSON and payments. See throughput, p99 latency and memory use at 128 warm connections."},
 	"ruststudio":     {"/rust/studio", "Explore the planned Shanraq Studio integration for Rust. Try a recorded settlement or run the financial workspace locally with Cargo."},
 	"ruststore":      {"/rust/store", "Get the free MIT-licensed Shanraq Rust workspace, review the included financial modules and check availability of commercial extensions."},
 	"rustcli":        {"/rust/cli", "Run Shanraq Rust examples, test automatic failover with mutual TLS and measure consensus latency and grouped recovery locally."},
 	"settlement":     {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
-	"go":             {"/go", "Build JSON APIs with the JetHTTP preview on main. Explore standard Go web applications with ReadHTTP, net/http, PostgreSQL and background jobs."},
-	"docs":           {"/docs", "Run the JetHTTP book API, configure routes and request limits, or generate an RC4 web application with Go handlers and PostgreSQL."},
-	"examples":       {"/examples", "Run a local book API with JetHTTP, try a Go storefront and its JSON routes, or step through a recorded Shanraq Rust settlement."},
-	"cli":            {"/cli", "Use shnrq to generate a Go project, run tests, verify readiness, roll out a canary release and recover failed replicas."},
-	"benchmarks":     {"/benchmarks", "Compare JetHTTP, ReadHTTP, Fiber and other Go servers in Docker. Review JSON CRUD throughput, CPU, allocations and latency with and without PostgreSQL."},
+	"go":             {"/go", "Build websites and JSON APIs with JetHTTP, Shanraq’s native Go HTTP/1.1 server. Explore Jet Templates, PostgreSQL and experimental WebSocket feeds."},
+	"docs":           {"/docs", "Run the JetHTTP book API, configure routes and request limits, render typed pages with Jet Templates and try the WebSocket listener."},
+	"examples":       {"/examples", "Run a local book API with JetHTTP, explore a live tea catalog in HTML and JSON, or step through a recorded Shanraq Rust settlement."},
+	"cli":            {"/cli", "Build shnrq from source. Generate JetHTTP routes, typed HTML pages and SQL migrations, then check your project."},
+	"benchmarks":     {"/benchmarks", "Compare JetHTTP, Fiber and other Go servers in Docker. Review JSON CRUD throughput, CPU, allocations and latency with and without PostgreSQL."},
 	"studio":         {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
 	"desktop":        {"/studio/desktop", "Generate a marketplace, manage a SaaS subscription, rehearse a deployment and prepare a client handover with Shanraq Studio Desktop."},
 	"admin":          {"/studio/admin", "Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery."},
@@ -84,7 +83,7 @@ func pageHistory() map[string]pageRevision {
 	return records
 }
 
-func registerDiscovery(mux *shanraq.Mux, paths []string) {
+func registerDiscovery(mux *web.Routes, paths []string) {
 	type entry struct {
 		Location string `xml:"loc"`
 		Modified string `xml:"lastmod,omitempty"`
@@ -107,7 +106,7 @@ func registerDiscovery(mux *shanraq.Mux, paths []string) {
 		panic(err)
 	}
 	serve := func(path, kind, text string) {
-		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+		mux.Handle("GET "+path, func(w *web.Response, r *web.Request) {
 			w.Header().Set("Content-Type", kind+"; charset=utf-8")
 			_, _ = io.WriteString(w, text)
 		})
@@ -138,12 +137,10 @@ Shanraq Rust is a financial infrastructure prototype with payment reservations, 
 - [Rust source](https://github.com/DauletBai/shanraq-rust): MIT-licensed financial core, local sandbox and examples for synthetic data.
 - [Go source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
 - [Releases](https://github.com/DauletBai/shanraq.com/releases): Match the CLI and framework versions.
-- [JetHTTP preview](https://shanraq.com/docs#jethttp) serves native HTTP/1.1 JSON CRUD on main. RC4 predates the package.
-- [JetHTTP benchmarks](https://shanraq.com/benchmarks#jethttp) compare twelve configurations in memory and with PostgreSQL in separate tables.
-- [HTTP engine in RC4](https://shanraq.com/docs#http-engine): Shanraq’s readhttp.Server serves marked HTTP/1.1 reads at any load. RC4 adds experimental support for non-loopback backends behind a trusted proxy. Other requests use net/http.
-- [Docker benchmarks](https://shanraq.com/benchmarks#docker): Compare ten configurations on two JSON routes with 8 and 128 connections.
-- [Monitored HTTP measurements](https://shanraq.com/benchmarks): Compare eight servers with host checks, request IDs and metrics. A separate check runs the same Shanraq app using only net/http.
-- [Benchmark methodology](https://github.com/DauletBai/shanraq.com/blob/main/docs/performance.md): Compare the same route, host and workload. Keep cold and warm samples separate.
+- [JetHTTP](https://shanraq.com/docs#jethttp) serves JSON CRUD, HTML and embedded assets. The site runs the JetHTTP web profile. Build the CLI and framework from the same checkout on main.
+- [Jet Templates](https://shanraq.com/docs#views) render typed HTML. The [tea menu](https://shanraq.com/examples/catalog) uses the native compiler.
+- [WebSocket](https://shanraq.com/docs#websocket) provides experimental text feeds on a separate listener.
+- [JetHTTP benchmarks](https://shanraq.com/benchmarks#jethttp) show ten of the twelve measured configurations in memory and with PostgreSQL in separate tables.
 `)
 	return text.String()
 }

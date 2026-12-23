@@ -1,18 +1,15 @@
 package main
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"shanraq.com"
-	"shanraq.com/config"
+	"shanraq.com/jethttp/web"
 )
 
 func TestBrowserNotFound(t *testing.T) {
-	mux := new(shanraq.Mux)
-	mux.HandleFunc("POST /write", func(w http.ResponseWriter, r *http.Request) {})
+	mux := new(web.Routes)
+	mux.Handle("POST /write", func(w *web.Response, r *web.Request) {})
 	h := routes(t.Context(), mux)
 	for _, tc := range []struct {
 		path, accept string
@@ -25,10 +22,10 @@ func TestBrowserNotFound(t *testing.T) {
 		{"/write", "text/html", 405, false},
 		{"/hello/Pat", "text/html", 200, false},
 	} {
-		req := httptest.NewRequest("GET", tc.path, nil)
+		req := testRequest("GET", tc.path, nil)
 		req.Header.Set("Accept", tc.accept)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, req)
+		w := web.NewResponse("test")
+		h(w, req)
 		if w.Code != tc.status || strings.Contains(w.Body.String(), "<footer") != tc.html || tc.status == 405 && w.Header().Get("Allow") != "POST" {
 			t.Errorf("%s: got %d %v", tc.path, w.Code, w.Header())
 		}
@@ -36,11 +33,11 @@ func TestBrowserNotFound(t *testing.T) {
 }
 
 func TestWebsite(t *testing.T) {
-	h := shanraq.Handler(config.HTTP{}, routes(t.Context(), new(shanraq.Mux)))
+	h := routes(t.Context(), new(web.Routes))
 	for path, want := range map[string]string{
 		"/healthz": `"status":"ok"`, "/readyz": `"status":"ok"`,
 		"/": "Go and Rust frameworks", "/go": "A web framework", "/rust": "Inside the core", "/examples/settlement": "Real-time gross settlement", "/docs": "Getting started", "/cli": "CLI reference", "/examples": "Live examples",
-		"/examples/realtime": "Real-time orders", "/live/client.js": "export function connect",
+
 		"/examples/catalog": "Tea menu", "/api/menu": "Milk tea", "/hello/Go": "Hello, Go!",
 		"/assets/theme.css": "#2e2e2e", "/assets/theme.js": "localStorage", "/static/site.js": "querySelector",
 		"/assets/brand/shanraq-light.svg": "#ffffff80", "/assets/pulse-line.svg": "comet-tail",
@@ -48,8 +45,8 @@ func TestWebsite(t *testing.T) {
 		"/menu.css": "footer",
 	} {
 		t.Run(path, func(t *testing.T) {
-			w := httptest.NewRecorder()
-			h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+			w := web.NewResponse("test")
+			h(w, testRequest("GET", path, nil))
 			if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
 				t.Fatalf("%s: %d, missing %q", path, w.Code, want)
 			}
@@ -87,10 +84,10 @@ func TestWebsite(t *testing.T) {
 }
 
 func TestPrivateFiles(t *testing.T) {
-	h := shanraq.Handler(config.HTTP{}, routes(t.Context(), new(shanraq.Mux)))
+	h := routes(t.Context(), new(web.Routes))
 	for _, path := range []string{"/static/", "/assets/", "/assets/brand/", "/assets/toggle.html", "/templates/layout.html"} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		if w.Code != 404 || w.Header().Get("X-Frame-Options") != "DENY" {
 			t.Errorf("%s: %d %v", path, w.Code, w.Header())
 		}
@@ -98,10 +95,10 @@ func TestPrivateFiles(t *testing.T) {
 }
 
 func TestTeaPreview(t *testing.T) {
-	h := routes(t.Context(), new(shanraq.Mux))
+	h := routes(t.Context(), new(web.Routes))
 	for _, path := range []string{"/examples/shop", "/examples/shop/products/1", "/examples/shop/products/2", "/examples/shop/products/3", "/examples/shop/products/4", "/examples/shop/products/5", "/examples/shop/products/6", "/examples/shop/shop.css", "/examples/shop/shop.js", "/examples/shop/operations.js", "/static/tea-preview.js"} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		if w.Code != 200 || w.Body.Len() == 0 {
 			t.Fatal(path, w.Code)
 		}
@@ -112,8 +109,8 @@ func TestTeaPreview(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/examples/shop/account.js", "/examples/shop/api/admin/inventory", "/examples/shop/api/admin/sales", "/examples/shop/_app/main.go", "/examples/shop/products/7"} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		if w.Code != 404 {
 			t.Fatal(path, w.Code)
 		}

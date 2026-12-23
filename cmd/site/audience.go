@@ -6,10 +6,11 @@ import (
 	"html/template"
 	"math"
 	"math/bits"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"shanraq.com/jethttp/web"
 )
 
 const (
@@ -18,11 +19,11 @@ const (
 	bitmapSize    = 4096
 )
 
-func eligible(r *http.Request) bool {
-	if _, err := r.Cookie(excludeCookie); err == nil || r.Header.Get("DNT") == "1" || r.Header.Get("Sec-GPC") == "1" {
+func eligible(r *web.Request) bool {
+	if _, err := getCookie(r, excludeCookie); err == nil || r.Header.Get("DNT") == "1" || r.Header.Get("Sec-GPC") == "1" {
 		return false
 	}
-	agent := strings.ToLower(r.UserAgent())
+	agent := strings.ToLower(r.Header.Get("User-Agent"))
 	if !strings.Contains(agent, "mozilla/") {
 		return false
 	}
@@ -34,11 +35,11 @@ func eligible(r *http.Request) bool {
 	return !strings.Contains(r.Header.Get("Sec-Purpose"), "prefetch") && r.Header.Get("Purpose") != "prefetch"
 }
 
-func preference(w http.ResponseWriter, name, value string, seconds int) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: seconds, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+func preference(w *web.Response, name, value string, seconds int) {
+	setCookie(w, &cookie{Name: name, Value: value, Path: "/", MaxAge: seconds, HttpOnly: true, Secure: true, SameSite: "Lax"})
 }
 
-func sameSite(r *http.Request) bool {
+func sameSite(r *web.Request) bool {
 	return r.Method == "POST" && r.Header.Get("Origin") == "https://shanraq.com" && len(r.Header.Values("Origin")) == 1
 }
 
@@ -52,17 +53,17 @@ func publicPage(path string) bool {
 
 // A browser shares a random bit with other browsers. The server keeps
 // only hourly unions, never a list of visitors or their navigation paths.
-func (t *traffic) view(w http.ResponseWriter, r *http.Request) {
+func (t *traffic) view(w *web.Response, r *web.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	path := r.Header.Get("X-Shanraq-Page")
 	if !sameSite(r) || !publicPage(path) {
-		http.Error(w, "Invalid view", 400)
+		web.Error(w, "Invalid view", 400)
 		return
 	}
 	if eligible(r) {
 		const size = 8 * bitmapSize
 		slot := -1
-		if c, err := r.Cookie(bucketCookie); err == nil {
+		if c, err := getCookie(r, bucketCookie); err == nil {
 			if v, err := strconv.ParseUint(c.Value, 10, 15); err == nil {
 				slot = int(v)
 			}
@@ -123,14 +124,14 @@ func (t *traffic) current() *hour {
 	return h
 }
 
-func privacy(pages *template.Template) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func privacy(pages *template.Template) web.Handler {
+	return func(w *web.Response, r *web.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Robots-Tag", "noindex")
 		if r.Method == "POST" {
 			if !sameSite(r) {
-				http.Error(w, "Invalid origin", 403)
+				web.Error(w, "Invalid origin", 403)
 				return
 			}
 			switch r.URL.RawQuery {
@@ -140,15 +141,14 @@ func privacy(pages *template.Template) http.HandlerFunc {
 			case "include":
 				preference(w, excludeCookie, "", -1)
 			default:
-				http.Error(w, "Invalid setting", 400)
+				web.Error(w, "Invalid setting", 400)
 				return
 			}
-			http.Redirect(w, r, "/privacy", 303)
+			web.Redirect(w, "/privacy", 303)
 			return
 		}
-		_, err := r.Cookie(excludeCookie)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		pages.ExecuteTemplate(w, "layout", struct {
+		_, err := getCookie(r, excludeCookie)
+		web.Render(w, 200, pages, "layout", struct {
 			Section, Title string
 			Excluded       bool
 		}{"privacy", "Traffic preferences · Shanraq", err == nil})

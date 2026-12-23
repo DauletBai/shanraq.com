@@ -10,10 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"log/slog"
 	"mime"
 	"net"
-	"net/http"
 	"net/mail"
 	"net/netip"
 	"net/url"
@@ -22,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"shanraq.com/jethttp/web"
 	"shanraq.com/ratelimit"
 )
 
@@ -146,18 +145,14 @@ func (s *storefront) review(form url.Values, products []listing, now time.Time) 
 	return review{Request: in, Product: p.Title, Through: p.Through}, 200
 }
 
-func (s *storefront) handler(pages *template.Template) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func (s *storefront) handler(pages *template.Template) web.Handler {
+	return func(w *web.Response, r *web.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		page := storePage{Section: "store", Title: "Store · Shanraq"}
 		render := func(code int, msg string) {
 			page.Message = msg
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(code)
-			if err := pages.ExecuteTemplate(w, "layout", page); err != nil {
-				slog.Error("store template failed", "error", err)
-			}
+			web.Render(w, code, pages, "layout", page)
 		}
 		sandbox := r.URL.Path == "/store/sandbox"
 		var products []listing
@@ -165,14 +160,14 @@ func (s *storefront) handler(pages *template.Template) http.HandlerFunc {
 			peer, err := netip.ParseAddrPort(r.RemoteAddr)
 			host, _, _ := net.SplitHostPort(r.Host)
 			if s.production || !s.checkout.sandbox || err != nil || !peer.Addr().IsLoopback() || (host != "localhost" && host != "127.0.0.1" && host != "::1") {
-				http.NotFound(w, r)
+				web.Error(w, "Not found", 404)
 				return
 			}
 		} else {
 			var err error
 			products, err = s.catalog()
 			if err != nil {
-				http.Error(w, "Store temporarily unavailable.", 503)
+				web.Error(w, "Store temporarily unavailable.", 503)
 				return
 			}
 			for _, p := range products {
@@ -191,7 +186,7 @@ func (s *storefront) handler(pages *template.Template) http.HandlerFunc {
 			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 			render(200, "")
 		}
-		if r.Method != http.MethodPost {
+		if r.Method != "POST" {
 			if sandbox {
 				currency, minor := "KZT", int64(100000)
 				if r.URL.Query().Get("currency") == "USD" {
@@ -204,7 +199,7 @@ func (s *storefront) handler(pages *template.Template) http.HandlerFunc {
 			return
 		}
 		if !sandbox && s.dir == "" {
-			http.NotFound(w, r)
+			web.Error(w, "Not found", 404)
 			return
 		}
 		origin := "http://" + r.Host
@@ -212,7 +207,7 @@ func (s *storefront) handler(pages *template.Template) http.HandlerFunc {
 			origin = "https://shanraq.com"
 		}
 		if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != origin {
-			http.Error(w, "Invalid origin", 403)
+			web.Error(w, "Invalid origin", 403)
 			return
 		}
 		decision, err := s.limiter.Allow(r.Context(), ratelimit.Policy{Name: "order" + r.URL.Path, Every: time.Minute, Burst: 8}, siteClient(r, s.production))
@@ -222,12 +217,12 @@ func (s *storefront) handler(pages *template.Template) http.HandlerFunc {
 			return
 		}
 		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if media != "application/x-www-form-urlencoded" || r.ParseForm() != nil {
+		form, parseErr := url.ParseQuery(string(r.Body))
+		if len(r.Body) > 4096 || media != "application/x-www-form-urlencoded" || parseErr != nil {
 			render(400, "Check the order form.")
 			return
 		}
-		form := r.PostForm
+
 		if r.URL.Path == "/store" {
 			rv, status := s.review(form, products, now)
 			if status != 200 {
@@ -245,7 +240,7 @@ func (s *storefront) handler(pages *template.Template) http.HandlerFunc {
 		if sandbox {
 			outcome := form.Get("outcome")
 			if len(form) != 2 || len(form["outcome"]) != 1 || (outcome != "approved" && outcome != "declined" && outcome != "cancelled") {
-				http.Error(w, "Unknown simulation", 400)
+				web.Error(w, "Unknown simulation", 400)
 				return
 			}
 			show(rv, outcome)

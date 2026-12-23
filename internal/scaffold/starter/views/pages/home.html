@@ -5,13 +5,12 @@
     <img src="/static/pulse.svg" width="1000" height="200" alt="">
   </picture>
   <h1>{{.Heading}}</h1>
-  <p>Run <code>shnrq dev</code> and edit <code>views/pages/home.html</code> to see changes on save.</p>
+  <p>Edit <code>views/pages/home.html</code> and restart with <code>go run .</code> to see your changes.</p>
   <div class="instructions">
     <h2>Project files</h2>
     <div><span>Routes</span><code>main.go</code></div>
     <div><span>Layout</span><code>views/layouts/base.html</code></div>
     <div><span>Styles</span><code>public/app.css</code></div>
   </div>
-  {{if .Development}}<a class="btn" href="/api/docs">Explore API ↗</a>{{end}}
   <a class="btn" href="/healthz">Check server health ↗</a>
 </section>

@@ -1,0 +1,14 @@
+package main
+
+templ catalog(p ShopPage) {
+ <main><header><h1>{ p.Title }</h1><p>{ p.Subtitle }</p></header><section>
+ for _, item := range p.Products {
+ <article><p>{ item.Region }</p><h2>{ item.Name }</h2><strong>{ item.Price }</strong>if item.InStock {
+ <em>In stock</em>
+ } else {
+ <em>Sold out</em>
+ }
+ </article>
+ }
+ </section><footer>Shanraq Tea House</footer></main>
+}

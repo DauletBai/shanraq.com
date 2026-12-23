@@ -1,0 +1,2 @@
+{% package main %}
+{% func Shop(p ShopPage) %}<main><header><h1>{%s p.Title %}</h1><p>{%s p.Subtitle %}</p></header><section>{% for _, item := range p.Products %}<article><p>{%s item.Region %}</p><h2>{%s item.Name %}</h2><strong>{%s item.Price %}</strong>{% if item.InStock %}<em>In stock</em>{% else %}<em>Sold out</em>{% endif %}</article>{% endfor %}</section><footer>Shanraq Tea House</footer></main>{% endfunc %}

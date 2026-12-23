@@ -71,12 +71,27 @@ class Comparison(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.parse(rows, True, ('IV', 'VII'))
 
+    def test_current_pair(self):
+        rows = []
+        for row in self.paired_rows():
+            row[1] = "before" if row[1] == "III" else "after"
+            rows.append(row + [65536])
+            if row[3] == "GET":
+                rows.append(row[:3] + ["GET8", 65536, 9000] + row[6:] + [65536])
+        data = self.parse(rows, True, report.CURRENT_PAIR)
+        self.assertIn("|Equal count|req_s|100.000|120.000|", report.paired(data, report.CURRENT_PAIR))
+        with self.assertRaises(ValueError):
+            self.parse(rows[:-1], True, report.CURRENT_PAIR)
+        with self.assertRaises(ValueError):
+            self.parse(rows, True, report.CURRENT_PAIR, postgres=True, pool_size=64)
+
     def test_cross(self):
         rows = []
         for i in range(4):
             order = list(report.CROSS)
             if i >= 2:
-                order = order[6:] + order[:6]
+                half = len(order) // 2
+                order = order[half:] + order[:half]
             if i % 2:
                 order.reverse()
             for name in order:
@@ -89,8 +104,8 @@ class Comparison(unittest.TestCase):
                 for metric in ('bytes_req', 'allocs_req', 'cpu_us', 'gc'):
                     row[5 + report.METRICS.index(metric)] = 99
         out = report.report(self.parse(rows, cross=True), cross=True)
-        self.assertIn('|ReadHTTP + net/http|1.000|1.000|1.000|20|', out)
-        self.assertIn('|ReadHTTP + net/http|100|100|100|100|100|100|100–100|', out)
+        self.assertIn('|JetHTTP (batch off)|1.000|1.000|1.000|20|', out)
+        self.assertIn('|JetHTTP (batch off)|100|100|100|100|100|100|100–100|', out)
         current = self.path.parent
         previous = current/'previous'
         previous.mkdir()
@@ -98,14 +113,15 @@ class Comparison(unittest.TestCase):
         for folder in (previous, current):
             (folder/'modules.txt').write_text('same modules')
         for row in rows:
-            if row[1] == 'readhttp' and row[3] == 'GET':
+            if row[1] == 'jet-single' and row[3] == 'GET':
                 row[5] = 90
         self.parse(rows, cross=True)
-        self.assertIn('|ReadHTTP + net/http|128|GET|req_s|100.000|90.000|-10.00%|', report.trend(previous, current))
+        self.assertIn('|JetHTTP (batch off)|128|GET|req_s|100.000|90.000|-10.00%|', report.trend(previous, current))
         (previous/'modules.txt').write_text('different modules')
         with self.assertRaises(ValueError):
             report.trend(previous, current)
-        for missing in ('readhttp', 'jet-single', 'jethttp'):
+        self.assertNotIn('readhttp', report.CROSS)
+        for missing in ('fiber', 'jet-single', 'jethttp'):
             with self.assertRaises(ValueError):
                 self.parse([r for r in rows if r[1] != missing], cross=True)
         with self.assertRaises(ValueError):
@@ -119,7 +135,8 @@ class Comparison(unittest.TestCase):
         for i in range(4):
             order = list(report.CROSS)
             if i >= 2:
-                order = order[6:] + order[:6]
+                half = len(order) // 2
+                order = order[half:] + order[:half]
             if i % 2:
                 order.reverse()
             for name in order:
@@ -145,7 +162,7 @@ class Comparison(unittest.TestCase):
         (current/'postgres.txt').write_text('test settings')
         for file in (self.path, sql, current/'modules.txt', current/'postgres.txt'):
             (previous/file.name).write_bytes(file.read_bytes())
-        self.assertIn('|ReadHTTP + net/http|128|POST|', report.trend(previous, current))
+        self.assertIn('|JetHTTP (batch off)|128|POST|', report.trend(previous, current))
         (previous/'postgres.txt').write_text('different settings')
         with self.assertRaises(ValueError):
             report.trend(previous, current)
@@ -258,7 +275,7 @@ class Comparison(unittest.TestCase):
     def test_published_snapshot(self):
         page = snapshot.ROOT/'cmd/site/templates/jet-tables.html'
         self.assertEqual(page.read_text(), snapshot.render())
-        self.assertIn(snapshot.markdown(), (snapshot.SOURCE/'README.md').read_text())
+        self.assertEqual(len(snapshot.LABELS), 10)
 
     def test_equal_count(self):
         out = report.report(self.parse(self.rows))

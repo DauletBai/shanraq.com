@@ -13,20 +13,12 @@ import (
 
 // HTTP holds a validated snapshot of the server environment.
 type HTTP struct {
-	Production   bool
-	Addr         string
-	AllowedHosts []string
-	AccessLog    bool
-	// Leave transport switches unset for automatic per-route selection.
-	// StandardHTTP disables even explicitly marked bounded reads.
-	StandardHTTP bool
-	// NativeHTTP opts every GetJSON route into bounded loopback reads.
-	NativeHTTP bool
-	// PublicNativeHTTP enables marked HTTP/1.1 reads on an explicit IP,
-	// including a non-loopback interface. It requires a host allowlist.
-	PublicNativeHTTP bool
-	DrainDelay       time.Duration
-	ShutdownTimeout  time.Duration
+	Production      bool
+	Addr            string
+	AllowedHosts    []string
+	AccessLog       bool
+	DrainDelay      time.Duration
+	ShutdownTimeout time.Duration
 }
 
 // LoadHTTP reads the process environment once. Errors name the setting
@@ -71,25 +63,9 @@ func loadHTTP(lookup func(string) (string, bool)) (HTTP, error) {
 	if err != nil {
 		return HTTP{}, errors.New("HTTP_ACCESS_LOG: expected a boolean")
 	}
-	if setting, set := lookup("HTTP_NATIVE"); set {
-		cfg.NativeHTTP, err = strconv.ParseBool(setting)
-		if err != nil {
-			return HTTP{}, errors.New("HTTP_NATIVE: expected a boolean")
-		}
-		cfg.StandardHTTP = !cfg.NativeHTTP
-	}
-	cfg.PublicNativeHTTP, err = strconv.ParseBool(get("HTTP_PUBLIC_NATIVE", "0"))
-	if err != nil {
-		return HTTP{}, errors.New("HTTP_PUBLIC_NATIVE: expected a boolean")
-	}
-	if cfg.PublicNativeHTTP {
-		if err := cfg.ValidatePublicNativeHTTP(); err != nil {
-			return HTTP{}, err
-		}
-	}
-	if cfg.NativeHTTP {
-		if err := cfg.ValidateNativeHTTP(); err != nil {
-			return HTTP{}, err
+	for _, key := range []string{"HTTP_NATIVE", "HTTP_PUBLIC_NATIVE"} {
+		if _, set := lookup(key); set {
+			return HTTP{}, errors.New(key + ": retired engine selection setting, unset it for JetHTTP")
 		}
 	}
 	cfg.DrainDelay, err = time.ParseDuration(get("HTTP_DRAIN_DELAY", "0s"))
@@ -101,36 +77,6 @@ func loadHTTP(lookup func(string) (string, bool)) (HTTP, error) {
 		return HTTP{}, errors.New("HTTP_SHUTDOWN_TIMEOUT: expected a positive duration")
 	}
 	return cfg, nil
-}
-
-// ValidateNativeHTTP also checks configurations constructed directly in Go.
-func (cfg HTTP) ValidateNativeHTTP() error {
-	addr, err := netip.ParseAddrPort(cfg.Addr)
-	if err != nil || !addr.Addr().IsLoopback() || addr.Addr().Zone() != "" {
-		return errors.New("HTTP_NATIVE: HTTP_ADDR must be a numeric loopback address and port")
-	}
-	return nil
-}
-
-// ValidatePublicNativeHTTP checks the explicit listener and host policy
-// even for applications that construct HTTP directly.
-func (cfg HTTP) ValidatePublicNativeHTTP() error {
-	if cfg.StandardHTTP || cfg.NativeHTTP {
-		return errors.New("HTTP_PUBLIC_NATIVE: leave HTTP_NATIVE unset")
-	}
-	addr, err := netip.ParseAddrPort(cfg.Addr)
-	if err != nil || addr.Addr().Zone() != "" {
-		return errors.New("HTTP_PUBLIC_NATIVE: HTTP_ADDR must be a numeric IP and port")
-	}
-	if len(cfg.AllowedHosts) == 0 {
-		return errors.New("HTTP_PUBLIC_NATIVE: HTTP_ALLOWED_HOSTS is required")
-	}
-	for _, host := range cfg.AllowedHosts {
-		if !ValidAuthority(host) {
-			return errors.New("HTTP_PUBLIC_NATIVE: invalid HTTP_ALLOWED_HOSTS")
-		}
-	}
-	return nil
 }
 
 func validPort(port string) bool {

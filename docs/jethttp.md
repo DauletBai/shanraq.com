@@ -1,16 +1,15 @@
-# JetHTTP · HTTP/1.1 for bounded JSON APIs
+# JetHTTP · Native HTTP/1.1 for web pages and JSON APIs
 
-The preview package `shanraq.com/jethttp` serves a private backend with
+The root package `shanraq.com` uses `shanraq.com/jethttp` to serve a private backend with
 its own HTTP parser, router and TCP server. It uses the Go standard
-library without importing `net/http` or switching parsers. It has no
-effect on existing Shanraq applications. The API may change. Run it on
+library. The API may change. Run it on
 loopback or an isolated test network until the proxy configuration,
 authorization and failure handling have been reviewed for your application.
 
 [Public API](../jethttp/jethttp.go) · [TCP tests](../jethttp/jethttp_test.go) ·
-[Parser](../internal/jethttp/) · [Current CRUD baseline](benchmarks/jethttp-20261222/README.md)
+[WebSocket feeds](websocket.md) · [Parser](../internal/jethttp/) · [Current CRUD baseline](benchmarks/jethttp-20261222/README.md)
 
-## Try the preview
+## Run the book API
 
 Use this checkout with Go 1.27.5. The RC4 module predates JetHTTP.
 From the repository root, run `go run ./examples/jethttp` to start the
@@ -25,7 +24,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
 	"net"
 	"os"
@@ -33,26 +31,26 @@ import (
 	"syscall"
 	"time"
 
-	"shanraq.com/jethttp"
+	shnrq "shanraq.com"
 )
 
-func getBook(ctx context.Context, in jethttp.Input) jethttp.Reply {
+func getBook(ctx context.Context, in shnrq.Input) shnrq.Reply {
 	if string(in.Param) != "42" {
-		return jethttp.JSON(404, "missing book")
+		return shnrq.JSON(404, "missing book")
 	}
-	return jethttp.JSON(200, &struct {
+	return shnrq.JSON(200, &struct {
 		Title string `json:"title"`
 	}{"A short history of Go"})
 }
 
 func main() {
-	books := jethttp.Resource{Get: getBook}
-	cfg := jethttp.Config{
+	books := shnrq.Resource{Get: getBook}
+	cfg := shnrq.Config{
 		Host:           "example.test",
 		AllowAnonymous: true,
 		MaxInFlight:    64,
 	}
-	srv, err := jethttp.New(cfg, books.Routes("/books"))
+	srv, err := shnrq.New(cfg, books.Routes("/books"))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -62,20 +60,8 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ln) }()
-	select {
-	case err := <-done:
+	if err := srv.Run(ctx, ln, 10*time.Second); err != nil {
 		log.Fatal(err)
-	case <-ctx.Done():
-		drain, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(drain); err != nil {
-			log.Print(err)
-		}
-		if err := <-done; !errors.Is(err, net.ErrClosed) {
-			log.Print(err)
-		}
 	}
 }
 ```
@@ -90,26 +76,27 @@ handler that ignores cancellation can continue running. Disconnects are
 detected on I/O. Retrying a timed-out mutation requires application-level
 idempotency because a timeout cannot roll back a write.
 
-## Move an existing route
+## Generate a native API
 
-Start with one bounded JSON endpoint. Keep the domain service and database
-pool. Replace the HTTP adapter and run it on a separate private listener.
+From a framework checkout, use the [API starter](cli.md#jethttp-api-starter)
+for a working example with editable models, validation and SQL migrations.
+The generated server only listens on IPv4 loopback in development. It
+uses anonymous access and process-local data. Anyone who can reach the
+listener can change that data. Keep the development proxy private.
 
-| Existing Go handler | JetHTTP action |
-| --- | --- |
-| `r.Context()` | Use the action's `ctx` for database calls and cancellation |
-| `r.PathValue("id")` | Read `in.Param` during the call and copy it if retained |
-| `shanraq.Decode` | Call `in.Decode(&value)` and validate the business rules |
-| `http.ResponseWriter` | Return `jethttp.JSON(status, value)` |
-| `func(http.Handler) http.Handler` | Wrap a `jethttp.Action` with `jethttp.Middleware` |
-| `shanraq.Run` | Build with `jethttp.New`, call `Serve` and wait for `Shutdown` |
+`jethttp.CRUD(db, decode)` returns a `Resource` backed by
+[`store.Store`](../resource/store/store.go). A decoder returns the writable
+input and an empty reply on success, or an error reply to stop a write.
+A list accepts one optional `after` ID (default 0) and one `limit`
+(1–100, default 50). Keep rows and pages within the response size limit.
+POST and PUT require all generated fields, including false and zero values.
+Implement PATCH separately with an atomic store operation.
 
-A `jethttp.Resource` registers only the supplied actions. Check success,
-malformed bodies, authorization failures, overload and cancellation against
-the old service. Route a test prefix to the new listener at the proxy.
-Keep browser sessions, HTML, SSE and WebSockets on the existing service.
-To roll back, route the prefix back before draining the JetHTTP listener.
-The RC4 `HTTP_NATIVE` flag only affects ReadHTTP.
+For persistent data, provide a configured `*sql.DB` to `endpoints(ctx, db, false)` for local testing
+in the generated application. Register the driver there, apply migrations
+and check connectivity before listening. The readiness probe checks the
+pool while the liveness probe stays independent. Close the pool after server
+shutdown.
 
 ## Access control and request data
 
@@ -121,6 +108,12 @@ that checks token validity and returns a nonempty subject on success.
 Never log credentials or send them over an unprotected network. Provide
 TLS on the client connection and protect the hop to the backend. See
 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3).
+
+For authenticated routes, [subject quotas](ratelimit.md#jethttp) and
+[PostgreSQL admission control](postgres.md) wrap native actions. Run
+permission checks first, then charge quota, then acquire a database slot.
+Set `Reply.RetryAfterSeconds` to a positive whole number to include a
+`Retry-After` delay on 429 or 503. Other statuses ignore the field.
 
 Authentication runs before route lookup and application middleware on
 requests with a valid host. Missing or rejected tokens yield 401 with a
@@ -193,6 +186,201 @@ or pass a derived context to the next action.
   Internal errors, invalid replies and panics yield a generic 500.
   Unavailable work yields 503.
   HEAD runs the read action without sending the body. Keep reads idempotent.
+
+## Bounded HTML
+
+A read action can return `jethttp.HTML(page, data)` using a trusted
+`html/template` parsed at startup. The server sends escaped HTML with
+status 200 for GET and the same headers without a body for HEAD.
+The content policy blocks scripts, styles, external resources, embedding
+and form submissions. Template errors, invalid UTF-8, pages over 64 KiB
+and HTML returned by write actions result in a generic JSON error.
+Use this for small, read-only documents behind the same proxy contract.
+### Web starter
+
+`shnrq new ../web example.org/web` selects JetHTTP. In `web.go`,
+`view.Parse` compiles embedded templates, `view.Handler` loads typed data
+and `PublicPages` registers public slugs as GET routes. Dynamic handlers
+remember only a bounded allocation hint for each route. The loader and
+`html/template` still run on every request.
+
+Use `set.PreRender("home", data)` to produce an action at startup when every
+reader should get the same HTML. Check the returned error before listening.
+This is explicit in the generated web starter. Never pre-render private
+content, per-request tokens or expiring links. Each response owns its bytes.
+Keep templates and functions under application control, pass untrusted text
+as ordinary data and let `html/template` escape it for its context.
+
+For the website profile, `web.Page` builds a public page at startup and
+`web.Render(w, status, pages, "layout", data)` buffers a dynamic page.
+Call it before any output. A rendering error discards the partial page
+and produces a generic 500 response with caching disabled.
+
+`view.Static`
+preloads CSS, JS, SVG, PNG, JPEG and WebP under `/static/` at startup.
+Use a trusted public directory with up to 1,024 files, 64 KiB per file
+and 8 MiB total. No request opens a file. Do not store uploads there.
+
+The web starter enables `BrowserReads` for a fixed set of navigation
+headers on GET and HEAD. The JSON starter leaves it off. Cookies and
+untrusted forwarding headers remain unsupported. Web pages allow scripts,
+styles, images and connections from the same origin. Standalone `HTML`
+keeps the stricter policy. Use the [website profile](../jethttp/web/) for cookies, forms and file transfers.
+
+For immutable public content in `jethttp/web`, `web.DirectPage` keeps
+the pre-rendered bytes private and sends them alongside validated headers.
+The live `Response.Body` stays empty. Use `BytesWritten` for accounting.
+Middleware can add headers before dispatch returns. Use `web.Page` when
+middleware needs to inspect or transform the buffered body. Do not mix a
+direct page with other writes or streams. The 4 MiB buffer limit applies.
+
+## Jet Templates
+
+`shanraq.com/jettmpl` is an experimental renderer for bounded HTML.
+For script-free layouts, quoted attributes and links, see
+[native links and layouts](template-engines.md#native-links-and-layouts).
+For live text bindings, use the text-only API below. Use [shnrq html](cli.md#generate-a-typed-page) to generate a Go
+struct for each trusted template. This example uses `views/native/book.html`.
+
+```html
+<article><h1>{{.Title}}</h1><p>{{.Author}}</p></article>
+```
+
+```go
+func book(context.Context, shnrq.Input) shnrq.Reply {
+    return BookPage{Title: "Go & Rust", Author: "A. Reader"}.Reply()
+}
+```
+
+The generator checks the template and emits typed field access. For flat
+pages like this one the application compiles its embedded string once at
+initialization. Each call escapes plain
+strings into a new response. For direct use, `jettmpl.Compile` returns an error
+on unsupported input. Pass values to `Reply` in `Fields()` order. A repeated
+field takes one argument. Invalid UTF-8, incorrect argument counts and output
+over 64 KiB fail without exposing a partial page.
+
+Use up to 64 occurrences of `{{.Field}}`. Names start with an uppercase ASCII
+letter and contain up to 63 ASCII letters and digits. The generator reserves
+`Reply`, `Live`, `ReplyInto` and `LiveInto`. Use balanced lowercase tags such as `main`, `h1`, `p` and
+`strong` without attributes. The [allowlist](../internal/jetmarkup/markup.go) excludes
+scripts, styles, SVG and links. Use `html/template` for template functions,
+full Go layouts or contexts outside the native grammar. See [choosing a renderer](template-engines.md)
+for the existing call sites and migration checks.
+
+### Reusing response memory
+
+`Reply()` and `Live()` return independent bodies. For short-lived responses
+you can lend the renderer a buffer instead.
+
+```go
+func book(_ context.Context, in shnrq.Input) shnrq.Reply {
+    page := BookPage{Title: "Go & Rust", Author: "A. Reader"}
+    return page.ReplyInto(in.HTMLBuffer())
+}
+```
+
+`LiveInto` accepts the same buffer and adds the browser bindings. On a
+JetHTTP GET or HEAD, the first call to `HTMLBuffer` borrows a cleared 4 KiB
+buffer allocated lazily per connection. Additional calls return nil.
+A nil or undersized buffer still works. Larger responses can allocate
+separately and do not increase the retained buffer size.
+
+The renderer starts at offset zero. The returned body may alias the buffer.
+Pass the reply straight back to JetHTTP. Never store or share the borrowed
+slice or reuse it after building the response. Use the owning methods for
+caching and asynchronous work. When supplying your own slice, wait until
+the consumer has finished reading the response before reusing it.
+
+For a page compiled with `jettmpl.CompileHTML` or `view.ParseNative`, use
+`return page.ReplyFor(in, data)` to borrow only after checking the escaped
+size. Up to 4 KiB this uses the connection buffer. Larger pages up to 64 KiB
+use shared buffers that are cleared and released after frame encoding.
+`view.NativeHandler` uses this path automatically. To supply your own
+buffer, use `page.ReplyInto(dst, data)`. See [response ownership](template-engines.md#response-ownership).
+
+### Layouts, components and lists
+
+The CLI also compiles a subset of Go template syntax into direct Go loops
+and branches. Use this path for live updates and inline `define` blocks.
+For server-rendered lists with links, nested scopes or an empty state,
+see [native control flow](template-engines.md#conditions-lists-and-components).
+The runtime `jettmpl.Compile` handles flat text fields.
+
+The [shop example](../examples/reactive/views/native/) combines three files.
+The entry page defines the content and calls a shared layout.
+
+```html
+{{define "content"}}<section>{{range .Products}}{{template "card" .}}{{end}}</section>{{end}}{{template "layout" .}}
+```
+
+`layout.html` receives the page and calls its content block.
+
+```html
+<main><header><h1>{{.Title}}</h1><p>{{.Subtitle}}</p></header>{{template "content" .}}<footer>Shanraq Tea House</footer></main>
+```
+
+`card.html` receives the current row.
+
+```html
+<article><p>{{.Region}}</p><h2>{{.Name}}</h2><strong>{{.Price}}</strong>{{if .InStock}}<em>In stock</em>{{else}}<em>Sold out</em>{{end}}</article>
+```
+
+Run `shnrq html shop` again whenever any of these files changes.
+The generator emits `ShopPage` with a `Products []ShopPageProductsItem`
+field. Each item has three strings and an `InStock bool`. Format prices
+before rendering. Generated components share a validated span marker per
+text field. Run the generator again to pick up this optimization in existing
+pages. ASCII fields are checked for escapes during copying. Non-ASCII text
+still requires valid UTF-8. Components always take the current value (`.`). Names
+resolve to entry definitions first, then sibling files under `views/native`.
+
+Close tags within each branch, component and list body. Each top-level
+list field can appear once and takes up to 512 items. Nested lists,
+`range` with `else`, variable declarations and pipelines are unsupported.
+The compiler limits combined source to 64 KiB, expansion depth to 16 levels
+and expanded nodes to 512. The 64 KiB response limit includes live bindings.
+
+### Optional reactive updates
+
+Run `go run ./examples/reactive` and visit [the clock](http://127.0.0.1:18087).
+`Live()` returns the initial text wrapped in named spans and uses the web
+starter's same-origin policy. Register `view.Static(jettmpl.Client)` and the
+application's embedded `jet.js` at startup as in the [example](../examples/reactive/).
+Both deferred scripts load from `/static/`. Serve only trusted assets there.
+`Reply()` keeps the script-free policy.
+
+```js
+const update = JetTemplate.bind(document.querySelector("main"))
+update({ Time: new Date().toLocaleTimeString() })
+```
+
+Open [the tea catalog](http://127.0.0.1:18087/shop) to try list updates.
+The page includes an inert row template populated with zero values. Send
+a complete array to replace a list, including fields in conditional branches.
+
+```js
+update({ Products: [{ Name: "Mint & Lemon", Region: "Morocco", Price: "$11.00", InStock: true }] })
+update({ Products: [] })
+```
+
+The client validates the entire update before changing visible nodes.
+It clones trusted markup for new rows and changed branches. After the first
+update, rows at the same position with unchanged conditions keep their DOM
+nodes. Only changed text spans receive `textContent` writes. Matching is
+positional, so a sort can change the product displayed by a node.
+Top-level booleans are resolved on the server. Use a new response to
+switch those branches. Live lists add a `div` container and a `div` per row,
+so use a block container such as `section`. Both row branches are visible
+in the empty prototype. Never put confidential text in template literals.
+
+The [browser check](../examples/reactive/testdata/shop_test.js) runs on a
+detached copy of the catalog after `/shop` loads. It checks text updates,
+branch replacement, invalid input and empty lists.
+
+Repeated fields update together. The application supplies data
+and decides when to update. The helper does not open a network connection,
+evaluate expressions or rebuild the page. Bind again if you replace the root.
 
 ## Which context should I use?
 
@@ -283,12 +471,7 @@ up to 1% early, capped at 50 ms. Request deadlines remain independent.
 
 ## Proxy contract
 
-The [loopback integration test](../jethttp/proxy_test.go) exercises a TLS
-frontend with a fixed upstream Host and a small header allowlist. It sends
-three requests to the same endpoint, with a test token only on the second
-request. Only that request should reach the action. The test frontend
-uses Go's standard reverse proxy. It is not part of the JetHTTP binary.
-Run it with `go test -race -count=1 -run '^TestTLSProxy$' ./jethttp`.
+For the JSON profile, terminate TLS at the proxy and normalize requests before forwarding.
 
 * Send HTTP/1.1 to one configured Host with an optional explicit port.
   Host comparisons ignore ASCII case and include the port. Paths use
@@ -297,8 +480,8 @@ Run it with `go test -race -count=1 -run '^TestTLSProxy$' ./jethttp`.
   2,048 bytes. Header names are case insensitive, use a single space
   after the colon, and send each field at most once.
 * Allowed fields are Host, User-Agent, Accept, Accept-Language,
-  Accept-Encoding, Authorization, Content-Length, Content-Type and
-  Connection (close or keep-alive). Configure the proxy to omit other
+  Accept-Encoding, Authorization, Content-Length, Content-Type,
+  Cache-Control (no-cache only) and Connection (close or keep-alive). Configure the proxy to omit other
   fields including X-Forwarded-For. Do not rely on client IP information
   or on automatic compression or content negotiation.
 * POST, PUT and PATCH require `Content-Type: application/json` and a
@@ -311,335 +494,28 @@ Run it with `go test -race -count=1 -run '^TestTLSProxy$' ./jethttp`.
   HTTP/2, streaming, retry policy or fallback. For general HTTP
   services see [production guidance](production.md).
 
+## Website profile
+
+The [site](../cmd/site/main.go) registers handlers with `web.Routes`.
+Call `Compile` once after registration. A handler receives a `*web.Response`
+and a `*web.Request`. A GET route also accepts HEAD. Configure allowed hosts
+and a body limit in bytes before starting the listener.
+
+```go
+var pages web.Routes
+pages.Handle("GET /hello", func(w *web.Response, r *web.Request) {
+    w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+    _, _ = w.Write([]byte("Hello"))
+})
+server, err := web.New([]string{"example.test"}, 4096, pages.Compile())
+```
+
+Check the error before calling `server.Serve(listener)`. On termination,
+call `server.Shutdown(ctx)` with a deadline. The site runs behind a trusted
+proxy. See the [wire tests](../jethttp/web/web_test.go) for request framing.
+
 ## Verify locally
 
-### Compare HTTP engines
-
-Run these Docker workloads one at a time on an otherwise idle host:
-
-* `make perf-jethttp-engines` alternates the public JetHTTP listener
-  (batching off) and ReadHTTP over eight pairs without a database.
-* `make perf-jethttp-inmemory` compares twelve configurations over four
-  rounds with an in-memory store.
-* `make perf-jethttp-crud64` repeats the twelve-way comparison with
-  PostgreSQL and a fixed pool of 64 connections.
-
-The CRUD runner updates a private offline journal after each run.
-Use `make perf-history` to rebuild `benchmarks/history/index.html` and
-its CSV tables. Keep this directory local. It includes raw diagnostics
-and retains measurements after the temporary run directories are removed.
-The ranking uses the median of four round scores. Each score is total
-operations divided by total time for five equal-count sequential phases.
-Inspect latency per method. GET8 is a separate pipelining workload.
-Use paired runs to evaluate changes to the code. Rankings across
-frameworks do not measure improvements over an older build.
-
-### Database Updates with Fiber
-
-`make perf-jethttp-updates` exercises the [Round 23-style local workload](../scripts/perf/tfb/README.md)
-with 512 HTTP connections. One GET reads and updates 1, 5, 10, 15 or 20
-random rows through pgx. The disposable PostgreSQL 17 database uses
-asynchronous commit. Compare only matching row counts on the same host.
-Keep these results separate from in-memory CRUD, synchronous PostgreSQL
-CRUD and official TechEmpower results.
-
-### PostgreSQL comparison
-
-Run `make check-jethttp-postgres` for a short correctness check. Run
-`make perf-jethttp-crud` for the full twelve-way comparison at 16 database
-connections or `make perf-jethttp-crud64` at 64. The latter records the
-pool limit in `postgres.txt` and checks the open session counts and pgx
-acquisitions for every adapter. Keep rankings at different pool limits
-separate. All commands need
-Go 1.27.5, Bash, Python 3, OpenSSL, a local Linux Docker engine with
-cgroup v2, eight virtual CPUs and a local `postgres:16` image. Fetch the
-image with `docker pull postgres:16` if needed. The runner records its
-image ID and server version. It uses a new internal network, random
-credentials, a disposable PostgreSQL data volume and no host ports.
-It removes the test containers, volume and network on exit.
-
-* The server and client use two and four separate virtual CPUs. The
-  database uses CPUs 6 and 7. HTTP runs over Linux loopback. SQL runs
-  over the private Docker bridge. All containers share one physical
-  machine, its memory subsystem and the Docker disk.
-* Each adapter uses a fresh process, the same preconnected pgx pool size,
-  a four-second context with an active timeout, and the same JSON action.
-  Each request runs one parameterized statement with automatic commit.
-  POST inserts, GET reads, PUT replaces both fields, PATCH updates stock
-  and DELETE checks the affected row count. The database returns the
-  persisted fields for POST, GET, PUT and PATCH. There is no ORM.
-* Before each server starts, the runner creates a fresh logged table,
-  checkpoints and resets statement statistics. It checks that `fsync`,
-  `synchronous_commit` and `full_page_writes` are on. It includes neither
-  setup nor the SQL audit in the timed phases.
-* Each of four rounds alternates server order and connection levels.
-  The second half rotates the adapter list and swaps CPU placement.
-  Warm-up uses 2,048 requests per phase, followed by 16,384 measured
-  requests per phase at each level. All twelve configurations use
-  the same two socket pools and GET8 diagnostic described below.
-  After the measured DELETE phase an untimed GET checks each missing ID. The smoke run uses 1,024 per phase.
-* Inspect `rounds.csv`, `postgres.txt`, `sql.csv` and `summary.md` under
-  the printed output directory. The runner checks SQL calls and row
-  counts against `pg_stat_statements` and requires an empty table.
-  A measured window has about 16 samples in the top 0.1%. Inspect
-  round ranges before interpreting p99.9. The CPU, RSS and allocation
-  columns cover the HTTP process only. Its write calls include SQL.
-  This workload measures serial phases on small indexed records.
-  It excludes TLS, WAN, proxies and multi-statement transactions.
-
-For the local XI/XII control run `make perf-jethttp-db-pair`. It uses
-eight alternating pairs, the same SQL protocol and `BatchReads` off.
-Supply the local XI archive at `bin/perf/jet-XII/xi.tar.gz` or set
-`JETHTTP_XI_ARCHIVE`. SHA-256 is
-`5a076c150aebf031e63c631cb9f7e8aa53d98a6063b179a26d187250f8e6c328`.
-The full twelve-way run needs no local archive.
-
-### Pool size and commit latency
-
-`make check-jethttp-pools` validates a short sweep without producing a ranking.
-`make perf-jethttp-pools` runs JetHTTP with `BatchReads` off and 8, 16 or
-32 preconnected pgx connections. It uses the PostgreSQL setup above.
-All six pool orders run once. Each size occupies each position twice.
-The HTTP connection order and CPU placement alternate. The 16-connection
-reference is measured in the same rounds. The sweep leaves the pool size
-of the cross-framework comparison unchanged.
-
-`make check-jethttp-scaling` validates a short six-profile sweep.
-`make perf-jethttp-scaling` compares fixed pools of 16, 24, 32, 48 and
-64 with an elastic pgx pool. Across six rounds every profile runs once
-in each position and directly follows every other profile once.
-The elastic pool opens 16 sessions before warm-up, grows on demand up to
-64, and checks every 250 ms for sessions idle for more than one second.
-The two load levels share a process. Sessions can carry over between
-levels. The CSV records the session counts at phase boundaries. This
-experiment uses pgx's existing queue and leaves application defaults alone.
-
-* The client samples pgx pool counters through the stats socket before
-  and after each phase. The run requires one successful acquire per
-  request, no cancellations and no connection churn for fixed pools. Blocked percentage
-  counts acquisitions that encountered an empty pool. Wait per request
-  divides their cumulative wait time by **all** requests, including those
-  that acquired immediately. Overlapping waits can exceed wall time.
-  The HTTP measurements include automatic commit.
-* After each HTTP process stops, the runner recreates the table and
-  launches an independent pgx client on the same two CPUs. Each worker
-  acquires a connection, begins a transaction, inserts one unique record,
-  checks the returned fields and waits for COMMIT. Each level warms up
-  with 1,024 inserts and measures 16,384 more. The runner checks persisted
-  counts at each level and compares the final count with successful
-  statements and returned rows. Inspect `commits.csv` and `commit-audit.csv`.
-  COMMIT timing includes scheduling and network delay. Explicit transactions
-  add round trips, so use them only as a separate diagnostic.
-* On macOS, `host.txt` records system-wide VM counters before each process
-  pair, after HTTP and after the transaction probe. Inspect differences
-  in Swapins and Swapouts and the page size, alongside memory pressure.
-  The samples include other applications and can miss transient peaks.
-* The PostgreSQL runners also sample Docker CPU, memory and I/O in
-  `resources.log` throughout the series. On macOS a critical memory
-  pressure reading blocks subsequent rounds and the final report.
-  See [resource monitoring](../scripts/perf/tfb/README.md#resource-monitoring).
-
-Choose a pool size using both throughput and tail latency on representative
-hardware. Account for all application replicas sharing a database.
-
-### Query execution and transaction latency
-
-`make check-jethttp-query` checks the two execution paths on a disposable
-PostgreSQL 16 instance. `make perf-jethttp-query` runs eight paired rounds
-with 64 preopened connections, alternating 8 and 128 clients. Each profile
-runs first twice per CPU placement. The same JetHTTP application handles
-both profiles with read batching disabled.
-
-* **pgx** uses the driver's normal statement cache, QueryRow and Exec.
-* **binary** prepares five named statements at connection setup and uses
-  pgconn through the same pgx pool. It encodes int4 and text explicitly
-  and copies returned text before releasing the receive buffer. This
-  benchmark adapter assumes a fixed schema and stable prepared statements.
-  Setup time is excluded from both profiles.
-
-Both profiles use the same parameterized SQL, request checks and database
-settings. The runner checks SQL counts, returned rows and final state.
-The separate transaction probe measures acquisition through COMMIT for
-each insert. Its p99 includes pool wait, BEGIN, INSERT RETURNING and commit
-acknowledgment. The probe excludes HTTP and connection release. Read the
-per-method HTTP percentiles alongside the overall equal-count CRUD rate.
-The experiment adds no database dependency to JetHTTP.
-
-### Read path and pool contention
-
-Run `make check-jethttp-read` for a disposable PostgreSQL smoke test.
-`make perf-jethttp-read` compares four profiles in eight rounds on one
-Docker host. Compare consecutive rows to isolate one change at a time.
-
-| Profile | Open connections | Change |
-|---|---:|---|
-| pgx64 | 64 | Reference using the normal pgx API |
-| binary64 | 64 | Named statements and binary parameters and results |
-| read64 | 64 | Reuse the four-byte GET parameter buffer per connection |
-| read80 | 80 | Raise the pool limit and preopen all 80 sessions |
-
-Use `make perf-jethttp-read-grid` to check the pool effect independently
-of the buffer experiment. This runs a separate 2 × 2 comparison of the
-normal pgx and named binary paths at both 64 and 80 sessions. Compare
-profiles within each run. Each run builds its own executable and starts
-a fresh database.
-
-The buffer belongs to the exclusively acquired connection. Each GET
-overwrites all four bytes and executes the same parameterized SELECT.
-The adapter copies returned text and closes the result before releasing
-the connection. It never caches a result across requests.
-
-The client measures 16,384 requests per phase after warmup. Every profile
-occupies each position once per CPU placement and follows each other
-profile once per placement. The 8-client and 128-client phases share a
-pool. Their order reverses when CPU placement changes. The report shows
-both the overall medians and paired changes for single GET requests.
-The separate GET8 phase pipelines eight requests on one HTTP connection.
-It does not contribute to the five-method CRUD rate.
-
-Inspect pool wait, GET p99, server CPU per request, allocations and
-transaction latency together. A shorter pool queue can shift work to
-PostgreSQL and increase total latency. The fixed sizes are experimental
-and apply to this single application instance. Allow headroom for other
-clients when sizing all pools against a shared PostgreSQL server.
-
-### Parser and in-memory diagnostics
-
-XII matches the complete canonical JSON content-type line and parses
-decimal content lengths in one bounded pass. Mixed-case backend fields
-still use the case-insensitive matcher. Use
-`go test -run '^$' -bench '^BenchmarkWriteHeader$' -benchmem ./internal/jethttp`
-to isolate header parsing. Neither JSON decoding nor database work
-is included in this microbenchmark.
-
-Use `make perf-jethttp-adaptive` for eight alternating X/XII pairs. Supply
-the local X source archive at `bin/perf/jet-XI/x.tar.gz` or set
-`JETHTTP_X_ARCHIVE`. The expected SHA-256 is
-`c915de2ed9886f75791b7afe214f8b8ae6d1c2489e65d2af250b6833a6834691`.
-Both builds use polling, the same by-value handler and no read batching.
-The small CRUD payloads exercise request scopes. They never trigger a
-large frame trim. For a separate check of retained encoder capacity use
-`go test -run '^TestAdaptiveFrameRetention$' -bench '^BenchmarkFrameRetention$' -benchmem ./internal/jethttp/tcp`.
-The initial 64 KiB body precedes the timed loop. The benchmark then sends
-small replies or inserts another large reply every four or sixteen turns.
-`retained-B` reports final slice capacity, independent of RSS and GC pauses.
-
-Run `make perf-jethttp-scope` to compare IX with XII in eight alternating
-pairs. Supply the local IX snapshot at `bin/perf/jet-X/ix.tar.gz` or
-set `JETHTTP_IX_ARCHIVE`. The expected SHA-256 is
-`2ed75d6dc4f7380adb388cfbefcad771a4e080de507501c192dbec2a0b9f1db4`.
-Run `go test -run '^$' -bench '^BenchmarkConnectionScopes$' -benchmem ./internal/jethttp/tcp`
-to measure the cost of a complete sequence of dispatches on a fresh
-cursor, including any unused IDs. Divide by the sequence length for
-the cost per request. This microbenchmark excludes sockets and framing.
-
-Run `make perf-jethttp-memory` to compare VIII with XII in eight alternating
-pairs. Both use the public backend, polling on, batching off and the
-original by-value JSON handler. The runner requires the local VIII archive
-`bin/perf/jet-IX/viii.tar.gz` or `JETHTTP_VIII_ARCHIVE`, SHA-256
-`851ff11b207708320b0ddd3127ed46a13ca37692a901777197dd3d747f69ee69`.
-The archive is outside version control. Allocated bytes measure cumulative
-allocation traffic divided by request count. They do not measure resident
-memory. GC counts cover completed cycles during the five timed phases.
-A cycle can span phases. Measure pause time separately.
-
-Run `make perf-jethttp-json` with the current checkout alone to compare
-`JSON(status, value)` with `JSON(status, &value)` on the same engine.
-Run `make perf-jethttp-scratch` to compare two pointer-based handlers.
-One allocates fresh input records. The other reuses them via `sync.Pool`
-and clears them on every return. This works here because the store copies
-the item and JSON encoding finishes before the records return to the pool.
-Never reuse data that escapes to a caller or goroutine. All twelve entries
-in the main comparison use fresh records and the by-value handler. Do not
-attribute application-level savings to the HTTP engine. To check the cost
-of just decoding and returning an item, use
-`go test -run '^$' -bench '^BenchmarkJSONReply$' -benchmem -count=6 ./internal/jethttp/tcp`.
-
-Run `make perf-jethttp-single` for eight paired rounds against the local
-VII snapshot. Both builds use the public API with polling on and
-`BatchReads` off. The same client, store, middleware settings and
-CPU rotation apply to both. GET8 is a separate diagnostic even with
-batching off. The baseline archive is `bin/perf/jet-VIII/vii.tar.gz`
-or the path given in `JETHTTP_VII_ARCHIVE`. Its SHA-256 is
-`40fda64188f397577d3aab66e082511a2be3f90c7faaa80cc6a635974bb1ba7a`.
-
-Use the paired run to evaluate a change to JetHTTP. The cross-framework
-run also applies the updated ID generation and polling helpers to other
-adapters. A difference from a previous cross-framework run may reflect
-the shared helpers or host conditions even if a router did not change.
-
-Use `make check-jethttp-crud` to exercise all twelve configurations
-without ranking them. Use `make perf-jethttp-inmemory` for four complete
-rounds with reversed and rotated adapter order. The runner checks the
-schedule, request counts and percentile order before producing a report.
-The published IV snapshot uses a different protocol and stays separate.
-
-* One executable contains the public JetHTTP server with batching off
-  and on, ReadHTTP in mixed mode, Fiber, fasthttp, Gin, Echo, Chi,
-  Gorilla Mux, Goravel with Gin, Laravel Go and net/http. All use the
-  same memory store, JSON action, polling budget and generated request
-  IDs. JetHTTP keeps the ID generator on the connection. The adapters
-  use the same algorithm with pooled generators. Framework-specific
-  routing, header handling and cancellation mechanisms still differ.
-* All servers use Docker Linux loopback with separate client and server
-  processes and disjoint virtual CPU sets (four and two). At each level
-  everyone opens two warm pools of 8 or 128 sockets. Only one pool is
-  active at a time. ReadHTTP serves GET directly with native batch writes
-  enabled. A GET handoff fails the run. The first warm-up POST transfers
-  each write socket permanently to net/http. Only the GET measurements
-  isolate ReadHTTP. The CRUD score includes the standard server.
-* The client validates status, IDs, headers and JSON and checks for 404
-  after deletion. CPU and allocation counters are sampled over a separate
-  socket outside the request loop. The benchmark has no application
-  monitor, TLS, proxy, authentication provider or database.
-* Each timed phase has 65,536 requests. GET8 sends eight pipelined GETs
-  per client write. Latency runs from that write to each response.
-  GET8 is always separate from the five-method CRUD score. Compare
-  like phases on the same host and topology. Loopback rates are local
-  measurements and do not predict throughput across physical servers.
-
-For eight paired rounds against the local VI snapshot use
-`make perf-jethttp-io`. XII enables `BatchReads` in this comparison.
-Both builds use the same two-pool loopback client and workload.
-The runner checks `bin/perf/jet-VII/vi.tar.gz` (or `JETHTTP_VI_ARCHIVE`)
-against SHA-256
-`ad1a1c27630f38ef96c6efc770fcdd9b4ac64d4d735435ad63607f0773e31eb7`.
-The twelve-way comparison needs no private snapshots.
-
-To track improvements and regressions across two full twelve-way runs,
-use `python3 -B scripts/perf/crud/report.py NEW_DIR --previous OLD_DIR`.
-This prints per-method median changes for both JetHTTP configurations
-and ReadHTTP. It rejects incomplete schedules and differing module
-manifests. For PostgreSQL it also checks both SQL audits and requires
-identical recorded database settings. Match the host, power mode and workload manually. The optional
-`syscw` column counts process-wide Linux write calls per window, including
-the previous statistics reply. It is sampled outside the request loop.
-
-Run `make check-jethttp` and `make perf-jethttp-backend` with Go 1.27.5,
-Bash, Python 3, and local Linux Docker with cgroup v2 and six or more
-virtual CPUs. The comparison requires the Git object for
-[IV](https://github.com/DauletBai/shanraq.com/commit/360864860659c77f101a0e3c63ee7dd8373b9234).
-It builds the original IV sources and this checkout against the same
-application and client. Both use polling, anonymous requests and an
-in-memory store. V adds strict JSON input checks, connection management
-and the public constructor. No verifier, proxy, TLS or database is timed.
-Eight pairs alternate the order and CPU placement. The report shows
-medians and the median of paired changes, which may differ from the
-percentage change between medians. Raw windows stay under bin/perf.
-
-To isolate the cost of the request loop, run
-`go test -run '^$' -bench '^BenchmarkBackend$' -cpu=2 -benchmem -count=4 ./internal/jethttp/tcp`.
-This replays GET, PUT and DELETE with 128 workers and no kernel I/O.
-DELETE only verifies the context and route and returns 204. It isolates
-the cost of a bodyless request without the application's store or JSON
-records. Use the TCP comparison for network throughput and latency.
-
-The local `make perf-jethttp-cpu` comparison needs the unpublished V source
-snapshot at `bin/perf/jethttp-v.tar.gz` or an absolute path in
-`JETHTTP_V_ARCHIVE`. Its SHA-256 is
-`27b72b776d04589e94e5df3bda61bd7c74fd4ba2dbd1e6476d0dfaf8ab4726a7`.
-The runner verifies the snapshot before extraction. Each round uses equal
-request counts for GET, POST, PUT, PATCH and DELETE in separate phases.
-The combined rate is the harmonic mean of phase rates. CPU time,
-allocated bytes and allocations per request use arithmetic means. Compare
-latency percentiles separately for each method.
+Run `make check-jethttp` for parser, TCP, website and allocation checks.
+See [the historical matrix](benchmarks/README.md) and the
+[current commands](../CONTRIBUTING.md#validate-the-checkout).

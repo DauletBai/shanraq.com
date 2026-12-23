@@ -6,10 +6,11 @@ import (
 	"context"
 	"io"
 	"net"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"shanraq.com/internal/jettest"
 )
 
 // Supply a known TCP segmentation to count Write calls deterministically.
@@ -89,27 +90,23 @@ func TestReadGroups(t *testing.T) {
 				if ch == '2' {
 					method = "HEAD"
 				}
-				resp, err := http.ReadResponse(r, &http.Request{Method: method})
-				if err != nil {
-					t.Fatal(err)
-				}
-				body, err := io.ReadAll(resp.Body)
-				resp.Body.Close()
-				if err != nil {
-					t.Fatal(err)
-				}
+				status := 200
 				if ch == '!' {
-					if resp.StatusCode != 400 || !resp.Close {
+					status = 400
+				}
+				resp, body := jettest.Read(t, r, method, status)
+				if ch == '!' {
+					if !resp.Close {
 						t.Fatal("expected rejection and close")
 					}
 					continue
 				}
 				id := resp.Header.Get("X-Request-ID")
-				if resp.StatusCode != 200 || len(id) != 26 || seen[id] || resp.Close != (ch == '3' || tc.limit == i+1) {
+				if len(id) != 26 || seen[id] || resp.Close != (ch == '3' || tc.limit == i+1) {
 					t.Fatal(resp)
 				}
 				seen[id] = true
-				if ch == '2' && (len(body) != 0 || resp.ContentLength != 3) || ch != '2' && !bytes.Equal(body, []byte{'"', byte(ch), '"'}) {
+				if ch == '2' && (len(body) != 0 || resp.ContentLength != 3) || ch != '2' && !bytes.Equal([]byte(body), []byte{'"', byte(ch), '"'}) {
 					t.Fatalf("response %d: %s", i, body)
 				}
 			}

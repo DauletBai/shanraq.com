@@ -17,7 +17,9 @@ import (
 // Input is valid during the call. Param borrows the final path segment.
 // Copy it with string(in.Param) before retaining it. Body and ID are owned.
 type Input struct {
+	page        *pageScratch
 	Method, ID  string
+	NoCache     bool
 	Param, Body []byte
 	// Path is borrowed and read-only, just like Param. Query and selected
 	// header values are owned. Subject comes from the authenticator.
@@ -27,7 +29,7 @@ type Input struct {
 }
 
 // Action receives a fresh context canceled on return, timeout or shutdown.
-// Return a JSON reply or 204 with no body. The server supplies the reply ID.
+// Return JSON, HTML for reads, or an empty 204. The server supplies the reply ID.
 type Action func(context.Context, Input) Reply
 
 // Middleware wraps an action once at registration. The first wrapper is
@@ -215,10 +217,10 @@ func validJSON(body []byte) bool {
 }
 
 func (a *api) dispatch(parent context.Context, req jethttp.Request, method string, body []byte) (reply Reply, allow string) {
-	return a.run(parent, req, method, body, nil, nil, &requestIDs{})
+	return a.run(parent, req, method, body, nil, nil, &requestIDs{}, nil)
 }
 
-func (a *api) run(parent context.Context, req jethttp.Request, method string, body []byte, fields *jethttp.Fields, opts *Options, ids *requestIDs) (reply Reply, allow string) {
+func (a *api) run(parent context.Context, req jethttp.Request, method string, body []byte, fields *jethttp.Fields, opts *Options, ids *requestIDs, page *pageScratch) (reply Reply, allow string) {
 	id := ids.next()
 	fail := func(status int, msg string) Reply {
 		return Reply{Status: status, ID: id, Body: []byte(msg)}
@@ -271,6 +273,7 @@ func (a *api) run(parent context.Context, req jethttp.Request, method string, bo
 			return fail(400, `{"error":"invalid_query"}`), ""
 		}
 		in.Query = query
+		in.NoCache = fields.NoCache
 		in.UserAgent = string(fields.Agent)
 		in.Accept = string(fields.Accept)
 		in.AcceptLanguage = string(fields.Language)
@@ -286,6 +289,14 @@ func (a *api) run(parent context.Context, req jethttp.Request, method string, bo
 		return fail(404, `{"error":"not_found"}`), ""
 	}
 	in.Param = param
+	// The previous reply has already been copied to the frame, including
+	// inside a pipeline. No handler may retain Input after it returns.
+	if page != nil && (method == "GET" || method == "HEAD") {
+		if page.used.Load() {
+			page.used.Store(false)
+		}
+		in.page = page
+	}
 	if ctx.Err() == nil {
 		reply = h(ctx, in)
 	}
@@ -293,6 +304,12 @@ func (a *api) run(parent context.Context, req jethttp.Request, method string, bo
 		return fail(503, `{"error":"unavailable"}`), ""
 	}
 	reply.ID = id
+	if reply.media != 0 {
+		if reply.Status == 200 && (method == "GET" || method == "HEAD") && len(reply.Body) <= jethttp.MaxBody && (reply.media >= imagePNG || utf8.Valid(reply.Body)) {
+			return reply, ""
+		}
+		return fail(500, `{"error":"internal_error"}`), ""
+	}
 	switch reply.Status {
 	case 204:
 		if len(reply.Body) == 0 {

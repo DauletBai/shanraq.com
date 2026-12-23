@@ -2,15 +2,20 @@
 package view
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
-	"net/http"
 	"regexp"
+	"slices"
 	"strings"
+	"sync/atomic"
+	"unicode/utf8"
 
-	"shanraq.com"
+	shnrq "shanraq.com"
+	"shanraq.com/internal/jethttp/tcp"
 )
 
 // Set is immutable after parsing and can serve concurrent requests.
@@ -74,35 +79,94 @@ func Parse(files fs.FS, layout string, funcs template.FuncMap) (*Set, error) {
 	return set, nil
 }
 
-// Handler binds a page name at route registration time. An unknown page is a
-// programming error and panics before serving any requests.
-func Handler[T any](set *Set, name string, load func(*http.Request) (T, error)) http.HandlerFunc {
-	page := set.pages[name]
-	if page == nil {
-		panic("view: unknown page " + name)
-	}
-	return shanraq.HTML(page, "layout", load)
-}
-
-// PublicPages registers simple GET pages from pages/public/. Other templates
-// remain private unless registered explicitly with Handler.
-func (s *Set) PublicPages(mux shanraq.Registrar) error {
-	for name := range s.pages {
-		slug, ok := strings.CutPrefix(name, "public/")
-		if !ok {
-			continue
-		}
-		if !ValidSlug(slug) {
-			return fmt.Errorf("view: invalid public page %q", name)
-		}
-		mux.Handle("GET /"+slug, Handler(s, name, func(*http.Request) (struct{}, error) { return struct{}{}, nil }))
-	}
-	return nil
-}
-
 var publicSlug = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
 // ValidSlug reports whether a name is available for a public page.
 func ValidSlug(slug string) bool {
 	return len(slug) <= 100 && publicSlug.MatchString(slug) && slug != "healthz" && slug != "readyz" && slug != "api" && slug != "static"
 }
+
+// Layout returns a compiled page. Treat the result as immutable.
+func (s *Set) Layout(name string) *template.Template {
+	if p := s.pages[name]; p != nil {
+		return p.Lookup("layout")
+	}
+	panic("view: unknown page " + name)
+}
+
+// PublicSlugs lists only explicitly public pages in deterministic order.
+func (s *Set) PublicSlugs() ([]string, error) {
+	var slugs []string
+	for name := range s.pages {
+		slug, ok := strings.CutPrefix(name, "public/")
+		if !ok {
+			continue
+		}
+		if !ValidSlug(slug) {
+			return nil, fmt.Errorf("view: invalid public page %q", name)
+		}
+		slugs = append(slugs, slug)
+	}
+	slices.Sort(slugs)
+	return slugs, nil
+}
+
+// Handler binds a typed loader to a layout. Only trusted same-origin assets
+// may be used on this origin. Loader errors never leak into the response.
+func Handler[T any](set *Set, name string, load func(context.Context, shnrq.Input) (T, error)) shnrq.Action {
+	layout := set.Layout(name)
+	// Only remember a bounded size per route. Never share a writer, page
+	// contents or loader data between requests.
+	var size atomic.Uint32
+	return func(ctx context.Context, in shnrq.Input) shnrq.Reply {
+		data, err := load(ctx, in)
+		if err != nil {
+			return shnrq.JSON(500, "page unavailable")
+		}
+		hint := size.Load()
+		reply := tcp.WebPage(layout, data, int(hint))
+		if reply.Status == 200 {
+			next := uint32(min(len(reply.Body), 8192))
+			if next != hint {
+				size.Store(next)
+			}
+		}
+		return reply
+	}
+}
+
+// PreRender executes a trusted layout once at registration. Only use this for
+// identical public content, never for personal data, nonces or expiring links.
+// Each call returns its own body so middleware may not change another response.
+func (s *Set) PreRender(name string, data any) (shnrq.Action, error) {
+	page := s.pages[name]
+	if page == nil {
+		return nil, fmt.Errorf("view: unknown page %q", name)
+	}
+	reply := tcp.WebPage(page.Lookup("layout"), data, 0)
+	if reply.Status != 200 || !utf8.Valid(reply.Body) {
+		return nil, fmt.Errorf("view: cannot render page %q", name)
+	}
+	return func(context.Context, shnrq.Input) shnrq.Reply {
+		r := reply
+		r.Body = bytes.Clone(reply.Body)
+		return r
+	}, nil
+}
+
+// PublicPages compiles GET routes for pages/public/*.html only.
+func (s *Set) PublicPages() ([]shnrq.Endpoint, error) {
+	slugs, err := s.PublicSlugs()
+	if err != nil {
+		return nil, err
+	}
+	var routes []shnrq.Endpoint
+	for _, slug := range slugs {
+		routes = append(routes, shnrq.Endpoint{Method: "GET", Path: "/" + slug, Handle: Handler(s, "public/"+slug, func(context.Context, shnrq.Input) (struct{}, error) { return struct{}{}, nil })})
+	}
+	return routes, nil
+}
+
+// Static preloads trusted embedded CSS, JS, SVG, PNG, JPEG and WebP files
+// under /static/. Use only build-time assets. Reply bodies are read-only.
+func Static(files fs.FS) ([]shnrq.Endpoint, error) { return tcp.Static(files) }

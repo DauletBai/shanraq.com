@@ -3,31 +3,29 @@ package main
 import (
 	"encoding/json"
 	"encoding/xml"
+	"html"
 	"image/png"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
 
-	"shanraq.com"
-	"shanraq.com/api"
+	"shanraq.com/jethttp/web"
 )
 
 func TestSiteAssetRevalidation(t *testing.T) {
 	h := benchmarkSite(t.Context())
-	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/lifecycle.csv", "/static/rtgs.csv", "/static/recovery.csv", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks-current.json", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
-		first := httptest.NewRecorder()
-		h.ServeHTTP(first, httptest.NewRequest("GET", path, nil))
+	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/lifecycle.csv", "/static/rtgs.csv", "/static/recovery.csv", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks.css", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
+		first := web.NewResponse("test")
+		h(first, testRequest("GET", path, nil))
 		tag := first.Header().Get("ETag")
 		if first.Code != 200 || first.Body.Len() == 0 || tag == "" {
 			t.Fatalf("%s missing asset or validator", path)
 		}
-		req := httptest.NewRequest("GET", path, nil)
+		req := testRequest("GET", path, nil)
 		req.Header.Set("If-None-Match", tag)
-		again := httptest.NewRecorder()
-		h.ServeHTTP(again, req)
+		again := web.NewResponse("test")
+		h(again, req)
 		if again.Code != 304 || again.Body.Len() != 0 || again.Header().Get("ETag") != tag {
 			t.Fatalf("%s failed revalidation with status %d", path, again.Code)
 		}
@@ -39,11 +37,11 @@ func TestSiteAssetRevalidation(t *testing.T) {
 }
 
 func TestProductionDiscovery(t *testing.T) {
-	mux := new(shanraq.Mux)
-	h := siteHandler(t.Context(), mux, api.New(mux, "Tea API", "v1"), true)
-	get := func(path string) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+	mux := new(web.Routes)
+	h := siteHandler(t.Context(), mux, true)
+	get := func(path string) *web.Response {
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		return w
 	}
 	robots := get("/robots.txt")
@@ -61,11 +59,11 @@ func TestProductionDiscovery(t *testing.T) {
 	if get("/docs?go-get=1").Header().Get("X-Robots-Tag") != "noindex" || !strings.Contains(get("/privacy").Body.String(), `name="robots" content="noindex"`) {
 		t.Fatal("indexable utility page")
 	}
-	if robots.Code != http.StatusOK || !strings.Contains(robots.Body.String(), "Sitemap: https://shanraq.com/sitemap.xml") {
+	if robots.Code != 200 || !strings.Contains(robots.Body.String(), "Sitemap: https://shanraq.com/sitemap.xml") {
 		t.Fatalf("bad robots response: %d %s", robots.Code, robots.Body)
 	}
 	sitemap := get("/sitemap.xml")
-	if sitemap.Code != http.StatusOK || !strings.HasPrefix(sitemap.Header().Get("Content-Type"), "application/xml") {
+	if sitemap.Code != 200 || !strings.HasPrefix(sitemap.Header().Get("Content-Type"), "application/xml") {
 		t.Fatalf("bad sitemap response: %d %v", sitemap.Code, sitemap.Header())
 	}
 	var parsed struct {
@@ -86,12 +84,19 @@ func TestProductionDiscovery(t *testing.T) {
 		body := get(u.Path + "?utm_source=test").Body.String()
 		m := regexp.MustCompile(`<script type="application/ld\+json">([^<]+)</script>`).FindStringSubmatch(body)
 		var schema struct {
-			Context               string `json:"@context"`
-			URL, Name, InLanguage string
-			MainEntity            struct{ ProgrammingLanguage string }
+			Context                            string `json:"@context"`
+			URL, Name, InLanguage, Description string
+			MainEntity                         struct{ ProgrammingLanguage string }
 		}
-		if len(m) != 2 || json.Unmarshal([]byte(m[1]), &schema) != nil || schema.Context != "https://schema.org" || schema.URL != loc || schema.InLanguage != "en" || !strings.Contains(body, "<title>"+schema.Name+"</title>") || (u.Path == "/go" && schema.MainEntity.ProgrammingLanguage != "Go") {
+		if len(m) != 2 || json.Unmarshal([]byte(m[1]), &schema) != nil || schema.Context != "https://schema.org" || schema.URL != loc || schema.InLanguage != "en" || !strings.Contains(body, "<title>"+html.EscapeString(schema.Name)+"</title>") || (u.Path == "/go" && schema.MainEntity.ProgrammingLanguage != "Go") {
 			t.Errorf("invalid JSON-LD on %s", loc)
+		}
+		description := html.EscapeString(schema.Description)
+		if description == "" || !strings.Contains(body, `name="description" content="`+description+`"`) || !strings.Contains(body, `property="og:description" content="`+description+`"`) {
+			t.Errorf("inconsistent page, Open Graph and JSON-LD descriptions on %s", loc)
+		}
+		if u.Path == "/rust" && schema.MainEntity.ProgrammingLanguage != "Rust" {
+			t.Errorf("invalid Rust metadata on %s", loc)
 		}
 		cardPath := "/static/shanraq-card.png"
 		if u.Path == "/" || strings.HasPrefix(u.Path, "/rust") || u.Path == "/examples/settlement" {
@@ -113,7 +118,7 @@ func TestProductionDiscovery(t *testing.T) {
 				seen[m[1]] = loc
 			}
 		}
-		if p := get(u.Path); p.Code != http.StatusOK || !strings.HasPrefix(p.Header().Get("Content-Type"), "text/html") {
+		if p := get(u.Path); p.Code != 200 || !strings.HasPrefix(p.Header().Get("Content-Type"), "text/html") {
 			t.Fatalf("unavailable sitemap entry %s: %d", loc, p.Code)
 		}
 	}

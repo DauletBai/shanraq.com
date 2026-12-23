@@ -6,11 +6,12 @@ import (
 	"errors"
 	"io"
 	"net"
-	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"shanraq.com/internal/jettest"
 
 	"shanraq.com/internal/jethttp"
 )
@@ -20,7 +21,7 @@ func TestFragmentedAndPipelined(t *testing.T) {
 	s := &Server{NewHandler: func(context.Context) Handler {
 		return func(req jethttp.Request) Reply {
 			calls.Add(1)
-			return Reply{200, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", req.Path}
+			return Reply{Status: 200, ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Body: req.Path}
 		}
 	}}
 	c, peer := net.Pipe()
@@ -45,14 +46,9 @@ func TestFragmentedAndPipelined(t *testing.T) {
 		body   string
 		size   int64
 	}{{"GET", 200, "/a", 2}, {"HEAD", 200, "", 3}, {"GET", 200, "/ccc", 4}, {"GET", 400, "", 0}} {
-		r, err := http.ReadResponse(br, &http.Request{Method: tc.method})
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, err := io.ReadAll(r.Body)
-		r.Body.Close()
-		if err != nil || r.StatusCode != tc.status || r.ContentLength != tc.size || string(data) != tc.body || r.Close != (tc.status == 400) {
-			t.Fatal(r.StatusCode, r.ContentLength, string(data), err)
+		r, data := jettest.Read(t, br, tc.method, tc.status)
+		if int64(r.ContentLength) != tc.size || data != tc.body || r.Close != (tc.status == 400) {
+			t.Fatal(r, data)
 		}
 	}
 	if _, err := br.ReadByte(); !errors.Is(err, io.EOF) || calls.Load() != 3 {
@@ -67,7 +63,9 @@ func TestClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Server{NewHandler: func(context.Context) Handler {
-		return func(req jethttp.Request) Reply { return Reply{200, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", req.Path} }
+		return func(req jethttp.Request) Reply {
+			return Reply{Status: 200, ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Body: req.Path}
+		}
 	}}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(ln) }()
@@ -79,11 +77,7 @@ func TestClose(t *testing.T) {
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(3 * time.Second))
 	io.WriteString(c, "GET /ok HTTP/1.1\r\nHost: example.test\r\n\r\n")
-	r, err := http.ReadResponse(bufio.NewReader(c), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.Body.Close()
+	jettest.Read(t, bufio.NewReader(c), "GET", 200)
 	s.Close()
 	if err := <-done; !errors.Is(err, net.ErrClosed) {
 		t.Fatal(err)
@@ -95,7 +89,11 @@ func TestClose(t *testing.T) {
 
 func TestRejectInvalidReply(t *testing.T) {
 	var e encoder
-	for _, r := range []Reply{{200, strings.Repeat("A", 24) + "\r\n", nil}, {200, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", make([]byte, 65537)}, {100, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", nil}} {
+	for _, r := range []Reply{
+		{Status: 200, ID: strings.Repeat("A", 24) + "\r\n"},
+		{Status: 200, ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Body: make([]byte, 65537)},
+		{Status: 100, ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"},
+	} {
 		if e.encodeAt(r, "", false, time.Now()) != nil {
 			t.Fatal("invalid frame")
 		}
@@ -174,5 +172,17 @@ func TestBlockedWriteTimesOut(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("write exceeded deadline")
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	var e encoder
+	for _, status := range []int{429, 503, 200} {
+		for _, seconds := range []uint32{0, 3} {
+			b := e.encodeAt(Reply{Status: status, ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Body: []byte("42"), RetryAfterSeconds: seconds}, "", false, time.Now())
+			if len(b) == 0 || strings.Contains(string(b), "\r\nRetry-After: 3\r\n") != (seconds == 3 && status != 200) {
+				t.Fatal(string(b))
+			}
+		}
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
+
 	"path"
 	"strings"
 	"time"
@@ -55,7 +55,7 @@ func (f File) key() string {
 	return "private/" + f.ID
 }
 
-// Backend holds unmodified file bytes. Use NewLocal or NewS3.
+// Backend holds unmodified file bytes. Use NewLocal.
 type Backend interface {
 	put(context.Context, string, string, []byte) error
 	get(context.Context, string, int64) ([]byte, error)
@@ -134,7 +134,17 @@ func (s *Store) validate(name string, b []byte) (File, error) {
 		return File{}, ErrName
 	}
 	typ := types[strings.ToLower(path.Ext(name))]
-	detected, _, _ := strings.Cut(http.DetectContentType(b), ";")
+	detected := "text/plain"
+	switch {
+	case bytes.HasPrefix(b, []byte("%PDF-")):
+		detected = "application/pdf"
+	case bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")):
+		detected = "image/png"
+	case bytes.HasPrefix(b, []byte("\xff\xd8\xff")):
+		detected = "image/jpeg"
+	case bytes.HasPrefix(bytes.TrimSpace(b), []byte("<")):
+		return File{}, ErrType
+	}
 	if len(b) == 0 || !s.allowed[typ] || typ != detected {
 		return File{}, ErrType
 	}

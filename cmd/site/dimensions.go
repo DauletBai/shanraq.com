@@ -5,11 +5,12 @@ import (
 	"encoding/csv"
 	"errors"
 	"io"
-	"net/http"
 	"net/netip"
 	"os"
 	"sort"
 	"strings"
+
+	"shanraq.com/jethttp/web"
 )
 
 // Optional DB-IP Country Lite CSV. Match locally and retain only country totals.
@@ -118,8 +119,8 @@ func classify(agent string) (browser, system, device string) {
 	return
 }
 
-func (t *traffic) dimensions(r *http.Request) [4]string {
-	browser, system, device := classify(r.UserAgent())
+func (t *traffic) dimensions(r *web.Request) [4]string {
+	browser, system, device := classify(r.Header.Get("User-Agent"))
 	country := "Unknown"
 	if len(t.countries) > 0 {
 		country = t.countries.lookup(siteClient(r, t.production))

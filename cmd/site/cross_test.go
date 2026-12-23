@@ -1,33 +1,34 @@
 package main
 
 import (
-	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"shanraq.com/jethttp/web"
 )
 
 func TestBenchmarkPageLayout(t *testing.T) {
 	h := benchmarkSite(t.Context())
 	for _, path := range []string{"/benchmarks", "/rust/benchmarks"} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		html := w.Body.String()
 		for _, want := range []string{`/static/benchmarks.css`, `class="wrap benchmarks"`, `class="bench-intro"`, `class="bench-files"`} {
 			if !strings.Contains(html, want) {
 				t.Errorf("%s missing shared benchmark layout %q", path, want)
 			}
 		}
-		if strings.Contains(html, "/static/benchmarks.js") != (path == "/benchmarks") {
-			t.Errorf("%s should load the interactive report only for Go", path)
+		if w.Code != 200 || !strings.Contains(html, "<table") {
+			t.Errorf("%s should serve the report as HTML", path)
 		}
 	}
 }
 
 func TestRustBenchmarkSummary(t *testing.T) {
 	h := benchmarkSite(t.Context())
-	get := func(path string) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+	get := func(path string) *web.Response {
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
 		return w
 	}
 	w := get("/rust/benchmarks")

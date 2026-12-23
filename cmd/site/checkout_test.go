@@ -3,8 +3,6 @@ package main
 import (
 	"crypto/rand"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -13,8 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"shanraq.com"
-	"shanraq.com/api"
+	"shanraq.com/jethttp/web"
 )
 
 func readTicket(t *testing.T, html string) string {
@@ -25,14 +22,14 @@ func readTicket(t *testing.T, html string) string {
 	}
 	return match[1]
 }
-func checkoutPost(t *testing.T, h http.Handler, origin, path string, form url.Values, status int) string {
+func checkoutPost(t *testing.T, h web.Handler, origin, path string, form url.Values, status int) string {
 	t.Helper()
-	r := httptest.NewRequest("POST", origin+path, strings.NewReader(form.Encode()))
+	r := testRequest("POST", origin+path, strings.NewReader(form.Encode()))
 	r.RemoteAddr = "127.0.0.1:32000"
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("Origin", origin)
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
+	w := web.NewResponse("test")
+	h(w, r)
 	if w.Code != status {
 		t.Fatalf("%s: got %d, expected %d", path, w.Code, status)
 	}
@@ -62,14 +59,14 @@ func TestCheckoutSandboxIsolation(t *testing.T) {
 	t.Setenv("SITE_CHECKOUT_SANDBOX", "1")
 	t.Setenv("SITE_KASPI_URL", "")
 	t.Setenv("SITE_STORE_DIR", dir)
-	h := routes(t.Context(), new(shanraq.Mux))
+	h := routes(t.Context(), new(web.Routes))
 	const origin = "http://127.0.0.1:8080"
 	const path = "/store/sandbox"
 	for _, outcome := range []string{"approved", "declined", "cancelled"} {
-		w := httptest.NewRecorder()
-		r := httptest.NewRequest("GET", origin+path+"?currency=USD", nil)
+		w := web.NewResponse("test")
+		r := testRequest("GET", origin+path+"?currency=USD", nil)
 		r.RemoteAddr = "127.0.0.1:32000"
-		h.ServeHTTP(w, r)
+		h(w, r)
 		if !strings.Contains(w.Body.String(), "USD 2.50") {
 			t.Fatal("sample currency")
 		}
@@ -83,8 +80,8 @@ func TestCheckoutSandboxIsolation(t *testing.T) {
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
 		t.Fatal("sandbox wrote data")
 	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", origin+path, nil))
+	w := web.NewResponse("test")
+	h(w, testRequest("GET", origin+path, nil))
 	if w.Code != 404 {
 		t.Fatal("non-local sandbox")
 	}
@@ -101,8 +98,8 @@ func TestMerchantCheckout(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "catalog.json"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	mux := new(shanraq.Mux)
-	h := siteHandler(t.Context(), mux, api.New(mux, "Tea API", "v1"), true)
+	mux := new(web.Routes)
+	h := siteHandler(t.Context(), mux, true)
 	const origin = "https://shanraq.com"
 	for _, currency := range []string{"KZT", "USD"} {
 		form := url.Values{"token": {rand.Text()}, "offer": {item.Offer}, "email": {"test@example.org"}, "currency": {currency}, "consent": {"yes"}}

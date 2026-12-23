@@ -1,0 +1,18 @@
+package {{.Name}}
+
+import (
+ "testing"
+
+ shnrq "shanraq.com"
+)
+
+func TestResource(t *testing.T){
+ ctx:=t.Context()
+ r:=shnrq.CRUD(NewMemory(),decode)
+ if got:=r.Create(ctx,shnrq.Input{Body:[]byte("{}")});got.Status!=422{t.Fatal(got)}
+ if got:=r.Create(ctx,shnrq.Input{Body:[]byte({{printf "%q" .Example}})});got.Status!=201{t.Fatal(got)}
+ in:=shnrq.Input{Param:[]byte("1")}
+ if got:=r.Get(ctx,in);got.Status!=200{t.Fatal(got)}
+ if got:=r.Delete(ctx,in);got.Status!=204{t.Fatal(got)}
+ if got:=r.Get(ctx,in);got.Status!=404{t.Fatal(got)}
+}

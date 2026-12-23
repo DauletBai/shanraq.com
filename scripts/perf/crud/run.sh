@@ -3,8 +3,8 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 cd "$root"
 case "${1:-}" in
-  ""|--engines|--mixed|--check-mixed|--read-grid|--check-read-grid|--read|--check-read|--query|--check-query|--postgres64|--scaling|--check-scaling|--pools|--check-pools|--cross|--postgres-pair|--postgres|--check-postgres|--check|--pair|--backend|--cpu|--io|--single|--memory|--scope|--adaptive|--json|--scratch) ;;
-  *) echo "usage: $0 [--engines|--mixed|--check-mixed|--read-grid|--check-read-grid|--read|--check-read|--query|--check-query|--postgres64|--scaling|--check-scaling|--pools|--check-pools|--cross|--postgres-pair|--postgres|--check-postgres|--check|--pair|--backend|--cpu|--io|--single|--memory|--scope|--adaptive|--json|--scratch]" >&2; exit 2 ;;
+  ""|--mixed|--check-mixed|--read-grid|--check-read-grid|--read|--check-read|--query|--check-query|--postgres64|--scaling|--check-scaling|--pools|--check-pools|--cross|--postgres-pair|--postgres|--check-postgres|--check|--pair|--backend|--cpu|--io|--single|--memory|--scope|--adaptive|--json|--scratch) ;;
+  *) echo "usage: $0 [--mixed|--check-mixed|--read-grid|--check-read-grid|--read|--check-read|--query|--check-query|--postgres64|--scaling|--check-scaling|--pools|--check-pools|--cross|--postgres-pair|--postgres|--check-postgres|--check|--pair|--backend|--cpu|--io|--single|--memory|--scope|--adaptive|--json|--scratch]" >&2; exit 2 ;;
 esac
 mode=${1:---postgres}
 postgres=false
@@ -30,6 +30,14 @@ case "$mode" in
   --postgres-pair|--io|--single|--memory|--scope|--adaptive|--json|--scratch) paired=true; loopback=true ;;
   *) loopback=true ;;
 esac
+compare=false
+if [[ -n ${JETHTTP_BASELINE_DIR:-} ]]; then
+ [[ $mode == --cross || $mode == --postgres64 ]] || { echo "Use --cross or --postgres64 with JETHTTP_BASELINE_DIR" >&2; exit 2; }
+ baseline_root=$(cd "$JETHTTP_BASELINE_DIR" && pwd -P)
+ [[ -f $baseline_root/go.mod && $baseline_root != "$(pwd -P)" ]] || { echo "Expected a separate framework checkout" >&2; exit 2; }
+ compare=true
+ paired=true
+fi
 source scripts/perf/docker.sh
 docker_prepare
 [[ $(docker info --format '{{.NCPU}}') -ge 6 ]] || exit 1
@@ -52,11 +60,12 @@ mkdir -p bin/perf
 out=$(mktemp -d "$root/bin/perf/jet-crud.XXXXXXXX")
 echo "Local results in $out"
 echo "$mode" > "$out/mode.txt"
+if $compare; then echo "$mode-paired" > "$out/mode.txt"; fi
 finish_crud() {
  local rc=$?
  cleanup_crud
  echo "$rc" > "$out/exit-status"
- python3 -B "$root/scripts/perf/journal.py" || { if [[ $rc == 0 ]]; then rc=1; fi; }
+ python3 -B "$root/scripts/perf/journal.py" --run "$out" || { if [[ $rc == 0 ]]; then rc=1; fi; }
  exit "$rc"
 }
 trap finish_crud EXIT
@@ -123,7 +132,7 @@ for f in scripts/perf/crud/*.go.tmpl;do cp "$f" "$work/$(basename "$f" .tmpl)";d
   mkdir control
   tar -xzf v.tar.gz -C control
  fi
- if $paired && [[ $mode != --pair ]]; then
+ if $paired && ! $compare && [[ $mode != --pair ]]; then
   cp "$root/scripts/perf/crud/testdata/backend.go.tmpl" jet.go
   if [[ $mode == --io ]]; then
    sed 's/AllowAnonymous: true,/AllowAnonymous: true, BatchReads: true,/' jet.go >candidate
@@ -131,7 +140,7 @@ for f in scripts/perf/crud/*.go.tmpl;do cp "$f" "$work/$(basename "$f" .tmpl)";d
    mv candidate jet.go
   fi
  fi
- if ! $paired; then
+ if ! $paired || $compare; then
   cp "$root/scripts/perf/crud/testdata/cross.go.tmpl" jet.go
   export GOFLAGS="-tags=shanraq_perf"
  fi
@@ -176,7 +185,11 @@ PYOVERLAY
   elif [[ $mode == --json ]]; then
    cp "$root/scripts/perf/crud/server.go.tmpl" server.go
   else
-   go mod edit -modfile=baseline.mod -replace="shanraq.com=$work/control"
+   if $compare; then
+    go mod edit -modfile=baseline.mod -replace="shanraq.com=$baseline_root"
+   else
+    go mod edit -modfile=baseline.mod -replace="shanraq.com=$work/control"
+   fi
   fi
   if [[ $mode == --backend ]]; then cp "$root/scripts/perf/crud/jet.go.tmpl" jet.go; fi
   GOOS=linux GOARCH="$docker_arch" CGO_ENABLED=0 go build -modfile=baseline.mod -p 2 -mod=readonly -ldflags="-s -w" -o baseline .
@@ -193,7 +206,7 @@ PYOVERLAY
 docker_image=$(docker import "$work/server.tar" "$docker_name")
 docker_net=$(docker network create --internal "$docker_name")
 opts=(--read-only --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges --memory 512m)
-names=(jethttp fiber fasthttp gin goravel laravel jet-single readhttp echo chi gorilla net-http)
+names=(jethttp fiber fasthttp gin goravel laravel jet-single echo chi gorilla net-http)
 server_net=(--network "$docker_name" --network-alias server)
 client_net=(--network "$docker_name")
 if $loopback; then opts+=(-e CRUD_BIND=127.0.0.1); fi
@@ -206,11 +219,7 @@ if $postgres;then
  server_net+=(-e CRUD_PASSWORD)
 fi
 rounds=4
-if [[ $mode == --engines ]];then
- names=(readhttp jet-single)
- rounds=8
-fi
-if [[ $mode == --engines || $mode == --cross ]];then
+if [[ $mode == --cross ]];then
  source scripts/perf/resources.sh
  benchmark_memory_check
 fi
@@ -235,6 +244,7 @@ fi
 if $paired; then
  # --pair overlays only the context factory in this checkout.
  names=(XII-eager XII-polling)
+ if $compare; then names=(before after); fi
  if [[ $mode == --postgres-pair ]]; then names=(XI XII);fi
  if [[ $mode == --adaptive ]]; then names=(X XII);fi
  if [[ $mode == --backend ]]; then names=(IV XII);fi
@@ -263,8 +273,9 @@ for ((r=0;r<rounds;r++)); do
  fi
  for ((j=0;j<${#names[@]};j++));do
   i=$(( (j + (${#names[@]}/2)*(r/2)) % ${#names[@]} ))
-  if ((r%2));then i=$((${#names[@]}-1-i));fi
-  if $paired || [[ $mode == --engines ]]; then i=$(( (j+r+r/4)%2 )); fi
+  # Reverse the rotated order, including when the adapter count is odd.
+  if ((r%2));then i=$(( (${#names[@]}-1-j + (${#names[@]}/2)*(r/2)) % ${#names[@]} ));fi
+  if $paired; then i=$(( (j+r+r/4)%2 )); fi
   if $read_path || $mixed;then
    # Each CPU placement sees every position and ordered pair once.
    i=$(( (balanced[j]+r/2+2*(r%2))%4 ))
@@ -301,9 +312,10 @@ for ((r=0;r<rounds;r++)); do
   fi
   if $paired; then
    adapter=jethttp
+   if $compare; then adapter=jet-single; fi
    if [[ $name == "${names[0]}" ]]; then binary=baseline; fi
   fi
-  if [[ ( $mode == --engines || $mode == --cross ) && $OSTYPE == darwin* ]];then
+  if [[ ( $mode == --cross ) && $OSTYPE == darwin* ]];then
    benchmark_memory_check
    {
     echo "round=$r pool=$name phase=start time=$(date -u +%FT%TZ)"
@@ -335,8 +347,10 @@ for ((r=0;r<rounds;r++)); do
   fi
  done
 done
-if $postgres || [[ $mode == --engines || $mode == --cross ]];then benchmark_memory_check;fi
-if $mixed;then
+if $postgres || [[ $mode == --cross ]];then benchmark_memory_check;fi
+if $compare;then
+ python3 -B scripts/perf/crud/report.py "$out" "$mode-paired"
+elif $mixed;then
  python3 -B scripts/perf/crud/mixed.py "$out" "$mode"
 elif $pools;then
  python3 -B scripts/perf/crud/pools.py "$out" "$mode"

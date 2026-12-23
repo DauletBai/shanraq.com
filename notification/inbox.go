@@ -3,13 +3,11 @@ package notification
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strconv"
 	"sync"
 	"time"
 
-	"shanraq.com"
-	"shanraq.com/auth"
+	shnrq "shanraq.com"
 )
 
 // Item contains only the text intended for the signed-in recipient.
@@ -44,37 +42,56 @@ type Inbox interface {
 	sent(ctx context.Context, username, key string) error
 }
 
-// Register exposes only the signed-in user's inbox. Publishing is server-side.
-func Register(mux shanraq.Registrar, sessions *auth.Sessions, inbox Inbox) {
-	mux.Handle("GET /notifications", sessions.Require()(shanraq.JSON(200, func(r *http.Request) (Page, error) {
-		user, _ := auth.Current(r.Context())
+// Routes exposes a private inbox. The authenticated subject must be the
+// recipient's username. No endpoint accepts a recipient from the client.
+func Routes(inbox Inbox) []shnrq.Endpoint {
+	list := func(ctx context.Context, in shnrq.Input) shnrq.Reply {
+		if in.Subject == "" {
+			return shnrq.JSON(401, "unauthorized")
+		}
 		var before int64
-		if v := r.URL.Query().Get("before"); v != "" {
-			n, err := strconv.ParseInt(v, 10, 64)
+		if len(in.Query) > 0 {
+			values := in.Query["before"]
+			if len(in.Query) != 1 || len(values) != 1 {
+				return shnrq.JSON(400, "invalid_cursor")
+			}
+			n, err := strconv.ParseInt(values[0], 10, 64)
 			if err != nil || n <= 0 {
-				return Page{}, &shanraq.Problem{Status: 400, Code: "invalid_cursor"}
+				return shnrq.JSON(400, "invalid_cursor")
 			}
 			before = n
 		}
-		return inbox.List(r.Context(), user.Username, before)
-	})))
-	mux.Handle("POST /notifications/{id}/read", sessions.Require()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, _ := auth.Current(r.Context())
-		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if err == nil && id > 0 {
-			err = inbox.MarkRead(r.Context(), user.Username, id)
-		} else {
-			err = ErrNotFound
+		items, err := inbox.List(ctx, in.Subject, before)
+		if err != nil {
+			return shnrq.JSON(503, "unavailable")
 		}
+		return shnrq.JSON(200, items)
+	}
+	mark := func(ctx context.Context, in shnrq.Input) shnrq.Reply {
+		if in.Subject == "" {
+			return shnrq.JSON(401, "unauthorized")
+		}
+		var body *struct{}
+		if len(in.Query) != 0 || in.Decode(&body) != nil || body == nil {
+			return shnrq.JSON(400, "invalid_request")
+		}
+		id, err := strconv.ParseInt(string(in.Param), 10, 64)
+		if err != nil || id <= 0 {
+			return shnrq.JSON(404, "notification_not_found")
+		}
+		err = inbox.MarkRead(ctx, in.Subject, id)
 		if errors.Is(err, ErrNotFound) {
-			err = &shanraq.Problem{Status: 404, Code: "notification_not_found"}
+			return shnrq.JSON(404, "notification_not_found")
 		}
 		if err != nil {
-			shanraq.WriteError(w, r, err)
-			return
+			return shnrq.JSON(503, "unavailable")
 		}
-		w.WriteHeader(http.StatusNoContent)
-	})))
+		return shnrq.Reply{Status: 204}
+	}
+	return []shnrq.Endpoint{
+		{Method: "GET", Path: "/notifications", Handle: list},
+		{Method: "PUT", Path: "/notifications/read/{id}", Handle: mark},
+	}
 }
 
 type entry struct {

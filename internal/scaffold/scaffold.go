@@ -19,9 +19,9 @@ import (
 	"text/template"
 
 	"shanraq.com/assets"
-	"shanraq.com/examples/shop"
+
 	"shanraq.com/internal/gotool"
-	"shanraq.com/postgres"
+
 	"shanraq.com/view"
 )
 
@@ -113,23 +113,6 @@ func create(dir, module, kind string, download bool, edits ...string) error {
 			_ = os.Remove(filepath.Join(dir, "go.mod"))
 		}
 	}()
-	if kind == "ecommerce" {
-		mod, e := shop.Files.ReadFile("go.mod.tmpl")
-		if e != nil {
-			return e
-		}
-		if e = os.WriteFile(filepath.Join(dir, "go.mod"), mod, 0644); e != nil {
-			return e
-		}
-		edits = append([]string{"-module=" + module, "-dropreplace=shanraq.com"}, edits...)
-		sum, e := shop.Files.ReadFile("go.sum.tmpl")
-		if e != nil {
-			return e
-		}
-		if e = os.WriteFile(filepath.Join(dir, "go.sum"), sum, 0644); e != nil {
-			return e
-		}
-	}
 	if _, err = goOutput(dir, append([]string{"mod", "edit"}, edits...)...); err != nil {
 		return err
 	}
@@ -141,17 +124,27 @@ func create(dir, module, kind string, download bool, edits ...string) error {
 	output := map[string][]byte{
 		filepath.Join(dir, ".gitignore"): []byte("/bin/\n.env\n.env.*\n*.local\n/secrets/\n*.key\n*.pem\n"),
 	}
-	if kind == "ecommerce" {
-		err = copyShop(dir, output)
-		ok = err == nil
-		return err
+	web := kind == "" || kind == "web"
+	if kind != "api" && !web {
+		return errors.New("expected web or api")
 	}
-	for _, file := range []string{"main.go", "main_test.go", "routes_gen.go"} {
-		b, err := render(file, wiringData{API: true})
+	{
+		for _, file := range []string{"main.go", "main_test.go", "routes_gen.go"} {
+			b, e := render("jet_"+file, wiringData{Web: web})
+			if e != nil {
+				return e
+			}
+			output[filepath.Join(dir, file)] = b
+		}
+		if !web {
+			err = writeNew(output)
+			ok = err == nil
+			return err
+		}
+		output[filepath.Join(dir, "web.go")], err = files.ReadFile("templates/jet_web.go.tmpl")
 		if err != nil {
 			return err
 		}
-		output[filepath.Join(dir, file)] = b
 	}
 	var dirs []string
 	defer func() {
@@ -161,19 +154,6 @@ func create(dir, module, kind string, download bool, edits ...string) error {
 			}
 		}
 	}()
-	migrations := filepath.Join(dir, "migrations")
-	if err = os.Mkdir(migrations, 0755); err != nil {
-		return err
-	}
-	dirs = append(dirs, migrations)
-	output[filepath.Join(migrations, "000000_runtime.up.sql")] = []byte(postgres.RuntimeSQL)
-	output[filepath.Join(migrations, "000000_runtime_distributed.up.sql")] = []byte(postgres.DistributedSQL)
-	output[filepath.Join(migrations, "000000_runtime_cache.up.sql")] = []byte(postgres.CacheSQL)
-	output[filepath.Join(migrations, "000000_runtime_ratelimit.up.sql")] = []byte(postgres.RateLimitSQL)
-	output[filepath.Join(migrations, "000000_sessions.up.sql")] = []byte(postgres.SessionsSQL)
-	output[filepath.Join(migrations, "000000_sessions_security.up.sql")] = []byte(postgres.SecuritySQL)
-	output[filepath.Join(migrations, "000000_user_notifications.up.sql")] = []byte(postgres.NotificationsSQL)
-	output[filepath.Join(migrations, "000000_user_storage.up.sql")] = []byte(postgres.StorageSQL)
 	err = fs.WalkDir(files, "starter", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || path == "starter" {
 			return err
@@ -239,8 +219,8 @@ func writeNew(output map[string][]byte) (err error) {
 type binding struct{ Alias, Path string }
 
 type wiringData struct {
-	Legacy, API bool
-	Deps        []binding
+	Web  bool
+	Deps []binding
 }
 
 func routes(extra string) ([]byte, error) {
@@ -273,23 +253,20 @@ func routes(extra string) ([]byte, error) {
 	for i, name := range names {
 		deps = append(deps, binding{fmt.Sprintf("r%d", i+1), module + "/internal/" + name})
 	}
-	// Earlier starters generated resources accepting only *http.ServeMux.
-	current, err := os.ReadFile(wiring)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+	if !JetStarter() {
+		return nil, errors.New("expected a JetHTTP starter")
 	}
-	main, err := os.ReadFile("main.go")
-	if err != nil {
-		return nil, err
-	}
-	return render("routes_gen.go", wiringData{
-		Legacy: bytes.Contains(current, []byte("mux *http.ServeMux")),
-		API:    bytes.Contains(current, []byte("service *api.API")) || len(current) == 0 && bytes.Contains(main, []byte("api.New(")),
-		Deps:   deps,
-	})
+	return render("jet_routes_gen.go", wiringData{Deps: deps})
 }
 
 const wiring = "routes_gen.go"
+const jetMarker = "// Shanraq JetHTTP starter"
+
+// JetStarter reports whether the current project uses the native API starter.
+func JetStarter() bool {
+	b, err := os.ReadFile(wiring)
+	return err == nil && bytes.Contains(b, []byte(jetMarker))
+}
 
 // CheckWire compares registrations without modifying the project.
 func CheckWire() error {
@@ -377,12 +354,19 @@ func Resource(name string, specs []string) error {
 		return err
 	}
 	output := map[string][]byte{}
-	for _, file := range []string{"resource.go", "json_gen.go", "api.go", "postgres.go", "resource_test.go", "up.sql", "down.sql", "seed.sql"} {
+	files := []string{"resource.go", "json_gen.go", "postgres.go", "resource_test.go", "up.sql", "down.sql", "seed.sql"}
+	if !JetStarter() {
+		return errors.New("expected a JetHTTP starter")
+	}
+	for _, file := range files {
 		path := filepath.Join(dir, file)
 		if file == "seed.sql" {
 			path = filepath.Join("seeds", name+".sql")
 		} else if strings.HasSuffix(file, ".sql") {
 			path = prefix + file
+		}
+		if file == "resource_test.go" {
+			file = "jet_resource_test.go"
 		}
 		b, err := render(file, model)
 		if err != nil {
@@ -418,6 +402,9 @@ func Resource(name string, specs []string) error {
 
 // Page creates an explicitly public static page without changing application code.
 func Page(slug string) error {
+	if _, err := os.Stat("views/pages"); JetStarter() && err != nil {
+		return errors.New("shnrq page requires the web starter")
+	}
 	if !view.ValidSlug(slug) {
 		return fmt.Errorf("invalid or reserved page slug %q", slug)
 	}
@@ -440,37 +427,4 @@ func Page(slug string) error {
 		_ = root.Remove(path)
 	}
 	return err
-}
-
-func copyShop(dir string, output map[string][]byte) (err error) {
-	var dirs []string
-	defer func() {
-		if err == nil {
-			return
-		}
-		// Only empty directories are removed on failure.
-		for _, path := range dirs {
-			_ = os.Remove(path)
-		}
-	}()
-	for _, name := range []string{"public", "migrations"} {
-		path := filepath.Join(dir, name)
-		if err := os.Mkdir(path, 0755); err != nil {
-			return err
-		}
-		dirs = append(dirs, path)
-	}
-	output[filepath.Join(dir, "migrations", "000000_sessions.up.sql")] = []byte(postgres.SessionsSQL)
-	output[filepath.Join(dir, "migrations", "000000_sessions_security.up.sql")] = []byte(postgres.SecuritySQL)
-	err = fs.WalkDir(shop.Files, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.HasSuffix(path, ".tmpl") {
-			return err
-		}
-		output[filepath.Join(dir, strings.TrimPrefix(path, "_app/"))], err = shop.Files.ReadFile(path)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	return writeNew(output)
 }

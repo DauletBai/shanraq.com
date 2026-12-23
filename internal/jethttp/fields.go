@@ -4,7 +4,8 @@ package jethttp
 // credentials and connection options. Never forward raw fields to a handler.
 type Fields struct {
 	Query, Authorization, Accept, Language, Agent []byte
-	Close                                         bool
+	Close, NoCache                                bool
+	browser                                       bool
 }
 
 // ValidAuthority accepts a DNS-style name with an optional explicit port.
@@ -52,9 +53,10 @@ const (
 	typeField
 	authField
 	connectionField
+	cacheField
 )
 
-func fieldName(name []byte, backend bool) uint16 {
+func fieldName(name []byte, backend bool) uint32 {
 	switch string(name) {
 	case "Host":
 		return hostField
@@ -72,7 +74,7 @@ func fieldName(name []byte, backend bool) uint16 {
 		return typeField
 	}
 	if backend {
-		for i, key := range [...]string{"host", "user-agent", "accept", "accept-language", "accept-encoding", "content-length", "content-type", "authorization", "connection"} {
+		for i, key := range [...]string{"host", "user-agent", "accept", "accept-language", "accept-encoding", "content-length", "content-type", "authorization", "connection", "cache-control"} {
 			if equalFold(name, key) {
 				return 1 << i
 			}
@@ -81,9 +83,38 @@ func fieldName(name []byte, backend bool) uint16 {
 	return 0
 }
 
+// HeaderParser remembers one canonical Host line for a validated listener.
+// Its zero value always takes the general path.
+type HeaderParser struct{ hostLine string }
+
+func NewHeaderParser(host string) (HeaderParser, bool) {
+	if !ValidAuthority(host) {
+		return HeaderParser{}, false
+	}
+	return HeaderParser{hostLine: "Host: " + host + "\r\n"}, true
+}
+
+func (p HeaderParser) Parse(buf []byte, fields *Fields, browser bool) (Request, string, int, bool) {
+	*fields = Fields{browser: browser && len(buf) >= 4 && (string(buf[:4]) == "GET " || string(buf[:4]) == "HEAD")}
+	return parseAPI(buf, fields, p.hostLine)
+}
+
 // ParseBackend reads one bounded JSON request header. It shares the framing
 // rules of ParseAPI and rejects repeated fields regardless of casing.
 func ParseBackend(buf []byte, fields *Fields) (Request, string, int, bool) {
-	*fields = Fields{}
-	return parseAPI(buf, fields)
+	return HeaderParser{}.Parse(buf, fields, false)
+}
+
+// ParseWeb permits navigation metadata only on read requests.
+func ParseWeb(buf []byte, fields *Fields) (Request, string, int, bool) {
+	return HeaderParser{}.Parse(buf, fields, true)
+}
+
+func navigationField(name []byte) uint32 {
+	for i, key := range [...]string{"sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform", "sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site", "sec-fetch-user", "upgrade-insecure-requests", "pragma", "priority", "referer"} {
+		if equalFold(name, key) {
+			return (cacheField << 1) << i
+		}
+	}
+	return 0
 }

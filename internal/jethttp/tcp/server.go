@@ -1,5 +1,5 @@
-// Package tcp hosts the experimental JetHTTP profile on bounded TCP sockets.
-// It deliberately has no net/http dependency, alternate parser or handoff.
+// Package tcp hosts the JetHTTP engine on bounded TCP sockets.
+// It owns each connection from accept through close.
 package tcp
 
 import (
@@ -13,12 +13,19 @@ import (
 	"shanraq.com/internal/jethttp"
 )
 
-// Reply is a complete JSON result. Body is borrowed until the next request.
+// Reply is a complete bounded result. Body is read-only. Copy before retaining or modifying it, including in middleware.
 type Reply struct {
 	Status int
-	ID     string
-	Body   []byte
+	media  mediaType
+	// RetryAfterSeconds sets a numeric Retry-After on 429 and 503 only. Zero omits it.
+	RetryAfterSeconds uint32
+	ID                string
+	Body              []byte
 }
+
+// IsJSON distinguishes JSON replies from pages and static assets.
+func (r Reply) IsJSON() bool { return r.media == 0 && r.Status != 204 }
+
 type Handler func(jethttp.Request) Reply
 
 // Server is single use. Policy contains trusted, precompiled response
@@ -27,9 +34,11 @@ type Server struct {
 	Policy     string
 	NewHandler func(context.Context) Handler
 	api        *api
+	website    *WebOptions
 	mu         sync.Mutex
 	ln         net.Listener
 	options    *Options
+	parser     jethttp.HeaderParser
 	slots      chan struct{}
 	draining   atomic.Bool
 	done       chan struct{}
@@ -37,6 +46,7 @@ type Server struct {
 }
 
 type connection struct {
+	page   pageScratch
 	cancel context.CancelFunc
 	busy   atomic.Bool
 }
@@ -46,7 +56,7 @@ func (s *Server) Serve(ln net.Listener) error {
 		return net.ErrClosed
 	}
 	s.mu.Lock()
-	if s.draining.Load() || s.ln != nil || (s.NewHandler == nil) == (s.api == nil) {
+	if s.draining.Load() || s.ln != nil || (s.website == nil && (s.NewHandler == nil) == (s.api == nil)) {
 		s.mu.Unlock()
 		ln.Close()
 		return net.ErrClosed
@@ -57,6 +67,8 @@ func (s *Server) Serve(ln net.Listener) error {
 	limit := 512
 	if s.options != nil {
 		limit = s.options.MaxConnections
+	} else if s.website != nil && s.website.MaxConnections > 0 {
+		limit = s.website.MaxConnections
 	}
 	for {
 		c, err := ln.Accept()
@@ -142,6 +154,10 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 		}
 		s.mu.Unlock()
 	}()
+	if s.website != nil {
+		s.serveWeb(ctx, c, state)
+		return
+	}
 	var handle Handler
 	if s.api == nil {
 		handle = s.NewHandler(ctx)
@@ -167,7 +183,10 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 	var requests int
 	var writeAt, idleAt time.Time
 	for {
-		end := jethttp.End(buf[:n], from)
+		var end int
+		if n != 0 {
+			end = jethttp.End(buf[:n], from)
+		}
 		if end == 0 {
 			if readErr != nil {
 				return
@@ -199,7 +218,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 		if s.api == nil {
 			req, ok = jethttp.Parse(buf[:end])
 		} else if o != nil {
-			req, method, size, ok = jethttp.ParseBackend(buf[:end], &fields)
+			req, method, size, ok = s.parser.Parse(buf[:end], &fields, o.BrowserReads)
 		} else {
 			req, method, size, ok = jethttp.ParseAPI(buf[:end])
 		}
@@ -250,7 +269,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 			if o == nil {
 				reply, allow = s.api.dispatch(ctx, req, method, body)
 			} else {
-				reply, allow = s.admit(ctx, req, method, body, &fields, &ids)
+				reply, allow = s.admit(ctx, req, method, body, &fields, &ids, &state.page)
 			}
 			if reply.Status == 401 {
 				policy += "WWW-Authenticate: Bearer\r\n"
@@ -269,6 +288,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 		}
 		now := time.Now()
 		out := frame.encodeAt(reply, policy, req.Head, now)
+		state.page.releaseLarge()
 		if len(out) == 0 {
 			return
 		}
@@ -279,7 +299,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 			}
 		}
 		if o != nil && o.BatchReads && end < n && !closeAfter && reply.Status == 200 && (method == "GET" || method == "HEAD") {
-			extra, count, closeGroup := s.appendReads(ctx, &frame, &ids, buf[end:n], requests, writeAt)
+			extra, count, closeGroup := s.appendReads(ctx, &frame, &ids, &state.page, buf[end:n], requests, writeAt)
 			end += extra
 			requests += count
 			closeAfter = closeGroup
@@ -293,7 +313,10 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 			return
 		}
 		frame.afterWrite()
-		n = copy(buf[:], buf[end:n])
+		n -= end
+		if n > 0 {
+			copy(buf[:n], buf[end:end+n])
+		}
 		if o != nil {
 			if n > 0 {
 				idleAt = time.Time{}
@@ -314,7 +337,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 // The connection stays busy until the group is written. Incomplete,
 // malformed and non-read requests remain untouched for the main loop.
 // Never read more bytes or reset the first response's write deadline here.
-func (s *Server) appendReads(ctx context.Context, frame *encoder, ids *requestIDs, buf []byte, requests int, writeAt time.Time) (used, count int, closeAfter bool) {
+func (s *Server) appendReads(ctx context.Context, frame *encoder, ids *requestIDs, page *pageScratch, buf []byte, requests int, writeAt time.Time) (used, count int, closeAfter bool) {
 	o := s.options
 	for count < 7 && used < len(buf) && len(frame.data) <= 4096 {
 		n := jethttp.End(buf[used:], 0)
@@ -322,11 +345,11 @@ func (s *Server) appendReads(ctx context.Context, frame *encoder, ids *requestID
 			break
 		}
 		var fields jethttp.Fields
-		req, method, size, ok := jethttp.ParseBackend(buf[used:used+n], &fields)
+		req, method, size, ok := s.parser.Parse(buf[used:used+n], &fields, o.BrowserReads)
 		if !ok || size != 0 || (method != "GET" && method != "HEAD") || s.draining.Load() || time.Since(writeAt) >= o.WriteTimeout/2 {
 			break
 		}
-		reply, allow := s.admit(ctx, req, method, nil, &fields, ids)
+		reply, allow := s.admit(ctx, req, method, nil, &fields, ids, page)
 		used += n
 		count++
 		closeAfter = fields.Close || reply.Status == 503 || s.draining.Load() || requests+count == o.MaxRequests
@@ -340,7 +363,9 @@ func (s *Server) appendReads(ctx context.Context, frame *encoder, ids *requestID
 		if closeAfter {
 			policy += "Connection: close\r\n"
 		}
-		if frame.appendAt(reply, policy, req.Head, time.Now()) == nil {
+		out := frame.appendAt(reply, policy, req.Head, time.Now())
+		page.releaseLarge()
+		if out == nil {
 			return used, count, true
 		}
 		if closeAfter || reply.Status != 200 {
@@ -357,7 +382,7 @@ func refresh(elapsed, timeout time.Duration) bool {
 	return timeout < time.Second || elapsed >= min(timeout/100, 50*time.Millisecond)
 }
 
-func (s *Server) admit(ctx context.Context, req jethttp.Request, method string, body []byte, f *jethttp.Fields, ids *requestIDs) (Reply, string) {
+func (s *Server) admit(ctx context.Context, req jethttp.Request, method string, body []byte, f *jethttp.Fields, ids *requestIDs, page *pageScratch) (Reply, string) {
 	if s.slots != nil {
 		select {
 		case s.slots <- struct{}{}:
@@ -366,7 +391,7 @@ func (s *Server) admit(ctx context.Context, req jethttp.Request, method string, 
 			return Reply{Status: 503, ID: ids.next(), Body: []byte(`{"error":"busy"}`)}, ""
 		}
 	}
-	return s.api.run(ctx, req, method, body, f, s.options, ids)
+	return s.api.run(ctx, req, method, body, f, s.options, ids, page)
 }
 
 func (s *Server) reject(c net.Conn) {
@@ -473,13 +498,23 @@ func (f *encoder) appendAt(r Reply, policy string, head bool, now time.Time) []b
 	b = append(b, f.date...)
 	b = append(b, "\r\n"...)
 	b = append(b, policy...)
+	if r.RetryAfterSeconds != 0 && (r.Status == 429 || r.Status == 503) {
+		b = append(b, "Retry-After: "...)
+		b = strconv.AppendUint(b, uint64(r.RetryAfterSeconds), 10)
+		b = append(b, "\r\n"...)
+	}
 	if r.Status == 204 {
 		b = append(b, "X-Request-Id: "...)
 		b = append(b, r.ID...)
 		f.data = append(b, "\r\n\r\n"...)
 		return f.data
 	}
-	b = append(b, "Content-Type: application/json\r\nX-Request-Id: "...)
+	if r.media == 0 {
+		b = append(b, "Content-Type: application/json\r\n"...)
+	} else {
+		b = append(b, mediaHeaders[r.media]...)
+	}
+	b = append(b, "X-Request-Id: "...)
 	b = append(b, r.ID...)
 	b = append(b, "\r\nContent-Length: "...)
 	b = strconv.AppendInt(b, int64(len(r.Body)), 10)

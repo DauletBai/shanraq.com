@@ -9,12 +9,9 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
-
-	"shanraq.com"
 )
 
 type Principal struct {
@@ -23,74 +20,34 @@ type Principal struct {
 	Expires     time.Time
 }
 
-type subjectKey struct{}
-type bearerKey struct{}
-
-// BearerID identifies the token verified by Require for this request.
-// It is a digest, never a credential or a substitute for authorization.
-func BearerID(ctx context.Context) ([32]byte, bool) {
-	id, ok := ctx.Value(bearerKey{}).([32]byte)
-	return id, ok
-}
-
-// Subject returns the subject authenticated by bearer or session middleware.
-func Subject(ctx context.Context) (string, bool) {
-	id, ok := ctx.Value(subjectKey{}).(string)
-	return id, ok
-}
-
 var ErrInvalid = errors.New("auth: invalid token")
 
 // Lookup receives a token digest. Return ErrInvalid for unknown or revoked tokens.
 type Lookup func(context.Context, [32]byte) (Principal, error)
 
-// Require checks the bearer token and every requested permission on every call.
-func Require(lookup Lookup, permissions ...string) func(http.Handler) http.Handler {
+// Bearer constructs a JetHTTP authenticator. The lookup must check revocation.
+// Only the digest is passed to the lookup.
+func Bearer(lookup Lookup, permissions ...string) func(context.Context, string) (string, bool) {
 	required := slices.Clone(permissions)
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Cache-Control", "no-store")
-			deny := func() {
-				w.Header().Set("WWW-Authenticate", "Bearer")
-				shanraq.WriteError(w, r, &shanraq.Problem{Status: 401, Code: "unauthorized"})
+	return func(ctx context.Context, token string) (string, bool) {
+		if lookup == nil || ctx.Err() != nil || !ValidTokenFormat(token) {
+			return "", false
+		}
+		p, err := lookup(ctx, sha256.Sum256([]byte(token)))
+		if err != nil || ctx.Err() != nil || strings.TrimSpace(p.Subject) == "" || !p.Expires.After(time.Now()) {
+			return "", false
+		}
+		for _, grant := range required {
+			if strings.TrimSpace(grant) == "" || !slices.Contains(p.Permissions, grant) {
+				return "", false
 			}
-			headers := r.Header.Values("Authorization")
-			if len(headers) != 1 {
-				deny()
-				return
-			}
-			scheme, token, _ := strings.Cut(headers[0], " ")
-			if !strings.EqualFold(scheme, "Bearer") || !validToken(token) {
-				deny()
-				return
-			}
-			digest := sha256.Sum256([]byte(token))
-			p, err := lookup(r.Context(), digest)
-			if errors.Is(err, ErrInvalid) {
-				deny()
-				return
-			}
-			if err != nil {
-				shanraq.WriteError(w, r, err)
-				return
-			}
-			if p.Subject == "" || !p.Expires.After(time.Now()) {
-				deny()
-				return
-			}
-			for _, permission := range required {
-				if permission == "" || !slices.Contains(p.Permissions, permission) {
-					shanraq.WriteError(w, r, &shanraq.Problem{Status: 403, Code: "forbidden"})
-					return
-				}
-			}
-			ctx := context.WithValue(r.Context(), subjectKey{}, p.Subject)
-			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, bearerKey{}, digest)))
-		})
+		}
+		return p.Subject, true
 	}
 }
 
-func validToken(token string) bool {
+// ValidTokenFormat checks the encoding only. It does not authenticate a token.
+func ValidTokenFormat(token string) bool {
 	if len(token) != 43 {
 		return false
 	}
@@ -149,7 +106,7 @@ func (s Tokens) RevokeSubject(ctx context.Context, subject string) error {
 }
 
 func (s Tokens) Revoke(ctx context.Context, token string) error {
-	if !validToken(token) {
+	if !ValidTokenFormat(token) {
 		return ErrInvalid
 	}
 	digest := sha256.Sum256([]byte(token))

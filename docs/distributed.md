@@ -15,7 +15,7 @@ context. All framework code uses the Go standard library.
 
 ## Installation
 
-New applications include [the migration](../postgres/migrations/000000_runtime_distributed.up.sql).
+Apply [the migration](../postgres/migrations/000000_runtime_distributed.up.sql).
 For an older project copy it into the application's migrations directory as
 `000000_runtime_distributed.up.sql`. Keep previously applied files unchanged.
 Review the output of `shnrq migrate` and apply it using the normal
@@ -166,28 +166,16 @@ Give each server a stable group, such as `web.1` or `web.2`. If both use
 restart because abandoned groups can hold back cleanup.
 
 ```go
-products := hub.Channel("shop7.products", sessions.StreamAccess("shop7.products.read"))
-mux.Handle("GET /events/products", products.SSE())
-mux.Handle("GET /ws/products", products.WebSocket(nil))
+// publish is an application callback of type func(any) error.
 sub, err := distributed.Subscribe(ctx, db, "shop7.products", nodeID, distributed.Latest)
 if err != nil {
     return err
 }
-return sub.Run(ctx, distributed.Options{}, distributed.Forward(products))
+return sub.Run(ctx, distributed.Options{}, distributed.Forward(publish))
 ```
 
-Run the consumer alongside your HTTP server. The local [real-time channel](realtime.md)
-delivers the full event under `message.data`. The inner `sequence` is a
-decimal string to preserve 64-bit values in browsers. Its pair with `topic`
-identifies an event across retries. Keep the entire event within the channel's
-configured size limit. Publish small invalidations and fetch authorized data
-from your API when possible.
-
-External delivery is **at least once**. A process can broadcast and fail
-before committing its cursor. Deduplicate downstream by topic and sequence.
-A committed group position records a successful local publication. It does
-not confirm delivery to every browser. Browser replay buffers remain
-process-local. Reload a snapshot on a real-time reset.
+Use a stable consumer group per server. A callback may run again if a
+process stops before committing its cursor. Deduplicate by topic and sequence.
 
 ## Exclusive work and retention
 
@@ -208,12 +196,3 @@ Monitor `sub.Lag(ctx)` for each group. Call
 cursor limits deletion. A topic with no groups is kept intact. The batch
 limit must be 1 through 10000. Cleanup is explicit. Before retiring a group,
 stop its workers and confirm its saved position is no longer needed.
-
-## Exercise recovery
-
-Run `make test-distributed` from the framework checkout with the PostgreSQL
-server tools on PATH. The [integration suite](../scripts/distributed_test.go.tmpl)
-uses a temporary application, a private PostgreSQL cluster and the race
-detector. Only this disposable module imports the test driver. It checks
-concurrent commands, rollback, lock contention, ordered consumption, replay,
-a worker crash, listener recovery, retention and a database restart.

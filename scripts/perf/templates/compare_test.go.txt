@@ -1,0 +1,103 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"flag"
+	"fmt"
+	"html/template"
+	"net"
+	"testing"
+
+	shnrq "shanraq.com"
+	"shanraq.com/internal/benchhtml"
+	"shanraq.com/internal/jethttp/tcp"
+)
+
+var clients = flag.Int("clients", 8, "number of concurrent TCP clients")
+
+//go:embed views/native/*.html
+var views embed.FS
+
+func BenchmarkShop(b *testing.B)    { benchmark(b, false) }
+func BenchmarkShopTCP(b *testing.B) { benchmark(b, true) }
+
+func benchmark(b *testing.B, network bool) {
+	p := shopPage()
+	stock := p.Products
+	p.Products = nil
+	for i := range 24 {
+		item := stock[i%len(stock)]
+		item.Name += fmt.Sprintf(" <%d>", i+1)
+		p.Products = append(p.Products, item)
+	}
+	ref := template.New("root")
+	for _, name := range []string{"shop", "layout", "card"} {
+		src, err := views.ReadFile("views/native/" + name + ".html")
+		if err != nil {
+			b.Fatal(err)
+		}
+		template.Must(ref.New(name).Parse(string(src)))
+	}
+	// Same initial capacity as shop_html_gen.go. Include output ownership
+	// in every case, never reuse a buffer that belongs to a response.
+	wrap := func(write func(*bytes.Buffer) error) func() shnrq.Reply {
+		return func() shnrq.Reply {
+			var buf bytes.Buffer
+			buf.Grow(131 + len(p.Products)*134)
+			if err := write(&buf); err != nil {
+				panic(err)
+			}
+			return tcp.TextPage(buf.Bytes(), false)
+		}
+	}
+	cases := []struct {
+		name   string
+		render func() shnrq.Reply
+	}{
+		{"Standard", wrap(func(w *bytes.Buffer) error { return ref.ExecuteTemplate(w, "shop", p) })},
+		{"Jet", p.Reply},
+		{"Templ", wrap(func(w *bytes.Buffer) error { return catalog(p).Render(context.Background(), w) })},
+		{"Quick", wrap(func(w *bytes.Buffer) error { WriteShop(w, p); return nil })},
+	}
+	want := cases[0].render().Body
+	for _, c := range cases {
+		got := c.render()
+		if got.Status != 200 || len(want) == 0 || !bytes.Equal(want, got.Body) {
+			i := 0
+			for i < len(want) && i < len(got.Body) && want[i] == got.Body[i] {
+				i++
+			}
+			b.Fatalf("%s mismatch at %d, expected %.60q, got %.60q", c.name, i, want[i:], got.Body[i:])
+		}
+	}
+	for _, c := range cases {
+		b.Run(c.name, func(b *testing.B) {
+			if network {
+				routes := []shnrq.Endpoint{{Method: "GET", Path: "/", Handle: func(context.Context, shnrq.Input) shnrq.Reply { return c.render() }}}
+				srv, err := shnrq.New(shnrq.Config{Host: "web.test", AllowAnonymous: true, BrowserReads: true, MaxRequests: 1000}, routes)
+				if err != nil {
+					b.Fatal(err)
+				}
+				ln, err := net.Listen("tcp4", "127.0.0.1:0")
+				if err != nil {
+					b.Fatal(err)
+				}
+				defer ln.Close()
+				go srv.Serve(ln)
+				defer srv.Close()
+				benchhtml.RunClients(b, ln, want, *clients)
+				return
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				r := c.render()
+				if r.Status != 200 || !bytes.Equal(r.Body, want) {
+					b.Fatal("render mismatch")
+				}
+			}
+			b.ReportMetric(float64(len(want)), "body-B")
+		})
+	}
+}

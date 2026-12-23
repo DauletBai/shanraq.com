@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
 	"net"
 	"os"
@@ -10,26 +9,26 @@ import (
 	"syscall"
 	"time"
 
-	"shanraq.com/jethttp"
+	shnrq "shanraq.com"
 )
 
-func getBook(ctx context.Context, in jethttp.Input) jethttp.Reply {
+func getBook(ctx context.Context, in shnrq.Input) shnrq.Reply {
 	if string(in.Param) != "42" {
-		return jethttp.JSON(404, "missing book")
+		return shnrq.JSON(404, "missing book")
 	}
-	return jethttp.JSON(200, &struct {
+	return shnrq.JSON(200, &struct {
 		Title string `json:"title"`
 	}{"A short history of Go"})
 }
 
 func main() {
-	books := jethttp.Resource{Get: getBook}
-	cfg := jethttp.Config{
+	books := shnrq.Resource{Get: getBook}
+	cfg := shnrq.Config{
 		Host:           "example.test",
 		AllowAnonymous: true,
 		MaxInFlight:    64,
 	}
-	srv, err := jethttp.New(cfg, books.Routes("/books"))
+	srv, err := shnrq.New(cfg, books.Routes("/books"))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -39,19 +38,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ln) }()
-	select {
-	case err := <-done:
+	if err := srv.Run(ctx, ln, 10*time.Second); err != nil {
 		log.Fatal(err)
-	case <-ctx.Done():
-		drain, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(drain); err != nil {
-			log.Print(err)
-		}
-		if err := <-done; !errors.Is(err, net.ErrClosed) {
-			log.Print(err)
-		}
 	}
 }

@@ -67,15 +67,11 @@ func run(ctx context.Context) error {
 		}
 	}
 	fmt.Printf("%s %s/%s, GOMAXPROCS=%d, %d workers, %d requests × %d runs\n", runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.GOMAXPROCS(0), cfg.Workers, cfg.Requests, cfg.Runs)
-	var cases []activeCase
-	for _, t := range targets() {
-		group, stop, err := start(t)
-		if err != nil {
-			return err
-		}
-		defer stop()
-		cases = append(cases, group...)
+	cases, stop, err := start()
+	if err != nil {
+		return err
 	}
+	defer stop()
 	first := 0
 	if *resume {
 		b, err := os.ReadFile(*out)

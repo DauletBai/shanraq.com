@@ -20,18 +20,13 @@ const usage = `Shanraq.com — Web Framework
 
   shnrq version [-json]  Print the CLI version, revision and build platform
   shnrq new [-local /path/to/shanraq.com] DIR MODULE
-  shnrq new [-local PATH] DIR [MODULE] --template ecommerce
-  shnrq dev [-addr 127.0.0.1:8080]  Rebuild and refresh the browser on save
+  shnrq new [-local PATH] DIR [MODULE] --template web|api
   shnrq doctor     Diagnose module, configuration, wiring and startup
   shnrq routes     List registered HTTP patterns without listening
-  shnrq openapi    Print the versioned OpenAPI document as JSON
   shnrq check      Run doctor, formatting checks, go vet and tests
-  shnrq ready [flags] URL  Wait for a running application to pass both probes
-  shnrq rollout [flags] URL  Switch releases and roll back on failed verification
-  shnrq supervise [flags] BINARY  Route to healthy replicas of one release and recover failed processes
-  shnrq failover [flags] ORIGIN ORIGIN ...  Route one release across independent application hosts
   shnrq page SLUG  Create a public HTML page at /SLUG
   shnrq resource NAME FIELD:TYPE ...
+  shnrq html NAME  Generate a typed text page from views/native/NAME.html
   shnrq json NAME  Regenerate the typed JSON response encoder
   shnrq notification NAME  Create localized email and inbox templates
   shnrq wire
@@ -53,40 +48,17 @@ func run(args []string) error {
 		if len(args) == 1 || len(args) == 2 && args[1] == "-json" {
 			return printVersion(os.Stdout, len(args) == 2)
 		}
-	case "ready", "rollout", "supervise", "failover":
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		if args[0] == "failover" {
-			return runFailover(ctx, args[1:], os.Stdout)
-		}
-		if args[0] == "supervise" {
-			return runSupervise(ctx, args[1:], os.Stdout)
-		}
-		if args[0] == "rollout" {
-			return runRollout(ctx, args[1:], os.Stdout)
-		}
-		return runReady(ctx, args[1:], os.Stdout)
-	case "dev", "doctor", "routes", "openapi", "check":
-		var addr string
-		if args[0] == "dev" {
-			fs := flag.NewFlagSet("dev", flag.ContinueOnError)
-			fs.StringVar(&addr, "addr", "", "local listen address (defaults to HTTP_ADDR)")
-			if err := fs.Parse(args[1:]); err != nil {
-				return err
-			}
-			if fs.NArg() != 0 {
-				return errors.New(usage)
-			}
-		} else if len(args) != 1 {
+	case "doctor", "routes", "check":
+		if len(args) != 1 {
 			return errors.New(usage)
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return dev.Run(ctx, args[0], addr)
+		return dev.Run(ctx, args[0])
 	case "new":
 		fs := flag.NewFlagSet("new", flag.ContinueOnError)
 		local := fs.String("local", "", "framework checkout")
-		kind := fs.String("template", "", "starter template (ecommerce)")
+		kind := fs.String("template", "", "starter template (web by default or api)")
 		// Allow template flags before or after the project path.
 		var paths []string
 		for rest := args[1:]; len(rest) > 0; {
@@ -99,14 +71,14 @@ func run(args []string) error {
 			paths = append(paths, fs.Arg(0))
 			rest = fs.Args()[1:]
 		}
-		if *kind != "" && *kind != "ecommerce" {
-			return fmt.Errorf("unknown template %q, choose ecommerce", *kind)
+		if *kind != "" && *kind != "web" && *kind != "api" {
+			return fmt.Errorf("unknown template %q, choose web or api", *kind)
 		}
-		if len(paths) == 1 && *kind == "ecommerce" {
+		if len(paths) == 1 && *kind != "" {
 			paths = append(paths, "example.com/"+filepath.Base(filepath.Clean(paths[0])))
 		}
 		if len(paths) != 2 {
-			return errors.New("usage: shnrq new [-local PATH] DIR MODULE\nExample: shnrq new shop example.com/shop or shnrq new shop --template ecommerce")
+			return errors.New("usage: shnrq new [-local PATH] DIR MODULE\nExample: shnrq new shop example.com/shop or shnrq new shop --template web")
 		}
 		return scaffold.New(paths[0], paths[1], *local, installedVersion(), *kind)
 	case "page":
@@ -116,6 +88,10 @@ func run(args []string) error {
 	case "notification":
 		if len(args) == 2 {
 			return scaffold.Notification(args[1])
+		}
+	case "html":
+		if len(args) == 2 {
+			return scaffold.HTML(args[1])
 		}
 	case "json":
 		if len(args) == 2 {

@@ -3,8 +3,7 @@ package postgres_test
 import (
 	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
+	shnrq "shanraq.com"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -82,36 +81,26 @@ func TestGateQueue(t *testing.T) {
 	})
 }
 
-func TestGateHTTP(t *testing.T) {
+func TestGateMiddleware(t *testing.T) {
 	g, err := postgres.NewGate(1, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := g.HTTP(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusCreated) }))
-	serve := func(ctx context.Context) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "POST", "/", nil))
-		return w
-	}
+	calls := 0
+	action := g.Middleware(func(context.Context, shnrq.Input) shnrq.Reply { calls++; return shnrq.JSON(201, "ok") })
 	ctx := t.Context()
-	func() {
-		defer func() {
-			if recover() != "stop" {
-				t.Fatal("panic not propagated")
-			}
-		}()
-		_ = g.Do(ctx, func() error {
-			w := serve(ctx)
-			if w.Code != 503 || w.Header().Get("Retry-After") != "1" || w.Header().Get("Cache-Control") != "no-store" {
-				t.Fatal(w)
-			}
-			panic("stop")
-		})
-	}()
+	if err := g.Do(ctx, func() error {
+		if r := action(ctx, shnrq.Input{}); r.Status != 503 || r.RetryAfterSeconds != 1 {
+			t.Fatal(r)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if serve(canceled).Code != 408 || serve(ctx).Code != 201 || g.Stats().Active != 0 {
-		t.Fatal(g.Stats())
+	if action(canceled, shnrq.Input{}).Status != 503 || action(ctx, shnrq.Input{}).Status != 201 || calls != 1 || g.Stats().Active != 0 {
+		t.Fatal(calls, g.Stats())
 	}
 }
 

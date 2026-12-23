@@ -3,9 +3,10 @@ package postgres
 import (
 	"context"
 	"errors"
-	"net/http"
 	"sync/atomic"
 	"time"
+
+	shnrq "shanraq.com"
 )
 
 // ErrBusy means the queue was full or its wait budget expired before work began.
@@ -84,19 +85,14 @@ func (g *Gate) Do(ctx context.Context, work func() error) error {
 	return work()
 }
 
-// HTTP holds one slot for the entire handler. Use on short database routes.
-func (g *Gate) HTTP(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		err := g.Do(r.Context(), func() error {
-			next.ServeHTTP(w, r)
-			return nil
-		})
-		if err == ErrBusy {
-			w.Header().Set("Retry-After", "1")
-			w.Header().Set("Cache-Control", "no-store")
-			http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
-		} else if err != nil {
-			http.Error(w, "Request Timeout", http.StatusRequestTimeout)
+// Middleware holds one database slot per action. Mount only on short database routes.
+func (g *Gate) Middleware(next shnrq.Action) shnrq.Action {
+	return func(ctx context.Context, in shnrq.Input) shnrq.Reply {
+		var reply shnrq.Reply
+		err := g.Do(ctx, func() error { reply = next(ctx, in); return nil })
+		if err != nil {
+			return shnrq.Reply{Status: 503, RetryAfterSeconds: 1, Body: []byte(`{"error":"unavailable"}`)}
 		}
-	})
+		return reply
+	}
 }

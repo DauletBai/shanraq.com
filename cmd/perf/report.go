@@ -15,7 +15,7 @@ type reportData struct {
 }
 
 func newReport(cfg settings) reportData {
-	return reportData{fmt.Sprintf("v1/%s/%s/%s/%d", runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.GOMAXPROCS(0)), cfg, make(map[string][]sample)}
+	return reportData{fmt.Sprintf("jethttp-tcp-v1/%s/%s/%s/%d", runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.GOMAXPROCS(0)), cfg, make(map[string][]sample)}
 }
 
 // Continue in the original round order. Only the requested number of

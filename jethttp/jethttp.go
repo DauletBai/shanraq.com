@@ -1,7 +1,7 @@
-// Package jethttp provides a preview HTTP/1.1 server for bounded JSON APIs
-// behind a trusted proxy. It does not use net/http or switch parsers.
+// Package jethttp provides an HTTP/1.1 server for bounded JSON APIs and HTML pages
+// behind a trusted proxy. One parser handles each connection for its entire lifetime.
 // Bind to a private listener and terminate TLS before handing off traffic.
-// The public API is experimental and independent of shanraq.Run.
+// The root shanraq.com package uses this engine directly.
 package jethttp
 
 import (
@@ -23,6 +23,9 @@ type Config struct {
 	Authenticate func(context.Context, string) (string, bool)
 	// AllowAnonymous rejects requests carrying credentials.
 	AllowAnonymous bool
+	// BrowserReads permits a fixed list of browser navigation hints on GET
+	// and HEAD only. Cookies, Origin, forwarding and framing remain restricted.
+	BrowserReads bool
 	// Polling defers timers for short actions that check ctx.Err().
 	Polling bool
 	// BatchReads groups up to eight complete GET/HEAD requests already
@@ -49,7 +52,7 @@ type Config struct {
 // returns. Copy them before retaining. Decode rejects unknown JSON fields.
 type Input = tcp.Input
 
-// Reply is a JSON response with Status and Body. The server assigns ID.
+// Reply is a bounded response with Status and Body. The server assigns ID.
 type Reply = tcp.Reply
 
 // Action takes a fresh request context and an Input and returns a Reply.

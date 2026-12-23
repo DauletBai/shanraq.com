@@ -1,161 +1,23 @@
-name: Independent HTTP benchmarks
+name: JetHTTP benchmark checks
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/benchmarks.yml'
-      - 'scripts/perf/independent.go.tmpl'
-      - 'scripts/perf/frameworks.*'
-      - 'scripts/perf/fiber*.go.tmpl'
-      - 'readhttp/*.go'
-      - 'internal/webpolicy/*.go'
-      - 'scripts/perf/pair.*'
-      - 'scripts/perf/items.go.tmpl'
-      - 'scripts/perf/generated*'
-      - 'internal/scaffold/templates/json_gen.go.tmpl'
-      - 'scripts/perf/products.go.tmpl'
-      - 'scripts/perf/routing.go.tmpl'
-      - 'view/notfound.go'
-      - '*.go'
-      - 'go.mod'
-      - 'postgres/*.go'
-      - 'internal/scaffold/templates/postgres.go.tmpl'
-      - 'observe/observe.go'
-      - 'observe/metrics.go'
-      - 'resource/memory.go'
-      - 'api/query.go'
-      - 'api/api.go'
-      - 'resource/resource.go'
-      - 'internal/respond/**'
-      - 'cmd/perf/load.go'
-      - 'cmd/perf/workload.go'
 
 permissions:
   contents: read
 
 jobs:
-  pair:
-    name: Compare cold and warm Shanraq revisions
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Measure the first parent and this revision
-        run: |
-          make perf-pair
-          sha256sum bin/perf/pair.json
-          base64 -w 640 bin/perf/pair.json | sed 's/^/PAIR /'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: paired-http-benchmarks
-          path: bin/perf/pair.json
-          if-no-files-found: error
-  routing:
-    name: Compare HTTP routing and memory across revisions
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Compare the same application with the default HTTP middleware
-        run: |
-          make perf-routing
-          sha256sum bin/perf/routing.json
-          base64 -w 640 bin/perf/routing.json | sed 's/^/ROUTING /'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: routing-http-benchmarks
-          path: bin/perf/routing.json
-          if-no-files-found: error
-  scale:
-    name: Compare throughput at 1, 8, 32 and 128 clients
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Compare the same application with the default HTTP middleware
-        run: |
-          make perf-scale
-          sha256sum bin/perf/scale.json
-          base64 -w 640 bin/perf/scale.json | sed 's/^/SCALE /'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: scale-http-benchmarks
-          path: bin/perf/scale.json
-          if-no-files-found: error
-  generated:
-    name: Compare cold and warm generated JSON
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Measure the same resource with and without its generated encoder
-        run: |
-          make perf-generated
-          sha256sum bin/perf/generated.json
-          base64 -w 640 bin/perf/generated.json | sed 's/^/GENERATED /'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: generated-json-benchmarks
-          path: bin/perf/generated.json
-          if-no-files-found: error
-  compare:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
           cache: false
-      - name: Compare nine HTTP servers
-        run: make perf-independent
-        env:
-          GOPROXY: https://proxy.golang.org
-          GOTOOLCHAIN: local
-      - name: Record samples in the build log
-        run: |
-          sha256sum bin/perf/independent.json
-          base64 -w 640 bin/perf/independent.json | sed 's/^/SAMPLES /'
-      - name: Prepare the chart and documentation together
-        run: |
-          make perf-snapshot REPORT=bin/perf/independent.json SHA256="$(sha256sum bin/perf/independent.json | cut -d' ' -f1)"
-          git diff -- cmd/site/static/benchmarks.json docs/benchmarks/current.md > bin/perf/snapshot.patch
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: http-benchmarks
-          path: |
-            bin/perf/independent.json
-            bin/perf/modules.txt
-            bin/perf/snapshot.patch
-          if-no-files-found: error
+      - run: make perf-ci
+      - run: python3 -B scripts/perf/crud/report_test.py

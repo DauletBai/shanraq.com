@@ -2,10 +2,10 @@
 <div class="showcase">
   <section class="hero">
     <div class="intro">
-      <div class="version"><i></i> v0.1.0-rc.4 <span></span> Go 1.27.5</div>
+      <div class="version"><i></i> JetHTTP · source build <span></span> Go 1.27.5</div>
       {{template "brand-pulse"}}
       <h1>A web framework<br>built in <em>pure Go.</em></h1>
-      <p>Build JSON APIs with the JetHTTP preview on main.<br class="wide"> Use standard Go handlers for websites and streams.</p>
+      <p>Serve websites and JSON APIs with JetHTTP.<br class="wide"> Render typed HTML with Jet Templates.</p>
       <div class="actions">
         <a class="btn primary" href="/docs#jethttp">Try JetHTTP {{template "arrow"}}</a>
         <a class="btn" href="/examples">{{template "icon-examples"}}View examples</a>
@@ -16,8 +16,6 @@
   {{if .Development}}
   <nav class="demos" aria-label="Live demos">
     <a href="/examples/catalog">Tea menu ↗</a>
-    <a href="/api/docs">API explorer ↗</a>
-    <a href="/examples/realtime">Real-time orders ↗</a>
   </nav>
   {{end}}
 </div>
@@ -36,12 +34,17 @@
     <a href="/docs#api">
       {{template "icon-api"}}
       <h3>Versioned APIs</h3>
-      <p>Generate CRUD endpoints, OpenAPI contracts and tests. Filter, sort and page through results.</p>
+      <p>Group resources under explicit version prefixes and validate JSON input.</p>
     </a>
     <a href="/docs#views">
       {{template "icon-views"}}
-      <h3>HTML templates</h3>
-      <p>Share layouts and partials across pages. Pass typed data to Go templates with automatic escaping.</p>
+      <h3>Jet Templates</h3>
+      <p>Build menus and catalogs with Jet Templates. Share layouts, escape links and reuse a component for each row.</p>
+    </a>
+    <a href="/docs#websocket">
+      {{template "icon-realtime"}}
+      <h3>WebSocket</h3>
+      <p>Stream updates over a dedicated listener with channel permissions and bounded queues. Experimental.</p>
     </a>
     <a href="/docs#data">
       {{template "icon-data"}}
@@ -51,7 +54,7 @@
     <a href="/docs#auth">
       {{template "icon-auth"}}
       <h3>Authentication &amp; access</h3>
-      <p>Manage sessions, API tokens and two-factor sign-in. Protect routes with roles and permissions.</p>
+      <p>Validate bearer tokens and check permissions in actions.</p>
     </a>
     <a href="/docs#validation">
       {{template "icon-validation"}}
@@ -71,12 +74,7 @@
     <a href="/docs#storage">
       {{template "icon-storage"}}
       <h3>File storage</h3>
-      <p>Store uploads locally or in S3, create image previews and issue expiring download links.</p>
-    </a>
-    <a href="/docs#realtime">
-      {{template "icon-realtime"}}
-      <h3>Real-time channels</h3>
-      <p>Stream updates over SSE or WebSocket. Recheck access and replay recent events after a disconnect.</p>
+      <p>Store uploads locally, create image previews and issue expiring download links.</p>
     </a>
     <a href="/docs#distributed">
       {{template "icon-distributed"}}
@@ -95,19 +93,22 @@
   <div class="wrap split">
     <div>
       <h2 id="quickstart">Start with <em>shnrq</em>.</h2>
-      <p>Use Go 1.27.5 or later with your Go binary directory on PATH. Try the release candidate in an empty directory or <a href="/examples/shop">explore the demo store</a>.</p>
-      <p>Open <code>http://127.0.0.1:8090/api/docs</code> to try the API. The development server reloads when you save. See the {{template "go-readme"}} for more examples.</p>
-      <p>On the main branch, the <a href="/docs#jethttp">JetHTTP preview</a> gives JSON APIs a dedicated HTTP/1.1 server with native CRUD routes, request deadlines and overload limits. <a href="/benchmarks#jethttp">Compare in-memory and PostgreSQL results</a>.</p>
+      <p>Build the CLI from the source checkout with Go 1.27.5 or later. The <a href="/docs#jethttp">JetHTTP starter</a> includes templates and static files.</p>
+      <p>Open <code>http://127.0.0.1:8090/about</code> and edit the page. Use <code>--template api</code> for a JSON-only project.</p>
+      <p><a href="/benchmarks#jethttp">Compare CRUD in memory and with PostgreSQL</a>. The {{template "go-readme"}} describes the tagged release.</p>
       <a class="more" href="/cli">CLI reference {{template "arrow"}}</a>
     </div>
     <div class="terminal">
-      <div class="editor-head"><span>{{template "icon-cli"}}Terminal</span>{{template "copy"}}</div>
-      <pre tabindex="0"><code>go install shanraq.com/cmd/shnrq@v0.1.0-rc.4
-shnrq new shop example.com/shop
-cd shop
+      <pre tabindex="0"><code>git clone https://github.com/DauletBai/shanraq.com.git
+cd shanraq.com
+go build -o bin/shnrq ./cmd/shnrq
+export PATH="$PWD/bin:$PATH"
+shnrq new ../library example.org/library
+cd ../library
+shnrq page about
 shnrq resource products name:string
 shnrq check
-shnrq dev -addr 127.0.0.1:8090</code></pre>
+HTTP_ADDR=127.0.0.1:8090 go run .</code></pre>
     </div>
   </div>
 </section>
@@ -115,17 +116,14 @@ shnrq dev -addr 127.0.0.1:8090</code></pre>
 <section class="wrap split operations" aria-labelledby="operations">
   <div>
     <h2 id="operations">Run in production<em>.</em></h2>
-    <p>With <a href="/docs#start">RC4</a>, test a release on a small share of traffic, roll it back if checks fail and replace unhealthy replicas. <a href="/docs#cluster">Cluster reports</a> show which nodes can serve requests and which PostgreSQL pool accepts writes.</p>
-    <p><a href="/docs#http-engine">ReadHTTP in RC4</a> serves bounded reads through <code>readhttp.Server</code>. Other requests use <a href="/docs#http">Go’s standard HTTP handlers</a>. RC4 adds an experimental option for backends on a separate network interface.</p>
-    <p><a href="/benchmarks#docker">Explore the earlier Docker comparison</a> on the same two JSON routes, including ReadHTTP and net/http, Fiber and standalone fasthttp.</p>
-    <p><strong>Earlier GET study.</strong> {{template "current-ranges"}} <a href="/benchmarks">Compare eight HTTP servers</a>.</p>
-    <p>See <a href="/benchmarks#production-transport">memory per request with monitoring enabled</a> and how large transfers affect small responses on shared HTTP/2 connections. <a href="/benchmarks#linux-http2">Explore the Linux results</a>.</p>
+    <p><a href="/docs#start">Generate a project</a> and register <a href="/docs#http">native actions</a>. Set a trusted host and bound the number of active requests. Use <a href="/docs#observe">metrics</a> to watch response times and errors as traffic grows. Check <a href="/docs#cluster">each replica</a> separately.</p>
+    <p><a href="/benchmarks#jethttp">Review the Docker measurements</a> for JSON CRUD in memory and with PostgreSQL.</p>
     <a class="more" href="/docs#production">Deployment guide {{template "arrow"}}</a>
   </div>
   <div class="guides">
     <a href="/docs#security"><h3>HTTP security</h3><p>Browser policies, host checks and TLS</p>{{template "arrow"}}</a>
-    <a href="/docs#ratelimit"><h3>Rate limits</h3><p>Quotas by user, API key or IP address</p>{{template "arrow"}}</a>
-    <a href="/docs#observe"><h3>Observability</h3><p>Request IDs, Prometheus metrics and probe latency</p>{{template "arrow"}}</a>
+    <a href="/docs#ratelimit"><h3>Rate limits</h3><p>Quotas per authenticated subject</p>{{template "arrow"}}</a>
+    <a href="/docs#observe"><h3>Observability</h3><p>Request IDs, metrics and health checks</p>{{template "arrow"}}</a>
     <a href="/docs#performance"><h3>Performance</h3><p>Benchmarks, profiles and regression tests</p>{{template "arrow"}}</a>
   </div>
 </section>

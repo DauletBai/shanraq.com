@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -13,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"shanraq.com/jethttp/web"
 	"shanraq.com/observe"
 )
 
@@ -48,7 +48,6 @@ type traffic struct {
 	file       string
 	started    time.Time
 	revision   string
-	kits       string
 	pending    map[string]*receipt
 }
 
@@ -97,17 +96,14 @@ func openTraffic(dir string) (*traffic, error) {
 
 var destinations = map[string]string{"/go/studio": "", "/go/ai": "ai", "/go/admin": "admin"}
 
-func demoRedirect(w http.ResponseWriter, r *http.Request) {
+func demoRedirect(w *web.Response, r *web.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, "https://studio.shanraq.com/"+destinations[r.URL.Path], http.StatusFound)
+	web.Redirect(w, "https://studio.shanraq.com/"+destinations[r.URL.Path], 302)
 }
-func (t *traffic) wrap(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func (t *traffic) wrap(next web.Handler) web.Handler {
+	return web.Handler(func(w *web.Response, r *web.Request) {
 		path := r.URL.Path
 		switch path {
-		case "/_kit":
-			t.kit(w, r)
-			return
 		case "/_view":
 			t.view(w, r)
 			return
@@ -116,12 +112,12 @@ func (t *traffic) wrap(next http.Handler) http.Handler {
 			return
 		}
 		_, demo := destinations[path]
-		if r.Method != http.MethodGet || (!publicPage(path) && !demo) || goImportRequest(r) || !eligible(r) {
-			next.ServeHTTP(w, r)
+		if r.Method != "GET" || (!publicPage(path) && !demo) || goImportRequest(r) || !eligible(r) {
+			next(w, r)
 			return
 		}
 		start := time.Now()
-		next.ServeHTTP(w, r)
+		next(w, r)
 		duration := time.Since(start)
 		t.mu.Lock()
 		defer t.mu.Unlock()
@@ -141,7 +137,7 @@ func (t *traffic) wrap(next http.Handler) http.Handler {
 // One writer rotates a private snapshot. File I/O stays outside request locks.
 func (t *traffic) flush(m *observe.Monitor, list *waitlist) error {
 	now := time.Now().UTC()
-	s := trafficReport{Version: 2, FreeAvailable: t.kits != "", Revision: t.revision, Updated: now, Started: t.started, HTTP: m.Snapshot(), Platforms: map[string]int{}, Uses: map[string]int{}}
+	s := trafficReport{Version: 2, Revision: t.revision, Updated: now, Started: t.started, HTTP: m.Snapshot(), Platforms: map[string]int{}, Uses: map[string]int{}}
 	list.mu.Lock()
 	if list.path == "" {
 		s.Waitlist = -1

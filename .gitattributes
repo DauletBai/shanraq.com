@@ -1,4 +1,3 @@
-cmd/site/static/benchmarks.json text eol=lf
-
-# Unified diff context includes a literal space before source lines.
-contrib/go/*.patch text eol=lf whitespace=-trailing-space,-space-before-tab
+*.go text eol=lf
+*.sh text eol=lf
+*.tmpl text eol=lf

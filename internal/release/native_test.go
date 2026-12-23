@@ -65,12 +65,26 @@ func TestNativeKit(t *testing.T) {
 	if !strings.Contains(info, commit) || !strings.Contains(info, tag) {
 		t.Fatal(info)
 	}
-	run(source, "new", "../shop", "example.com/shop")
+	run(source, "new", "../shop", "example.com/shop", "--template", "web")
 	shop := filepath.Join(root, "shop")
 	run(shop, "resource", "products", "name:string")
 	run(shop, "check")
 	if !strings.Contains(run(shop, "routes"), "GET /api/products") {
 		t.Fatal("missing product route")
+	}
+	run(source, "new", "../library", "--template", "api")
+	library := filepath.Join(root, "library")
+	run(library, "resource", "books", "title:string")
+	run(library, "check")
+	if !strings.Contains(run(library, "routes"), "PUT /api/books/{id}") {
+		t.Fatal("missing native book route")
+	}
+	run(source, "new", "../web", "example.com/web")
+	web := filepath.Join(root, "web")
+	run(web, "page", "about")
+	run(web, "check")
+	if !strings.Contains(run(web, "routes"), "GET /about") {
+		t.Fatal("missing web route")
 	}
 	t.Log(info)
 }

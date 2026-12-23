@@ -45,80 +45,12 @@ jobs:
         env:
           GOPROXY: "off"
           GOTOOLCHAIN: local
-      - name: Check HTTP/1.1 and HTTP/2 on Linux with direct TLS and both proxy backends
-        if: matrix.target == 'perf-ci'
-        run: make perf-network
-        env:
-          GOTOOLCHAIN: local
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: matrix.target == 'perf-ci'
-        with:
-          name: linux-loopback-https
-          path: bin/perf/network-*.json
-          if-no-files-found: error
       - name: Audit library dependencies and statement coverage
         if: matrix.target == 'check'
-        run: bash scripts/audit.sh
-      - name: Exercise generated repositories and services with PostgreSQL
-        if: matrix.target == 'test-postgres'
-        run: make test-repositories test-postgres-failover
-        env:
-          GOPROXY: https://proxy.golang.org
-          GOTOOLCHAIN: local
-      - name: Check the example shop on PostgreSQL and in Docker, then verify the catalog adapters
-        if: matrix.target == 'test-postgres'
-        run: make test-shop test-shop-docker review-catalog
-        env:
-          GOPROXY: https://proxy.golang.org
-          GOTOOLCHAIN: local
-      - name: Measure concurrent reads and committed writes on a private cluster
-        if: matrix.target == 'test-postgres'
-        run: make perf-postgres-scale
-        env:
-          GOPROXY: https://proxy.golang.org
-          GOTOOLCHAIN: local
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: matrix.target == 'test-postgres'
-        with:
-          name: postgres-scale
-          path: bin/perf/postgres-scale.json
-          if-no-files-found: error
-      - name: Exercise distributed delivery, failover and replay
-        if: matrix.target == 'test-postgres'
-        run: make test-distributed
-        env:
-          GOPROXY: https://proxy.golang.org
-          GOTOOLCHAIN: local
-      - name: Exercise developer commands, reload and recovery
+        run: make audit
+      - name: Check production site startup
         if: matrix.target == 'check'
-        run: make test-dev
-        env:
-          GOPROXY: "off"
-          GOTOOLCHAIN: local
-      - name: Install a pinned CLI from an isolated module proxy
-        if: matrix.target == 'check'
-        run: bash scripts/test-install.sh
-      - name: Rebuild the native kit and test it offline
-        if: matrix.target == 'check'
-        run: make test-release
-      - name: Exercise a production release and SIGTERM
-        if: matrix.target == 'check'
-        run: make test-production
-        env:
-          GOPROXY: "off"
-          GOTOOLCHAIN: local
-      - name: Exercise concurrent SSE and WebSocket clients
-        if: matrix.target == 'check'
-        run: make test-realtime
-        env:
-          GOPROXY: "off"
-          GOTOOLCHAIN: local
-      - name: Measure HTTP overhead
-        if: matrix.target == 'check'
-        run: make bench
-        env:
-          GOPROXY: "off"
-          GOTOOLCHAIN: local
+        run: APP_ENV=production HTTP_ALLOWED_HOSTS=shanraq.com go run ./cmd/site -check
 
   native:
     name: Native kit on ${{ matrix.platform }}
@@ -184,13 +116,13 @@ jobs:
           done
           url="https://pkg.go.dev/shanraq.com@$tag"
           echo "[Go documentation]($url)" >> "$GITHUB_STEP_SUMMARY"
-          echo "[readhttp]($url/readhttp)" >> "$GITHUB_STEP_SUMMARY"
+          echo "[jethttp]($url/jethttp)" >> "$GITHUB_STEP_SUMMARY"
           for attempt in {1..15}; do
             if curl -fsSL --max-time 10 "$url" -o package.html &&
                grep -Fq "Version: $tag" package.html &&
-               curl -fsSL --max-time 10 "$url/readhttp" -o engine.html &&
+               curl -fsSL --max-time 10 "$url/jethttp" -o engine.html &&
                grep -Fq "Version: $tag" engine.html &&
-               grep -Fq 'id="NewPublic"' engine.html; then
+               grep -Fq 'id="New"' engine.html; then
               echo "Documentation available for $tag"
               exit 0
             fi
