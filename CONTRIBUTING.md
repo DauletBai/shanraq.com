@@ -1,11 +1,11 @@
 # Contributing to Shanraq
 
 You can help by trying one route, reproducing a benchmark, improving a
-guide or sending a small fix. Use disposable data with the release candidate.
+guide or sending a small fix. Use disposable data with the source build.
 
 ## Try JetHTTP
 
-Run the [book API](README.md#start-with-jethttp) on main. Check the found
+Run the [book API](docs/jethttp.md#run-the-book-api) on main. Check the found
 and missing IDs. For native parser, routing or connection changes, run
 `make check-jethttp` and keep the [server guide](docs/jethttp.md) in sync.
 Use the [CRUD reference](docs/benchmarks/jethttp-20261222/README.md)
@@ -24,7 +24,7 @@ Use `make test-release` on a clean commit to exercise a native offline kit.
 
 After editing public content, run `go generate ./cmd/site` and review
 `cmd/site/history.json`. The generator hashes each anonymous production
-page with the standard kit and waitlist settings. Only changed HTML gets
+page with analytics and waitlist enabled. Only changed HTML gets
 a new UTC date. Commit the history with the page. CI checks the hashes.
 The live store can change independently, so its sitemap entry omits a date.
 

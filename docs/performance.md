@@ -10,6 +10,15 @@ workloads and report CPU, memory, errors and latency alongside throughput.
 The [published baseline](benchmarks/README.md) has a separate row set.
 The external adapters compile in a disposable benchmark module.
 
+## WebSocket checks
+
+Run `go test -race ./jethttp/ws` for correctness. Run
+`go test -run '^$' -bench '^(BenchmarkPeerEcho|BenchmarkPeerInline|BenchmarkBroadcast)$' -benchmem ./jethttp/ws`
+separately to measure message processing. Compare the same payload,
+subscriber count and callback model. A queued broadcast can still lose
+a subscriber before delivery. Keep these results separate from CRUD
+throughput. See the [WebSocket guide](websocket.md) for queue behavior.
+
 ## Native layouts and notifications
 
 Run `go test -run '^$' -bench '^(BenchmarkBookLayout|BenchmarkNotification|BenchmarkCatalogLayout)$' -benchmem ./view ./mail`.

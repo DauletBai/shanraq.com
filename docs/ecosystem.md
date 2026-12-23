@@ -1,8 +1,14 @@
 # Shanraq ecosystem
 
 [Shanraq Go](../README.md) includes the [JetHTTP engine](jethttp.md) for
-native HTTP/1.1 pages, static assets and JSON services. [Run the book API](../README.md#start-with-jethttp)
+native HTTP/1.1 pages, static assets and JSON services. [Run the book API](jethttp.md#run-the-book-api)
 separately from the website and Rust settlement walkthrough.
+
+The site runs on the [JetHTTP web profile](architecture.md). Its routing
+example serves plain text at `/hello/Go`. The tea catalog shares the same
+data between `/api/menu` and the [Jet Templates](template-engines.md) page
+at `/examples/catalog`. The experimental [WebSocket example](websocket.md)
+starts its own listener.
 
 Start the local site from the Go repository.
 
@@ -13,7 +19,9 @@ go run ./cmd/site
 | Route | Purpose | Status |
 | --- | --- | --- |
 | [Home](http://127.0.0.1:8080/) | Choose a framework | Shared entry point |
-| [Go](http://127.0.0.1:8080/go) | Web services, commerce, bookings, CRM and SaaS | Go release candidate |
+| [Go](http://127.0.0.1:8080/go) | JetHTTP actions, browser routes and Jet Templates | Source build on main |
+| [Go examples](http://127.0.0.1:8080/examples) | Tea catalog, storefront and local WebSocket walkthrough | Samples |
+| [Go benchmarks](http://127.0.0.1:8080/benchmarks) | JSON CRUD in memory and with PostgreSQL | Dated Docker reference |
 | [Rust](http://127.0.0.1:8080/rust) | Financial core, philosophy, tested snippets and development roadmap | Research prototype |
 | [Settlement example](http://127.0.0.1:8080/examples/settlement) | Step through a recorded interbank payment | Synthetic data |
 | [Rust documentation](http://127.0.0.1:8080/rust/docs) | Settlement, persistence and retry semantics | Core guide |
