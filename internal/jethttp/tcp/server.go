@@ -4,10 +4,12 @@ package tcp
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"shanraq.com/internal/jethttp"
@@ -41,6 +43,7 @@ type Server struct {
 	parser     jethttp.HeaderParser
 	slots      chan struct{}
 	draining   atomic.Bool
+	stopping   chan struct{}
 	done       chan struct{}
 	active     map[net.Conn]*connection
 }
@@ -62,6 +65,7 @@ func (s *Server) Serve(ln net.Listener) error {
 		return net.ErrClosed
 	}
 	s.ln = ln
+	s.stopping = make(chan struct{})
 	s.active = make(map[net.Conn]*connection)
 	s.mu.Unlock()
 	limit := 512
@@ -70,15 +74,28 @@ func (s *Server) Serve(ln net.Listener) error {
 	} else if s.website != nil && s.website.MaxConnections > 0 {
 		limit = s.website.MaxConnections
 	}
+	var delay time.Duration
 	for {
 		c, err := ln.Accept()
 		if err != nil {
 			if s.draining.Load() {
 				return net.ErrClosed
 			}
+			// A transient accept failure must not interrupt admitted work.
+			// Wait for capacity without spinning or delaying shutdown.
+			if retryAccept(err) {
+				delay = min(time.Second, max(5*time.Millisecond, 2*delay))
+				select {
+				case <-s.stopping:
+					return net.ErrClosed
+				case <-time.After(delay):
+					continue
+				}
+			}
 			s.Close()
 			return err
 		}
+		delay = 0
 		s.mu.Lock()
 		if s.draining.Load() || len(s.active) >= limit {
 			s.mu.Unlock()
@@ -91,6 +108,13 @@ func (s *Server) Serve(ln net.Listener) error {
 		s.mu.Unlock()
 		go s.serveConn(ctx, c, state)
 	}
+}
+
+func retryAccept(err error) bool {
+	return errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.ENFILE) ||
+		errors.Is(err, syscall.ENOBUFS) || errors.Is(err, syscall.EAGAIN) ||
+		errors.Is(err, syscall.EINTR) || errors.Is(err, syscall.ECONNABORTED) ||
+		errors.Is(err, syscall.ECONNRESET)
 }
 
 // Shutdown stops admission, closes idle sockets and lets admitted requests
@@ -116,6 +140,9 @@ func (s *Server) stop(force bool) <-chan struct{} {
 	var ln net.Listener
 	if !s.draining.Swap(true) {
 		ln = s.ln
+		if s.stopping != nil {
+			close(s.stopping)
+		}
 		s.done = make(chan struct{})
 		if len(s.active) == 0 {
 			close(s.done)

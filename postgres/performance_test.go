@@ -75,3 +75,61 @@ func TestBatchParameterOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchValuePrefixes(t *testing.T) {
+	for rows := 1; rows <= MaxBatchRows; rows++ {
+		for cols := 1; cols <= 5; cols++ {
+			got, err := BatchValues(rows, cols)
+			if err != nil || got != buildValues(rows, cols) {
+				t.Fatalf("%dx%d: %q %v", rows, cols, got, err)
+			}
+		}
+	}
+}
+
+func TestWarmBatchValuesAllocations(t *testing.T) {
+	for cols := 1; cols <= 4; cols++ {
+		if n := testing.AllocsPerRun(100, func() {
+			sql, err := BatchValues(MaxBatchRows, cols)
+			if err != nil || len(sql) == 0 {
+				panic("missing batch")
+			}
+		}); n != 0 {
+			t.Fatalf("width %d: %v allocations per warm call", cols, n)
+		}
+	}
+}
+
+func BenchmarkBatchShape(b *testing.B) {
+	for _, rows := range []int{1, 8, 16, 17, 100, 256} {
+		b.Run(fmt.Sprint(rows), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := BatchValues(rows, 2); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestBatchIDs(t *testing.T) {
+	for _, tt := range []struct {
+		in   []int64
+		want string
+	}{
+		{nil, "{}"},
+		{[]int64{42, 5, 42}, "{42,5,42}"},
+		{[]int64{-1 << 63, 0, 1<<63 - 1}, "{-9223372036854775808,0,9223372036854775807}"},
+	} {
+		if got, err := BatchIDs(tt.in); err != nil || got != tt.want {
+			t.Fatal(got, err)
+		}
+	}
+	if got, err := BatchIDs(make([]int64, MaxBatchRows)); err != nil || strings.Count(got, ",") != MaxBatchRows-1 {
+		t.Fatal(got, err)
+	}
+	if _, err := BatchIDs(make([]int64, MaxBatchRows+1)); err == nil {
+		t.Fatal("oversized ID list")
+	}
+}

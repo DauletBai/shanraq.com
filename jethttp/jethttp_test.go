@@ -390,3 +390,37 @@ func TestVerifierDeadline(t *testing.T) {
 		})
 	}
 }
+
+func TestFailureReleasesAdmission(t *testing.T) {
+	for _, polling := range []bool{false, true} {
+		t.Run(fmt.Sprintf("polling=%t", polling), func(t *testing.T) {
+			cfg := jethttp.Config{AllowAnonymous: true, MaxInFlight: 1, RequestTimeout: 100 * time.Millisecond, Polling: polling}
+			var calls atomic.Int32
+			_, addr, _ := start(t, cfg, func(ctx context.Context, _ jethttp.Input) jethttp.Reply {
+				switch calls.Add(1) {
+				case 1:
+					panic("private failure details")
+				case 2:
+					<-ctx.Done()
+					// A late successful return must not escape as a 200.
+				}
+				return jethttp.JSON(200, true)
+			})
+			c := dial(t, addr)
+			br := bufio.NewReader(c)
+			write(t, c, get)
+			if _, body := read(t, br, "GET", 500); body != `{"error":"internal_error"}` {
+				t.Fatal(body)
+			}
+			write(t, c, get)
+			if resp, body := read(t, br, "GET", 503); !resp.Close || body != `{"error":"unavailable"}` {
+				t.Fatal(resp, body)
+			}
+			next := dial(t, addr)
+			write(t, next, get)
+			if _, body := read(t, bufio.NewReader(next), "GET", 200); body != "true" || calls.Load() != 3 {
+				t.Fatal(body, calls.Load())
+			}
+		})
+	}
+}

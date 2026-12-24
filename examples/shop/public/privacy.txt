@@ -1,0 +1,24 @@
+Privacy policy for [Store name]
+Effective date [date] · Version [version]
+
+Who handles your information
+[legal name, registration details and address] operates this store. Contact [privacy email and phone] about your personal information.
+
+What we collect and why
+We use account identifiers, password hashes and session records to sign you in and help protect your account. We store product identifiers and quantities to restore your signed-in cart across devices. We use favorites, private reviews and saved addresses to provide your account features. We record order items, discounts, rewards, delivery selections and receipt details to fulfill orders and handle support requests. We keep simulated payment amounts, event times, account identifiers and refund reasons to reconcile orders. Store administrators can review order history, group accounts by completed purchases and assign personal discounts.
+[Specify additional data, the purpose and lawful basis for each use, which fields are mandatory, the consequences of declining and how consent is collected or withdrawn.]
+
+Device storage
+We use a session cookie for authentication. The browser can retain a guest cart, theme and currency preferences. The current tab can retain the checkout request until confirmation so you can retry it. On a shared device, sign out and clear local site data when finished.
+[List other cookies, analytics, providers, durations and available controls.]
+
+Access, storage and retention
+Authorized staff can review order details to process orders. Deleting an address in your account does not change an existing receipt.
+[Name recipient categories, hosting and delivery providers, payment processors, countries, storage locations, cross-border safeguards, retention periods by record type and backup deletion arrangements.]
+
+Your choices
+You can edit saved addresses and manage favorites and reviews in your account. For access, corrections, deletion, an objection or withdrawal of consent where applicable, contact [request channel]. We may verify your identity before acting.
+[Explain deadlines, statutory exceptions, complaint routes, supervisory authority and any rules for minors.]
+
+Changes
+We will communicate material updates through [notice channel and timing].

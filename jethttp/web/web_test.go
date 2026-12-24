@@ -125,3 +125,17 @@ func TestBufferedSendFailure(t *testing.T) {
 		t.Fatal(err, dst.Len())
 	}
 }
+
+func TestPermanentRedirectOnWire(t *testing.T) {
+	var wire bytes.Buffer
+	w := NewResponse("redirect")
+	w.out = &wire
+	Redirect(w, "/products/1-tea", 301)
+	if err := w.send(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(wire.String(), "HTTP/1.1 301 Moved Permanently\r\n") ||
+		!strings.Contains(wire.String(), "\r\nLocation: /products/1-tea\r\n") {
+		t.Fatal(wire.String())
+	}
+}

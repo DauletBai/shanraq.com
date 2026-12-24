@@ -38,6 +38,18 @@ if [[ -n ${JETHTTP_BASELINE_DIR:-} ]]; then
  compare=true
  paired=true
 fi
+focus=false
+if [[ ${JETHTTP_FOCUS:-0} == 1 ]]; then
+ $compare || { echo "JETHTTP_FOCUS requires JETHTTP_BASELINE_DIR" >&2; exit 2; }
+ focus=true
+fi
+profile=${JETHTTP_CPU_PROFILE:-}
+if [[ -n $profile ]]; then
+ if $compare || [[ $mode != --cross && $mode != --postgres64 ]] || [[ $profile != 8 && $profile != 128 ]]; then
+  echo "Use JETHTTP_CPU_PROFILE=8 or 128 with --cross or --postgres64 and no baseline" >&2
+  exit 2
+ fi
+fi
 source scripts/perf/docker.sh
 docker_prepare
 [[ $(docker info --format '{{.NCPU}}') -ge 6 ]] || exit 1
@@ -57,14 +69,19 @@ cleanup_crud() {
 trap cleanup_crud EXIT
 trap 'exit 1' INT TERM HUP
 mkdir -p bin/perf
-out=$(mktemp -d "$root/bin/perf/jet-crud.XXXXXXXX")
+prefix=jet-crud
+if [[ -n $profile ]]; then prefix=jet-cpu; fi
+out=$(mktemp -d "$root/bin/perf/$prefix.XXXXXXXX")
 echo "Local results in $out"
 echo "$mode" > "$out/mode.txt"
 if $compare; then echo "$mode-paired" > "$out/mode.txt"; fi
+if $focus; then echo "$mode-focus" > "$out/mode.txt"; fi
+if [[ -n $profile ]]; then echo "$mode-profile-$profile" > "$out/mode.txt"; fi
 finish_crud() {
  local rc=$?
  cleanup_crud
  echo "$rc" > "$out/exit-status"
+ if [[ -n $profile ]]; then exit "$rc"; fi
  python3 -B "$root/scripts/perf/journal.py" --run "$out" || { if [[ $rc == 0 ]]; then rc=1; fi; }
  exit "$rc"
 }
@@ -154,6 +171,7 @@ for f in scripts/perf/crud/*.go.tmpl;do cp "$f" "$work/$(basename "$f" .tmpl)";d
    cp pointer server.go
   fi
  fi
+ if [[ -n $profile ]]; then cp "$root/scripts/perf/crud/testdata/profile.go.tmpl" profile.go; fi
  go mod init shanraq.com/crudbench
  go mod edit -require=shanraq.com@v0.0.0 -replace="shanraq.com=$root"
  for pin in "${pins[@]}";do go mod edit -require="$pin";done
@@ -223,6 +241,10 @@ if [[ $mode == --cross ]];then
  source scripts/perf/resources.sh
  benchmark_memory_check
 fi
+if [[ -n $profile ]]; then
+ source scripts/perf/crud/profile.sh
+ exit 0
+fi
 if $pools;then
  names=(8 16 32)
  if $scaling;then
@@ -257,6 +279,7 @@ if $paired; then
  if [[ $mode == --scratch ]]; then names=(XII-pointer XII-scratch);fi
  rounds=8
 fi
+if $focus; then names=(before after fiber fasthttp); rounds=4; fi
 n=65536
 if $postgres;then n=16384;fi
 if $mixed;then names=(pgx binary hybrid scheduled);balanced=(0 1 3 2);rounds=8;n=4096;fi
@@ -275,7 +298,7 @@ for ((r=0;r<rounds;r++)); do
   i=$(( (j + (${#names[@]}/2)*(r/2)) % ${#names[@]} ))
   # Reverse the rotated order, including when the adapter count is odd.
   if ((r%2));then i=$(( (${#names[@]}-1-j + (${#names[@]}/2)*(r/2)) % ${#names[@]} ));fi
-  if $paired; then i=$(( (j+r+r/4)%2 )); fi
+  if $paired && ! $focus; then i=$(( (j+r+r/4)%2 )); fi
   if $read_path || $mixed;then
    # Each CPU placement sees every position and ordered pair once.
    i=$(( (balanced[j]+r/2+2*(r%2))%4 ))
@@ -310,7 +333,7 @@ for ((r=0;r<rounds;r++)); do
    fi
    server_opts+=("${db_opts[@]}")
   fi
-  if $paired; then
+  if $paired && { ! $focus || [[ $name == before || $name == after ]]; }; then
    adapter=jethttp
    if $compare; then adapter=jet-single; fi
    if [[ $name == "${names[0]}" ]]; then binary=baseline; fi
@@ -348,7 +371,9 @@ for ((r=0;r<rounds;r++)); do
  done
 done
 if $postgres || [[ $mode == --cross ]];then benchmark_memory_check;fi
-if $compare;then
+if $focus;then
+ python3 -B scripts/perf/crud/report.py "$out" "$mode-focus"
+elif $compare;then
  python3 -B scripts/perf/crud/report.py "$out" "$mode-paired"
 elif $mixed;then
  python3 -B scripts/perf/crud/mixed.py "$out" "$mode"

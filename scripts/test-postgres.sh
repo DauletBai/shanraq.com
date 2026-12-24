@@ -16,7 +16,7 @@ initdb -U "$PGUSER" -A trust --no-locale -E UTF8 -D "$work/db" > "$work/init.log
 pg_ctl -D "$work/db" -l "$work/server.log" -o "-c listen_addresses='' -k $work -p $PGPORT" -w start
 sql() { psql -X -qAt -v ON_ERROR_STOP=1 "$@"; }
 shnrq() { "$root/bin/shnrq" "$@"; }
-shnrq new "$work/app" example.com/integration --template api
+shnrq new -local "$root" "$work/app" example.com/integration --template api
 cd "$work/app"
 shnrq resource products name:string price_tiyn:int64 active:bool
 for iteration in 1 2; do
@@ -256,3 +256,11 @@ limit_sql "EXECUTE limit_prune;"
 [[ $(sql -c "SELECT count(*) FROM shanraq.rate_limits") == 1 ]]
 [[ $(limit_sql "$take") == 't|60000000' ]]
 echo 'PostgreSQL rate limit concurrency, refill, isolation and cleanup checks passed.'
+
+# Keep the framework module driver-free. Only this temporary app needs pgx.
+if [[ ${SHANRAQ_TEST_BATCHES:-0} == 1 ]]; then
+  cp "$root/scripts/testdata/postgres_batch_test.go" internal/products/
+  export GOWORK=off
+  go mod edit -require=github.com/jackc/pgx/v5@v5.13.0
+  go test -mod=mod -count=1 -timeout=45s -v ./internal/products
+fi

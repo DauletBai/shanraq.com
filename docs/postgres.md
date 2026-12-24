@@ -152,21 +152,41 @@ refusal. HTTP overload returns 503 with `Retry-After: 1`. Canceled requests skip
 JetHTTP releases the slot as soon as the action returns, before sending
 the response.
 
+To adjust admission under sustained pressure in development builds after
+RC5, use [adaptive protection](jethttp.md#adaptive-overload-protection)
+outside the gate with `reads.Middleware(gate.Middleware(reports))`.
+Keep the adaptive maximum within the gate budget. A gate refusal is a
+downstream 503 for the limiter. A refusal by the limiter never reaches
+the gate. Check both sets of counters when diagnosing saturation.
+If using `NewAdaptiveLimitWithWait` or `NewPredictiveLimit`, set the gate's queue size and wait
+duration to zero to avoid two consecutive admission waits.
+The forecast includes time spent acquiring a connection and running
+the wrapped action. Separate short lookups from long reports when
+assigning budgets. Check pool wait counters alongside client latency
+to distinguish connection contention from other delays.
+
 For more precise control, wrap only the database work. Use a separate
 request deadline to bound query execution. The callback runs synchronously.
 The gate releases its slot on return or panic.
 
 ```go
-err := gate.Do(ctx, func() error {
-    return postgres.Transaction(ctx, db, func(tx *sql.Tx) error {
-        return storeReport(ctx, tx, report)
-    })
+// Development builds after RC5, with a database/sql pool.
+err := gate.Transaction(ctx, db, func(tx *sql.Tx) error {
+    return storeReport(ctx, tx, report)
 })
 if errors.Is(err, postgres.ErrBusy) {
     return serviceUnavailable()
 }
 return err
 ```
+
+A refusal happens before `BeginTx`. The gate holds the slot until the
+transaction helper returns, including commit or rollback. With a native
+driver, use `gate.Do` around the driver's entire transaction helper instead.
+Do not wrap a gated transaction with the same gate's middleware.
+A smaller budget can leave connections available for unrelated reads.
+It can also move waiting out of the pool and into the application. Check
+client latency and throughput alongside pool counters.
 
 Take the slot once, before opening a transaction. Nesting calls on the same
 gate can exhaust its capacity. Avoid automatic retries of writes. Sample
@@ -175,6 +195,10 @@ waits. Compare these with pool waits and end-to-end latency. A gate can move
 waiting out of the pool even when total latency stays high.
 
 ## Load a set of records
+
+The batch methods below require a matching local CLI and module. When
+testing from source, use `shnrq new -local /path/to/shanraq.com` with
+the new application directory and module path. RC5 predates these methods.
 
 ```go
 repo := products.Postgres{DB: db}
@@ -192,6 +216,40 @@ returns an empty slice without querying. The query binds a single text
 value built from signed integers, so the driver needs no array extension.
 Enforce access to the requested records in your application. No new HTTP
 route is registered.
+
+## Update or delete a set
+
+Generated repositories accept up to 256 IDs per call. `UpdateMany`
+replaces **all** fields with the same validated input on each match.
+`DeleteMany` deletes each matching row once. Both return the affected
+count. Duplicates count once and missing IDs contribute zero. Empty
+slices skip SQL and propagate context cancellation. The query uses one
+bound `bigint[]` via `postgres.BatchIDs` and a text cast.
+
+Authorize the entire set before a write. For tenant-scoped data include
+the tenant restriction in the SQL. The generated methods only filter by
+ID. Use a transaction when a partial match must undo the write.
+
+```go
+func removeProducts(ctx context.Context, db *sql.DB, uniqueIDs []int64) error {
+    return postgres.Transaction(ctx, db, func(tx *sql.Tx) error {
+        repo := products.Postgres{DB: tx}
+        n, err := repo.DeleteMany(ctx, uniqueIDs)
+        if err != nil {
+            return err
+        }
+        if n != int64(len(uniqueIDs)) {
+            return fmt.Errorf("expected %d products, matched %d", len(uniqueIDs), n)
+        }
+        return nil
+    })
+}
+```
+
+Batch only work that belongs to one caller and shares a commit decision.
+Statement-level triggers, lock order and per-row responses can differ
+from issuing a sequence of independent statements. Use single-record
+methods for distinct replacements or individual returned models.
 
 ## Read by cursor
 
@@ -235,6 +293,11 @@ A batch above `postgres.MaxBatchRows` (256) fails before execution.
 The bound controls parameter count. Applications should also limit the
 size of text fields and incoming request bodies.
 
+For one to four columns, `postgres.BatchValues` lazily builds one
+placeholder list per width. All sizes up to 256 rows reuse prefixes.
+Wider inserts build the list on demand. Bound arguments and SQL containing
+application data stay out of this cache.
+
 The repository expects validated inputs. A single statement is atomic.
 For all-or-nothing imports across batches, validate before acquiring a
 connection and use the same transaction throughout.
@@ -267,5 +330,9 @@ validation in your application. Existing generated packages are editable.
 To adopt the changes, generate the same schema in a fresh project and
 merge the repository methods into your package. `shnrq wire` only updates
 route registration. These changes require no schema migration.
+
+Run `make test-postgres-batches` to check generated code against a temporary
+PostgreSQL cluster. The test installs pgx only in the disposable app.
+For throughput and latency see [database trials](production.md#database-trials).
 
 See the [reference workloads](benchmarks/README.md).

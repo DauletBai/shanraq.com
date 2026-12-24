@@ -1,0 +1,62 @@
+Tea House · Store owner guide
+
+Start with fictional data. This example simulates payments, pickup and shipping. It does not collect card details or dispatch parcels.
+
+Where to work
+On the Shanraq website, select Demo manager below the cart. Settings, orders and published samples stay in this tab. Use Sales to process a demo order. Close the tab to discard your trial. For persistent changes, run the standalone shop and obtain an admin role from the local operator. Open Account and use the management tabs. See examples/shop/README.md for setup.
+
+Cart recovery and favorites
+Try adding two teas. Use Save for later on one line and open Account → Favorites to choose a size and add it back. Leave checkout before confirming and reload. The website demo restores the cart in this tab. In the standalone shop a signed-in customer can also resume on another device. The cart does not reserve stock or lock a price. A sold-out item can disappear and quantities can decrease. No order or reminder is sent automatically.
+
+1. Make it yours
+In Storefront, enter a short name such as Steppe Tea. Use up to 32 characters. The name appears in the header, tab, footer and on tins. Add a headline up to 60 characters without a final period, then a short introduction of up to 160 characters. Pick an accent and a default currency. A visitor's currency choice takes precedence.
+
+Use a transparent square PNG for the logo, ideally 512 × 512 px. A simple 128 × 128 px image makes a readable browser icon. Each file must be PNG or JPEG, at most 1 MiB and no wider or taller than 1600 px. Images fit into 192 × 192 and 64 × 64 px squares. Use Reset on either image to restore its default. Select Save storefront, then check the header and browser tab on desktop and mobile.
+
+2. List a product (standalone admin)
+Open Products → Add product. For example, enter Morning Assam, India · Black tea, Black tea and 100 g. Add a description and any relevant ingredients, warnings and handling instructions. Enter 12.50 for a USD price of $12.50, 12 for twelve available units and 0 for no product discount. Use a square product photo, ideally 1000 × 1000 px, PNG or JPEG up to 1 MiB and 1600 × 1600 px. Keep key details near the center.
+
+Use Add variant for another size such as 250 g. Each variant needs its own label, price and stock. Editing a product changes future offers. Archiving a main product hides its variants too. Past receipts retain the original names and prices.
+
+Organize a listing
+Open Catalog and choose a product and size. Enter a category such as Black tea and an optional subcategory such as Assam. Reuse the same spelling for other sizes. Each level accepts 40 characters. A group disappears from the filter when no visible listing uses it. For attributes, enter up to eight lines such as Brew time: 4 minutes. Use a unique name up to 40 characters and a value up to 100 characters.
+
+Choose a short URL slug such as morning-assam or leave it blank for an automatic name. Use lowercase Latin letters, digits and single hyphens, up to 64 characters. The numeric ID keeps each address unique. The standalone shop redirects old links. Set a page title (70 characters) and a short plain-text description (160 characters), or keep the defaults. The preview illustrates the content. Search engines can display different text.
+
+Add up to three extra square photos per size, preferably 800 × 800 px, JPEG or PNG up to 384 KiB and 1600 × 1600 px each. Choose a file to replace a photo, or select Remove. Select Save listing, then open the product and step through its gallery. Demo edits only affect this tab. Reopen Catalog if another editor or order has changed the product.
+
+3. Track inventory
+Use Inventory to filter variants. Expand a row to set units available for future sales and a low-stock threshold. For example, set 12 units and an alert at 3. Zero means sold out. The last five movements show the old and new counts. A placed order has already reduced availability. Do not subtract it again. If another checkout changes stock, reopen Inventory and reconcile the count before retrying.
+
+4. Set up checkout
+In Checkout, leave at least one delivery option and one payment option enabled. For free pickup, enter a public address up to 160 characters. For delivery, use a flat fee and a free shipping threshold from 0 to 10,000 USD with up to two decimals. A zero fee makes all deliveries free. A zero threshold disables the threshold. Enter 1 to 90 whole calendar days for delivery. Save checkout and test the storefront.
+
+For example, set the fee to $4.50 and free delivery from $12.00. Add a $12.00 tin and select Delivery. Apply TEA10 to see the goods drop to $10.80 and delivery bring the total to $15.30. The free delivery threshold applies after discounts and before points. Payment and delivery settings apply to new orders. A shopper with an older quote must review any changes.
+
+Demo card lets you test approval and decline. A decline leaves the cart intact. Try a different option to finish the order. Cancelling an approved order simulates a refund. Pay on receipt stays due until you complete the order, or is voided on cancellation.
+
+5. Process orders and points
+Open All orders in the standalone admin. Check items, quantities, delivery method and the address on the receipt. Select Start processing when work begins. The shopper can cancel only before that step. An admin can still cancel during processing. Cancellation returns units and redeemed points once. Complete order after simulated dispatch or pickup. Completion closes the order and credits one point per whole USD paid for products. Shipping earns no points and does not count towards member discounts. One point is worth one US cent on a future order, with a minimum payment of one cent.
+
+Payments and refunds
+Open Payments to compare simulated collections and refunds across all orders in USD. Captured includes approved cards at checkout and amounts collected at pickup or delivery when you complete the order. Due shows open pay-on-receipt orders. Net subtracts refunds from captured amounts. This can differ from Sales while card orders await fulfillment. Expand an order to see who recorded each event and when. Imported entries can lack a time or operator. Orders without payment information are excluded.
+
+To refund a completed order, expand it, choose a reason and confirm the full USD amount including any shipping. There are no partial refunds. The order leaves completed sales and customer spending. Redeemed points return and earned points are reversed. If they were already used, future earnings cover the difference before more points become available. Inspect returned products before adjusting stock in Inventory. For open orders use cancellation instead. A cancelled card order is refunded and a cancelled pay-on-receipt order is voided.
+
+6. Promotions and reporting
+Create a code such as SPRING15 with 15%, a minimum of 20.00 USD and a future expiry. It runs through that date in UTC. Pause to stop a code early. After product discounts, checkout applies the highest of the promo, personal and membership rates. Completed spending of $100 unlocks 5% and $250 unlocks 10%. Points apply last.
+
+Sales groups orders by placement date in UTC over the last 7, 30 or 90 days, including today. Revenue counts completed orders only, after discounts and points. Totals include delivery fees, which are also shown separately. Best sellers are ranked by units and exclude shipping. This report does not reconcile real bank payments.
+
+7. Customers and repeat purchases
+Open Customers. Search by all or part of a username, then choose a segment. New accounts have no completed orders. One purchase means exactly one completed order. Repeat buyers have at least two. Personal discount includes anyone with a nonzero personal rate. The cards cover all active accounts, including store admins, even when you filter the list. Repeat rate is the percentage of buyers who returned for a second completed order. A dash means nobody has completed an order yet.
+
+Expand a customer to see lifetime spending on goods in USD after discounts and points, excluding delivery. View order history includes outstanding and cancelled orders too. Enter a whole percentage from 0 to 50 and select Save discount. Use 0 to remove it. If another admin has changed the rate, reopen Customers and review the current value before editing again. Earlier orders keep their original prices.
+
+In Demo manager, set 15 for Demo member. Try TEA10 on a $12.00 pickup. The personal discount wins and the total is $10.20 before points. Complete two orders under Sales and revisit Customers to see the repeat rate.
+
+8. Publish store documents
+Select Documents and a policy. Load sample inserts an editable example. Replace every bracketed field, check the actual business and data practices, and obtain local legal review. Use plain text up to 20,000 characters. Preview, then Save draft before changing tabs. Publish adds a link to the footer. Saving later edits leaves the public copy intact. Unpublish removes that link and keeps the draft. Reopen Documents after a conflict to get the latest version.
+
+Before taking real orders
+Prepare seller details, product disclosures, privacy notices, consent where applicable, supported languages, tax and shipping information, returns, dispute contacts and retention schedules. Test real payment and delivery integrations separately. For Kazakhstan, review the official sources linked in the shop README. A completed form alone cannot establish legal compliance.

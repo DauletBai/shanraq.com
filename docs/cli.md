@@ -51,6 +51,12 @@ before adding markup. Rendering a message does not send it.
 The demonstration server uses temporary data. See the
 [API guide](jethttp.md#generate-a-native-api) for persistent storage.
 
+The local JetHTTP generator includes `GetMany`, `InsertBatch`, `UpdateMany`
+and `DeleteMany` in the generated PostgreSQL repository. They are Go
+methods only. See [batch limits and transaction semantics](postgres.md#update-or-delete-a-set).
+Use a matching CLI and module checkout. These methods require the new
+`postgres.BatchIDs` helper and are unavailable in RC5.
+
 ## Development explorer
 
 Run `make run` and visit [the tea explorer](http://127.0.0.1:8080/api/docs).

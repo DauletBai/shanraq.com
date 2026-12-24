@@ -97,19 +97,33 @@ func TestPrivateFiles(t *testing.T) {
 
 func TestTeaPreview(t *testing.T) {
 	h := routes(t.Context(), new(web.Routes))
-	for _, path := range []string{"/examples/shop", "/examples/shop/products/1", "/examples/shop/products/2", "/examples/shop/products/3", "/examples/shop/products/4", "/examples/shop/products/5", "/examples/shop/products/6", "/examples/shop/shop.css", "/examples/shop/shop.js", "/examples/shop/operations.js", "/static/tea-preview.js"} {
+	for _, path := range []string{"/examples/shop", "/examples/shop/products/1", "/examples/shop/products/1-morning-assam", "/examples/shop/products/2", "/examples/shop/products/3", "/examples/shop/products/4", "/examples/shop/products/5", "/examples/shop/products/6", "/examples/shop/shop.css", "/examples/shop/shop.js", "/examples/shop/experience.js", "/examples/shop/cart.js", "/examples/shop/dashboard.js", "/examples/shop/operations.js", "/examples/shop/owner.txt", "/examples/shop/privacy.txt", "/examples/shop/terms.txt", "/static/tea-preview.js"} {
 		w := web.NewResponse("test")
 		h(w, testRequest("GET", path, nil))
 		if w.Code != 200 || w.Body.Len() == 0 {
 			t.Fatal(path, w.Code)
 		}
 		if strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+			for _, marker := range []string{`src="/examples/shop/experience.js`, `id="cart-status"`, `id="clear-cart"`, `src="/examples/shop/cart.js`, `id="favorites"`, `id="gallery"`, `id="rating-form"`, `id="delivery-address"`, `id="address-template"`, `id="store-template"`, `id="catalog-template"`, `id="checkout-template"`, `id="pay-method"`, `id="policies"`, `src="/examples/shop/dashboard.js`} {
+				if !strings.Contains(w.Body.String(), marker) {
+					t.Errorf("%s missing %s", path, marker)
+				}
+			}
 			if w.Header().Get("X-Robots-Tag") != "noindex" || strings.Contains(w.Body.String(), "account.js") || strings.Contains(w.Body.String(), "password") || !strings.Contains(w.Body.String(), "/static/tea-preview.js") {
 				t.Fatal("unexpected preview markup", path)
 			}
 		}
 	}
-	for _, path := range []string{"/examples/shop/account.js", "/examples/shop/api/admin/inventory", "/examples/shop/api/admin/sales", "/examples/shop/_app/main.go", "/examples/shop/products/7"} {
+	for _, tea := range []string{"assam", "jasmine", "rooibos"} {
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", "/examples/shop/"+tea+".webp", nil))
+		data := w.Body.Bytes()
+		if w.Code != 200 || w.Header().Get("Content-Type") != "image/webp" || len(data) < 12 ||
+			string(data[:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+			t.Errorf("invalid gallery image for %s", tea)
+		}
+	}
+	for _, path := range []string{"/examples/shop/account.js", "/examples/shop/api/account/cart", "/examples/shop/api/account/profile", "/examples/shop/api/account/orders", "/examples/shop/api/admin/inventory", "/examples/shop/api/admin/sales", "/examples/shop/api/admin/payments", "/examples/shop/api/admin/refunds", "/examples/shop/api/admin/documents", "/examples/shop/api/admin/storefront", "/examples/shop/api/admin/checkout", "/examples/shop/api/admin/customers", "/examples/shop/api/checkout", "/examples/shop/_app/main.go", "/examples/shop/products/7", "/examples/shop/products/7-tea", "/examples/shop/products/1--tea", "/examples/shop/api/admin/catalog"} {
 		w := web.NewResponse("test")
 		h(w, testRequest("GET", path, nil))
 		if w.Code != 404 {

@@ -49,14 +49,21 @@ func (g *Gate) wait(ctx context.Context) error {
 		g.rejected.Add(1)
 		return ErrBusy
 	}
-	timer := time.NewTimer(g.maxWait)
-	defer timer.Stop()
+	// The request may already have a shorter cancellation timer. Avoid
+	// allocating a second timer on that path, only when Done is observable.
+	done := ctx.Done()
+	var timeout <-chan time.Time
+	if deadline, ok := ctx.Deadline(); !ok || done == nil || time.Until(deadline) > g.maxWait {
+		timer := time.NewTimer(g.maxWait)
+		defer timer.Stop()
+		timeout = timer.C
+	}
 	select {
 	case g.active <- struct{}{}:
 		return nil
-	case <-ctx.Done():
+	case <-done:
 		return ctx.Err()
-	case <-timer.C:
+	case <-timeout:
 		if err := ctx.Err(); err != nil {
 			return err
 		}

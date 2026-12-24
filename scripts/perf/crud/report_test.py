@@ -43,6 +43,42 @@ class Comparison(unittest.TestCase):
                         rows.append([i,build,level,verb,65536,rate] + [latency]*(len(report.METRICS)-1))
         return rows
 
+    def test_focus_rotation(self):
+        rows = []
+        for i, order in enumerate(("0123", "3210", "2301", "1032")):
+            for j in order:
+                name = list(report.FOCUS)[int(j)]
+                for n in ([128, 8] if i % 2 else [8, 128]):
+                    for method in ("POST", "GET", "GET8", "PUT", "PATCH", "DELETE"):
+                        rate = 120 if name == "after" else 100
+                        rows.append([i, name, n, method, 65536, rate] + [1] * len(report.METRICS))
+        data = self.parse(rows, cross=True, focus=True)
+        result = report.report(data, cross=True, focus=True)
+        self.assertIn("within-round change +20.00%", result)
+        self.assertIn("4/4 wins", result)
+        for bad in [rows[:-1], rows[12:24] + rows[:12] + rows[24:]]:
+            with self.assertRaises(ValueError):
+                self.parse(bad, cross=True, focus=True)
+
+    def test_phase_costs(self):
+        data = {}
+        for i in range(4):
+            for method in report.METHODS:
+                old = dict(req_s=100, cpu_us=10, p99_us=100, p999_us=200)
+                new = dict(old)
+                if method == 'GET':
+                    new.update(req_s=200, cpu_us=8, p99_us=110, p999_us=150)
+                elif method == 'PUT':
+                    new['req_s'] = 50
+                data[i, 'before', 8, method] = old
+                data[i, 'after', 8, method] = new
+        # A single long window must count in wall time but not dominate the median.
+        data[0, 'after', 8, 'GET'].update(req_s=100, cpu_us=1000)
+        rows = report.phase_costs(data, 8, 100)
+        self.assertIn('|GET|4.0000|2.5000|+1.5000|-20.00%|+10.00%|-25.00%|', rows)
+        self.assertIn('|PUT|4.0000|8.0000|-4.0000|+0.00%|+0.00%|+0.00%|', rows)
+        self.assertIn('|Total|20.0000|22.5000|-2.5000|—|—|—|', rows)
+
     def test_backend(self):
         builds = ('IV', 'VII')
         rows = self.paired_rows()

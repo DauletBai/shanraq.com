@@ -19,6 +19,8 @@ ARCHIVE_20261222 = {
     'echo': 'Echo', 'chi': 'Chi', 'gorilla': 'Gorilla Mux', 'net-http': 'net/http',
 }
 CROSS = {k: v for k, v in ARCHIVE_20261222.items() if k != "readhttp"}
+FOCUS = {'before': 'JetHTTP baseline', 'after': 'JetHTTP working tree',
+         'fiber': 'Fiber', 'fasthttp': 'fasthttp'}
 METHODS = ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']
 LEVELS = [8, 128]
 CURRENT_PAIR = ('before', 'after')
@@ -61,7 +63,9 @@ def pool_metrics(row, key, low, ceiling):
                 opened=[before, after])
 
 
-def load(path, pair=False, builds=('III', 'IV'), *, cross=False, check=False, postgres=False, pool_size=None, archive=False):
+def load(path, pair=False, builds=('III', 'IV'), *, cross=False, check=False, postgres=False, pool_size=None, archive=False, focus=False):
+    if focus and (not cross or archive or check):
+        raise ValueError("focus requires a complete live comparison")
     if (check and not cross) or (cross and pair) or (postgres and not (cross or pair)):
         raise ValueError("unsupported comparison")
     if pair and builds != CURRENT_PAIR and postgres != (builds == ('XI', 'XII')):
@@ -71,7 +75,7 @@ def load(path, pair=False, builds=('III', 'IV'), *, cross=False, check=False, po
         markers = [line for line in settings.read_text().splitlines() if line.startswith('pool|')] if settings.exists() else []
         if markers != ([f'pool|{pool_size}'] if pool_size else []):
             raise ValueError('unexpected pool settings')
-    names = ARCHIVE_20261222 if archive else CROSS if cross else NAMES
+    names = ARCHIVE_20261222 if archive else FOCUS if focus else CROSS if cross else NAMES
     phases = ['POST', 'GET', 'GET8', 'PUT', 'PATCH', 'DELETE'] if cross or (pair and builds in PIPELINE_PAIRS) else METHODS
     rounds = range(1 if check else 8 if pair else 4)
     expected = set(itertools.product(rounds, builds if pair else names, LEVELS, phases))
@@ -122,8 +126,34 @@ def audit_sql(path, data, check=False):
         raise ValueError('missing or mismatched PostgreSQL counters')
 
 
-def report(data, cross=False, postgres=False, pool_size=16):
-    names = CROSS if cross else NAMES
+def phase_costs(data, level, count):
+    """Attribute the change in total elapsed time across equal-count CRUD windows."""
+    lines = ['', '### Where the time went', '',
+             'Timed seconds summed over four rounds, reconstructed from rounded rates. '
+             'Positive savings mean less wall time for the same work. '
+             'These totals explain the workload cost, not individual latency or the median ranking. '
+             'Changes in CPU, p99 and p99.9 are median paired changes by method. Negative means lower. '
+             'GET8 is excluded.', '',
+             '|Method|Baseline s|Candidate s|Saved s|CPU/req|p99|p99.9|',
+             '|---|---:|---:|---:|---:|---:|---:|']
+    baseline = candidate = 0.0
+    for method in METHODS:
+        pairs = [(data[i, 'before', level, method], data[i, 'after', level, method])
+                 for i in range(4)]
+        old = sum(count / a['req_s'] for a, _ in pairs)
+        new = sum(count / b['req_s'] for _, b in pairs)
+        baseline += old
+        candidate += new
+        changes = [median(100 * (b[k] / a[k] - 1) for a, b in pairs)
+                   for k in ('cpu_us', 'p99_us', 'p999_us')]
+        lines.append(f'|{method}|{old:.4f}|{new:.4f}|{old-new:+.4f}|'
+                     + '|'.join(f'{v:+.2f}%' for v in changes) + '|')
+    lines.append(f'|Total|{baseline:.4f}|{candidate:.4f}|{baseline-candidate:+.4f}|—|—|—|')
+    return lines
+
+
+def report(data, cross=False, postgres=False, pool_size=16, focus=False):
+    names = FOCUS if focus else CROSS if cross else NAMES
     title = 'JetHTTP IV · local CRUD comparison'
     setup = ('Four closed-loop Docker rounds on one host. Each method has its own timed phase on persistent HTTP/1.1 sockets. '
              'One common in-memory application, JSON codec, ID, deadline and response checks. No database, disk, TLS or WAN. '
@@ -141,11 +171,15 @@ def report(data, cross=False, postgres=False, pool_size=16):
         setup = ('One Docker host. Separate CPU sets (server 2, client 4) on shared Linux loopback. '
                  'All adapters run the same application with a four-second polling deadline, IDs, strict JSON and response validation. '
                  'No application monitor, TLS, database or proxy. Production middleware and default framework configurations differ.')
+    if focus:
+        title = 'JetHTTP · release and competitor comparison'
     lines = [f'# {title}', '', setup, '']
     if cross:
         lines += ['Each client has two warm socket pools of the indicated size, only one active at a time. '
                   'GET8 sends eight GETs per write. Each latency starts before the group write and ends at that individual response. '
-                  'GET8 is excluded from the five-phase CRUD rate. The two JetHTTP entries use the same executable. Only BatchReads differs.', '']
+                  'GET8 is excluded from the five-phase CRUD rate. ' +
+                  ('Both JetHTTP builds run with BatchReads off. Only the framework checkout differs.'
+                   if focus else 'The two JetHTTP entries use the same executable. Only BatchReads differs.'), '']
     storage = f'PostgreSQL 16 · pool {pool_size} · synchronous commit' if postgres else 'in-memory'
     count = 16384 if postgres else 65536
     lines += [f'Each cell uses the median of four measurements of {count:,} requests. '
@@ -172,7 +206,13 @@ def report(data, cross=False, postgres=False, pool_size=16):
             results = scores[name]
             rates = '|'.join(f'{cell(name,v,"req_s"):,.0f}' for v in METHODS)
             lines.append(f'|{names[name]}|{rates}|{median(results):,.0f}|{min(results):,.0f}–{max(results):,.0f}|')
-        if postgres:
+        if focus:
+            delta = [100 * (b/a - 1) for a, b in zip(scores['before'], scores['after'])]
+            lines += ['', f'JetHTTP vs baseline, median within-round change {median(delta):+.2f}%, '
+                      f'range {min(delta):+.2f}% to {max(delta):+.2f}%, '
+                      f'{sum(d > 0 for d in delta)}/4 wins. This is separate from the competitor ranking.']
+            lines += phase_costs(data, level, count)
+        if postgres or focus:
             lines += ['', '### Equal-count CRUD requests per second by round', '',
                       'The highest rate in each round is bold. Read the spread before interpreting small gaps.', '',
                       '|Server|Round 1|Round 2|Round 3|Round 4|', '|---|---:|---:|---:|---:|']
@@ -319,6 +359,14 @@ def trend(previous, current):
 
 if __name__ == '__main__':
     out = Path(sys.argv[1])
+    if sys.argv[2:] in (['--cross-focus'], ['--postgres64-focus']):
+        postgres = sys.argv[2] == '--postgres64-focus'
+        data = load(out/'rounds.csv', cross=True, focus=True, postgres=postgres, pool_size=64 if postgres else None)
+        if postgres:
+            audit_sql(out/'sql.csv', data)
+        (out/'summary.md').write_text(report(data, cross=True, postgres=postgres, pool_size=64, focus=True), encoding='utf-8')
+        print(out/'summary.md')
+        sys.exit(0)
     if sys.argv[2:] in (['--cross-paired'], ['--postgres64-paired']):
         postgres = sys.argv[2] == '--postgres64-paired'
         data = load(out/'rounds.csv', True, CURRENT_PAIR, postgres=postgres, pool_size=64 if postgres else None)

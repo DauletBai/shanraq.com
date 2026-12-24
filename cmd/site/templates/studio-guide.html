@@ -7,6 +7,7 @@
     <a href="#project">Build a marketplace</a>
     <a href="#run">Run the project</a>
     <a href="#saas">SaaS provider panel</a>
+    <a href="#cloud">Shanraq Cloud pilot</a>
     <a href="#ai">Optional AI</a>
     <a href="#review">Review changes</a>
     <a href="#handover">Client handover</a>
@@ -87,6 +88,17 @@ go vet ./...</code></pre>
   <p class="guide-note">The sandbox simulates payments and hosting. For a real deployment, verify the application release and both health probes using the <a href="/docs#production">deployment guide</a> before switching traffic. In a generated PostgreSQL project, the local provider panel queues approved releases for a separate worker. Your hosting partner supplies the HTTPS adapter that provisions resources, checks readiness and switches traffic. See <code>STUDIO.md</code> in the export for setup and recovery steps.</p>
 </section>
 
+<section id="cloud">
+  <h2>Shanraq Cloud pilot</h2>
+  <p>The public SaaS demo uses sample data. In a separate private pilot, Sales Desk runs on JetHTTP and PostgreSQL. Two application instances share one database on one Docker host.</p>
+  <h3>What happens when an update fails?</h3>
+  <p>A failed test blocks the release. If the new build fails its health check, traffic returns to the previous build. This restores application code only. Database changes require a separate recovery plan.</p>
+  <h3>Can the backup be restored?</h3>
+  <p>The customer can restore a manual backup into a temporary database, check the record count and start a test copy while the original app stays online.</p>
+  <h3>What does the provider see?</h3>
+  <p>The provider dashboard shows instance health, resource usage and backup status without displaying sales records. Operators can pause new launches while existing apps continue serving requests.</p>
+  <p>Switching between instances protects against a stopped app process. The pilot still depends on its host and database. All USD amounts are illustrative. Public hosting and live billing are unavailable.</p>
+</section>
 <section id="ai">
   <h2>Plan with an optional model</h2>
   <p class="guide-note"><a href="/go/ai">Try the AI simulation</a> to see how review and approval work. Choose a sample request, inspect the proposed settings and apply or undo them. The demo uses local rules for eight templates and never contacts a model.</p>

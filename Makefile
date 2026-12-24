@@ -114,6 +114,7 @@ perf-jethttp-context:
 
 .PHONY: check-jethttp-allocations
 check-jethttp-allocations:
+	go test -v -count=3 -run '^Test(Adaptive|Predictive)AllocationBudget$$' ./jethttp
 	go test -v -count=3 -run '^Test(Grouped)?PollingAllocationBudget$$' ./internal/jethttp/tcp
 	go test -v -count=3 -run '^TestInlineAllocationBudget$$' ./jethttp/ws
 
@@ -141,9 +142,51 @@ check-jethttp: check-jethttp-deps check-jethttp-allocations
 check: check-jethttp-deps lint build
 	go test -race -count=1 ./...
 	python3 -B scripts/perf/crud/report_test.py
+	python3 -B scripts/perf/recovery/report_test.py
+	python3 -B scripts/perf/journal_test.py
+
+.PHONY: test-postgres-batches
+test-postgres-batches: build
+	SHANRAQ_TEST_BATCHES=1 bash scripts/test-postgres.sh
 
 test-postgres: build
 	bash scripts/test-postgres.sh
+
+.PHONY: test-jethttp-recovery test-jethttp-overload test-jethttp-sustained test-jethttp-wait test-jethttp-spikes
+test-jethttp-sustained:
+	bash scripts/perf/recovery/run.sh --sustained
+
+.PHONY: test-jethttp-db-grid test-jethttp-db-batch test-jethttp-db-schedule
+test-jethttp-db-schedule:
+	bash scripts/perf/recovery/run.sh --db-schedule
+
+test-jethttp-db-batch:
+	bash scripts/perf/recovery/run.sh --db-batch
+
+test-jethttp-db-grid:
+	bash scripts/perf/recovery/run.sh --db-grid
+
+.PHONY: test-jethttp-predict test-jethttp-predict-load test-jethttp-predict-crud
+test-jethttp-predict:
+	bash scripts/perf/recovery/run.sh --predict
+
+test-jethttp-predict-load:
+	bash scripts/perf/recovery/run.sh --predict-load
+
+test-jethttp-predict-crud:
+	bash scripts/perf/recovery/run.sh --predict-crud
+
+test-jethttp-spikes:
+	bash scripts/perf/recovery/run.sh --spikes
+
+test-jethttp-wait:
+	bash scripts/perf/recovery/run.sh --wait
+
+test-jethttp-overload:
+	bash scripts/perf/recovery/run.sh --overload
+
+test-jethttp-recovery:
+	bash scripts/perf/recovery/run.sh
 
 perf-ci: check-jethttp-deps check-jethttp-allocations
 	go test -run '^$$' -bench 'Benchmark(APIDispatch|RequestScope)$$' -benchmem ./internal/jethttp/tcp

@@ -24,3 +24,12 @@ func Transaction(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error 
 	}
 	return tx.Commit()
 }
+
+// Transaction obtains a gate slot before asking db for a connection and holds
+// it through commit or rollback. A refusal never starts a transaction. Use
+// the supplied tx for all work and do not re-enter the same gate.
+func (g *Gate) Transaction(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
+	return g.Do(ctx, func() error {
+		return Transaction(ctx, db, fn)
+	})
+}

@@ -15,6 +15,7 @@ benchmark_memory_check() {
 }
 
 benchmark_monitor() (
+  local pause=${1:-12}
   # Only sample containers attached to this run's disposable network.
   set +e
   trap - EXIT
@@ -47,7 +48,7 @@ benchmark_monitor() (
         fi
       done
     fi
-    for ((tick=0;tick<12;tick++)); do
+    for ((tick=0;tick<pause;tick++)); do
       [[ -d $work ]] || return 0
       sleep 1
     done

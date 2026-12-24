@@ -65,12 +65,22 @@ $('#currency').onchange = event => {
   render();
 };
 function applyStorefront(settings) {
+  if ('policies' in settings) showPolicies(settings.policies);
   storeName = settings.name;
   $('#store-name').textContent = $('#footer-name').textContent = storeName;
-  $('.brand').setAttribute('aria-label','Shanraq ' + storeName);
+  const custom = !!settings.logo || storeName !== 'Tea House';
+  $('.brand').setAttribute('aria-label',storeName);
+  $('.brand span').hidden = $('#framework-name').hidden = custom;
+  const mark = settings.logo ? 'data:image/png;base64,' + settings.logo : '';
+  for (const [picture,fallback] of [[$('.brand picture'),'shanraq.svg'],[$('template').content.querySelector('picture'),'shanraq-light.svg']]) {
+    picture.querySelector('img').src = mark || '/assets/brand/' + fallback;
+    picture.querySelector('source').srcset = mark || '/assets/brand/readme-pulse-still.svg';
+    picture.classList.toggle('custom-mark',!!mark);
+  }
+  $('link[rel=icon]').href = settings.icon ? 'data:image/png;base64,' + settings.icon : '/assets/brand/shanraq.svg';
   document.documentElement.dataset.accent = settings.accent;
   if (!detail) {
-    document.title = storeName + ' · Shanraq';
+    document.title = custom ? storeName : storeName + ' · Shanraq';
     const dot = document.createElement('span');
     dot.textContent = '.';
     $('h1').replaceChildren(settings.headline, dot);
@@ -84,39 +94,25 @@ const checkout = $('#checkout');
 const dialog = $('dialog'), review = $('#review'), notice = $('#notice');
 let products = [], pending, busy = false, user = null, total = 0;
 const base = document.body.dataset.base || '';
-const detail = Number(location.pathname.match(/\/products\/(\d+)$/)?.[1] || 0);
-const cartKey = () => 'tea-cart:' + (user?.username || '');
-function saveCart() {
-  try { cartStorage().setItem(cartKey(), JSON.stringify({items:[...cart], pending})); } catch {}
+const detail = Number(location.pathname.match(/\/products\/(\d+)(?:-[a-z0-9-]+)?$/)?.[1] || 0);
+function productURL(p) {
+  const slug = p.listing?.slug || (p.name+' '+p.variant).toLowerCase().replace(/[^a-z0-9]+/g,'-')
+    .replace(/^-/, '').slice(0,64).replace(/-$/, '') || 'product';
+  return base+'/products/'+p.id+'-'+slug;
 }
-
-function restoreCart() {
-  cart.clear();
-  pending = null;
-  try {
-    const saved = JSON.parse(cartStorage().getItem(cartKey()));
-    if (!Array.isArray(saved?.items)) return;
-    for (const [id,q] of saved.items) {
-      if (Number.isInteger(id) && Number.isInteger(q) && q > 0 && q <= 20) cart.set(id,q);
-    }
-    if (saved.pending?.request_id && Array.isArray(saved.pending.lines) && Array.isArray(saved.pending.snapshot)) {
-      pending = saved.pending;
-    }
-  } catch {}
-}
-
 function filtered() {
   const text = $('#search').value.toLowerCase().trim();
   const availability = $('#availability').value;
-  const category = $('#category').value;
+  const [category,sub] = JSON.parse($('#category').value || '[]');
   const current = products.find(p => p.id === detail);
   if (detail && !current) return [];
   const groups = new Map();
   for (const p of products) {
+    if (!detail && favoritesOnly && !favorites.has(family(p))) continue;
     if (detail ? family(p) !== family(current) :
-        (category && p.category !== category) ||
+        (category && p.category !== category) || (sub && p.listing?.subcategory !== sub) ||
         (availability !== 'all' && (availability === 'stock') !== (p.stock > 0)) ||
-        ![p.name,p.origin,p.description,p.category,p.variant].join(' ').toLowerCase().includes(text)) continue;
+        ![p.name,p.origin,p.description,p.category,p.variant,p.listing?.subcategory,...(p.listing?.attributes || []).map(a=>a.name+' '+a.value)].join(' ').toLowerCase().includes(text)) continue;
     if (!groups.has(family(p))) groups.set(family(p),[]);
     groups.get(family(p)).push(p);
   }
@@ -133,6 +129,7 @@ function filtered() {
 
 for (const input of document.querySelectorAll('#filters>*')) input.oninput = render;
 $('#reset').onclick = () => {
+  favoritesOnly = false;
   $('#search').value = $('#category').value = '';
   choices.clear();
   $('#availability').value = 'all';
@@ -147,6 +144,14 @@ function element(tag, text, className='') {
   return node;
 }
 // Receipts keep the USD amounts paid, even if the catalog or currency changes.
+function paymentSummary(order) {
+  if (!order.payment) return '';
+  const later = order.payment === 'on_receipt';
+  const status = order.payment_status || (order.status === 'refunded' ? 'refunded' : order.status === 'cancelled' ? (later ? 'void' : 'refunded') :
+    later && order.status !== 'completed' ? 'due' : 'paid');
+  return (later ? 'Pay on receipt' : 'Demo card') + ' · ' + status + ' (simulation)';
+}
+
 function orderReceipt(order) {
   const row = element('div','','record');
   const head = element('div','','record-head');
@@ -158,6 +163,10 @@ function orderReceipt(order) {
   }
   const date = new Date(order.created).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
   row.append(element('small',date + ' · ' + order.delivery));
+  if (order.destination) row.append(element('small',order.destination));
+  if (order.payment) row.append(element('small',paymentSummary(order)));
+  if (order.status==='refunded') row.append(element('small','Full simulated refund · '+usd(order.total_cents)+' including any shipping.'));
+  if (order.delivery_days) row.append(element('small','Delivery · '+usd(order.shipping_cents)+' · '+deliveryTime(order.delivery_days)));
   const status = element('span',order.status,'order-status');
   status.dataset.status = order.status;
   head.firstChild.append(status);
@@ -169,7 +178,7 @@ function orderReceipt(order) {
     row.append(line);
   }
   if (order.discount_cents) row.append(element('small','Discount · '+order.percent+'%  −'+usd(order.discount_cents)));
-  if (order.redeemed) row.append(element('small','Points  −'+usd(order.redeemed)+(order.status==='cancelled' ? ' · returned' : '')));
+  if (order.redeemed) row.append(element('small','Points  −'+usd(order.redeemed)+(['cancelled','refunded'].includes(order.status) ? ' · returned' : '')));
   return row;
 }
 
@@ -179,9 +188,9 @@ function confirmCancellation(order) {
 
 function buyAgain(order, modal) {
   const add = element('button','Buy again');
-  add.disabled = !!pending || busy;
+  add.disabled = cartLocked();
   add.onclick = async () => {
-    if (pending || busy) return;
+    if (cartLocked()) return;
     add.disabled = true;
     modal.querySelector('.reorder-note')?.remove();
     const warn = text => {
@@ -192,7 +201,7 @@ function buyAgain(order, modal) {
     };
     try {
       const latest = await getCatalog();
-      if (modal.open && add.isConnected && !pending && !busy) reorder(order,modal,latest,warn);
+      if (modal.open && add.isConnected && !cartLocked()) await reorder(order,modal,latest,warn);
     } catch {
       warn('Could not check the catalog. Please try again.');
     } finally {
@@ -202,7 +211,7 @@ function buyAgain(order, modal) {
   return add;
 }
 
-function reorder(order, modal, latest, warn) {
+async function reorder(order, modal, latest, warn) {
   // Check every SKU before updating the cart. Never substitute another size.
   const next = new Map(cart);
   let changed = false;
@@ -221,9 +230,7 @@ function reorder(order, modal, latest, warn) {
     if (!product || quantity > product.stock) return warn('Stock changed in your cart. Reload to review it before adding more.');
   }
   products = latest;
-  for (const [id,quantity] of next) cart.set(id,quantity);
-  saveCart();
-  render();
+  if (!await updateCart(next)) return warn(cartHint);
   modal.close();
   message.textContent = 'Added items from order #' + order.id + '. ' +
     (changed ? 'Some details or prices changed. Review your cart.' : 'Review your cart before checkout.');
@@ -235,15 +242,6 @@ function cartProducts() {
   return pending?.snapshot || products.filter(p => cart.has(p.id));
 }
 
-function change(p, delta) {
-  const count = (cart.get(p.id) || 0) + delta;
-  if (count) cart.set(p.id,count);
-  else cart.delete(p.id);
-  saveCart();
-  message.textContent = '';
-  render();
-}
-
 function render() {
   const focus = document.activeElement.dataset.key;
   const shelf = $('#shelf'), basket = $('#cart');
@@ -252,13 +250,14 @@ function render() {
   total = 0;
   let converted = 0;
   const list = filtered();
+  showFavoriteCount();
   $('#empty').hidden = !!list.length || !!detail;
   if (detail) {
     $('main').classList.add('detail');
     $('#all').hidden = false;
     $('#filters').hidden = true;
     $('h1').textContent = list[0]?.name || 'This product is unavailable';
-    document.title = $('h1').textContent + ' · ' + storeName;
+    document.title = list[0]?.listing?.title || (list.length ? itemName(list[0]) : $('h1').textContent) + ' · ' + storeName;
     $('#intro').textContent = list.length ? list[0].origin + ' · ' + list[0].variant : 'Choose another product from the catalog.';
   }
   for (const p of list) {
@@ -270,24 +269,22 @@ function render() {
     card.querySelector('.tin strong').textContent = link.textContent = p.name;
     card.querySelector('.tin small').textContent = storeName.toUpperCase();
     const display = card.querySelector('.display');
-    if (p.has_photo) {
-      const image = document.createElement('img');
-      image.alt = '';
-      image.loading = 'lazy';
-      image.src = '/api/products/' + p.id + '/photo?v=' + p.version;
-      image.onerror = () => image.remove();
-      display.append(image);
-    }
+    decorateProduct(card,p);
     if (p.discount) {
       const tag = document.createElement('span');
       tag.className = 'deal';
       tag.textContent = '−' + p.discount + '%';
       display.append(tag);
     }
-    link.href = base + '/products/' + p.id;
+    link.href = productURL(p);
     if (detail) {
       card.querySelector('p').hidden = false;
-      card.querySelector('p').textContent = p.description;
+      const description = card.querySelector('p');
+      description.textContent = p.description;
+      const specs = element('dl','','specs');
+      specs.append(element('dt','Category'),element('dd',[p.category,p.listing?.subcategory].filter(Boolean).join(' / ')));
+      for (const a of p.listing?.attributes || []) specs.append(element('dt',a.name),element('dd',a.value));
+      description.after(specs);
       card.querySelector('h2').textContent = p.stock ? p.stock + ' in stock' : 'Sold out';
     }
     card.querySelector('.info small').textContent = detail ? 'Availability' : p.origin;
@@ -303,7 +300,7 @@ function render() {
       label.textContent = p.variant;
       select.replaceWith(label);
     } else select.onchange = () => {
-      if (detail) location.assign(base + '/products/' + select.value);
+      if (detail) location.assign(productURL(p.options.find(sku=>sku.id===Number(select.value))));
       else {
         choices.set(family(p),Number(select.value));
         render();
@@ -316,11 +313,11 @@ function render() {
       old.textContent = money(p.cents);
       amount.prepend(old);
     }
-    const add = card.querySelector('button');
+    const add = card.querySelector('.info div button');
     add.textContent = !p.stock ? 'Sold out' : q >= limit ? 'Limit reached' : q ? 'Add one' : 'Add to cart';
     add.dataset.key = 'add' + p.id;
     add.setAttribute('aria-label', add.textContent + ' · ' + itemName(p));
-    add.disabled = busy || !!pending || q >= limit || (!q && cart.size >= 20);
+    add.disabled = cartLocked() || q >= limit || (!q && cart.size >= 20);
     add.onclick = () => change(p, 1);
     shelf.append(card);
   }
@@ -337,6 +334,7 @@ function render() {
     const price = document.createElement('small');
     price.textContent = money(sale(p),q);
     title.append(price);
+    if (!pending && (user || base)) title.append(laterButton(p));
     const qty = document.createElement('div');
     qty.className = 'qty';
     for (const delta of [-1, 1]) {
@@ -344,7 +342,7 @@ function render() {
       button.textContent = delta < 0 ? '−' : '+';
       button.dataset.key = (delta < 0 ? 'less' : 'more') + p.id;
       button.setAttribute('aria-label', (delta < 0 ? 'Remove one ' : 'Add one ') + itemName(p));
-      button.disabled = !!pending || (delta > 0 && q >= limit);
+      button.disabled = cartLocked() || (delta > 0 && q >= limit);
       button.onclick = () => change(p, delta);
       qty.append(button);
       if (delta < 0) qty.append(String(q));
@@ -353,43 +351,52 @@ function render() {
     basket.append(row);
   }
   $('#total').textContent = currency === 'USD' ? usd(total) : currencyFormat.format(converted / 100);
-  checkout.disabled = busy || !total;
+  cartControls();
+  checkout.disabled = busy || !total || cartSaving || cartBlocked;
   checkout.textContent = busy ? 'Placing order…' : pending ? 'Retry same order' : 'Place demo order';
   $('#confirm').disabled = busy || checking;
   $('#confirm').textContent = busy ? 'Placing order…' : pending ? 'Retry same order' : 'Confirm demo order';
   $('#back').disabled = busy;
   $('#back').textContent = pending ? 'Close' : 'Back to cart';
-  $('fieldset').disabled = !!pending;
+  review.querySelector('fieldset').disabled = !!pending;
+  $('#pay-method').disabled = !!pending;
+  $('#delivery-address').disabled = !!pending || $('#delivery-address').hidden;
   if (focus) document.querySelector('[data-key="' + focus + '"]')?.focus({preventScroll:true});
 }
 
 async function load() {
   products = await getCatalog();
   const category = $('#category'), prior = category.value;
-  const names = [...new Set(products.map(p => p.category))].sort();
-  category.replaceChildren(new Option('All categories',''),...names.map(name => new Option(name,name)));
-  if (names.includes(prior)) category.value = prior;
-  if (!pending) {
-    for (const [id,q] of cart) {
-      const stock = products.find(p => p.id === id)?.stock;
-      if (!stock) cart.delete(id);
-      else if (q > stock) cart.set(id,stock);
-    }
-    saveCart();
+  const tree = new Map();
+  for (const p of products) {
+    if (!tree.has(p.category)) tree.set(p.category,new Set());
+    if (p.listing?.subcategory) tree.get(p.category).add(p.listing.subcategory);
   }
+  category.replaceChildren(new Option('All categories',''));
+  for (const name of [...tree.keys()].sort()) {
+    category.add(new Option(name,JSON.stringify([name])));
+    for (const sub of [...tree.get(name)].sort()) category.add(new Option(name+' / '+sub,JSON.stringify([name,sub])));
+  }
+  if ([...category.options].some(o=>o.value===prior)) category.value = prior;
+  if (!pending && !cartBlocked && !cartSaving) await reconcileCart();
   render();
 }
 
-function memberRate(balance) {
+function tierRate(balance) {
   return balance?.spent >= 25000 ? 10 : balance?.spent >= 10000 ? 5 : 0;
+}
+
+function memberRate(balance) {
+  return Math.max(tierRate(balance),balance?.personal || 0);
 }
 
 function rewardCard(balance) {
   const card = element('div','','rewards-card');
   const rate = memberRate(balance);
   card.append(element('strong',balance.points+' points · '+usd(balance.points)),
-    element('small',usd(balance.spent)+' in completed orders'+(rate ? ' · '+rate+'% off' : '')),
-    element('small','Earn 1 point per full dollar. Save 5% after $100 and 10% after $250. The higher of your member and promo discounts applies.'));
+    element('small',usd(balance.spent)+' in completed purchases before shipping'+(rate ? ' · '+rate+'% off' : '')),
+    element('small','Earn 1 point per full dollar on goods. Save 5% after $100 and 10% after $250. The highest of your tier, personal and promo discounts applies.'));
+  if (balance.personal) card.append(element('small','Personal discount · '+balance.personal+'%'));
   return card;
 }
 
@@ -403,21 +410,65 @@ function offerPrice(subtotal, member, offer, spend) {
 
 const promo = $('#promo'), applyCode = $('#apply-code'), spend = $('#spend');
 let member, offer, pricing, checking = false, reviewID = 0;
+let checkoutRules;
+function deliveryFee(discounted) {
+  const {fee_cents,free_from_cents} = checkoutRules;
+  return free_from_cents && discounted >= free_from_cents ? 0 : fee_cents;
+}
+function deliveryTime(days) {
+  return 'Estimated '+days+(days === 1 ? ' day' : ' days');
+}
+function configureCheckout() {
+  const {pickup,delivery,card,on_receipt} = checkoutRules;
+  const methods = review.elements.delivery;
+  methods[0].parentElement.hidden = pending ? pending.delivery !== methods[0].value : !pickup;
+  methods[1].parentElement.hidden = pending ? pending.delivery !== methods[1].value : !delivery;
+  methods.value = pending?.delivery || (pickup ? methods[0].value : methods[1].value);
+  const pay = $('#pay-method');
+  pay.replaceChildren();
+  if (pending && !pending.payment) pay.add(new Option('Original order','legacy'));
+  if (pending ? pending.payment === 'card' : card) pay.add(new Option('Demo card · Approved','card'));
+  if (pending ? pending.payment === 'on_receipt' : on_receipt) pay.add(new Option('Pay on receipt','on_receipt'));
+  if (card && !pending) pay.add(new Option('Demo card · Declined','decline'));
+}
+
 function showPrice() {
+  const delivery = review.elements.delivery.value === 'Demo delivery';
   pricing = pending?.pricing || offerPrice(total,member,offer,spend.checked);
+  const fee = pending ? pricing.shipping_cents || 0 : deliveryFee(total-pricing.discount_cents);
+  if (!pending) {
+    pricing.shipping_cents = delivery ? fee : 0;
+    pricing.total_cents += pricing.shipping_cents;
+  }
+  $('#delivery-rate').textContent = fee ? money(fee) : 'Free';
+  const threshold = checkoutRules.free_from_cents;
+  $('#shipping-hint').textContent = !delivery || pending ? '' : deliveryTime(checkoutRules.days) +
+    (threshold && checkoutRules.fee_cents ? ' · Free from '+usd(threshold)+' after discounts, before points.' : '');
   const {percent,discount_cents,limit,redeemed,total_cents} = pricing;
   $('#spend-row').hidden = !limit;
   $('#spend-row span').textContent = 'Use '+limit+' points (−'+usd(limit)+')';
-  $('#reward-balance').textContent = member ? member.points+' points · Earn '+Math.floor(total_cents/100)+' on completion' :
+  $('#reward-balance').textContent = member ? member.points+' points'+ ' · Earn '+Math.floor((total_cents-(pricing.shipping_cents || 0))/100)+' on completion' :
     'Sign in before checkout to earn points.';
-  const better = offer && memberRate(member) > offer.percent;
+  const better = offer && percent > offer.percent;
+  const kind = pending ? 'Discount' : member?.personal > tierRate(member) ? 'Personal' : 'Member';
   let hint = '';
   if (base) hint = demoHint();
-  $('#promo-hint').textContent = offer ? (better ? 'Your member discount is higher.' : '') : hint;
+  if (offer) {
+    hint = better ? 'Your '+kind.toLowerCase()+' discount is higher.' : '';
+    if (delivery && fee && !pending) {
+      const regular = offerPrice(total,member,null,spend.checked);
+      if (!deliveryFee(total-regular.discount_cents)) {
+        hint = 'This code removes free delivery.' + (total_cents > regular.total_cents ?
+          ' Remove it to save '+usd(total_cents-regular.total_cents)+'.' : '');
+      }
+    }
+  }
+  $('#promo-hint').textContent = hint;
   const savings = $('#savings');
   savings.replaceChildren();
-  if (discount_cents) savings.append(element('small',(offer && !better ? offer.code : 'Member')+' · '+percent+'% off  −'+usd(discount_cents)));
-  if (redeemed && pending) savings.append(element('small','Points  −'+usd(redeemed)));
+  if (discount_cents) savings.append(element('small',(offer && !better ? offer.code : kind)+' · '+percent+'% off  −'+usd(discount_cents)));
+  if (redeemed) savings.append(element('small','Points  −'+usd(redeemed)));
+  if (delivery) savings.append(element('small','Delivery  '+(fee ? '+'+usd(fee) : 'Free')));
   $('#due').textContent = total_cents === total ? $('#total').textContent : money(total_cents);
   $('#base-total').hidden = currency === 'USD';
   $('#base-total').textContent = 'Demo rate · Order total in USD '+usd(total_cents);
@@ -450,7 +501,6 @@ async function startOffers() {
   }
 }
 
-spend.onchange = showPrice;
 promo.onkeydown = event => {
   if (event.key === 'Enter') { event.preventDefault(); applyCode.click(); }
 };
@@ -485,19 +535,20 @@ applyCode.onclick = async () => {
   }
 };
 
-function destination() {
-  $('#destination').textContent = review.elements.delivery.value === 'Store pickup'
-    ? storeName + ' · 10 Market Square' : 'Sample address · 24 Jasmine Lane';
-}
-review.onchange = destination;
+review.onchange = event => {
+  if (event.target.id === 'pay-method' && !checking) notice.textContent = '';
+  if (event.target.name === 'delivery' || event.target.id === 'delivery-address') selectDestination();
+  showPrice();
+};
 checkout.onclick = () => {
+  if (needsLogin()) return;
   if (!pending) {
     review.reset();
     notice.textContent = '';
   }
-  if (pending) review.elements.delivery.value = pending.delivery;
+  configureCheckout();
   $('#review-note').textContent = (user ? 'Ordering as ' + user.username : base ? 'Demo member' : 'Guest checkout') + ' · No real payment or shipping.';
-  destination();
+  selectDestination();
   const summary = $('#summary');
   summary.replaceChildren();
   for (const p of cartProducts()) {
@@ -531,20 +582,28 @@ review.onsubmit = async event => {
     await applyCode.onclick();
     return;
   }
-  pending ??= {request_id: crypto.randomUUID(), delivery:review.elements.delivery.value,
+  const delivery = review.elements.delivery.value;
+  const address = delivery === 'Demo delivery' ? $('#delivery-address').value : '';
+  if (!pending && delivery === 'Demo delivery' && !base && !address) {
+    notice.textContent = $('#destination').textContent;
+    return;
+  }
+  pending ??= {cart_version:user ? cartVersion : undefined,checkout_version:checkoutRules.version,payment:$('#pay-method').value,
+    pickup_location:delivery === 'Store pickup' ? checkoutRules.address : '',
+    address_id:base ? address : Number(address), request_id: crypto.randomUUID(), delivery,
     expected_total_cents:pricing.total_cents, promo:offer?.code || '', redeem:pricing.redeemed,
-    pricing, offer, snapshot:cartProducts(), lines: [...cart].filter(([,q]) => q > 0).map(([id,quantity]) => ({id,quantity}))};
+    pricing, offer, snapshot:cartProducts(), lines:linesOf(cart)};
   saveCart();
   busy = true;
   message.textContent = notice.textContent = '';
   render();
   try {
-    const {snapshot,pricing,offer,...order} = pending;
+    const {snapshot,pricing,offer,pickup_location,...order} = pending;
     const res = await submitOrder(order);
     const data = await res.json();
     if (res.ok) {
       message.textContent = 'Order #' + data.id + ' confirmed · ' + usd(data.total_cents);
-      $('#result').textContent = 'Order #' + data.id + ' · ' + usd(data.total_cents) + ' · ' + review.elements.delivery.value;
+      $('#result').textContent = 'Order #' + data.id + ' · ' + usd(data.total_cents) + ' · ' + data.delivery + (data.payment ? ' · '+paymentSummary(data) : '');
       review.hidden = true;
       $('#receipt').hidden = false;
       dialog.setAttribute('aria-labelledby', 'receipt-title');
@@ -555,19 +614,39 @@ review.onsubmit = async event => {
       location.reload();
       return;
     } else if (res.status === 409 || res.status === 422) {
-      message.textContent = data.error === 'price_changed' ? 'Prices or rewards changed. Review your total before confirming.' :
+      cartHint = '';
+      if (data.error === 'payment_declined') {
+        pending = null;
+        saveCart();
+        notice.textContent = 'Demo card declined. Choose a different payment option and try again.';
+        render();
+        $('#pay-method').focus({preventScroll:true});
+        dialog.scrollTop = dialog.scrollHeight;
+        return;
+      }
+      message.textContent = data.error === 'cart_changed' ? 'Cart changed on another device. Review the latest items before ordering.' :
+        data.error === 'checkout_changed' ? 'Shipping or payment options changed. Reopen checkout to review them.' :
+        ['address_changed','invalid_address'].includes(data.error) ? 'Address changed. Reopen your account to refresh it.' :
+        data.error === 'price_changed' ? 'Prices or rewards changed. Review your total before confirming.' :
         data.error === 'invalid_points' ? 'Points changed. Reopen checkout for the latest balance.' :
         ['invalid_promotion','promotion_minimum'].includes(data.error) ? 'This code no longer applies. Reopen checkout.' :
         data.error === 'stock_unavailable' ? 'Stock changed. Please review your cart.' : 'Order changed. Please check your order history.';
       pending = null;
       saveCart();
       dialog.close();
+      if (data.error === 'checkout_changed' && !base) {
+        try { checkoutRules = await api('/api/checkout'); }
+        catch { location.reload(); return; }
+      }
+      if (user) await refreshCart();
       await load().catch(() => { message.textContent += ' Reload to update the catalog.'; });
       return;
     } else throw Error();
     pending = null;
     cart.clear();
+    cartHint = '';
     saveCart();
+    if (user) await refreshCart();
     await load().catch(() => { message.textContent += ' Reload to update stock.'; });
   } catch {
     message.textContent = notice.textContent = 'Could not confirm the order. Retry safely with the same cart.';
@@ -576,3 +655,44 @@ review.onsubmit = async event => {
     render();
   }
 };
+
+const policyTitles = {privacy:'Privacy policy',terms:'Terms of use'};
+function canLeaveDocuments(panel) {
+  if (panel.querySelector('.listing[data-unsaved]')) return confirm('Discard unsaved catalog changes?');
+  return !panel.querySelector('.documents[data-unsaved]') || confirm('Discard unsaved edits to this document?');
+}
+
+function guardDocuments(panel,close) {
+  close.onclick = () => {
+    if (canLeaveDocuments(panel)) panel.close();
+  };
+  panel.oncancel = event => {
+    if (!canLeaveDocuments(panel)) event.preventDefault();
+  };
+}
+
+function readDocument(title,text) {
+  const modal = element('dialog','','reader');
+  modal.setAttribute('aria-label',title);
+  const head = element('div','','panel-head');
+  const close = element('button','×','plain history-close');
+  close.setAttribute('aria-label','Close document');
+  close.onclick = () => modal.close();
+  modal.onclose = () => modal.remove();
+  head.append(element('h2',title),close);
+  modal.append(head,element('div',text,'policy-text'));
+  document.body.append(modal);
+  modal.showModal();
+}
+function showPolicies(policies) {
+  const nav = $('#policies');
+  nav.replaceChildren();
+  for (const [key,title] of Object.entries(policyTitles)) {
+    if (!policies?.[key]) continue;
+    const link = element('button',title,'plain');
+    link.setAttribute('aria-haspopup','dialog');
+    link.onclick = () => readDocument(title,policies[key]);
+    nav.append(link);
+  }
+  nav.hidden = !nav.childElementCount;
+}

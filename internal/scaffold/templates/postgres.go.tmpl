@@ -4,15 +4,12 @@ import (
  "context"
  "database/sql"
  "errors"
+ "shanraq.com/postgres"
  resource "shanraq.com/resource/store"
 )
 
 // Postgres uses an application-provided database/sql pool or transaction.
-type Postgres struct{DB interface{
- ExecContext(context.Context,string,...any)(sql.Result,error)
- QueryContext(context.Context,string,...any)(*sql.Rows,error)
- QueryRowContext(context.Context,string,...any)*sql.Row
-}}
+type Postgres struct{DB postgres.DBTX}
 var _ resource.Store[Model,Input]=Postgres{}
 
 func scan(row interface{Scan(...any)error})(Model,error){
@@ -72,4 +69,46 @@ func (s Postgres) Delete(ctx context.Context,id int64)error{
  n,err:=result.RowsAffected()
  if err==nil&&n==0{return resource.ErrNotFound}
  return err
+}
+
+// GetMany returns existing rows in caller order, including repeated IDs.
+func (s Postgres) GetMany(ctx context.Context,ids []int64)([]Model,error){
+ if len(ids)==0{return []Model{},ctx.Err()}
+ keys,err:=postgres.BatchIDs(ids)
+ if err!=nil{return nil,err}
+ const query = `SELECT t."id"{{range .Fields}},t."{{.Name}}"{{end}} FROM "{{.Name}}" AS t JOIN unnest($1::text::bigint[]) WITH ORDINALITY AS wanted(key,pos) ON t.id=wanted.key ORDER BY wanted.pos`
+ return s.selectRows(ctx,query,len(ids),keys)
+}
+
+// InsertBatch binds validated inputs in row-major order.
+func (s Postgres) InsertBatch(ctx context.Context,input []Input)(int64,error){
+ if len(input)==0{return 0,ctx.Err()}
+ const width={{len .Fields}}
+ values,err:=postgres.BatchValues(len(input),width)
+ if err!=nil{return 0,err}
+ args:=make([]any,0,len(input)*width)
+ for _,v:=range input {args=append(args{{range .Fields}},v.{{.Go}}{{end}})}
+ return s.affected(ctx,`INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES `+values,args...)
+}
+
+// UpdateMany replaces the fields of all matching IDs with the same validated input.
+func (s Postgres) UpdateMany(ctx context.Context,ids []int64,in Input)(int64,error){
+ if len(ids)==0{return 0,ctx.Err()}
+ keys,err:=postgres.BatchIDs(ids)
+ if err!=nil{return 0,err}
+ return s.affected(ctx,`UPDATE "{{.Name}}" SET {{.Updates}} WHERE id=ANY(${{.IDParam}}::text::bigint[])`{{range .Fields}},in.{{.Go}}{{end}},keys)
+}
+
+// DeleteMany removes matching rows once per distinct ID.
+func (s Postgres) DeleteMany(ctx context.Context,ids []int64)(int64,error){
+ if len(ids)==0{return 0,ctx.Err()}
+ keys,err:=postgres.BatchIDs(ids)
+ if err!=nil{return 0,err}
+ return s.affected(ctx,`DELETE FROM "{{.Name}}" WHERE id=ANY($1::text::bigint[])`,keys)
+}
+
+func (s Postgres) affected(ctx context.Context,q string,args ...any)(int64,error){
+ result,err:=s.DB.ExecContext(ctx,q,args...)
+ if err!=nil{return 0,err}
+ return result.RowsAffected()
 }

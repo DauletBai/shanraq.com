@@ -3,7 +3,7 @@ async function getCatalog() { return api('/api/products'); }
 function getRewards() { return user ? api('/api/account/rewards') : null; }
 function findOffer(code) { return api('/api/promotion',{code}); }
 function submitOrder(order) {
-  return fetch(user ? '/api/account/orders' : '/api/orders', {
+  return fetch('/api/account/orders', {
     method:'POST',headers:{'Content-Type':'application/json','X-Shanraq-Request':'1','X-Shop-Account':user?.username || ''},
     body:JSON.stringify(order),signal:AbortSignal.timeout(10000)
   });
@@ -11,9 +11,13 @@ function submitOrder(order) {
 
 const panel = $('#panel'), credentials = $('#credentials'), editor = $('#editor');
 const records = $('#records'), feedback = $('#feedback');
-const settings = $('#settings');
+
 let registering = false, view, editing, loading = false, store;
 const errors = {
+  customer_changed:'This discount changed. Reopen Customers to see the latest rate.',
+  invalid_customer:'Check the account and enter a whole percentage from 0 to 50.',
+  checkout_changed:'Checkout settings changed. Reopen Checkout and review the latest rates.',
+  invalid_checkout:'Check your delivery and payment methods, price limits and pickup location.',
   code_taken:'This code already has different terms. Choose a new code.',
   invalid_promotion:'Check the code, percentage, minimum and expiration date.',
   inventory_changed:'Stock changed. Reopen Inventory before saving a new count.',
@@ -23,11 +27,18 @@ const errors = {
   invalid_password:'Choose a password of at least 15 characters.',
   username_taken:'This username is taken. Try another one.',
   too_many_attempts:'Please wait a minute before trying again.',
-  product_changed:'The product or stock changed. Reopen Products to get the latest version.',
+  invalid_listing:'Check the category, attributes and search settings.',
+  product_changed:'The product or stock changed. Reopen this section to refresh.',
+  payment_changed:'This payment changed. Reopen Payments and check the latest events.',
+  invalid_refund:'Check the order and choose a refund reason.',
   order_changed:'This order changed. Reopen your orders to refresh the status.',
   duplicate_variant:'This option already exists. Choose another variant label.',
   invalid_settings:'Check the store name, headline and introduction.',
   settings_changed:'Storefront settings changed. Reopen Storefront to refresh.',
+  invalid_document:'Enter 1–20,000 characters of plain text.',
+  document_changed:'A different draft was saved. Copy your edits before reopening Documents.',
+  unfinished_document:'Replace every bracketed placeholder before publishing.',
+  invalid_brand:'Use a PNG or JPEG image within the listed size limits.',
   invalid_photo:'Choose a JPEG or PNG up to 1 MiB and 1600 × 1600 px.',
   invalid_product:'Review the product details, price and stock.',
   cookies:'Please allow session cookies and use localhost or HTTPS.',
@@ -35,8 +46,8 @@ const errors = {
 };
 
 async function api(path, data) {
-  const options = {cache:'no-store',signal:AbortSignal.timeout(10000)};
-  if (data) Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json','X-Shanraq-Request':'1'},body:JSON.stringify(data)});
+  const options = {cache:'no-store',signal:AbortSignal.timeout(10000),headers:{'X-Shop-Account':user?.username || ''}};
+  if (data) Object.assign(options,{method:'POST',headers:{...options.headers,'Content-Type':'application/json','X-Shanraq-Request':'1'},body:JSON.stringify(data)});
   const res = await fetch(path, options);
   if (res.status === 401 && path === '/auth/me') return null;
   if (!res.ok) {
@@ -51,9 +62,11 @@ async function execute(task) {
   loading = true;
   feedback.textContent = '';
   panel.setAttribute('aria-busy','true');
+  const tabs = panel.querySelectorAll('button[data-view]');
+  for (const tab of tabs) tab.disabled = true;
   try { await task(); }
   catch (e) {
-    if (e.message === 'unauthorized' && user) {
+    if (['unauthorized','forbidden'].includes(e.message) && user) {
       location.reload();
       return;
     }
@@ -61,6 +74,7 @@ async function execute(task) {
     feedback.scrollIntoView({block:'nearest'});
   } finally {
     loading = false;
+    for (const tab of tabs) tab.disabled = false;
     panel.removeAttribute('aria-busy');
   }
 }
@@ -71,12 +85,15 @@ function setMode(create) {
   $('#mode').textContent = create ? 'I already have an account' : 'Create an account';
   $('#hint').hidden = !create;
   credentials.elements.password.autocomplete = create ? 'new-password' : 'current-password';
-  credentials.querySelector('p').textContent = create ? 'Use fictional details for this demo.' : 'Sign in to keep a history of your demo orders.';
+  credentials.querySelector('p').textContent = create ? 'Use fictional details for this demo.' : 'Sign in to sync your cart, save favorites, write reviews and place demo orders.';
   feedback.textContent = '';
 }
 $('#mode').onclick = () => setMode(!registering);
-$('#dismiss').onclick = () => panel.close();
-panel.onclose = () => credentials.reset();
+guardDocuments(panel,$('#dismiss'));
+panel.onclose = () => {
+  credentials.reset();
+  records.replaceChildren();
+};
 async function openAccount() {
   if (!panel.open) panel.showModal();
   credentials.hidden = !!user;
@@ -84,7 +101,9 @@ async function openAccount() {
   if (user) {
     $('#panel-title').textContent = 'My account';
     $('#user').textContent = user.username;
-    for (const tab of document.querySelectorAll('[data-view^="admin"]')) tab.hidden = !user.roles?.includes('admin');
+    $('#management').hidden = !user.roles?.includes('admin');
+    await syncProfile();
+    render();
     await show('account/orders');
   } else setMode(false);
 }
@@ -104,12 +123,7 @@ credentials.onsubmit = event => {
     // Carry a guest cart over only if the destination account has no saved cart.
     const guest = !pending && new Map(cart);
     user = identity;
-    restoreCart();
-    if (guest && !cart.size && !pending) {
-      for (const [id,q] of guest) cart.set(id,q);
-      try { localStorage.removeItem('tea-cart:'); } catch {}
-      saveCart();
-    }
+    await restoreCart(guest);
     await refreshStore();
     credentials.reset();
     if (panel.open) await openAccount();
@@ -181,16 +195,6 @@ editor.onsubmit = event => {
   });
 };
 
-settings.onsubmit = event => {
-  event.preventDefault();
-  execute(async () => {
-    store = await api('/api/admin/storefront',{...Object.fromEntries(new FormData(settings)),version:store.version});
-    applyStorefront(store);
-    render();
-    feedback.textContent = 'Storefront saved.';
-  });
-};
-
 function record(title, value) {
   const row = element('div','','record');
   const head = element('div','','record-head');
@@ -217,7 +221,7 @@ function orderRow(o) {
   if (!admin) actions.append(buyAgain(o,panel));
   const start = o.status === 'placed';
   if (admin && (start || o.status === 'processing')) {
-    actions.append(button(start ? 'Start processing' : 'Complete order',() => transition(start?'processing':'completed')));
+    actions.append(button(start ? 'Start processing' : 'Complete order',() => (start || confirm('Complete order #'+o.id+'? '+(o.payment==='on_receipt'?'Confirm simulated collection of '+usd(o.total_cents)+'. ':'')+'This awards points and closes the order.')) && transition(start?'processing':'completed')));
   }
   if (start || (admin && o.status === 'processing')) {
     actions.append(button('Cancel order',() => confirmCancellation(o) && transition('cancelled'),true));
@@ -226,34 +230,45 @@ function orderRow(o) {
 }
 
 async function show(next, before) {
+  if (!canLeaveDocuments(panel)) return;
   view = next;
-  editor.hidden = settings.hidden = true;
+  editor.hidden = true;
   records.hidden = false;
   for (const tab of document.querySelectorAll('[data-view]')) tab.setAttribute('aria-pressed',tab.dataset.view === view);
   if (!before) {
     records.replaceChildren();
-    panel.scrollTop = 0;
+    records.scrollTop = panel.scrollTop = 0;
   }
-  if (view === 'admin/inventory' || view === 'admin/sales' || view === 'admin/promotions') {
+  if (['admin/catalog','admin/customers','admin/checkout','admin/inventory','admin/sales','admin/payments',
+       'admin/promotions','admin/storefront','admin/documents'].includes(view)) {
     const ops = await import('/operations.js');
     const display = ops[view.slice(6)];
     await display(records,{
       run:execute,
+      catalog:() => api('/api/admin/products'),
+      saveListing:data => api('/api/admin/catalog',data),
+      customers:filters => api('/api/admin/customers?'+new URLSearchParams(filters)),
+      customerOrders:(customer,before) => api('/api/admin/orders?'+new URLSearchParams({customer,before})),
+      saveCustomer:data => api('/api/admin/customers',data),
+      checkout:() => api('/api/checkout'),
+      saveCheckout:data => api('/api/admin/checkout',data),
+      documents:() => api('/api/admin/documents'),
+      editDocument:data => api('/api/admin/documents',data),
+      settings:() => api('/api/storefront'),
+      saveStore:data => api('/api/admin/storefront',data),
       promotions:() => api('/api/admin/promotions'),
       offer:p => api('/api/admin/promotions',p),
       inventory:() => api('/api/admin/inventory'),
       save:change => api('/api/admin/inventory',change),
+      payments:before => api('/api/admin/payments?before='+(before || '')),
+      refund:data => api('/api/admin/refunds',data),
       sales:days => api('/api/admin/sales?days=' + days),
       notify:text => { feedback.textContent = text; }
     });
     return;
   }
-  if (view === 'admin/storefront') {
-    store = await api('/api/storefront');
-    for (const field of settings.elements) if (field.name) field.value = store[field.name];
-    records.hidden = true;
-    settings.hidden = false;
-    return;
+  if (view.startsWith('account/') && view !== 'account/orders') {
+    return showCustomerSection(view.slice(8),records);
   }
   const list = await api('/api/' + view + (before ? '?before=' + before : ''));
   if (!before) records.replaceChildren();
@@ -273,6 +288,7 @@ async function show(next, before) {
     }
   } else {
     if (!before && view === 'account/orders') records.append(rewardCard(await getRewards()));
+    if (!before && view === 'admin/orders') records.append(element('p','Start processing to reserve the order for fulfillment. Complete it after dispatch or pickup to record the sale and award points. Cancelling returns stock and redeemed points.'));
     if (!list.length && !before) records.append(element('p','No orders yet.'));
     list.forEach(orderRow);
     if (list.length === 20) {
@@ -289,12 +305,14 @@ async function refreshStore() {
   $('#account').hidden = false;
   $('#account').disabled = false;
   message.textContent = '';
+  await syncProfile();
   await load();
 }
+window.addEventListener('pageshow',e => { if (e.persisted) location.reload(); });
 async function start() {
-  [user,store] = await Promise.all([api('/auth/me'), api('/api/storefront')]);
+  [user,store,checkoutRules] = await Promise.all([api('/auth/me'), api('/api/storefront'),api('/api/checkout')]);
   applyStorefront(store);
-  restoreCart();
+  await restoreCart();
   await refreshStore();
 }
 start().catch(() => { message.textContent = 'Cannot load the store. Check the connection and reload.'; });

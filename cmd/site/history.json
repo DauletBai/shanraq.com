@@ -12,12 +12,12 @@
     "sha256": "e071cb7e2b19dd77c2a3da2868cae8cf18d88a4cb3eb07377eb8ea9109ef7ef8"
   },
   "/docs": {
-    "date": "2026-12-23",
-    "sha256": "401bdcb0ac22929ecf5ef373c06220ac0b160951dc93d663ad1dbe16d18e0989"
+    "date": "2026-12-24",
+    "sha256": "b3a10ebfbfba389cd17bbc710ce3a4dd4c7f7cbfaa1695f56c41ee6f5f0d381b"
   },
   "/examples": {
-    "date": "2026-12-23",
-    "sha256": "f75a2acdd425707c07f5421ade9a52217a957dc32a53045f052f8132c803a607"
+    "date": "2026-12-24",
+    "sha256": "11859fa3353ad8a0a03aa9aaa4b5b56e7e3116fe7ac1d17fe5d5d3e2ab619316"
   },
   "/examples/catalog": {
     "date": "2026-12-21",
@@ -56,16 +56,16 @@
     "sha256": "8e962a0f349fb2b3862b4dab726968cc7a4dc3b555e309755bdd16bc3014b11c"
   },
   "/studio": {
-    "date": "2026-12-23",
-    "sha256": "7f191f9dd176b8c91b5fad0daa16bd4e7b734635791c63572a3074d15f22eae7"
+    "date": "2026-12-24",
+    "sha256": "2934b52a5dd5282df291451ea1ab45dc6b6e08f5ad502eb828c3a5f3f957ee57"
   },
   "/studio/admin": {
     "date": "2026-12-23",
     "sha256": "71b8db0f6905366302f4eea35cff0054435b89ae49f56546de1794f6cbb2e577"
   },
   "/studio/desktop": {
-    "date": "2026-12-23",
-    "sha256": "fe1e3e75e0bdbfbec495ac4cb0111055cc1908ea7a5fdfb04e02acd314ec0896"
+    "date": "2026-12-24",
+    "sha256": "8c182a0ecd637f0cde43ffdc178f41dcfbd5cef65f93d6a9dfb3ffce8a3f8999"
   },
   "/studio/waitlist": {
     "date": "2026-12-23",

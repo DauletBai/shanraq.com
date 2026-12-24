@@ -469,6 +469,123 @@ writes are bounded separately by connection count, size and deadlines.
 On busy sockets idle and write deadlines of one second or more can fire
 up to 1% early, capped at 50 ms. Request deadlines remain independent.
 
+## Adaptive overload protection
+
+Available in development after RC5. Use one optional limiter per dependency
+and latency budget. Share it across the actions using that resource. Keep
+health checks and unrelated work outside it.
+
+```go
+// readBook is a jethttp.Action. The example leaves four of 20 pool
+// connections for other callers. Each read holds at most one connection.
+reads, err := jethttp.NewAdaptiveLimit(2, 16, 10*time.Millisecond)
+if err != nil {
+    return err
+}
+routes := jethttp.Resource{Get: reads.Middleware(readBook)}.Routes("/books")
+```
+
+Run authorization and subject quotas first. Wrap pool acquisition and work
+inside the limiter. Keep the independent server limits and database gate.
+Size the maximum for the total number of replicas and connections per
+action. Choose a target from healthy action durations, including waiting
+for the dependency, with headroom below the request deadline. The target
+is a feedback signal, not a timeout.
+
+The initial limit is the maximum. By default, excess work receives 503 with
+`Retry-After: 1` before entering the action. The server closes that
+connection. Admitted actions keep their slots until they return. All
+policies run synchronously and never retry an action.
+
+For brief, clustered arrivals, opt into a bounded FIFO wait instead:
+
+```go
+reads, err := jethttp.NewAdaptiveLimitWithWait(2, 16, 10*time.Millisecond, 4, 3*time.Millisecond)
+if err != nil {
+    return err
+}
+```
+
+This lets four more requests wait up to 3 ms while all 16 slots are
+occupied. The wait budget must be positive and at most the action target.
+A full queue, expired wait or reduced limit rejects excess work. A cut
+invalidates pending admissions. Cancellation while waiting skips the
+action and does not increment the local rejection counter.
+
+Only queued requests need a timer and a place in the queue. They retain
+request memory while waiting. Queue time consumes the request deadline
+and increases client latency. It is excluded from the action feedback
+signal. Use a single queue per dependency and measure end-to-end latency
+before enabling it.
+
+For actions with similar service times, experiment with a predictive FIFO.
+Choose one constructor per dependency.
+
+```go
+reads, err := jethttp.NewPredictiveLimit(2, 16, 10*time.Millisecond, 4, 3*time.Millisecond)
+if err != nil {
+    return err
+}
+```
+
+Requests with an available slot still run immediately. At the ceiling,
+the limiter first requires eight successful action samples. It smooths
+durations using a weight of 1/8 for each subsequent sample. A downstream
+503, deadline expiry during an action, limit cut or idle reset clears the
+estimate. A cancellation or unrelated error supplies no timing sample.
+
+For each excess arrival the limiter reserves one estimated action duration
+within both the target and remaining request deadline. The smaller of the
+remaining budget and the configured wait bounds queue time. It estimates
+when a slot will be free from queue position, concurrency and time already
+spent at capacity. It checks the budget again before starting queued work.
+For example, an 8 ms estimate under a 10 ms target leaves at most 2 ms
+to wait, even with a configured 3 ms wait. A sudden slowdown can still
+cause late responses. Keep an independent deadline and compare successful
+responses within the client latency budget before choosing this policy.
+
+The following feedback rules apply to all adaptive policies.
+
+* A slow sample is a 2xx beyond the target, a downstream 503 or a request
+  deadline. Other errors and cancellations do not train the limiter.
+* After at least eight samples and 100 ms, a slow share of 20% or more
+  cuts the limit by a quarter, rounded down with a minimum cut of one.
+  For latency alone, a second slow action must have started after the
+  first slow completion in that window. A group delayed by a single pause
+  can otherwise trigger an unnecessary cut. A downstream 503 or deadline
+  counts as confirmation within the window.
+* Under saturation, eight consecutive severe samples (at least twice
+  the target, 503 or deadline) can halve the limit early. A slow success
+  must have started after the first severe completion in the streak to
+  trigger this cut. This guards against reacting to one stalled batch.
+  The new limit rounds down. Both reductions respect the minimum.
+* A saturated window with fewer than 5% slow samples can add one slot
+  after eight samples and 50 ms. Unused capacity alone never triggers
+  an increase. After an increase, the next saturated window can add
+  one more slot sooner if all sampled actions met the target and the
+  limiter refused work since the first sample of that window. This
+  takes at least eight samples and at least twice the current limit in
+  samples. The shorter window lasts the target duration clamped to
+  10–50 ms. A cut, an idle reset or a window without an increase
+  restores the ordinary pace.
+* Late completions from a previous limit release their
+  slots without contributing to the next decision. A gap longer than
+  the greater of one second and the target clears the sample window.
+
+Use `reads.Stats()` for a snapshot of active work, current limit and
+cumulative admission, rejection and adjustment counters. Downstream
+errors count as admitted work. `RejectedAtMax` counts local refusals at
+the configured maximum. Subtract it from `Rejected` to count refusals
+at reduced limits. For an interval, use differences of two snapshots.
+`Waiting` is the current number queued. `AdmittedAfterWait` counts
+admissions from the queue and is included in `Admitted`.
+`RejectedByPrediction` is included in `RejectedAtMax`. It covers
+insufficient history, a forecast that exceeds the budget and a shortened
+wait that expires. A full FIFO alone never increments this counter.
+Equal minimum and maximum disable limit changes. Only the predictive
+policy still samples service times in this configuration. See the
+[controlled comparisons](production.md#rehearse-failure-and-recovery).
+
 ## Proxy contract
 
 For the JSON profile, terminate TLS at the proxy and normalize requests before forwarding.
