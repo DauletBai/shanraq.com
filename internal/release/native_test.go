@@ -74,7 +74,12 @@ func TestNativeKit(t *testing.T) {
 	}
 	run(source, "new", "../library", "--template", "api")
 	library := filepath.Join(root, "library")
-	run(library, "resource", "books", "title:string")
+	run(library, "resource", "authors", "name:string")
+	run(library, "resource", "books", "title:string", "author_id:ref(authors)")
+	run(library, "evolve", "books", "title:string", "author_id:ref(authors)", "price:money?")
+	if spec := run(library, "openapi"); !strings.Contains(spec, `"/api/books/{id}"`) || !strings.Contains(spec, `"price"`) {
+		t.Fatal("missing updated OpenAPI contract")
+	}
 	run(library, "check")
 	if !strings.Contains(run(library, "routes"), "PUT /api/books/{id}") {
 		t.Fatal("missing native book route")

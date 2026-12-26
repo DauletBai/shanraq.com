@@ -27,10 +27,10 @@ func endpoints(ctx context.Context, db *sql.DB, production bool) ([]shnrq.Endpoi
 	}
 	ready := func(c context.Context, in shnrq.Input) shnrq.Reply {
 		if ctx.Err() != nil {
-			return shnrq.JSON(503, "draining")
+			return shnrq.Problem(503, "draining", nil)
 		}
 		if db != nil && db.PingContext(c) != nil {
-			return shnrq.JSON(503, "database unavailable")
+			return shnrq.Problem(503, "database_unavailable", nil)
 		}
 		return health(c, in)
 	}

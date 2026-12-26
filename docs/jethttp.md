@@ -36,7 +36,7 @@ import (
 
 func getBook(ctx context.Context, in shnrq.Input) shnrq.Reply {
 	if string(in.Param) != "42" {
-		return shnrq.JSON(404, "missing book")
+		return shnrq.Problem(404, "not_found", nil)
 	}
 	return shnrq.JSON(200, &struct {
 		Title string `json:"title"`
@@ -89,7 +89,8 @@ listener can change that data. Keep the development proxy private.
 input and an empty reply on success, or an error reply to stop a write.
 A list accepts one optional `after` ID (default 0) and one `limit`
 (1–100, default 50). Keep rows and pages within the response size limit.
-POST and PUT require all generated fields, including false and zero values.
+POST and PUT require all non-nullable fields, including false and zero values.
+On main, omitted nullable fields become SQL NULL on full replacement.
 Implement PATCH separately with an atomic store operation.
 
 For persistent data, provide a configured `*sql.DB` to `endpoints(ctx, db, false)` for local testing
@@ -127,7 +128,7 @@ func authorize(can func(subject, method, path string) bool) jethttp.Middleware {
     return func(next jethttp.Action) jethttp.Action {
         return func(ctx context.Context, in jethttp.Input) jethttp.Reply {
             if in.Subject == "" || !can(in.Subject, in.Method, string(in.Path)) {
-                return jethttp.JSON(403, "forbidden")
+                return jethttp.Problem(403, "forbidden", nil)
             }
             return next(ctx, in)
         }
@@ -168,7 +169,7 @@ or pass a derived context to the next action.
   fields, lengths and business constraints separately. PATCH should
   distinguish omitted values from zero values.
 * Body and ID are owned. Path and Param borrow the receive buffer.
-  Copy them before retaining them. Use `jethttp.RequestID(ctx)` to correlate downstream
+  See [Keeping request data](#keeping-request-data) before retaining them. Use `jethttp.RequestID(ctx)` to correlate downstream
   work. The first request gets one ID. Requests 2–9 split 130 random
   bytes into eight disjoint 26-character base32 IDs. Starting at request
   10, each read of 260 bytes from `crypto/rand` supplies sixteen IDs.
@@ -186,6 +187,44 @@ or pass a derived context to the next action.
   Internal errors, invalid replies and panics yield a generic 500.
   Unavailable work yields 503.
   HEAD runs the read action without sending the body. Keep reads idempotent.
+
+### Generated CRUD responses after RC5
+
+New `shnrq json` output supplies `ShanraqStaticJSONEncoder`. CRUD calls it
+on a zero model at registration and reuses the returned function for single
+rows on GET, POST and PUT. The function must be safe for concurrent calls
+and return independent output for each response. Lists use the regular JSON
+encoder. Existing `ShanraqJSONEncoder` implementations still receive the
+actual row on each call. Regeneration is optional.
+
+## Keeping request data
+
+The source tree after RC5 adds three methods to both `shanraq.Input` and
+`jethttp.Input`. The public packages share one implementation in
+`internal/jethttp/tcp`. Applications import the public packages only.
+
+| What you need | During the action | Safe to keep afterwards |
+| --- | --- | --- |
+| Route parameter | Read `in.Param` | `in.ParamString()` |
+| Path without query | Read `in.Path` | `in.PathString()` |
+| Independent request including body and query | Call `in.Clone()` | The returned copy |
+
+For example, capture just the book identifier before starting a goroutine.
+
+```go
+id := in.ParamString()
+go recordView(id)
+```
+
+On RC5 use `string(in.Param)` or `string(in.Path)`. An assignment such as
+`saved := in` still shares the receive buffer. Never write to either borrowed
+slice. Their capacity is limited to their length in the new implementation.
+Reading bytes within the action requires no snapshot.
+
+Clone copies the body, both path slices and every query value slice. It shares
+immutable strings and drops the HTML scratch buffer. Avoid retaining sensitive
+data unnecessarily. The request context still expires on return, timeout or
+shutdown. Use a separately managed worker context for background tasks.
 
 ## Bounded HTML
 
@@ -534,7 +573,8 @@ durations using a weight of 1/8 for each subsequent sample. A downstream
 503, deadline expiry during an action, limit cut or idle reset clears the
 estimate. A cancellation or unrelated error supplies no timing sample.
 
-For each excess arrival the limiter reserves one estimated action duration
+In the development checkout, the limiter reserves the smoothed action duration
+plus the smoothed absolute deviation for each excess arrival
 within both the target and remaining request deadline. The smaller of the
 remaining budget and the configured wait bounds queue time. It estimates
 when a slot will be free from queue position, concurrency and time already
@@ -636,3 +676,16 @@ proxy. See the [wire tests](../jethttp/web/web_test.go) for request framing.
 Run `make check-jethttp` for parser, TCP, website and allocation checks.
 See [the historical matrix](benchmarks/README.md) and the
 [current commands](../CONTRIBUTING.md#validate-the-checkout).
+
+## API errors after RC5
+
+Use `jethttp.Problem(422, "validation_failed", map[string]string{"state": "invalid_choice"})`
+to return `{"error":"validation_failed","fields":{"state":"invalid_choice"}}`.
+Only supply public error codes. Existing custom actions retain control over their replies.
+All action listeners reject duplicate JSON keys before invoking a handler.
+A malformed HTTP frame can close the connection with an empty error response.
+
+Generated CRUD returns 400 for decoding errors, 422 for missing fields or
+invalid choices, and 404 for missing records. PostgreSQL unique and foreign key
+conflicts return 409. Check and not-null violations return 422. Unexpected
+storage errors return a generic 500. See [typed resources](cli.md#typed-resources-and-migrations).

@@ -49,7 +49,9 @@ type Config struct {
 
 // Input carries Method, ID, Subject, Query, UserAgent, Accept, AcceptLanguage
 // and Body. Path and Param are read-only slices borrowed until the action
-// returns. Copy them before retaining. Decode rejects unknown JSON fields.
+// returns. Use in.PathString() or in.ParamString() to keep individual
+// values, or in.Clone() for independent data including Body and Query.
+// Decode rejects unknown JSON fields.
 type Input = tcp.Input
 
 // Reply is a bounded response with Status and Body. The server assigns ID.

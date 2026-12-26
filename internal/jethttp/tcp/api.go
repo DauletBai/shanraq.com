@@ -1,6 +1,7 @@
 package tcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
@@ -8,14 +9,16 @@ import (
 	"errors"
 	"io"
 	"net/url"
+	"slices"
 	"time"
 	"unicode/utf8"
 
 	"shanraq.com/internal/jethttp"
 )
 
-// Input is valid during the call. Param borrows the final path segment.
-// Copy it with string(in.Param) before retaining it. Body and ID are owned.
+// Input is valid during the call. Path and Param are borrowed and read-only.
+// Use PathString or ParamString to keep one value, or Clone to retain an
+// independent request. Body and ID are owned.
 type Input struct {
 	page        *pageScratch
 	Method, ID  string
@@ -26,6 +29,32 @@ type Input struct {
 	Path                                       []byte
 	Query                                      url.Values
 	Subject, UserAgent, Accept, AcceptLanguage string
+}
+
+// PathString returns the path without the query. The string can outlive the action.
+func (in Input) PathString() string { return string(in.Path) }
+
+// ParamString returns the final route parameter or "" for a literal route.
+// The string can outlive the action.
+func (in Input) ParamString() string { return string(in.Param) }
+
+// Clone copies all mutable request data for use after the action returns.
+// Call it before handing work to another goroutine. Immutable strings are
+// shared. The clone has no connection buffer and HTMLBuffer returns nil.
+// Cloning does not extend the lifetime of the request context.
+func (in Input) Clone() Input {
+	in.page = nil
+	in.Path = bytes.Clone(in.Path)
+	in.Param = bytes.Clone(in.Param)
+	in.Body = bytes.Clone(in.Body)
+	if in.Query != nil {
+		q := make(url.Values, len(in.Query))
+		for key, values := range in.Query {
+			q[key] = slices.Clone(values)
+		}
+		in.Query = q
+	}
+	return in
 }
 
 // Action receives a fresh context canceled on return, timeout or shutdown.
@@ -248,7 +277,7 @@ func (a *api) run(parent context.Context, req jethttp.Request, method string, bo
 			reply = fail(500, `{"error":"internal_error"}`)
 		}
 	}()
-	in := Input{Method: method, ID: id, Body: body, Path: req.Path}
+	in := Input{Method: method, ID: id, Body: body, Path: slices.Clip(req.Path)}
 	if opts != nil {
 		if opts.Authenticate != nil {
 			token, ok := bearer(fields.Authorization)
@@ -278,7 +307,7 @@ func (a *api) run(parent context.Context, req jethttp.Request, method string, bo
 		in.Accept = string(fields.Accept)
 		in.AcceptLanguage = string(fields.Language)
 	}
-	if len(body) > 0 && ((opts != nil && !jsontext.Value(body).IsValid()) || (opts == nil && !validJSON(body))) {
+	if len(body) > 0 && (len(body) > jethttp.MaxBody || !jsontext.Value(body).IsValid()) {
 		return fail(400, `{"error":"invalid_json"}`), ""
 	}
 	h, param, allow := a.match(req, method)
@@ -288,7 +317,7 @@ func (a *api) run(parent context.Context, req jethttp.Request, method string, bo
 		}
 		return fail(404, `{"error":"not_found"}`), ""
 	}
-	in.Param = param
+	in.Param = slices.Clip(param)
 	// The previous reply has already been copied to the frame, including
 	// inside a pipeline. No handler may retain Input after it returns.
 	if page != nil && (method == "GET" || method == "HEAD") {

@@ -4,6 +4,9 @@ import (
  "context"
  "database/sql"
  "errors"
+ "strconv"
+ "strings"
+ {{if .Typed}}"shanraq.com/resource/types"{{end}}
  "shanraq.com/postgres"
  resource "shanraq.com/resource/store"
 )
@@ -19,7 +22,7 @@ func scan(row interface{Scan(...any)error})(Model,error){
  return m,err
 }
 
-const columns = `"id", {{.Columns}}`
+const columns = `"id"{{range .Fields}}, {{if .Array}}to_json("{{.Name}}")::text{{else}}"{{.Name}}"{{end}}{{end}}`
 const listSQL = "SELECT "+columns+` FROM "{{.Name}}" WHERE "id" > $1 ORDER BY "id" LIMIT $2`
 
 func (s Postgres) List(ctx context.Context,after int64,limit int)([]Model,error){
@@ -37,6 +40,7 @@ func (s Postgres) selectRows(ctx context.Context,query string,limit int,args ...
  for rows.Next(){
  if err:=rows.Scan(dest...);err!=nil{return nil,err}
  result=append(result,m)
+ m=Model{}
  }
  if err:=rows.Err();err!=nil{return nil,err}
  return result,nil
@@ -76,7 +80,7 @@ func (s Postgres) GetMany(ctx context.Context,ids []int64)([]Model,error){
  if len(ids)==0{return []Model{},ctx.Err()}
  keys,err:=postgres.BatchIDs(ids)
  if err!=nil{return nil,err}
- const query = `SELECT t."id"{{range .Fields}},t."{{.Name}}"{{end}} FROM "{{.Name}}" AS t JOIN unnest($1::text::bigint[]) WITH ORDINALITY AS wanted(key,pos) ON t.id=wanted.key ORDER BY wanted.pos`
+ const query = `SELECT t."id"{{range .Fields}},{{if .Array}}to_json(t."{{.Name}}")::text{{else}}t."{{.Name}}"{{end}}{{end}} FROM "{{.Name}}" AS t JOIN unnest($1::text::bigint[]) WITH ORDINALITY AS wanted(key,pos) ON t.id=wanted.key ORDER BY wanted.pos`
  return s.selectRows(ctx,query,len(ids),keys)
 }
 
@@ -112,3 +116,127 @@ func (s Postgres) affected(ctx context.Context,q string,args ...any)(int64,error
  if err!=nil{return 0,err}
  return result.RowsAffected()
 }
+
+{{range .Links}}
+func(s Postgres) Link{{.Go}}(ctx context.Context,owner,target int64)error{
+ _,err:=s.DB.ExecContext(ctx,`INSERT INTO "{{.Table}}" (owner_id,target_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,owner,target)
+ return err
+}
+func(s Postgres) Unlink{{.Go}}(ctx context.Context,owner,target int64)error{
+ _,err:=s.DB.ExecContext(ctx,`DELETE FROM "{{.Table}}" WHERE owner_id=$1 AND target_id=$2`,owner,target)
+ return err
+}
+func(s Postgres) {{.Go}}IDs(ctx context.Context,owner,after int64,limit int)([]int64,error){
+ if after<0||limit<1||limit>resource.MaxPageSize{return nil,errors.New("invalid page")}
+ rows,err:=s.DB.QueryContext(ctx,`SELECT target_id FROM "{{.Table}}" WHERE owner_id=$1 AND target_id>$2 ORDER BY target_id LIMIT $3`,owner,after,limit)
+ if err!=nil{return nil,err}
+ defer rows.Close()
+ ids:=make([]int64,0,limit)
+ for rows.Next(){var id int64;if err:=rows.Scan(&id);err!=nil{return nil,err};ids=append(ids,id)}
+ return ids,rows.Err()
+}
+{{end}}
+{{range .Fields}}{{if .Target}}
+func(s Postgres) ListBy{{.Go}}(ctx context.Context,target,after int64,limit int)([]Model,error){
+ if after<0||limit<1||limit>resource.MaxPageSize{return nil,errors.New("invalid page")}
+ return s.selectRows(ctx,`SELECT `+columns+` FROM "{{$.Name}}" WHERE "{{.Name}}"=$1 AND id>$2 ORDER BY id LIMIT $3`,limit,target,after,limit)
+}
+{{end}}{{end}}
+
+// ShanraqID identifies rows returned by relation loaders.
+func(m Model) ShanraqID() int64{return m.ID}
+
+// Query is a reusable, value-based SELECT. Only generated methods choose identifiers.
+type Query struct{
+ repo Postgres
+ filters []predicate
+ order string
+}
+type predicate struct{field string;value any}
+func(s Postgres) Query()Query{return Query{repo:s}}
+func(q Query) where(field string,v any)Query{
+ q.filters=append(q.filters[:len(q.filters):len(q.filters)],predicate{field,v})
+ return q
+}
+func(q Query) orderBy(field string,desc bool)Query{
+ q.order=field
+ if desc{q.order+=" DESC"}
+ return q
+}
+func(q Query) OrderByID(desc bool)Query{return q.orderBy("id",desc)}
+{{range .Fields}}
+func(q Query) Where{{.Go}}(v {{.Base}})Query{return q.where(`"{{.Name}}" = `,v)}
+{{if .Nullable}}func(q Query) IsNull{{.Go}}()Query{return q.where(`"{{.Name}}" IS NULL`,nil)}{{end}}
+func(q Query) OrderBy{{.Go}}(desc bool)Query{return q.orderBy(`"{{.Name}}"`,desc)}
+{{end}}
+
+// Fetch uses a stable ID tie-breaker. For deep ID scans use Postgres.Page.
+func(q Query) Fetch(ctx context.Context,limit,offset int)([]Model,error){
+ if limit<1||limit>resource.MaxPageSize||offset<0||len(q.filters)>128{return nil,errors.New("invalid query bounds")}
+ var query strings.Builder
+ query.WriteString("SELECT "+columns+` FROM "{{.Name}}"`)
+ args:=make([]any,0,len(q.filters)+2)
+ for i,p:=range q.filters{
+ if i==0{query.WriteString(" WHERE ")}else{query.WriteString(" AND ")}
+ query.WriteString(p.field)
+ if p.value!=nil{args=append(args,p.value);query.WriteString("$"+strconv.Itoa(len(args)))}
+ }
+ query.WriteString(" ORDER BY ")
+ if q.order==""{query.WriteString("id")}else{
+ query.WriteString(q.order)
+ if q.order!="id"&&q.order!="id DESC"{query.WriteString(", id")}
+ }
+ query.WriteString(" LIMIT $"+strconv.Itoa(len(args)+1)+" OFFSET $"+strconv.Itoa(len(args)+2))
+ return q.repo.selectRows(ctx,query.String(),limit,append(args,limit,offset)...)
+}
+
+{{range .Fields}}{{if .Target}}
+// Load{{.Go}} loads the referenced {{.Target}} rows for an entire page.
+func Load{{.Go}}[T interface{ShanraqID() int64}](ctx context.Context,rows []Model, fetch func(context.Context,[]int64)([]T,error))(map[int64]T,error){
+ if len(rows)>postgres.MaxBatchRows{return nil,errors.New("too many owners")}
+ ids:=make([]int64,0,len(rows))
+ for _,row:=range rows{
+ {{if .Nullable}}if row.Input.{{.Go}}!=nil{ids=append(ids,*row.Input.{{.Go}})}{{else}}ids=append(ids,row.Input.{{.Go}}){{end}}
+ }
+ return postgres.LoadRelated(ctx,ids,fetch)
+}
+
+// GroupBy{{.Go}} loads the reverse relation. Fail on overflow instead of silently truncating.
+func(s Postgres) GroupBy{{.Go}}(ctx context.Context,ids []int64)(map[int64][]Model,error){
+ keys,err:=postgres.BatchIDs(ids)
+ if err!=nil{return nil,err}
+ grouped:=make(map[int64][]Model)
+ if len(ids)==0{return grouped,ctx.Err()}
+ rows,err:=s.selectRows(ctx,`SELECT `+columns+` FROM "{{$.Name}}" WHERE "{{.Name}}"=ANY($1::text::bigint[]) ORDER BY "{{.Name}}",id LIMIT $2`,postgres.MaxBatchRows,keys,postgres.MaxBatchRows+1)
+ if err!=nil{return nil,err}
+ if len(rows)>postgres.MaxBatchRows{return nil,errors.New("too many related rows")}
+ for _,row:=range rows{
+ id:={{if .Nullable}}*{{end}}row.Input.{{.Go}}
+ grouped[id]=append(grouped[id],row)
+ }
+ return grouped,nil
+}
+{{end}}{{end}}
+{{range .Links}}
+// Load{{.Go}} reads links once, then fetches the distinct {{.Target}} rows once.
+func Load{{.Go}}[T interface{ShanraqID() int64}](ctx context.Context,s Postgres,owners []int64,fetch func(context.Context,[]int64)([]T,error))(map[int64][]T,error){
+ keys,err:=postgres.BatchIDs(owners)
+ if err!=nil{return nil,err}
+ out:=make(map[int64][]T)
+ if len(owners)==0{return out,ctx.Err()}
+ rows,err:=s.DB.QueryContext(ctx,`SELECT owner_id,target_id FROM "{{.Table}}" WHERE owner_id=ANY($1::text::bigint[]) ORDER BY owner_id,target_id LIMIT $2`,keys,postgres.MaxBatchRows+1)
+ if err!=nil{return nil,err}
+ defer rows.Close()
+ var sources,targets []int64
+ for rows.Next(){
+ var owner,target int64
+ if err:=rows.Scan(&owner,&target);err!=nil{return nil,err}
+ sources=append(sources,owner);targets=append(targets,target)
+ }
+ if err:=rows.Err();err!=nil{return nil,err}
+ values,err:=postgres.LoadRelated(ctx,targets,fetch)
+ if err!=nil{return nil,err}
+ for i,id:=range targets{if v,ok:=values[id];ok{out[sources[i]]=append(out[sources[i]],v)}}
+ return out,nil
+}
+{{end}}

@@ -30,11 +30,13 @@ const usage = `Shanraq.com — Web Framework
   shnrq json NAME  Regenerate the typed JSON response encoder
   shnrq notification NAME  Create localized email and inbox templates
   shnrq wire
+  shnrq openapi    Print the generated resource API as OpenAPI 3.1 JSON
+  shnrq evolve NAME FIELD:TYPE ...  Diff the complete schema and generate migrations
   shnrq migrate    Print transactional PostgreSQL migration SQL
   shnrq seed       Print transactional development seed SQL
 
 Run project commands from the generated module root. Use only trusted projects.
-Types: string, int64, bool. Example: shnrq resource products name:string price_tiyn:int64
+Types: string, int64, bool, uuid, date, datetime, decimal, money, jsonb, enum(a,b), string[], int64[], bool[], ref(table), one(table), many(table). Append ? for nullable fields. Example: shnrq resource products name:string price_tiyn:int64
 A tiyn is the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).
 `
 
@@ -97,6 +99,21 @@ func run(args []string) error {
 		if len(args) == 2 {
 			return scaffold.JSON(args[1])
 		}
+	case "openapi":
+		if len(args) != 1 {
+			return errors.New("usage: shnrq openapi")
+		}
+		data, err := scaffold.OpenAPI()
+		if err != nil {
+			return err
+		}
+		_, err = os.Stdout.Write(append(data, '\n'))
+		return err
+	case "evolve":
+		if len(args) >= 3 {
+			return scaffold.Evolve(args[1], args[2:])
+		}
+		return errors.New("usage: shnrq evolve NAME FIELD:TYPE ...")
 	case "resource":
 		if len(args) >= 3 {
 			return scaffold.Resource(args[1], args[2:])

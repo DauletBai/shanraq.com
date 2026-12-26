@@ -48,6 +48,8 @@ func TestRegenerateJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("m.Input.Name")
+	check("func (Model) ShanraqStaticJSONEncoder()")
+	check("func (Model) ShanraqJSONEncoder()")
 	write(dir+"resource.go", strings.NewReplacer("Name string", "Active bool", `"name"`, `"active"`).Replace(source))
 	if err := JSON("products"); err != nil {
 		t.Fatal(err)

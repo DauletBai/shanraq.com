@@ -57,6 +57,82 @@ methods only. See [batch limits and transaction semantics](postgres.md#update-or
 Use a matching CLI and module checkout. These methods require the new
 `postgres.BatchIDs` helper and are unavailable in RC5.
 
+## Typed resources and migrations
+
+These features require the CLI and framework from the same development checkout after RC5.
+Start in the framework checkout with an unused destination directory. Quote field arguments with shell metacharacters.
+
+```sh
+go build -o bin/shnrq ./cmd/shnrq
+export PATH="$PWD/bin:$PATH"
+shnrq new -local "$PWD" ../library example.org/library --template api
+cd ../library
+shnrq resource authors name:string
+shnrq resource tags name:string
+shnrq resource profiles 'author_id:one(authors)' biography:string
+shnrq resource books title:string 'author_id:ref(authors)' 'state:enum(draft,live)' 'labels:many(tags)'
+shnrq evolve books title:string 'author_id:ref(authors)' 'state:enum(draft,live)' 'labels:many(tags)' 'price:money?' 'released:date?'
+shnrq check
+shnrq migrate > review.sql
+```
+
+Each resource keeps its generated BIGINT identity. Define referenced tables first.
+The generated PostgreSQL repository accepts a pool or a transaction.
+The in-memory example cannot enforce database constraints.
+
+| Field type | JSON contract | PostgreSQL |
+| --- | --- | --- |
+| `uuid` | Hyphenated UUID string, normalized to lowercase | UUID |
+| `date` | Calendar date such as `"2024-02-29"` | DATE |
+| `datetime` | RFC3339 with zone, up to six fractional digits, normalized to UTC | TIMESTAMPTZ |
+| `decimal` | Quoted decimal with up to 20 whole and 18 fractional digits, no exponent | NUMERIC with a range and scale check |
+| `money` | Signed integer minor units, e.g. 1250 cents for USD 12.50. Define currency and scale in the application | BIGINT |
+| `enum(draft,live)` | One of the declared lowercase labels | TEXT with a CHECK constraint |
+| `jsonb` | JSON document, subject to PostgreSQL JSONB limits | JSONB |
+| `string[]`, `int64[]`, `bool[]` | Flat arrays without null elements | TEXT[], BIGINT[], BOOLEAN[] |
+
+Append `?` to a stored field for a nullable pointer. Missing and null values
+both clear that column on PUT. Required fields reject missing and null values.
+Use `types.NewArray` and `Values()` from `shanraq.com/resource/types` to copy
+arrays. Direct Go writes should validate input before calling repository methods.
+
+- `one(authors)` makes the foreign key unique. Each author has at most one profile.
+- `ref(authors)` allows multiple books per author. Use `ListByAuthorId(ctx, id, after, limit)`.
+- `labels:many(tags)` creates the junction table `books_labels`. Use `LinkLabels`,
+  `UnlinkLabels` and `LabelsIDs` on the PostgreSQL repository. Removing either
+  endpoint deletes its links. Authorize relation operations explicitly in your application.
+
+Pass the entire desired field list to `shnrq evolve`. It compares with
+`internal/<resource>/schema.json` and writes numbered up and down migrations
+alongside the regenerated Go files. Keep the snapshot in version control.
+The command does not inspect a live database. Review the SQL, then run
+`psql -X -v ON_ERROR_STOP=1 -f review.sql` against the intended test database.
+Repeat the same schema to generate no further changes.
+
+Add a required column as nullable, backfill existing rows, then remove the
+question mark in a subsequent migration. Update development seeds separately.
+Edited generated code, removals, renames and changes to existing types or enum
+labels require manual review. Older projects without a snapshot require a
+reviewed baseline. Down scripts can discard data and never run automatically.
+
+## Export OpenAPI
+
+After generating the resources above, run the development CLI in the
+application root. Check the result before replacing an existing contract.
+
+```sh
+shnrq check
+shnrq openapi > openapi.preview.json
+```
+
+The output is an OpenAPI 3.1 JSON document with collection and item paths,
+separate input and response schemas, list pagination and the error envelope.
+A stale route file, missing snapshot or edited model can prevent export.
+Review changes before regenerating. The command describes generated development
+CRUD only. Add custom routes, access requirements and deployment details separately.
+[Repository filters and loaders](postgres.md#typed-queries-and-relations)
+are Go methods and do not add HTTP endpoints.
+
 ## Development explorer
 
 Run `make run` and visit [the tea explorer](http://127.0.0.1:8080/api/docs).

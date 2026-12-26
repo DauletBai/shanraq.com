@@ -41,7 +41,7 @@ func JSON(name string) error {
 	if err != nil {
 		return err
 	}
-	model, err := jsonSchema(name, data)
+	model, err := readModel(dir, name, data)
 	if err != nil {
 		return fmt.Errorf("%s: %w", source, err)
 	}
@@ -117,7 +117,7 @@ func jsonSchema(name string, src []byte) (schema, error) {
 	var specs []string
 	for _, f := range types["Input"].Fields.List {
 		typ, ok := f.Type.(*ast.Ident)
-		if !ok || len(f.Names) != 1 || !f.Names[0].IsExported() || jsonName(f) == "" {
+		if !ok || (typ.Name != "string" && typ.Name != "bool" && typ.Name != "int64") || len(f.Names) != 1 || !f.Names[0].IsExported() || jsonName(f) == "" {
 			return schema{}, errors.New("expected exported scalar fields with plain JSON names in Input")
 		}
 		specs = append(specs, jsonName(f)+":"+typ.Name)

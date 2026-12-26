@@ -42,9 +42,13 @@ func TestStoreAdapter(t *testing.T) {
 	for _, query := range []string{"limit=101", "limit=0", "after=-1", "after=00", "after=1&after=2", "abc=1"} {
 		q, _ := url.ParseQuery(query)
 		in := jethttp.Input{Query: q, Param: []byte("1"), Body: []byte("x")}
-		check(a.List(ctx, in), 400, "")
-		check(a.Delete(ctx, in), 400, "")
-		check(a.Create(ctx, in), 400, "")
+		want := `{"error":"invalid_query"}`
+		if q.Has("limit") {
+			want = `{"error":"invalid_limit"}`
+		}
+		check(a.List(ctx, in), 400, want)
+		check(a.Delete(ctx, in), 400, `{"error":"invalid_item"}`)
+		check(a.Create(ctx, in), 400, `{"error":"invalid_query"}`)
 	}
 	for _, id := range []string{"0", "-1", "01", "+1", "9223372036854775808"} {
 		check(a.Get(ctx, jethttp.Input{Param: []byte(id)}), 400, "")
@@ -53,8 +57,8 @@ func TestStoreAdapter(t *testing.T) {
 	cancel()
 	check(a.Get(canceled, item), 503, "")
 	check(a.Delete(ctx, item), 204, "")
-	check(a.Delete(ctx, item), 404, "")
-	check(a.Get(ctx, item), 404, "")
+	check(a.Delete(ctx, item), 404, `{"error":"not_found"}`)
+	check(a.Get(ctx, item), 404, `{"error":"not_found"}`)
 }
 
 func TestHTMLOnWire(t *testing.T) {

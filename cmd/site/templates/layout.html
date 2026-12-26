@@ -32,7 +32,7 @@
   {{if eq .Section "benchmarks" "rustbenchmarks"}}<link rel="stylesheet" href="/static/benchmarks.css?v=rank-v7">{{end}}
   {{if eq .Section "store"}}<link rel="stylesheet" href="/static/store.css">{{end}}
   {{if or $studio (eq .Section "store")}}<link rel="stylesheet" href="/static/studio.css">{{end}}
-  <script defer src="/static/site.js?v=branches-4"></script>
+  <script defer src="/static/site.js?v=branches-5"></script>
   {{if audienceEnabled}}<script defer src="/static/audience.js?v=2"></script>{{end}}
 </head>
 <body>
@@ -229,6 +229,9 @@
     <a href="/docs#validation">Validation <span>Input · required fields · lengths · ranges</span></a>
     <a href="/docs#views">Jet Templates <span>jettmpl · HTML · layouts · partials</span></a>
     <a href="/docs#websocket">WebSocket <span>jethttp/ws · real-time feeds · snapshots</span></a>
+    <a href="/docs#queries">Typed queries <span>PostgreSQL · relationships · filtering · pagination · N+1</span></a>
+    <a href="/cli#evolve">Schema migrations <span>shnrq evolve · nullable · UUID · decimal · JSONB</span></a>
+    <a href="/cli#openapi">OpenAPI export <span>shnrq openapi · JSON · generated CRUD</span></a>
     <a href="/docs#data">PostgreSQL <span>Resources · migrations · seeds · CRUD · connection pools</span></a>
     <a href="/docs#auth">Authentication <span>Bearer tokens · permissions · ownership</span></a>
     <a href="/docs#jobs">Background jobs <span>Queues · scheduler · retries</span></a>

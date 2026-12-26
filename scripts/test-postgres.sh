@@ -264,3 +264,40 @@ if [[ ${SHANRAQ_TEST_BATCHES:-0} == 1 ]]; then
   go mod edit -require=github.com/jackc/pgx/v5@v5.13.0
   go test -mod=mod -count=1 -timeout=45s -v ./internal/products
 fi
+
+# Exercise generated types, relations and incremental DDL in the isolated cluster.
+shnrq resource authors name:string
+shnrq resource tags name:string
+specs=(key:uuid day:date created:datetime amount:decimal price:money 'state:enum(draft,live)' details:jsonb 'words:string[]' 'counts:int64[]' 'flags:bool[]' 'author_id:ref(authors)' 'profile_id:one(authors)' 'labels:many(tags)')
+shnrq resource books "${specs[@]}"
+shnrq migrate | sql
+sql -c "INSERT INTO authors(name) VALUES ('A'),('B'); INSERT INTO tags(name) VALUES ('T');"
+sql -f seeds/books.sql
+shnrq evolve books "${specs[@]}" 'note:string?'
+shnrq evolve books "${specs[@]}" 'note:string?'
+shnrq json books
+for iteration in 1 2; do shnrq migrate | sql; done
+[[ $(sql -c 'SELECT count(*) FROM books WHERE note IS NULL') == 1 ]]
+if sql -c 'UPDATE books SET author_id=999' 2>"$work/fk.log"; then exit 1; fi
+if sql -c "UPDATE books SET state='other'" 2>"$work/enum.log"; then exit 1; fi
+if sql -f seeds/books.sql 2>"$work/unique.log"; then exit 1; fi
+grep -q 'foreign key' "$work/fk.log"
+grep -q 'check constraint' "$work/enum.log"
+grep -q 'unique constraint' "$work/unique.log"
+if [[ ${SHANRAQ_TEST_BATCHES:-0} == 1 ]]; then
+ cp "$root/scripts/testdata/postgres_types_test.go" internal/books/
+ go test -mod=mod -count=1 -timeout=45s -v ./internal/books
+fi
+# Tightening fails until every existing row has been backfilled.
+shnrq evolve books "${specs[@]}" note:string
+if shnrq migrate | sql 2>"$work/null.log"; then exit 1; fi
+grep -q 'contains null values' "$work/null.log"
+sql -c "UPDATE books SET note='backfilled' WHERE note IS NULL"
+shnrq migrate | sql
+[[ $(sql -c "SELECT is_nullable FROM information_schema.columns WHERE table_name='books' AND column_name='note'") == NO ]]
+downs=(migrations/*_alter_books.down.sql)
+[[ ${#downs[@]} == 2 ]]
+sql -f "${downs[1]}"
+sql -f "${downs[0]}"
+sql -f migrations/*_create_books.down.sql
+echo "PostgreSQL generated schema, constraints and rollback checks passed."

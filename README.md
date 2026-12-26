@@ -19,6 +19,9 @@ without third-party Go modules.
 
 [Website](https://shanraq.com/go) · [CLI](docs/cli.md) · [Architecture](docs/architecture.md) · [Benchmarks](docs/benchmarks/README.md) · [MIT](LICENSE)
 
+The development CLI after RC5 supports [typed PostgreSQL resources and schema migrations](docs/cli.md#typed-resources-and-migrations).
+Build the CLI and application from the same checkout to [filter queries and load related rows](docs/postgres.md#typed-queries-and-relations). Export development endpoints with [shnrq openapi](docs/cli.md#export-openapi).
+
 ## Start with JetHTTP
 
 Use Go 1.27.5 or later. [RC5](https://pkg.go.dev/shanraq.com@v0.1.0-rc.5)
@@ -52,7 +55,9 @@ and [persistent storage](docs/jethttp.md#generate-a-native-api) before exposing 
 ## Write an action
 
 Import `shnrq "shanraq.com"`. Pass the request context into database calls
-and copy borrowed path bytes before retaining them.
+and copy borrowed path bytes before retaining them. This tree adds
+[PathString, ParamString and Clone](docs/jethttp.md#keeping-request-data)
+after RC5.
 
 ```go
 func version(ctx context.Context, in shnrq.Input) shnrq.Reply {

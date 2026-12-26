@@ -151,6 +151,7 @@ for (const editor of document.querySelectorAll('.editor, .terminal')) {
   const copy = editor.querySelector('.copy');
   let timer;
   function reset() {
+    if (!copy) return;
     copy.classList.remove('done');
     copy.querySelector('span').textContent = 'Copy';
   }
@@ -173,6 +174,7 @@ for (const editor of document.querySelectorAll('.editor, .terminal')) {
       select(target);
     };
   });
+  if (!copy) continue;
   copy.onclick = async () => {
     const active = editor.querySelector('[role=tabpanel]:not([hidden])') ?? editor;
     const source = active.querySelector('pre code');

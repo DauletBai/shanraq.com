@@ -1,4 +1,7 @@
 CREATE TABLE "{{.Name}}" (
     "id" BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY{{range .Fields}},
-    "{{.Name}}" {{.SQL}} NOT NULL{{end}}
+    {{.Definition}}{{end}}
 );
+{{range .Fields}}{{with .IndexSQL $.Name}}{{.}}
+{{end}}{{end}}{{range .Links}}{{.JoinSQL $.Name}}
+{{end}}

@@ -49,7 +49,7 @@
     <a href="/docs#data">
       {{template "icon-data"}}
       <h3>PostgreSQL</h3>
-      <p>Generate typed repositories, parameterized SQL, migrations and seed data. Bring your own driver and pool.</p>
+      <p>Generate repositories and migrations. On main, filter typed queries and load relations in batches.</p>
     </a>
     <a href="/docs#auth">
       {{template "icon-auth"}}
@@ -95,10 +95,11 @@
       <h2 id="quickstart">Start with <em>shnrq</em>.</h2>
       <p>Install the CLI with Go 1.27.5 or later. If you set <code>GOBIN</code>, add that directory to your PATH instead. The <a href="/docs#jethttp">JetHTTP starter</a> includes templates and static files.</p>
       <p>Open <code>http://127.0.0.1:8090/about</code> and edit the page. Use <code>--template api</code> for a JSON-only project.</p>
-      <p><a href="/benchmarks#jethttp">Compare CRUD in memory and with PostgreSQL</a>. The {{template "go-readme"}} describes the tagged release.</p>
+      <p><a href="/benchmarks#jethttp">Compare CRUD in memory and with PostgreSQL</a>. Explore <a href="/docs#queries">typed queries on main</a> or read the {{template "go-readme"}} for the tagged release.</p>
       <a class="more" href="/cli">CLI reference {{template "arrow"}}</a>
     </div>
     <div class="terminal">
+      <div class="editor-head"><span>Terminal</span>{{template "copy"}}</div>
       <pre tabindex="0"><code>go install shanraq.com/cmd/shnrq@{{goVersion}}
 export PATH="$(go env GOPATH)/bin:$PATH"
 shnrq new library example.org/library

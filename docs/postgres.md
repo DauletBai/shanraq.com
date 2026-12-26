@@ -42,6 +42,75 @@ before raising the connection limit. Always propagate request contexts.
 Inside a transaction, use its repository for all operations to avoid
 waiting for another connection while holding one.
 
+## Typed queries and relations
+
+Use the [development CLI example](cli.md#typed-resources-and-migrations) on
+main after RC5. Import the generated packages under `example.org/library/internal`.
+In a function that returns an error, use the request context and the application pool.
+
+```go
+repo := books.Postgres{DB: db}
+published := repo.Query().WhereState("live")
+rows, err := published.OrderByTitle(false).Fetch(ctx, 20, 0)
+if err != nil {
+    return err
+}
+writers, err := books.LoadAuthorId(ctx, rows, (authors.Postgres{DB: db}).GetMany)
+if err != nil {
+    return err
+}
+for _, row := range rows {
+    if writer, ok := writers[row.AuthorId]; ok {
+        fmt.Println(row.Title, writer.Name)
+    }
+}
+```
+
+Each call returns a new query value. Chain equality tests and nullable field
+checks such as `published.IsNullPrice()` with AND. Values are bound parameters.
+The last order method wins (`false` ascending, `true` descending). ID breaks
+ties. Fetch accepts up to 128 predicates, a limit of 1–100 and a nonnegative
+offset. Prefer `repo.Page` for long ID scans.
+
+The example takes one query for books and at most one for authors. Missing
+authors have no map entry. For reverse and many-to-many lookups use:
+
+```go
+byAuthor, err := repo.GroupByAuthorId(ctx, []int64{1, 2})
+if err != nil {
+    return err
+}
+labels, err := books.LoadLabels(ctx, repo, []int64{1, 2}, (tags.Postgres{DB: db}).GetMany)
+if err != nil {
+    return err
+}
+fmt.Println(byAuthor[1], labels[2])
+```
+
+The first map uses author IDs. The second uses book IDs and reads links
+before fetching distinct tags. Each batch accepts at most 256 input rows or
+IDs. Reverse and junction queries reject more than 256 total matches.
+For larger sets page one owner at a time with `ListByAuthorId` or `LabelsIDs`.
+
+These examples assume access to all rows. Scope the initial selection,
+link reads and target fetches to the caller's permissions before using
+them with private data. For a consistent snapshot across several reads,
+start a repeatable-read transaction and use it in every repository.
+
+To create a book and attach an existing tag together, pass the same transaction
+to both operations. Validate the input and authorize the tag first.
+
+```go
+return postgres.Transaction(ctx, db, func(tx *sql.Tx) error {
+    repo := books.Postgres{DB: tx}
+    book, err := repo.Create(ctx, input)
+    if err != nil {
+        return err
+    }
+    return repo.LinkLabels(ctx, book.ID, tagID)
+})
+```
+
 ## Primary discovery
 
 Use this opt-in path when an operator or a database service manages

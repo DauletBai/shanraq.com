@@ -13,6 +13,7 @@
   <a href="#views">Jet Templates</a>
   <a href="#websocket">WebSocket</a>
   <a href="#data">PostgreSQL</a>
+  <a href="#queries">Queries &amp; relations</a>
   <a href="#auth">Authentication</a>
   <a href="#jobs">Background jobs</a>
   <a href="#notifications">Notifications</a>
@@ -104,6 +105,8 @@ srv, err := shnrq.New(cfg, routes)`}}</pre>
   <section id="validation">
     <h2>Validation</h2>
     <p>Decode into a dedicated input type and check required fields, lengths and ranges before calling the store. Return field errors without echoing private input.</p>
+    <p>On main after RC5, <code>shnrq.Problem</code> returns a public error code and optional field errors. Generated writes reject duplicate JSON keys and unknown fields. Supply every required value on PUT. An omitted nullable value clears that column.</p>
+    <pre><code>{"error":"validation_failed","fields":{"state":"invalid_choice"}}</code></pre>
   </section>
   <section id="views">
     <h2>Jet Templates</h2>
@@ -172,6 +175,28 @@ pages = append(pages, shnrq.Endpoint{
 shnrq migrate
 shnrq seed</code></pre>
   </section>
+  <section id="queries">
+    <h2>Queries &amp; relations</h2>
+    <p><strong>On main after RC5</strong> · Start with the <a href="/cli#resource">authors and books example</a>. Use the generated Go methods to select a page of published books, then load the authors for the whole page.</p>
+    <pre>{{template "go" `repo := books.Postgres{DB: db}
+rows, err := repo.Query().WhereState("live").
+    OrderByTitle(false).Fetch(ctx, 20, 0)
+if err != nil {
+    return err
+}
+writers, err := books.LoadAuthorId(ctx, rows,
+    (authors.Postgres{DB: db}).GetMany)
+if err != nil {
+    return err
+}
+for _, row := range rows {
+    if writer, ok := writers[row.AuthorId]; ok {
+        fmt.Println(row.Title, writer.Name)
+    }
+}`}}</pre>
+    <p>Look up each author by <code>writers[row.AuthorId]</code>. Check for missing rows. The loader requests each distinct ID once. Restrict both queries to data the caller can access.</p>
+    <p>Use <code>one</code> for a unique reference, <code>ref</code> for multiple records per parent and <code>many</code> for a link table. Use <code>postgres.Transaction</code> to save a group of related changes together. See <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md#typed-queries-and-relations">query limits and examples</a>.</p>
+  </section>
   <section id="auth">
     <h2>Authentication and permissions</h2>
     <p>Use <code>auth.Bearer</code> with a token lookup and required permissions. Verify ownership inside each action. Keep anonymous access limited to explicitly public services.</p>
@@ -224,7 +249,7 @@ APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com bin/server -check</code></
 <div class="guide wrap">
 <aside aria-label="Commands"><b>Commands</b>
 <a href="#version">version</a>
-<a href="#new">new</a><a href="#doctor">doctor</a><a href="#routes">routes</a><a href="#check">check</a><a href="#page">page</a><a href="#html">html</a><a href="#resource">resource</a><a href="#json">json</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
+<a href="#new">new</a><a href="#doctor">doctor</a><a href="#routes">routes</a><a href="#check">check</a><a href="#page">page</a><a href="#html">html</a><a href="#resource">resource</a><a href="#evolve">evolve</a><a href="#openapi">openapi</a><a href="#json">json</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
 </aside>
 <article>
 <h1>CLI reference</h1>
@@ -251,9 +276,31 @@ APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com shnrq routes</code></pre><
 <pre><code>shnrq check</code></pre></section>
 <section id="page"><h2>page</h2><p>Create a public HTML page. Use lowercase words separated by hyphens.</p><pre><code>shnrq page about-us</code></pre></section>
 <section id="html"><h2>html</h2><p>Generate an experimental Jet Templates page from <code>views/native/book.html</code>. Use plain text fields inside tags without attributes. Generate typed pages with shared layouts, components, <code>if</code> and <code>range</code>. Rebuild the entry page after editing any component. Register it on a GET route. Run <code>go run ./examples/reactive</code> and open <code>/shop</code> on port 18087 for a searchable catalog.</p><pre><code>shnrq html book</code></pre></section>
-<section id="resource"><h2>resource</h2><p>Generate a CRUD API, typed Go models, PostgreSQL queries, migrations and sample data. Supported types are string, int64 and bool. The example stores prices in tiyn, the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).</p><pre><code>shnrq resource products \
+<section id="resource"><h2>resource</h2><p>Generate a CRUD API, typed Go models, PostgreSQL queries, migrations and sample data. RC5 supports string, int64 and bool. The example stores prices in tiyn, the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).</p><pre><code>shnrq resource products \
   name:string price_tiyn:int64 \
-  active:bool</code></pre></section>
+  active:bool</code></pre>
+<h3>Typed fields on main after RC5</h3>
+<p>Build the CLI from the framework checkout and use it with the same local module. Run the following in the checkout root with a new destination directory.</p>
+<pre><code>go build -o bin/shnrq ./cmd/shnrq
+export PATH="$PWD/bin:$PATH"
+shnrq new -local "$PWD" ../library example.org/library --template api
+cd ../library
+shnrq resource authors name:string
+shnrq resource books title:string \
+  'author_id:ref(authors)' \
+  'state:enum(draft,live)'</code></pre>
+<p>Use <code>uuid</code>, <code>date</code>, <code>datetime</code>, <code>decimal</code>, <code>money</code>, <code>jsonb</code> or arrays of string, int64 and bool. Quote arguments with brackets, parentheses or a question mark. Read the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/cli.md#typed-resources-and-migrations">field guide</a> and <a href="/docs#queries">load related records</a>.</p></section>
+<section id="evolve"><h2>evolve</h2>
+<p>On main, give the complete field list to generate paired SQL migrations and refresh the model. Add a nullable price in minor currency units to the books above.</p>
+<pre><code>shnrq evolve books title:string \
+  'author_id:ref(authors)' \
+  'state:enum(draft,live)' \
+  'price:money?'
+shnrq migrate &gt; review.sql</code></pre>
+<p>Review the SQL before applying it. Backfill existing rows before requiring a value. Renames, removals, type changes and edited generated files need manual review.</p></section>
+<section id="openapi"><h2>openapi</h2>
+<p>On main, export OpenAPI 3.1 JSON for the generated development CRUD routes. Add custom endpoints and production access rules separately.</p>
+<pre><code>shnrq openapi &gt; openapi.json</code></pre></section>
 <section id="json"><h2>json</h2>
 <p>Regenerate the typed JSON encoder after changing the resource model.</p>
 <pre><code>shnrq json products

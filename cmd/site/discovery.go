@@ -26,7 +26,7 @@ var publicPages = map[string]*pageMetadata{
 	"go":             {"/go", "Build websites and JSON APIs with JetHTTP, Shanraq’s native Go HTTP/1.1 server. Explore Jet Templates, PostgreSQL and experimental WebSocket feeds."},
 	"docs":           {"/docs", "Run the JetHTTP book API, configure routes and request limits, render typed pages with Jet Templates and try the WebSocket listener."},
 	"examples":       {"/examples", "Run a local book API with JetHTTP, explore a live tea catalog in HTML and JSON, or step through a recorded Shanraq Rust settlement."},
-	"cli":            {"/cli", "Install shnrq for JetHTTP. Generate JetHTTP routes, typed HTML pages and SQL migrations, then check your project."},
+	"cli":            {"/cli", "Install shnrq for JetHTTP. Generate routes, typed pages and SQL migrations. Explore schema changes and OpenAPI export on main."},
 	"benchmarks":     {"/benchmarks", "Compare JetHTTP, Fiber and other Go servers in Docker. Review JSON CRUD throughput, CPU, allocations and latency with and without PostgreSQL."},
 	"studio":         {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
 	"desktop":        {"/studio/desktop", "Generate a marketplace, manage a SaaS subscription, rehearse a deployment and prepare a client handover with Shanraq Studio Desktop."},
@@ -141,6 +141,7 @@ Shanraq Rust is a financial infrastructure prototype with payment reservations, 
 - [Go source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
 - [Releases](https://github.com/DauletBai/shanraq.com/releases): Match the CLI and framework versions.
 - [JetHTTP](https://shanraq.com/docs#jethttp) serves JSON CRUD, HTML and embedded assets. The site runs the JetHTTP web profile. Use the same release for the CLI and framework.
+- [Typed queries](https://shanraq.com/docs#queries) and [OpenAPI export](https://shanraq.com/cli#openapi) require matching development builds after RC5.
 - [Jet Templates](https://shanraq.com/docs#views) render typed HTML. The [tea menu](https://shanraq.com/examples/catalog) uses the native compiler.
 - [WebSocket](https://shanraq.com/docs#websocket) provides experimental text feeds on a separate listener.
 - [JetHTTP benchmarks](https://shanraq.com/benchmarks#jethttp) show ten of the twelve measured configurations in memory and with PostgreSQL in separate tables.

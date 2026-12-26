@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go/format"
@@ -353,7 +354,8 @@ func Resource(name string, specs []string) error {
 	if err != nil {
 		return err
 	}
-	output := map[string][]byte{}
+	manifest, _ := json.MarshalIndent(specs, "", "  ")
+	output := map[string][]byte{filepath.Join(dir, "schema.json"): append(manifest, '\n')}
 	files := []string{"resource.go", "json_gen.go", "postgres.go", "resource_test.go", "up.sql", "down.sql", "seed.sql"}
 	if !JetStarter() {
 		return errors.New("expected a JetHTTP starter")

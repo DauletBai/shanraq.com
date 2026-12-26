@@ -42,3 +42,8 @@ func RequestID(ctx context.Context) string { return jethttp.RequestID(ctx) }
 func CRUD[T, I any](db store.Store[T, I], decode func(Input) (I, Reply)) Resource {
 	return jethttp.CRUD(db, decode)
 }
+
+// Problem builds a JetHTTP error with an optional field map.
+func Problem(status int, code string, fields map[string]string) Reply {
+	return jethttp.Problem(status, code, fields)
+}

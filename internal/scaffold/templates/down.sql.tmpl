@@ -1,1 +1,2 @@
-DROP TABLE "{{.Name}}";
+{{range .Links}}DROP TABLE "{{.Table}}";
+{{end}}DROP TABLE "{{.Name}}";

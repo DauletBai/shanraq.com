@@ -89,6 +89,7 @@ func TestAPIStream(t *testing.T) {
 				"HEAD /items/42" + head + "\r\n" +
 				mutation("POST /items/42", "{}") +
 				mutation("PATCH /items/42", "{]") +
+				mutation("POST /items", `{"v":1,"v":2}`) +
 				get + "DELETE /items/42" + head + "\r\n" + get +
 				"GET /items" + head + "\r\n" + "POST /items" + head + "\r\n" + get
 			go func() {
@@ -112,6 +113,7 @@ func TestAPIStream(t *testing.T) {
 				{"HEAD", 200, "", ""},
 				{"POST", 405, `{"error":"method_not_allowed"}`, "GET, HEAD, PUT, PATCH, DELETE"},
 				{"PATCH", 400, `{"error":"invalid_json"}`, ""},
+				{"POST", 400, `{"error":"invalid_json"}`, ""},
 				{"GET", 200, `{"n":4,"v":3}`, ""},
 				{"DELETE", 204, "", ""},
 				{"GET", 404, "null", ""},

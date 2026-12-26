@@ -4,6 +4,7 @@ package {{.Name}}
 import (
  shnrq "shanraq.com"
  store "shanraq.com/resource"
+ {{if .Typed}}"shanraq.com/resource/types"{{end}}
  {{if .Strings}}"shanraq.com/validation"{{end}}
 )
 
@@ -19,7 +20,16 @@ type Model struct {
 
 func Validate(in Input) map[string]string{
  fields:=map[string]string{}
- {{range .Fields}}{{if eq .Type "string"}}validation.Check(fields,"{{.Name}}",in.{{.Go}},validation.Required,validation.Text)
+ {{range .Fields}}
+ {{if or .Options .Target (eq .Base "string")}}
+ {{if .Nullable}}if in.{{.Go}}!=nil { {{end}}
+ {{if .Options}}switch {{if .Nullable}}*{{end}}in.{{.Go}}{
+ case {{range $i,$v:=.Options}}{{if $i}},{{end}}{{printf "%q" $v}}{{end}}:
+ default:fields["{{.Name}}"]="invalid_choice"
+ }
+ {{else if .Target}}if {{if .Nullable}}*{{end}}in.{{.Go}}<=0{fields["{{.Name}}"]="invalid_reference"}
+ {{else}}validation.Check(fields,"{{.Name}}",{{if .Nullable}}*{{end}}in.{{.Go}},validation.Required,validation.Text)
+ {{end}}{{if .Nullable}}}{{end}}
  {{end}}{{end}}
  return fields
 }
@@ -34,13 +44,14 @@ func Routes(db store.Store[Model,Input]) []shnrq.Endpoint {
 
 func decode(request shnrq.Input) (Input,shnrq.Reply){
  var data struct{
- {{range .Fields}}{{.Go}} *{{.Type}} `json:"{{.Name}}"`
+ {{range .Fields}}{{.Go}} *{{.Base}} `json:"{{.Name}}"`
  {{end}}}
  var in Input
- if request.Decode(&data)!=nil{return in,shnrq.JSON(400,"invalid input")}
- {{range .Fields}}if data.{{.Go}}==nil{return in,shnrq.JSON(422,"{{.Name}} is required")}
+ if request.Decode(&data)!=nil{return in,shnrq.Problem(400,"invalid_input",nil)}
+ {{range .Fields}}{{if .Nullable}}in.{{.Go}}=data.{{.Go}}
+ {{else}}if data.{{.Go}}==nil{return in,shnrq.Problem(422,"validation_failed",map[string]string{"{{.Name}}":"required"})}
  in.{{.Go}}=*data.{{.Go}}
- {{end}}
- if fields:=Validate(in);len(fields)!=0{return in,shnrq.JSON(422,fields)}
+ {{end}}{{end}}
+ if fields:=Validate(in);len(fields)!=0{return in,shnrq.Problem(422,"validation_failed",fields)}
  return in,shnrq.Reply{}
 }

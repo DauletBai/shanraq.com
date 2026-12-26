@@ -1,5 +1,5 @@
-// Package jethttp implements an experimental, deliberately narrow HTTP/1.1
-// profile. Parsing and matching have no dependencies. No fallback parser
+// Package jethttp implements the internal HTTP/1.1 parser and route
+// matcher for the public shanraq.com/jethttp engine. No fallback parser
 // may reinterpret bytes rejected here.
 package jethttp
 

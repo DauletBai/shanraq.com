@@ -21,9 +21,9 @@ func NewPredictiveLimit(minimum, maximum int, target time.Duration, slots int, w
 // Protected by the limiter mutex. A single estimate is meaningful only for
 // actions with similar service times sharing the same dependency.
 type admissionForecast struct {
-	service   time.Duration
-	fullSince time.Time
-	samples   int
+	service, deviation time.Duration
+	fullSince          time.Time
+	samples            int
 }
 
 func (f *admissionForecast) observe(elapsed time.Duration, failed bool) {
@@ -36,6 +36,11 @@ func (f *admissionForecast) observe(elapsed time.Duration, failed bool) {
 	if f.samples == 0 {
 		f.service = elapsed
 	} else {
+		delta := elapsed - f.service
+		if delta < 0 {
+			delta = -delta
+		}
+		f.deviation += (delta - f.deviation) / 8
 		f.service += (elapsed - f.service) / 8
 	}
 	f.samples = min(8, f.samples+1)
@@ -52,10 +57,11 @@ func (g *AdaptiveLimit) waitBudget(ctx context.Context, start, now time.Time) ti
 	if deadline, ok := ctx.Deadline(); ok {
 		budget = min(budget, deadline.Sub(now))
 	}
-	if budget <= f.service {
+	// Reserve a smoothed absolute deviation for variable service times.
+	if budget <= f.service || budget-f.service <= f.deviation {
 		return 0
 	}
-	return budget - f.service
+	return budget - f.service - f.deviation
 }
 
 // Estimate one completion per service/limit interval. For a synchronized
@@ -73,6 +79,6 @@ func (g *AdaptiveLimit) canQueue(budget time.Duration, now time.Time) bool {
 	if ahead < g.stats.Limit && !f.fullSince.IsZero() && now.Sub(f.fullSince) >= f.service-budget {
 		return true
 	}
-	interval := max(time.Nanosecond, f.service/time.Duration(g.stats.Limit))
+	interval := 1 + (f.service-1)/time.Duration(g.stats.Limit)
 	return time.Duration(ahead) < budget/interval
 }

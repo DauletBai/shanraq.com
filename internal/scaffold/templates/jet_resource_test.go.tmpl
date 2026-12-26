@@ -9,7 +9,7 @@ import (
 func TestResource(t *testing.T){
  ctx:=t.Context()
  r:=shnrq.CRUD(NewMemory(),decode)
- if got:=r.Create(ctx,shnrq.Input{Body:[]byte("{}")});got.Status!=422{t.Fatal(got)}
+ if got:=r.Create(ctx,shnrq.Input{Body:[]byte(`{"!unknown":1}`)});got.Status!=400{t.Fatal(got)}
  if got:=r.Create(ctx,shnrq.Input{Body:[]byte({{printf "%q" .Example}})});got.Status!=201{t.Fatal(got)}
  in:=shnrq.Input{Param:[]byte("1")}
  if got:=r.Get(ctx,in);got.Status!=200{t.Fatal(got)}

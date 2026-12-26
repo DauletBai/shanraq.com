@@ -1,4 +1,4 @@
-// Package store defines the shared CRUD contract for JetHTTP and compatibility handlers.
+// Package store defines the CRUD contract for JetHTTP resources.
 package store
 
 import (
