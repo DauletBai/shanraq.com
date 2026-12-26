@@ -13,9 +13,9 @@ var apiVersion = regexp.MustCompile(`^v[1-9][0-9]*$`)
 var identifier = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*$`)
 
 type field struct {
-	Name, Go, Type, Base, SQL, Target, Table string
-	Nullable, Array                          bool
-	Options                                  []string
+	Name, Go, Kind, Type, Base, SQL, Target, Table string
+	Nullable, Array                                bool
+	Options                                        []string
 }
 type schema struct {
 	Name, Columns, Params, Updates, Example, Values string
@@ -59,7 +59,7 @@ func parse(name string, specs []string) (schema, error) {
 		}
 		seen[key] = true
 		kind, nullable := strings.CutSuffix(kind, "?")
-		f := field{Name: key, Type: kind, Nullable: nullable}
+		f := field{Name: key, Kind: strings.SplitN(kind, "(", 2)[0], Type: kind, Nullable: nullable}
 		for _, part := range strings.Split(key, "_") {
 			f.Go += strings.ToUpper(part[:1]) + part[1:]
 		}

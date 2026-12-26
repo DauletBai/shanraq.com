@@ -1,6 +1,6 @@
 # Shanraq CLI
 
-Install with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.5`. Add your Go binary
+Install with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.6`. Add your Go binary
 directory to PATH and verify the version with `shnrq version -json`.
 A module installation pins that same release in new projects.
 
@@ -51,22 +51,19 @@ before adding markup. Rendering a message does not send it.
 The demonstration server uses temporary data. See the
 [API guide](jethttp.md#generate-a-native-api) for persistent storage.
 
-The local JetHTTP generator includes `GetMany`, `InsertBatch`, `UpdateMany`
+The JetHTTP generator includes `GetMany`, `InsertBatch`, `UpdateMany`
 and `DeleteMany` in the generated PostgreSQL repository. They are Go
 methods only. See [batch limits and transaction semantics](postgres.md#update-or-delete-a-set).
-Use a matching CLI and module checkout. These methods require the new
-`postgres.BatchIDs` helper and are unavailable in RC5.
+Use matching CLI and module versions. Batch operations require `postgres.BatchIDs` from RC6.
 
 ## Typed resources and migrations
 
-These features require the CLI and framework from the same development checkout after RC5.
-Start in the framework checkout with an unused destination directory. Quote field arguments with shell metacharacters.
+Choose an unused destination directory. Quote field arguments with shell metacharacters.
 
 ```sh
-go build -o bin/shnrq ./cmd/shnrq
-export PATH="$PWD/bin:$PATH"
-shnrq new -local "$PWD" ../library example.org/library --template api
-cd ../library
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.6
+shnrq new library example.org/library --template api
+cd library
 shnrq resource authors name:string
 shnrq resource tags name:string
 shnrq resource profiles 'author_id:one(authors)' biography:string
@@ -115,9 +112,25 @@ Edited generated code, removals, renames and changes to existing types or enum
 labels require manual review. Older projects without a snapshot require a
 reviewed baseline. Down scripts can discard data and never run automatically.
 
+## Generate a local admin preview
+
+In the application directory, run
+`shnrq admin books` once, then `go run ./cmd/admin_books`. The terminal shows
+a loopback address and temporary owner and viewer keys. This isolated preview
+stores disposable data in memory. The application keeps its existing routes.
+For a persistent panel, choose `shnrq admin books --postgres` instead, before
+generating the command. Both modes use the same directory and preserve existing
+files. Follow the [PostgreSQL setup](application.md#run-a-postgresql-panel)
+for migrations, owner setup and HTTPS. To host the same model for several
+companies, configure [separate workspaces](application.md#separate-company-workspaces)
+with a database per company.
+
+Read [the service and admin guide](application.md) to add field validation,
+bind role permissions and [isolate tenant data](application.md#isolate-tenant-data).
+
 ## Export OpenAPI
 
-After generating the resources above, run the development CLI in the
+After generating the resources above, run the CLI in the
 application root. Check the result before replacing an existing contract.
 
 ```sh

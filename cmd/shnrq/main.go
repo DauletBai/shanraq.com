@@ -29,6 +29,7 @@ const usage = `Shanraq.com — Web Framework
   shnrq html NAME  Generate a typed text page from views/native/NAME.html
   shnrq json NAME  Regenerate the typed JSON response encoder
   shnrq notification NAME  Create localized email and inbox templates
+  shnrq admin NAME [--postgres]   Generate a local preview or persistent HTTPS admin
   shnrq wire
   shnrq openapi    Print the generated resource API as OpenAPI 3.1 JSON
   shnrq evolve NAME FIELD:TYPE ...  Diff the complete schema and generate migrations
@@ -109,6 +110,22 @@ func run(args []string) error {
 		}
 		_, err = os.Stdout.Write(append(data, '\n'))
 		return err
+	case "admin":
+		if len(args) == 3 && args[2] == "--postgres" {
+			if err := scaffold.PostgresAdmin(args[1]); err != nil {
+				return err
+			}
+			fmt.Printf("Generated cmd/admin_%s. Install github.com/jackc/pgx/v5/stdlib, apply migrations and bootstrap an owner. See docs/application.md.\n", args[1])
+			return nil
+		}
+		if len(args) != 2 {
+			return errors.New("usage: shnrq admin NAME [--postgres]")
+		}
+		if err := scaffold.Admin(args[1]); err != nil {
+			return err
+		}
+		fmt.Printf("Run go run ./cmd/admin_%s for a temporary local preview.\n", args[1])
+		return nil
 	case "evolve":
 		if len(args) >= 3 {
 			return scaffold.Evolve(args[1], args[2:])

@@ -1,0 +1,13 @@
+// Local admin preview. Customize the service here, outside generated files.
+package main
+
+import (
+ "log"
+ model {{printf "%q" .Path}}
+ "shanraq.com/resource/admin"
+)
+
+func main() {
+ service := model.Service(model.NewMemory(),admin.PreviewPolicy())
+ if err:=admin.Preview({{printf "%q" .Alias}},fields,service.Actions());err!=nil{log.Fatal(err)}
+}

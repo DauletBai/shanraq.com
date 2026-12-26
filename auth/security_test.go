@@ -51,7 +51,9 @@ func TestMFA(t *testing.T) {
 	s, h, _ := securitySetup(t)
 	now := time.Now()
 	s.now = func() time.Time { return now }
+	h.Handle("GET /protected", s.RequireMFA()(func(w *web.Response, _ *web.Request) { w.WriteHeader(204) }))
 	current, other := login(t, h), login(t, h)
+	request(t, h, "GET", "/protected", "", 403, current)
 	w := request(t, h, "POST", "/auth/mfa/start", `{"password":"a long test passphrase"}`, 200, current)
 	var setup map[string]string
 	if err := json.Unmarshal(w.Body.Bytes(), &setup); err != nil {
@@ -79,10 +81,17 @@ func TestMFA(t *testing.T) {
 	request(t, h, "POST", "/auth/login", accountJSON, 401)
 	credentials := func(code string) string { return strings.TrimSuffix(accountJSON, "}") + `,"code":"` + code + `"}` }
 	request(t, h, "POST", "/auth/login", credentials(code), 401)
+	if reply := apiLogin(t, s, accountJSON, 401); !strings.Contains(string(reply.Body), "mfa_required") {
+		t.Fatal("API should require the enrolled second factor")
+	}
+	apiLogin(t, s, credentials(code), 401)
+	now = now.Add(time.Minute)
+	apiLogin(t, s, credentials(totp(secret, now.Unix()/30)), 200)
 	now = now.Add(time.Minute)
 	code = totp(secret, now.Unix()/30)
 	w = request(t, h, "POST", "/auth/login", credentials(code), 204)
 	current = sessionCookie(t, w)
+	request(t, h, "GET", "/protected", "", 204, current)
 	request(t, h, "POST", "/auth/login", credentials(code), 401)
 	request(t, h, "POST", "/auth/mfa/disable", credentials(code), 401, current)
 	request(t, h, "POST", "/auth/mfa/recover", credentials(rescue), 204)

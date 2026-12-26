@@ -1,14 +1,35 @@
 {{define "jet-results"}}
-<section id="jethttp" class="bench-panel network-results docker-results" aria-labelledby="jet-title">
-  <div class="bench-intro">
-    <h2 id="jet-title">JetHTTP · JSON CRUD</h2>
-    <a class="more" href="https://github.com/DauletBai/shanraq.com/tree/08f0b65241a93133391367809fb3c207153af16c/docs/benchmarks/jethttp-20261222">Full data and method ↗</a>
-  </div>
-  <p>Reference run · 22 December 2026 · Apple M2 · 8 GB · Docker · Linux arm64 · Go 1.27.5 · Battery power</p>
-  <p>10 of 12 original configurations shown · Two retired baselines omitted · Four rounds · One request per operation. Ranked by median throughput at 128 connections. CPU, allocated bytes and GET p99 also refer to 128 connections.</p>
-  <p><a class="docker-method" href="/docs#jethttp">JetHTTP</a> handles all five methods natively. Batch enables grouped replies for pipelined reads.</p>
-  {{template "jet-tables"}}
-  <p>Each round runs equal counts of POST, GET, PUT, PATCH and DELETE in separate phases. The score divides total requests by their combined duration. The separate GET8 pipeline is excluded. Each method has 65,536 timed requests in memory or 16,384 with PostgreSQL.</p>
-  <p>One host, separate CPU sets, warm HTTP/1.1 connections, no TLS or proxy. PostgreSQL executes one autocommitted statement per request. CPU and allocation figures cover the HTTP process including the driver. These figures describe the measured revision. Small differences can vary across runs on the same machine.</p>
-</section>
+  <section id="jethttp" class="bench-panel network-results docker-results" aria-labelledby="jet-title">
+    <div class="bench-intro">
+      <h2 id="jet-title">JetHTTP · JSON CRUD</h2>
+      <a
+        class="more"
+        href="https://github.com/DauletBai/shanraq.com/tree/08f0b65241a93133391367809fb3c207153af16c/docs/benchmarks/jethttp-20261222"
+      >
+        Full data and method ↗
+      </a>
+    </div>
+    <p>Reference run · 22 December 2026 · Apple M2 · 8 GB · Docker · Linux arm64 · Go 1.27.5 · Battery power</p>
+    <p>
+      10 of 12 original configurations shown · Two retired baselines omitted · Four rounds · One request per
+      operation. Ranked by median throughput at 128 connections. CPU, allocated bytes and GET p99 also refer to
+      128 connections.
+    </p>
+    <p>
+      <a class="docker-method" href="/docs#jethttp">JetHTTP</a> handles all five methods natively. Batch
+      enables grouped replies for pipelined reads.
+    </p>
+    {{template "jet-tables"}}
+    <p>
+      Each round runs equal counts of POST, GET, PUT, PATCH and DELETE in separate phases. The score divides
+      total requests by their combined duration. The separate GET8 pipeline is excluded. Each method has 65,536
+      timed requests in memory or 16,384 with PostgreSQL.
+    </p>
+    <p>
+      One host, separate CPU sets, warm HTTP/1.1 connections, no TLS or proxy. PostgreSQL executes one
+      autocommitted statement per request. CPU and allocation figures cover the HTTP process including the
+      driver. These figures describe the measured revision. Small differences can vary across runs on the same
+      machine.
+    </p>
+  </section>
 {{end}}

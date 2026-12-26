@@ -12,8 +12,19 @@ import (
 	"shanraq.com/internal/jethttp/tcp"
 )
 
-// Config controls a single listener. Set Host and exactly one of Authenticate
-// and AllowAnonymous. Zero limits and durations select the documented defaults.
+// Claims is the verified subject, roles and effective permissions for one request.
+type Claims = tcp.Claims
+
+// CurrentClaims returns a copy of the claims supplied by ResolveBearer.
+func CurrentClaims(ctx context.Context) (Claims, bool) { return tcp.CurrentClaims(ctx) }
+
+// Permitted checks a permission against the subject resolved for this request.
+func Permitted(ctx context.Context, subject, permission string) bool {
+	return tcp.Permitted(ctx, subject, permission)
+}
+
+// Config controls a single listener. Set Host and exactly one of Authenticate,
+// ResolveBearer and AllowAnonymous. Zero limits and durations select defaults.
 type Config struct {
 	// Host is the expected DNS-style host, optionally with a decimal port.
 	Host string
@@ -21,6 +32,10 @@ type Config struct {
 	// Return a nonempty subject and true to grant access. Never log the token.
 	// The function must be concurrency safe and honor context cancellation.
 	Authenticate func(context.Context, string) (string, bool)
+	// ResolveBearer verifies the token under the request deadline. Return empty
+	// claims for invalid credentials (401) or an error for a failed lookup (503).
+	// Return immutable grants. Never retain or log the raw bearer token.
+	ResolveBearer func(context.Context, string) (Claims, error)
 	// AllowAnonymous rejects requests carrying credentials.
 	AllowAnonymous bool
 	// BrowserReads permits a fixed list of browser navigation hints on GET

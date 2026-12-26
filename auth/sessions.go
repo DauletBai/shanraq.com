@@ -2,15 +2,14 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"shanraq.com/jethttp"
 	"shanraq.com/jethttp/web"
 )
 
@@ -22,9 +21,13 @@ type requestSession struct {
 	revision int64
 }
 
-// Current returns a copy of the authenticated browser user's effective access.
+// Current returns a copy of the authenticated browser or API user's effective access.
 func Current(ctx context.Context) (Identity, bool) {
 	state, ok := ctx.Value(sessionKey{}).(requestSession)
+	if !ok {
+		c, found := jethttp.CurrentClaims(ctx)
+		return Identity{Username: c.Subject, Access: Access{Roles: c.Roles, Permissions: c.Permissions}}, found
+	}
 	i := state.identity
 	i.Roles = slices.Clone(i.Roles)
 	i.Permissions = slices.Clone(i.Permissions)
@@ -107,6 +110,8 @@ func authError(w *web.Response, r *web.Request, err error) {
 	}
 }
 
+func cookieKey(token string) [32]byte { return sha256.Sum256([]byte(token)) }
+
 func cookieDigest(r *web.Request) ([32]byte, bool) {
 
 	var secret string
@@ -125,7 +130,7 @@ func cookieDigest(r *web.Request) ([32]byte, bool) {
 	if secret == "" {
 		return [32]byte{}, false
 	}
-	return sha256.Sum256([]byte(secret)), true
+	return cookieKey(secret), true
 }
 func writeCookie(w *web.Response, secret string, expires time.Time) {
 	value := cookieName + "=" + secret + "; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=" + expires.UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT")
@@ -265,45 +270,13 @@ func (s *Sessions) login(w *web.Response, r *web.Request) {
 		return
 	}
 	defer s.attempts.end()
-	a, err := s.store.load(r.Context(), in.Username)
-	if errors.Is(err, ErrInvalid) {
-		a.Hash = dummyHash
-	} else if err != nil {
-		authError(w, r, err)
-		return
-	}
-	if !VerifyPassword(a.Hash, in.Password) || err != nil || a.Disabled {
-		s.record(r.Context(), a.Username, "login_failed")
-		authError(w, r, ErrInvalid)
-		return
-	}
-	if a.Factor != "" && in.Code == "" {
-		reject(w, r, 401, "mfa_required")
-		return
-	}
-	if err = s.verifyFactor(r.Context(), a, in.Code); err != nil {
-		s.record(r.Context(), a.Username, "mfa_failed")
-		authError(w, r, err)
-		return
-	}
-	if _, err = s.identity(a); err != nil {
-		authError(w, r, err)
-		return
-	}
-	secret := make([]byte, 32)
-	rand.Read(secret)
-	token := base64.RawURLEncoding.EncodeToString(secret)
-	key := sha256.Sum256([]byte(token))
 	previous, _ := cookieDigest(r)
-	now := s.now()
-	v := session{Username: a.Username, Revision: a.Revision, Expires: now.Add(s.options.Lifetime), IdleUntil: now.Add(s.options.IdleTimeout),
-		Device: Device{Started: now, LastSeen: now, Label: deviceLabel(r.Header.Get("User-Agent"))}}
-	if err = s.store.start(r.Context(), key, previous, v); err != nil {
+	token, expires, err := s.signIn(r.Context(), in, previous, deviceLabel(r.Header.Get("User-Agent")), cookieKey)
+	if err != nil {
 		authError(w, r, err)
 		return
 	}
-	s.record(r.Context(), a.Username, "signed_in")
-	setCookie(w, token, v.Expires)
+	setCookie(w, token, expires)
 }
 
 func (s *Sessions) logout(w *web.Response, r *web.Request) {
@@ -397,5 +370,24 @@ func (s *Sessions) StreamAccess(permissions ...string) func(*web.Request) bool {
 			}
 		}
 		return true
+	}
+}
+
+// RequireMFA checks both permissions and enrollment on the current account
+// revision. Enabling, recovering or disabling a factor revokes old sessions.
+func (s *Sessions) RequireMFA(permissions ...string) func(web.Handler) web.Handler {
+	return func(next web.Handler) web.Handler {
+		return s.Require(permissions...)(func(w *web.Response, r *web.Request) {
+			a, err := s.currentAccount(r)
+			if err != nil {
+				authError(w, r, err)
+				return
+			}
+			if s.cipher == nil || a.Factor == "" {
+				reject(w, r, 403, "mfa_required")
+				return
+			}
+			next(w, r)
+		})
 	}
 }

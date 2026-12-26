@@ -31,6 +31,7 @@ func TestJetProject(t *testing.T) {
 				{"resource", "counts", "n:int64"},
 				{"json", "books"},
 				{"resource", "reviews", "book_id:ref(books)", "state:enum(draft,live)", "tags:string[]", "extra:jsonb?"},
+				{"admin", "reviews"},
 				{"evolve", "reviews", "book_id:ref(books)", "state:enum(draft,live)", "tags:string[]", "extra:jsonb?", "posted:datetime?", "similar:many(books)"},
 				{"json", "reviews"},
 				{"wire"},

@@ -1,124 +1,212 @@
 {{define "rust"}}
-<div class="showcase">
-  <section class="hero">
-    <div class="intro">
-      <div class="version"><i></i> Core prototype <span></span> Rust 2024</div>
-      {{template "brand-pulse"}}
-      <h1>A financial core<br>built in <em>Rust.</em></h1>
-      <p>Shanraq Rust is a framework for financial infrastructure.<br class="wide"> Our goal is to help central and commercial banks build systems<br class="wide"> where every balance can be explained and reproduced.</p>
-      <div class="actions">
-        <a class="btn primary" href="/rust/docs">Read the guide {{template "arrow"}}</a>
-        <a class="btn" href="/examples/settlement">{{template "icon-examples"}}View example</a>
+  <div class="showcase">
+    <section class="hero">
+      <div class="intro">
+        <div class="version"><i></i> Core prototype <span></span> Rust 2024</div>
+        {{template "brand-pulse"}}
+        <h1>A financial core<br>built in <em>Rust.</em></h1>
+        <p>
+          Shanraq Rust is a framework for financial infrastructure.<br class="wide"> Our goal is to help
+          central and commercial banks build systems<br class="wide"> where every balance can be explained and
+          reproduced.
+        </p>
+        <div class="actions">
+          <a class="btn primary" href="/rust/docs">Read the guide {{template "arrow"}}</a>
+          <a class="btn" href="/examples/settlement">{{template "icon-examples"}}View example</a>
+        </div>
       </div>
+    </section>
+    {{template "playground" .}}
+  </div>
+  <section class="wrap features" id="core" aria-labelledby="core-title">
+    <div class="section-head">
+      <h2 id="core-title">Inside the core<em>.</em></h2>
+      <a class="more" href="#roadmap">Development roadmap {{template "arrow"}}</a>
     </div>
+    <p class="lede">
+      The same rules should produce the same balances during normal operation and recovery. The
+      <code>shanraq-core</code> crate keeps those rules independent of the clock, network and storage.
+    </p>
+    <div class="capabilities">
+      <article>
+        {{template "icon-start"}}
+        <h3>Simplicity</h3>
+        <p>
+          Every amount carries its currency. Work in integer minor units and choose a rounding rule whenever a
+          calculation leaves a fraction.
+        </p>
+      </article>
+      <article>
+        {{template "icon-performance"}}
+        <h3>Performance</h3>
+        <p>
+          The core works without the Rust standard library. It checks arithmetic without heap allocations.
+          <a href="/rust/benchmarks">Compare HTTP requests and synthetic payments</a>.
+        </p>
+      </article>
+      <article>
+        {{template "icon-security"}}
+        <h3>Security</h3>
+        <p>
+          Check both balances before recording an entry. Reject invalid identifiers, mixed currencies,
+          insufficient funds and overflow without changing either account.
+        </p>
+      </article>
+    </div>
+    <div class="section-head">
+      <h2>Available today<em>.</em></h2>
+      <a class="more" href="/examples/settlement#reservation">Explore payment holds {{template "arrow"}}</a>
+    </div>
+    <div class="capabilities">
+      <article>
+        {{template "icon-data"}}
+        <h3>Double-entry ledger</h3>
+        <p>
+          Reserve funds, then settle or cancel. Settlement pairs a debit with an equal credit. Retrying the
+          decision never posts twice.
+        </p>
+      </article>
+      <article>
+        {{template "icon-http"}}
+        <h3>ISO 20022 messaging</h3>
+        <p>
+          The <a href="/rust/docs#engine">unified payment engine</a> accepts JSON and pacs.009. Read a pacs.002
+          status or recover a receipt after a restart.
+        </p>
+      </article>
+      <article>
+        {{template "icon-backup"}}
+        <h3>Journal recovery</h3>
+        <p>
+          A local journal can rebuild posted balances. The RTGS recovery module also restores queued
+          instructions, holds and cutoff decisions.
+          <a href="/examples/settlement#recovery">Follow a recovery drill</a>.
+        </p>
+      </article>
+      <article>
+        {{template "icon-auth"}}
+        <h3>Role-based access</h3>
+        <p>
+          In the HTTP sandbox, observers read balances and receipts, operators submit instructions for an
+          approved account pair and auditors export activity. Each role uses a separate token.
+        </p>
+      </article>
+      <article>
+        {{template "icon-observe"}}
+        <h3>Signed audit trail</h3>
+        <p>
+          The sandbox keeps the latest 1,024 access decisions in memory. Auditors can verify signed exports
+          offline and check for gaps between reports.
+        </p>
+      </article>
+      <article>
+        {{template "icon-validation"}}
+        <h3>Independent verification</h3>
+        <p>
+          Open a closed file journal in read-only mode, recompute the balances and compare the result with a
+          signed checkpoint using a trusted public key.
+        </p>
+      </article>
+    </div>
+    <p class="lede">
+      The RTGS engine queues payments by sender and priority. Incoming funds can release waiting payments. At
+      cutoff the engine checks every posting against the closing balances.
+      <a href="/examples/settlement#rtgs">Step through a three-bank day</a>.
+    </p>
+    <div class="section-head" id="replication">
+      <h2>Replicated settlement<em>.</em></h2>
+      <a class="more" href="/rust/docs#pipeline">Read the replication guide {{template "arrow"}}</a>
+    </div>
+    <div class="capabilities">
+      <article>
+        {{template "icon-distributed"}}
+        <h3>Parallel replication</h3>
+        <p>
+          One coordinator sends payments to three voters over mutual TLS. Each voter records the batch in order
+          and syncs its journal once. Two valid votes form a majority.
+        </p>
+      </article>
+      <article>
+        {{template "icon-realtime"}}
+        <h3>Pipelined consensus</h3>
+        <p>
+          Keep up to four batches in flight, or send one at a time when voters share a disk. Voters still work
+          in parallel. The coordinator applies results in order.
+        </p>
+      </article>
+      <article>
+        {{template "icon-jobs"}}
+        <h3>Adaptive batching</h3>
+        <p>
+          Send a single payment immediately. As more commands arrive together, the writer raises the batch
+          limit. When demand falls, it reduces the limit on the next call.
+        </p>
+      </article>
+    </div>
+    <p class="lede">
+      We focus new HTTP performance work on Shanraq Native, our experimental HTTP/1.1 transport. The sandbox
+      keeps Shanraq Hyper as its default for compatibility and regression testing. Both support persistent
+      connections. Native sends the serialized response body directly from its original buffer and resumes
+      partial writes at the first unsent byte. <a href="/rust/benchmarks#cross">Compare HTTP adapters</a> or
+      <a href="/rust/cli#cross">run the tests locally</a>.
+    </p>
+    <p class="lede">
+      The local writer uses recent demand and queued payments to decide how long to collect a group. Payments
+      can <a href="/rust/docs#engine">share a disk sync</a> while keeping separate authorization checks and
+      receipts.
+    </p>
+    <p class="lede">
+      The <a href="/rust/docs#distributed">distributed HTTP example</a> sends payments to three voters over
+      mutually authenticated TLS. The writer can return a receipt after two durable votes while the third voter
+      catches up.
+    </p>
+    <p class="lede">
+      Try <a href="/rust/docs#groups">group commit</a>, <a href="/rust/docs#failover">automatic failover</a>
+      and <a href="/rust/docs#replication">voter recovery</a> on one machine. A returning voter can
+      <a href="/rust/docs#io">recover up to 128 commands per write</a>. Compare
+      <a href="/rust/cli#pipeline">batch sizes</a> and <a href="/rust/cli#io">disk latency</a> locally.
+    </p>
+    <p class="lede">
+      After a restart, the HTTP writer checks all three journals and repeats only the votes it cannot confirm.
+    </p>
+    <p class="lede">
+      During a leadership change, a <a href="/rust/docs#snapshots">verified snapshot</a> restores balances,
+      holds and queued payments. Once two voters confirm the saved history, only later commands need another
+      vote. <a href="/rust/cli#snapshots">Run the recovery drill</a>.
+    </p>
+    <div class="section-head" id="roadmap">
+      <h2>Development roadmap<em>.</em></h2>
+    </div>
+    <div class="capabilities">
+      <article>
+        {{template "icon-auth"}}
+        <h3>Banking infrastructure</h3>
+        <p>
+          We plan to test continuity across business days, protect against cross-day retries and support more
+          message types.
+        </p>
+      </article>
+      <article>
+        {{template "icon-distributed"}}
+        <h3>Resilience and operations</h3>
+        <p>
+          The next step is to test replication across independent hosts and disks. We want to measure how slow
+          voters and network delays affect settlement and recovery.
+        </p>
+      </article>
+      <article>
+        {{template "icon-studio"}}
+        <h3>Markets and tools</h3>
+        <p>
+          Later modules will cover exchanges and digital assets. Shanraq Studio will help teams generate
+          projects around the same financial core.
+        </p>
+      </article>
+    </div>
+    <p class="lede">
+      Explore the <a href="https://github.com/DauletBai/shanraq-rust">source code and tests on GitHub</a> under
+      the <a href="https://github.com/DauletBai/shanraq-rust/blob/main/LICENSE">MIT License</a>. Shanraq Rust
+      is a research prototype for synthetic data. It is not ready for live banking operations.
+    </p>
   </section>
-  {{template "playground" .}}
-</div>
-<section class="wrap features" id="core" aria-labelledby="core-title">
-  <div class="section-head">
-    <h2 id="core-title">Inside the core<em>.</em></h2>
-    <a class="more" href="#roadmap">Development roadmap {{template "arrow"}}</a>
-  </div>
-  <p class="lede">The same rules should produce the same balances during normal operation and recovery. The <code>shanraq-core</code> crate keeps those rules independent of the clock, network and storage.</p>
-  <div class="capabilities">
-    <article>
-      {{template "icon-start"}}
-      <h3>Simplicity</h3>
-      <p>Every amount carries its currency. Work in integer minor units and choose a rounding rule whenever a calculation leaves a fraction.</p>
-    </article>
-    <article>
-      {{template "icon-performance"}}
-      <h3>Performance</h3>
-      <p>The core works without the Rust standard library. It checks arithmetic without heap allocations. <a href="/rust/benchmarks">Compare HTTP requests and synthetic payments</a>.</p>
-    </article>
-    <article>
-      {{template "icon-security"}}
-      <h3>Security</h3>
-      <p>Check both balances before recording an entry. Reject invalid identifiers, mixed currencies, insufficient funds and overflow without changing either account.</p>
-    </article>
-  </div>
-  <div class="section-head">
-    <h2>Available today<em>.</em></h2>
-    <a class="more" href="/examples/settlement#reservation">Explore payment holds {{template "arrow"}}</a>
-  </div>
-  <div class="capabilities">
-    <article>
-      {{template "icon-data"}}
-      <h3>Double-entry ledger</h3>
-      <p>Reserve funds, then settle or cancel. Settlement pairs a debit with an equal credit. Retrying the decision never posts twice.</p>
-    </article>
-    <article>
-      {{template "icon-http"}}
-      <h3>ISO 20022 messaging</h3>
-      <p>The <a href="/rust/docs#engine">unified payment engine</a> accepts JSON and pacs.009. Read a pacs.002 status or recover a receipt after a restart.</p>
-    </article>
-    <article>
-      {{template "icon-backup"}}
-      <h3>Journal recovery</h3>
-      <p>A local journal can rebuild posted balances. The RTGS recovery module also restores queued instructions, holds and cutoff decisions. <a href="/examples/settlement#recovery">Follow a recovery drill</a>.</p>
-    </article>
-    <article>
-      {{template "icon-auth"}}
-      <h3>Role-based access</h3>
-      <p>In the HTTP sandbox, observers read balances and receipts, operators submit instructions for an approved account pair and auditors export activity. Each role uses a separate token.</p>
-    </article>
-    <article>
-      {{template "icon-observe"}}
-      <h3>Signed audit trail</h3>
-      <p>The sandbox keeps the latest 1,024 access decisions in memory. Auditors can verify signed exports offline and check for gaps between reports.</p>
-    </article>
-    <article>
-      {{template "icon-validation"}}
-      <h3>Independent verification</h3>
-      <p>Open a closed file journal in read-only mode, recompute the balances and compare the result with a signed checkpoint using a trusted public key.</p>
-    </article>
-  </div>
-  <p class="lede">The RTGS engine queues payments by sender and priority. Incoming funds can release waiting payments. At cutoff the engine checks every posting against the closing balances. <a href="/examples/settlement#rtgs">Step through a three-bank day</a>.</p>
-  <div class="section-head" id="replication">
-    <h2>Replicated settlement<em>.</em></h2>
-    <a class="more" href="/rust/docs#pipeline">Read the replication guide {{template "arrow"}}</a>
-  </div>
-  <div class="capabilities">
-    <article>
-      {{template "icon-distributed"}}
-      <h3>Parallel replication</h3>
-      <p>One coordinator sends payments to three voters over mutual TLS. Each voter records the batch in order and syncs its journal once. Two valid votes form a majority.</p>
-    </article>
-    <article>
-      {{template "icon-realtime"}}
-      <h3>Pipelined consensus</h3>
-      <p>Keep up to four batches in flight, or send one at a time when voters share a disk. Voters still work in parallel. The coordinator applies results in order.</p>
-    </article>
-    <article>
-      {{template "icon-jobs"}}
-      <h3>Adaptive batching</h3>
-      <p>Send a single payment immediately. As more commands arrive together, the writer raises the batch limit. When demand falls, it reduces the limit on the next call.</p>
-    </article>
-  </div>
-  <p class="lede">We focus new HTTP performance work on Shanraq Native, our experimental HTTP/1.1 transport. The sandbox keeps Shanraq Hyper as its default for compatibility and regression testing. Both support persistent connections. Native sends the serialized response body directly from its original buffer and resumes partial writes at the first unsent byte. <a href="/rust/benchmarks#cross">Compare HTTP adapters</a> or <a href="/rust/cli#cross">run the tests locally</a>.</p>
-  <p class="lede">The local writer uses recent demand and queued payments to decide how long to collect a group. Payments can <a href="/rust/docs#engine">share a disk sync</a> while keeping separate authorization checks and receipts.</p>
-  <p class="lede">The <a href="/rust/docs#distributed">distributed HTTP example</a> sends payments to three voters over mutually authenticated TLS. The writer can return a receipt after two durable votes while the third voter catches up.</p>
-  <p class="lede">Try <a href="/rust/docs#groups">group commit</a>, <a href="/rust/docs#failover">automatic failover</a> and <a href="/rust/docs#replication">voter recovery</a> on one machine. A returning voter can <a href="/rust/docs#io">recover up to 128 commands per write</a>. Compare <a href="/rust/cli#pipeline">batch sizes</a> and <a href="/rust/cli#io">disk latency</a> locally.</p>
-  <p class="lede">After a restart, the HTTP writer checks all three journals and repeats only the votes it cannot confirm.</p>
-  <p class="lede">During a leadership change, a <a href="/rust/docs#snapshots">verified snapshot</a> restores balances, holds and queued payments. Once two voters confirm the saved history, only later commands need another vote. <a href="/rust/cli#snapshots">Run the recovery drill</a>.</p>
-  <div class="section-head" id="roadmap"><h2>Development roadmap<em>.</em></h2></div>
-  <div class="capabilities">
-    <article>
-      {{template "icon-auth"}}
-      <h3>Banking infrastructure</h3>
-      <p>We plan to test continuity across business days, protect against cross-day retries and support more message types.</p>
-    </article>
-    <article>
-      {{template "icon-distributed"}}
-      <h3>Resilience and operations</h3>
-      <p>The next step is to test replication across independent hosts and disks. We want to measure how slow voters and network delays affect settlement and recovery.</p>
-    </article>
-    <article>
-      {{template "icon-studio"}}
-      <h3>Markets and tools</h3>
-      <p>Later modules will cover exchanges and digital assets. Shanraq Studio will help teams generate projects around the same financial core.</p>
-    </article>
-  </div>
-  <p class="lede">Explore the <a href="https://github.com/DauletBai/shanraq-rust">source code and tests on GitHub</a> under the <a href="https://github.com/DauletBai/shanraq-rust/blob/main/LICENSE">MIT License</a>. Shanraq Rust is a research prototype for synthetic data. It is not ready for live banking operations.</p>
-</section>
 {{end}}

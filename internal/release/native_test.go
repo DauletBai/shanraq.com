@@ -76,6 +76,7 @@ func TestNativeKit(t *testing.T) {
 	library := filepath.Join(root, "library")
 	run(library, "resource", "authors", "name:string")
 	run(library, "resource", "books", "title:string", "author_id:ref(authors)")
+	run(library, "admin", "books")
 	run(library, "evolve", "books", "title:string", "author_id:ref(authors)", "price:money?")
 	if spec := run(library, "openapi"); !strings.Contains(spec, `"/api/books/{id}"`) || !strings.Contains(spec, `"price"`) {
 		t.Fatal("missing updated OpenAPI contract")

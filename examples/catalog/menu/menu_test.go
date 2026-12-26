@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -14,7 +15,7 @@ func TestMenu(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := string(out)
+		s := compactMenu(out)
 		for _, want := range []string{"Tea&lt;/title&gt;", "KZT &amp; USD", "<li><span>&lt;tea&gt;</span><strong>" + kz.Tenge(120000) + "</strong></li>", "data-toggle-theme"} {
 			if !strings.Contains(s, want) {
 				t.Errorf("missing %q", want)
@@ -27,7 +28,12 @@ func TestMenu(t *testing.T) {
 		}
 	}
 	out, err := render("/", menu{})
-	if err != nil || !strings.Contains(string(out), "<ul><li>No teas available</li></ul>") {
+	if err != nil || !strings.Contains(compactMenu(out), "<ul><li>No teas available</li></ul>") {
 		t.Fatal(err)
 	}
+}
+
+// Ignore layout whitespace between tags, preserving the spaces in prices.
+func compactMenu(page []byte) string {
+	return regexp.MustCompile(`>\s+<`).ReplaceAllString(string(page), "><")
 }

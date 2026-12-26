@@ -1,5 +1,12 @@
 <h1>{{.Title}}</h1>
-<ul>{{range .Items}}
-<li><span>{{.Name}}</span><strong>{{.Price}}</strong></li>
-{{else}}<li>No teas available</li>{{end}}</ul>
+<ul>
+  {{range .Items}}
+    <li>
+      <span>{{.Name}}</span>
+      <strong>{{.Price}}</strong>
+    </li>
+  {{else}}
+    <li>No teas available</li>
+  {{end}}
+</ul>
 <footer>Shanraq.com — Web Framework <a href="/api/menu">JSON API ↗</a></footer>

@@ -13,12 +13,27 @@ for like-for-like measurements with the same backend and concurrency.
 
 ## Validate the checkout
 
-Run `make check perf-ci`. Run `make test-postgres` with PostgreSQL 16 tools
-on PATH as a non-root user. The integration test creates a disposable cluster.
+Run `make check perf-ci`. Use PostgreSQL 16 tools on PATH as a non-root user.
+CI runs `make test-postgres-batches` against a disposable cluster. This includes
+the generated panel, role checks, session revocation and transactional imports.
+Only the temporary application downloads pgx. For driver-free SQL checks
+alone, run `make test-postgres`.
 Run `make check-jethttp-crud check-jethttp-postgres` with Docker for both
 CRUD backends. Smoke tests do not establish a throughput ranking.
 The local journal under `benchmarks/history` and output under `bin` are private.
 Use `make test-release` on a clean commit to exercise a native offline kit.
+
+## Format HTML templates
+
+Indent HTML and template blocks with two spaces per level. Put nested
+sections, form controls and table cells on separate lines. Keep short
+inline phrases together and preserve whitespace inside code samples,
+`pre` and `textarea`. Check the rendered text around inline template calls.
+
+Edit the source of generated markup. Run `go generate ./examples/reactive`
+after changing the reactive views. For the CRUD tables, update
+`scripts/perf/crud/snapshot.py` and regenerate `jet-tables.html` using the
+[snapshot instructions](docs/benchmarks/jethttp-20261222/README.md).
 
 ## Update the public website
 

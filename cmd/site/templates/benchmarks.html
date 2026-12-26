@@ -1,12 +1,14 @@
 {{define "benchmarks"}}
-<section class="wrap benchmarks" aria-labelledby="bench-title">
-  <div class="bench-intro">
-    <div>
-      <h1 id="bench-title">HTTP benchmarks<span>.</span></h1>
-      <p class="bench-reports"><a href="#jethttp">JetHTTP · CRUD</a> · <a href="/rust/benchmarks">Rust →</a></p>
+  <section class="wrap benchmarks" aria-labelledby="bench-title">
+    <div class="bench-intro">
+      <div>
+        <h1 id="bench-title">HTTP benchmarks<span>.</span></h1>
+        <p class="bench-reports"><a href="#jethttp">JetHTTP · CRUD</a> · <a href="/rust/benchmarks">Rust →</a></p>
+      </div>
+      <div class="bench-files">
+        <a class="btn" href="/docs#performance">Performance guide</a>
+      </div>
     </div>
-    <div class="bench-files"><a class="btn" href="/docs#performance">Performance guide</a></div>
-  </div>
-  {{template "jet-results"}}
-</section>
+    {{template "jet-results"}}
+  </section>
 {{end}}

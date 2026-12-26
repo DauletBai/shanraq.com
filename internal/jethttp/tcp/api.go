@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -279,7 +280,7 @@ func (a *api) run(parent context.Context, req jethttp.Request, method string, bo
 	}()
 	in := Input{Method: method, ID: id, Body: body, Path: slices.Clip(req.Path)}
 	if opts != nil {
-		if opts.Authenticate != nil {
+		if opts.Authenticate != nil || opts.ResolveBearer != nil {
 			token, ok := bearer(fields.Authorization)
 			if !ok {
 				return fail(401, `{"error":"unauthorized"}`), ""
@@ -287,7 +288,19 @@ func (a *api) run(parent context.Context, req jethttp.Request, method string, bo
 			if ctx.Err() != nil {
 				return fail(503, `{"error":"unavailable"}`), ""
 			}
-			in.Subject, ok = opts.Authenticate(ctx, token)
+			if opts.ResolveBearer != nil {
+				claims, err := opts.ResolveBearer(ctx, token)
+				if err != nil {
+					return fail(503, `{"error":"unavailable"}`), ""
+				}
+				in.Subject = claims.Subject
+				ok = strings.TrimSpace(in.Subject) != ""
+				if ok {
+					ctx = context.WithValue(ctx, claimsKey{}, claims)
+				}
+			} else {
+				in.Subject, ok = opts.Authenticate(ctx, token)
+			}
 			if ctx.Err() != nil {
 				return fail(503, `{"error":"unavailable"}`), ""
 			}

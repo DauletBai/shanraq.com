@@ -1,328 +1,561 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <link rel="icon" href="/assets/brand/shanraq.svg">
-  <title>Tea House · Shanraq</title>
-  <link rel="stylesheet" href="/shop.css">
-  <script defer src="/shop.js"></script>
-  <script defer src="/cart.js"></script>
-  <script defer src="/experience.js"></script>
-  <script defer src="/dashboard.js"></script>
-  <script defer src="/account.js"></script>
-</head>
-<body>
-<header>
-  <div class="wrap">
-    <a class="brand" href="/" aria-label="Shanraq Tea House">
-      <picture>
-        <source media="(prefers-reduced-motion: reduce)" srcset="/assets/brand/readme-pulse-still.svg">
-        <img src="/assets/brand/shanraq.svg" width="36" height="36" alt="">
-      </picture>
-      <span>Shanraq <b>/</b></span><strong id="store-name">Tea House</strong>
-    </a>
-    <div class="tools">
-      <select id="currency" aria-label="Display currency" title="Display currency">
-        <option>USD</option><option>EUR</option><option>GBP</option><option>KZT</option>
-      </select>
-      <button class="plain" id="account" hidden aria-haspopup="dialog" disabled>Sign in</button>
-      <button id="theme" aria-label="Switch to dark theme">
-        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path class="moon" d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/>
-          <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g>
-        </svg>
-      </button>
-    </div>
-  </div>
-</header>
-<main class="wrap">
-  <section>
-    <a id="all" href="/" hidden>← All products</a>
-    <h1>Loose leaf tea<span>.</span></h1>
-    <p id="intro">Single-origin teas and herbal blends. Choose your tin size.</p>
-    <div id="filters">
-      <input id="search" type="search" aria-label="Search products" placeholder="Search products">
-      <select id="category" aria-label="Category"><option value="">All categories</option></select>
-      <select id="availability" aria-label="Availability">
-        <option value="all">Any stock</option><option value="stock">In stock</option>
-        <option value="sold">Sold out</option>
-      </select>
-      <select id="sort" aria-label="Sort products">
-        <option value="id">Featured</option><option value="asc">Price ↑</option>
-        <option value="desc">Price ↓</option><option value="name">Name A–Z</option>
-      </select>
-      <button id="favorites" class="plain" aria-pressed="false" title="Show favorites">
-        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 21 3.6 12.5C-1.6 7 5.9-.7 12 5.8 18.1-.7 25.6 7 20.4 12.5Z"/></svg>
-        <span>0</span>
-      </button>
-    </div>
-    <p id="empty" hidden><span>No matching products.</span> <button class="plain" id="reset">Clear filters</button></p>
-    <div id="shelf"></div>
-    <template>
-      <article>
-        <div class="display"><div class="tin" aria-hidden="true">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="icon" href="/assets/brand/shanraq.svg">
+    <title>Tea House · Shanraq</title>
+    <link rel="stylesheet" href="/shop.css">
+    <script defer src="/shop.js"></script>
+    <script defer src="/cart.js"></script>
+    <script defer src="/experience.js"></script>
+    <script defer src="/dashboard.js"></script>
+    <script defer src="/account.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="/" aria-label="Shanraq Tea House">
           <picture>
             <source media="(prefers-reduced-motion: reduce)" srcset="/assets/brand/readme-pulse-still.svg">
-            <img src="/assets/brand/shanraq-light.svg" width="32" height="32" alt="">
+            <img src="/assets/brand/shanraq.svg" width="36" height="36" alt="">
           </picture>
-          <strong></strong><small>TEA HOUSE</small>
-        </div>
-          <button class="zoom" aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <rect x="6" y="3" width="15" height="15" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12M6 14l5-5 4 4 2-2 4 4"/>
+          <span>Shanraq <b>/</b></span>
+          <strong id="store-name">Tea House</strong>
+        </a>
+        <div class="tools">
+          <select id="currency" aria-label="Display currency" title="Display currency">
+            <option>USD</option>
+            <option>EUR</option>
+            <option>GBP</option>
+            <option>KZT</option>
+          </select>
+          <button class="plain" id="account" hidden aria-haspopup="dialog" disabled>Sign in</button>
+          <button id="theme" aria-label="Switch to dark theme">
+            <svg
+              viewBox="0 0 24 24"
+              width="21"
+              height="21"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path class="moon" d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/>
+              <g class="sun">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>
+              </g>
             </svg>
           </button>
-          <button class="favorite"></button>
         </div>
-        <div class="info"><small></small><h2><a></a></h2><p hidden></p>
-          <button class="rate" aria-haspopup="dialog"></button>
-          <select class="variants" hidden></select><div><strong></strong><button>Add to cart</button></div>
-        </div>
-        <blockquote hidden></blockquote>
-      </article>
-    </template>
-  </section>
-  <aside>
-    <div class="cart-heading"><h2>Your cart</h2><button id="clear-cart" class="cart-link" hidden>Clear cart</button></div>
-    <small id="cart-status" role="status"></small>
-    <button id="reload-cart" class="cart-link" hidden>Reload cart</button>
-    <div id="cart"></div>
-    <small id="rates" hidden></small>
-    <div class="sum">Total <strong id="total">$0.00</strong></div>
-    <button id="checkout" aria-haspopup="dialog" disabled>Place demo order</button>
-    <p id="message" role="status">Loading the shop…</p>
-    <small>Practice checkout only. No payment or shipping.</small>
-  </aside>
-</main>
-<footer><small>© <span id="year"></span> <span id="framework-name">Shanraq · </span><span id="footer-name">Tea House</span> Demo</small>
-  <nav id="policies" aria-label="Store policies" hidden></nav>
-</footer>
-<dialog aria-labelledby="order-title">
-  <form id="review">
-    <h2 id="order-title">Demo checkout</h2>
-    <p id="review-note">Review your order. No payment or shipping will take place.</p>
-    <div id="summary"></div>
-    <div id="offers">
-      <div class="code-entry">
-        <input id="promo" aria-label="Promo code" placeholder="Promo code" maxlength="24" autocomplete="off" autocapitalize="characters">
-        <button type="button" class="plain" id="apply-code">Apply</button>
       </div>
-      <small id="promo-hint"></small>
-      <small id="reward-balance"></small>
-      <label id="spend-row" hidden><input type="checkbox" id="spend"> <span></span></label>
-    </div>
-    <fieldset id="fulfillment">
-      <legend>Delivery method</legend>
-      <label><input type="radio" name="delivery" value="Store pickup" checked> Store pickup <small>Free</small></label>
-      <label><input type="radio" name="delivery" value="Demo delivery"> Delivery <small id="delivery-rate"></small></label>
-    </fieldset>
-    <select id="delivery-address" aria-label="Delivery address" hidden></select>
-    <small id="destination"></small>
-    <small id="shipping-hint"></small>
-    <label class="payment">Payment method
-      <select id="pay-method" name="payment" required></select>
-    </label>
-    <div id="savings" aria-live="polite"></div>
-    <div class="sum">Total <strong id="due" aria-live="polite"></strong></div>
-    <small id="base-total" hidden></small>
-    <p id="notice" role="alert"></p>
-    <div class="actions">
-      <button type="button" id="back" autofocus>Back to cart</button>
-      <button id="confirm">Confirm demo order</button>
-    </div>
-  </form>
-  <div id="receipt" hidden>
-    <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
-      <circle cx="24" cy="24" r="24" fill="#168153"/>
-      <path d="m14 24 7 7 14-15" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    </svg>
-    <h2 id="receipt-title">Demo order confirmed</h2>
-    <p id="result"></p>
-    <small>No payment was taken. Nothing will be shipped.</small>
-    <button id="done">Continue shopping</button>
-  </div>
-</dialog>
-<dialog id="gallery" aria-labelledby="gallery-title">
-  <div class="panel-head">
-    <h2 id="gallery-title"></h2>
-    <button class="plain history-close" aria-label="Close gallery" autofocus>×</button>
-  </div>
-  <div class="stage"></div>
-  <div class="panel-head">
-    <button class="plain" id="prev-photo" aria-label="Previous image">←</button>
-    <span id="caption" aria-live="polite"></span>
-    <button class="plain" id="next-photo" aria-label="Next image">→</button>
-  </div>
-</dialog>
-<dialog id="rating" aria-labelledby="rating-title">
-  <div class="panel-head">
-    <h2 id="rating-title"></h2>
-    <button class="plain history-close" aria-label="Close review">×</button>
-  </div>
-  <p>One demo review per tea, shared across tin sizes. Only visible in this tab.</p>
-  <p id="rating-status" role="alert"></p>
-  <form id="rating-form">
-    <fieldset>
-      <legend>Your rating</legend>
-      <div id="stars"></div>
-    </fieldset>
-    <label for="comment">Your review</label>
-    <textarea id="comment" required maxlength="500" rows="4" placeholder="1–500 characters. What did you think of this tea?"></textarea>
-    <div class="actions">
-      <button type="button" id="remove-rating" class="plain">Delete review</button>
-      <button>Save review</button>
-    </div>
-  </form>
-</dialog>
-<template id="address-template">
-  <form class="fields" autocomplete="off" hidden>
-    <label>Label<input name="nickname" required maxlength="32" placeholder="Home or Office"><small>1–32 characters. Save up to 10 addresses.</small></label>
-    <label>Delivery address<textarea name="address" required maxlength="200" rows="3" placeholder="Street, city, postal code and country"></textarea><small>1–200 characters. Use fictional data only.</small></label>
-    <div class="actions">
-      <button type="button" class="plain">Cancel</button>
-      <button>Save address</button>
-    </div>
-  </form>
-</template>
-<template id="checkout-template">
-  <form class="fields checkout-fields">
-    <h3>Shipping &amp; payments</h3>
-    <small>Choose at least one delivery method and one payment method. Only new orders use these settings.</small>
-    <label class="check"><input type="checkbox" name="pickup"> Free store pickup</label>
-    <label>Pickup location<input name="address" maxlength="160" placeholder="10 Market Square, Almaty"><small>Up to 160 characters. Use a public location. Required for pickup.</small></label>
-    <label class="check"><input type="checkbox" name="delivery"> Flat-rate delivery</label>
-    <div class="pair">
-      <label>Delivery fee (USD)<input type="number" name="fee_cents" min="0" max="10000" step="0.01" required><small>0–10,000 USD per order. Use 0 for free delivery.</small></label>
-      <label>Free from (USD)<input type="number" name="free_from_cents" min="0" max="10000" step="0.01" required><small>0–10,000 USD after discounts, before points. Use 0 to disable the threshold.</small></label>
-    </div>
-    <label>Estimated delivery (days)<input name="days" type="number" min="1" max="90" required><small>1–90 calendar days. Enter a whole number.</small></label>
-    <h3>Payment methods</h3>
-    <label class="check"><input type="checkbox" name="card"> Demo card</label>
-    <small>Try approval or decline without entering card details. Cancellation simulates a refund.</small>
-    <label class="check"><input type="checkbox" name="on_receipt"> Pay on receipt</label>
-    <small>Payment stays due until you complete the order. No real payments or shipments.</small>
-    <button>Save checkout</button>
-    <small role="status" aria-live="polite"></small>
-  </form>
-</template>
-<template id="store-template">
-  <form class="fields store-fields">
-    <label>Store name<input name="name" required maxlength="32" placeholder="e.g. Steppe Tea"><small>1–32 characters. Shown in the header, browser tab, footer and on tins.</small></label>
-    <div class="brand-files"></div>
-    <label>Headline<input name="headline" required maxlength="60" placeholder="e.g. Tea from the mountains"><small>1–60 characters. The colored period is added automatically.</small></label>
-    <label>Introduction<textarea name="intro" rows="2" required maxlength="160" placeholder="Tell visitors what makes your tea special."></textarea><small>1–160 characters. Appears below your headline.</small></label>
-    <div class="pair">
-      <label>Accent<select name="accent"><option value="red">Red</option><option value="green">Forest</option><option value="blue">Blue</option><option value="plum">Plum</option></select></label>
-      <label>Default currency<select name="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>KZT</option></select></label>
-    </div>
-    <small>Accent changes buttons and highlights. Visitors can override the display currency. Orders use USD and sample exchange rates.</small>
-    <button>Save storefront</button>
-    <small role="status"></small>
-  </form>
-</template>
-<template id="catalog-template">
-  <form class="listing">
-    <h3>Catalog</h3>
-    <div class="fields">
-      <label>Product and variant<select name="sku"></select></label>
-      <div class="listing-columns">
-        <section class="fields">
-          <h4>Product details</h4>
-          <div class="pair">
-            <label>Category<input required list="groups" name="category" maxlength="40"></label>
-            <label>Subcategory<input name="subcategory" list="subgroups" maxlength="40" placeholder="Optional"></label>
+    </header>
+
+    <main class="wrap">
+      <section>
+        <a id="all" href="/" hidden>← All products</a>
+        <h1>Loose leaf tea<span>.</span></h1>
+        <p id="intro">Single-origin teas and herbal blends. Choose your tin size.</p>
+        <div id="filters">
+          <input id="search" type="search" aria-label="Search products" placeholder="Search products">
+          <select id="category" aria-label="Category">
+            <option value="">All categories</option>
+          </select>
+          <select id="availability" aria-label="Availability">
+            <option value="all">Any stock</option>
+            <option value="stock">In stock</option>
+            <option value="sold">Sold out</option>
+          </select>
+          <select id="sort" aria-label="Sort products">
+            <option value="id">Featured</option>
+            <option value="asc">Price ↑</option>
+            <option value="desc">Price ↓</option>
+            <option value="name">Name A–Z</option>
+          </select>
+          <button id="favorites" class="plain" aria-pressed="false" title="Show favorites">
+            <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+              <path d="M12 21 3.6 12.5C-1.6 7 5.9-.7 12 5.8 18.1-.7 25.6 7 20.4 12.5Z"/>
+            </svg>
+            <span>0</span>
+          </button>
+        </div>
+        <p id="empty" hidden>
+          <span>No matching products.</span>
+          <button class="plain" id="reset">Clear filters</button>
+        </p>
+        <div id="shelf"></div>
+        <template>
+          <article>
+            <div class="display">
+              <div class="tin" aria-hidden="true">
+                <picture>
+                  <source media="(prefers-reduced-motion: reduce)" srcset="/assets/brand/readme-pulse-still.svg">
+                  <img src="/assets/brand/shanraq-light.svg" width="32" height="32" alt="">
+                </picture>
+                <strong></strong>
+                <small>TEA HOUSE</small>
+              </div>
+              <button class="zoom" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <rect x="6" y="3" width="15" height="15" rx="2"/>
+                  <path d="M3 7v12a2 2 0 0 0 2 2h12M6 14l5-5 4 4 2-2 4 4"/>
+                </svg>
+              </button>
+              <button class="favorite"></button>
+            </div>
+            <div class="info">
+              <small></small>
+              <h2><a></a></h2>
+              <p hidden></p>
+              <button class="rate" aria-haspopup="dialog"></button>
+              <select class="variants" hidden></select>
+              <div>
+                <strong></strong>
+                <button>Add to cart</button>
+              </div>
+            </div>
+            <blockquote hidden></blockquote>
+          </article>
+        </template>
+      </section>
+      <aside>
+        <div class="cart-heading">
+          <h2>Your cart</h2>
+          <button id="clear-cart" class="cart-link" hidden>Clear cart</button>
+        </div>
+        <small id="cart-status" role="status"></small>
+        <button id="reload-cart" class="cart-link" hidden>Reload cart</button>
+        <div id="cart"></div>
+        <small id="rates" hidden></small>
+        <div class="sum">Total <strong id="total">$0.00</strong></div>
+        <button id="checkout" aria-haspopup="dialog" disabled>Place demo order</button>
+        <p id="message" role="status">Loading the shop…</p>
+        <small>Practice checkout only. No payment or shipping.</small>
+      </aside>
+    </main>
+
+    <footer>
+      <small>
+        © <span id="year"></span> <span id="framework-name">Shanraq · </span><span id="footer-name">Tea House</span>
+        Demo
+      </small>
+      <nav id="policies" aria-label="Store policies" hidden></nav>
+    </footer>
+
+    <dialog aria-labelledby="order-title">
+      <form id="review">
+        <h2 id="order-title">Demo checkout</h2>
+        <p id="review-note">Review your order. No payment or shipping will take place.</p>
+        <div id="summary"></div>
+        <div id="offers">
+          <div class="code-entry">
+            <input
+              id="promo"
+              aria-label="Promo code"
+              placeholder="Promo code"
+              maxlength="24"
+              autocomplete="off"
+              autocapitalize="characters"
+            >
+            <button type="button" class="plain" id="apply-code">Apply</button>
           </div>
-          <datalist id="groups"></datalist><datalist id="subgroups"></datalist>
-          <small>Choose a name or type a new one. Up to 40 characters per level.</small>
-          <label>Attributes<textarea name="attributes" rows="3" placeholder="Origin: India&#10;Brew time: 4 minutes"></textarea>
-            <small>One name and value per line, separated by a colon. Up to 8 lines, 40 characters per name and 100 per value.</small>
+          <small id="promo-hint"></small>
+          <small id="reward-balance"></small>
+          <label id="spend-row" hidden>
+            <input type="checkbox" id="spend">
+            <span></span>
           </label>
-        </section>
-        <section class="fields">
-          <h4>Search appearance</h4>
-          <label>URL slug<input name="slug" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="morning-assam">
-            <small>Up to 64 lowercase letters (a–z), digits and hyphens. Leave blank to use the product name and size.</small>
+        </div>
+        <fieldset id="fulfillment">
+          <legend>Delivery method</legend>
+          <label>
+            <input type="radio" name="delivery" value="Store pickup" checked>
+            Store pickup
+            <small>Free</small>
           </label>
-          <label>Page title<input name="title" maxlength="70" placeholder="Automatic · up to 70 characters"></label>
-          <label>Meta description<textarea rows="2" name="description" maxlength="160" placeholder="Product description by default · up to 160 characters"></textarea></label>
-          <div class="listing-preview"><small></small><strong></strong><p></p></div>
-        </section>
+          <label>
+            <input type="radio" name="delivery" value="Demo delivery">
+            Delivery
+            <small id="delivery-rate"></small>
+          </label>
+        </fieldset>
+        <select id="delivery-address" aria-label="Delivery address" hidden></select>
+        <small id="destination"></small>
+        <small id="shipping-hint"></small>
+        <label class="payment">
+          Payment method
+          <select id="pay-method" name="payment" required></select>
+        </label>
+        <div id="savings" aria-live="polite"></div>
+        <div class="sum">Total <strong id="due" aria-live="polite"></strong></div>
+        <small id="base-total" hidden></small>
+        <p id="notice" role="alert"></p>
+        <div class="actions">
+          <button type="button" id="back" autofocus>Back to cart</button>
+          <button id="confirm">Confirm demo order</button>
+        </div>
+      </form>
+      <div id="receipt" hidden>
+        <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="24" r="24" fill="#168153"/>
+          <path d="m14 24 7 7 14-15" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <h2 id="receipt-title">Demo order confirmed</h2>
+        <p id="result"></p>
+        <small>No payment was taken. Nothing will be shipped.</small>
+        <button id="done">Continue shopping</button>
       </div>
-      <h4>Gallery</h4>
-      <small>Add up to three photos after the main image. Use JPEG or PNG, up to 384 KiB and 1600 × 1600 px each. Square photos work best.</small>
-      <div class="gallery-slots"></div>
-      <div class="actions"><button>Save listing</button><span role="status"></span></div>
-    </div>
-  </form>
-</template>
-<dialog id="panel" aria-labelledby="panel-title">
-  <div class="panel-head">
-    <h2 id="panel-title">Sign in</h2>
-    <button id="dismiss" class="plain" aria-label="Close">×</button>
-  </div>
-  <form id="credentials" class="fields" method="post">
-    <p>Sign in to keep a history of your demo orders.</p>
-    <label>Username<input name="username" required autocomplete="username" minlength="3" maxlength="64" autocapitalize="none"></label>
-    <label>Password<input name="password" required type="password" autocomplete="current-password"></label>
-    <small id="hint" hidden>Use 3–64 letters, numbers, dots, underscores or hyphens. Start with a letter or number. Choose a unique demo password of at least 15 characters.</small>
-    <button id="login">Sign in</button>
-    <button class="plain" type="button" id="mode">Create an account</button>
-  </form>
-  <div id="dashboard" hidden>
-    <div class="owner-nav">
-    <div class="userbar"><strong id="user"></strong><button class="plain" id="logout">Sign out</button></div>
-    <nav id="tabs" aria-label="Account sections">
-      <button data-view="account/orders">My orders</button>
-      <button data-view="account/favorites">Favorites</button>
-      <button data-view="account/reviews">Reviews</button>
-      <button data-view="account/addresses">Addresses</button>
-    </nav>
-    <section id="management" hidden>
-      <h3>Store management</h3>
-      <nav class="manager-tabs" aria-label="Store management">
-        <button data-view="admin/storefront">Storefront</button>
-        <button data-view="admin/documents">Documents</button>
-        <button data-view="admin/products">Products</button>
-        <button data-view="admin/catalog">Catalog</button>
-        <button data-view="admin/inventory">Inventory</button>
-        <button data-view="admin/promotions">Promotions</button>
-        <button data-view="admin/sales">Sales</button>
-        <button data-view="admin/payments">Payments</button>
-        <button data-view="admin/checkout">Checkout</button>
-        <button data-view="admin/orders">All orders</button>
-        <button data-view="admin/customers">Customers</button>
-      </nav>
-    </section>
-    </div>
-    <form id="editor" method="post" class="fields" hidden>
-      <h3 id="edit-title">Add product</h3>
-      <label>Product name<input required name="name" maxlength="60" placeholder="Morning Assam"><small>1–60 characters. Use a short, recognizable name.</small></label>
-      <label>Origin or subtitle<input required name="origin" maxlength="100" placeholder="India · Black tea"><small>1–100 characters. Shown above the name.</small></label>
-      <div class="pair">
-        <label>Category<input name="category" list="categories" maxlength="40" placeholder="Other"><small>Up to 40 characters. Used by filters.</small></label>
-        <label>Variant<input name="variant" maxlength="32" placeholder="100 g"><small>Up to 32 characters. Unique per product. Defaults to Standard for a new product.</small></label>
+    </dialog>
+
+    <dialog id="gallery" aria-labelledby="gallery-title">
+      <div class="panel-head">
+        <h2 id="gallery-title"></h2>
+        <button class="plain history-close" aria-label="Close gallery" autofocus>×</button>
       </div>
-      <datalist id="categories"></datalist>
-      <label>Description<textarea name="description" rows="3" maxlength="1500"></textarea><small>Optional, up to 1,500 characters. Include ingredients and brewing instructions.</small></label>
-      <div class="pair">
-        <label>Price in USD<input name="price" required type="number" min=".01" max="10000" step=".01"></label>
-        <label>Stock<input name="stock" required type="number" min="0" max="1000000" placeholder="12"><small>0–1,000,000 whole units. Zero means sold out.</small></label>
+      <div class="stage"></div>
+      <div class="panel-head">
+        <button class="plain" id="prev-photo" aria-label="Previous image">←</button>
+        <span id="caption" aria-live="polite"></span>
+        <button class="plain" id="next-photo" aria-label="Next image">→</button>
       </div>
-      <div class="pair">
-        <label>Discount (%)<input name="discount" type="number" min="0" max="90" required value="0"><small>Whole percent, 0–90. Use 0 for full price.</small></label>
-        <label>Sale price (USD)<output id="sale-price"></output><small>Calculated before checkout offers.</small></label>
+    </dialog>
+
+    <dialog id="rating" aria-labelledby="rating-title">
+      <div class="panel-head">
+        <h2 id="rating-title"></h2>
+        <button class="plain history-close" aria-label="Close review">×</button>
       </div>
-      <label>Product photo<input name="photo" type="file" accept="image/jpeg,image/png"></label>
-      <small>JPEG or PNG up to 1 MiB and 1600 × 1600 px. Try 1000 × 1000 px. Leave empty to keep the current image.</small>
-      <label class="check" id="remove-photo" hidden><input type="checkbox" name="remove_photo"> Remove photo</label>
-      <label class="check"><input type="checkbox" name="archived"> Archive and hide from store</label>
-      <small>Archiving the main product also hides its variants. Existing receipts stay unchanged.</small>
-      <div class="actions"><button type="button" class="plain" id="cancel-edit">Cancel</button><button>Save product</button></div>
-    </form>
-    <div id="records"></div>
-  </div>
-  <p id="feedback" role="alert"></p>
-</dialog>
-</body>
+      <p>One demo review per tea, shared across tin sizes. Only visible in this tab.</p>
+      <p id="rating-status" role="alert"></p>
+      <form id="rating-form">
+        <fieldset>
+          <legend>Your rating</legend>
+          <div id="stars"></div>
+        </fieldset>
+        <label for="comment">Your review</label>
+        <textarea id="comment" required maxlength="500" rows="4" placeholder="1–500 characters. What did you think of this tea?"></textarea>
+        <div class="actions">
+          <button type="button" id="remove-rating" class="plain">Delete review</button>
+          <button>Save review</button>
+        </div>
+      </form>
+    </dialog>
+    <template id="address-template">
+      <form class="fields" autocomplete="off" hidden>
+        <label>
+          Label
+          <input name="nickname" required maxlength="32" placeholder="Home or Office">
+          <small>1–32 characters. Save up to 10 addresses.</small>
+        </label>
+        <label>
+          Delivery address
+          <textarea name="address" required maxlength="200" rows="3" placeholder="Street, city, postal code and country"></textarea>
+          <small>1–200 characters. Use fictional data only.</small>
+        </label>
+        <div class="actions">
+          <button type="button" class="plain">Cancel</button>
+          <button>Save address</button>
+        </div>
+      </form>
+    </template>
+    <template id="checkout-template">
+      <form class="fields checkout-fields">
+        <h3>Shipping &amp; payments</h3>
+        <small>Choose at least one delivery method and one payment method. Only new orders use these settings.</small>
+        <label class="check">
+          <input type="checkbox" name="pickup">
+          Free store pickup
+        </label>
+        <label>
+          Pickup location
+          <input name="address" maxlength="160" placeholder="10 Market Square, Almaty">
+          <small>Up to 160 characters. Use a public location. Required for pickup.</small>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="delivery">
+          Flat-rate delivery
+        </label>
+        <div class="pair">
+          <label>
+            Delivery fee (USD)
+            <input type="number" name="fee_cents" min="0" max="10000" step="0.01" required>
+            <small>0–10,000 USD per order. Use 0 for free delivery.</small>
+          </label>
+          <label>
+            Free from (USD)
+            <input type="number" name="free_from_cents" min="0" max="10000" step="0.01" required>
+            <small>0–10,000 USD after discounts, before points. Use 0 to disable the threshold.</small>
+          </label>
+        </div>
+        <label>
+          Estimated delivery (days)
+          <input name="days" type="number" min="1" max="90" required>
+          <small>1–90 calendar days. Enter a whole number.</small>
+        </label>
+        <h3>Payment methods</h3>
+        <label class="check">
+          <input type="checkbox" name="card">
+          Demo card
+        </label>
+        <small>Try approval or decline without entering card details. Cancellation simulates a refund.</small>
+        <label class="check">
+          <input type="checkbox" name="on_receipt">
+          Pay on receipt
+        </label>
+        <small>Payment stays due until you complete the order. No real payments or shipments.</small>
+        <button>Save checkout</button>
+        <small role="status" aria-live="polite"></small>
+      </form>
+    </template>
+    <template id="store-template">
+      <form class="fields store-fields">
+        <label>
+          Store name
+          <input name="name" required maxlength="32" placeholder="e.g. Steppe Tea">
+          <small>1–32 characters. Shown in the header, browser tab, footer and on tins.</small>
+        </label>
+        <div class="brand-files"></div>
+        <label>
+          Headline
+          <input name="headline" required maxlength="60" placeholder="e.g. Tea from the mountains">
+          <small>1–60 characters. The colored period is added automatically.</small>
+        </label>
+        <label>
+          Introduction
+          <textarea name="intro" rows="2" required maxlength="160" placeholder="Tell visitors what makes your tea special."></textarea>
+          <small>1–160 characters. Appears below your headline.</small>
+        </label>
+        <div class="pair">
+          <label>
+            Accent
+            <select name="accent">
+              <option value="red">Red</option>
+              <option value="green">Forest</option>
+              <option value="blue">Blue</option>
+              <option value="plum">Plum</option>
+            </select>
+          </label>
+          <label>
+            Default currency
+            <select name="currency">
+              <option>USD</option>
+              <option>EUR</option>
+              <option>GBP</option>
+              <option>KZT</option>
+            </select>
+          </label>
+        </div>
+        <small>
+          Accent changes buttons and highlights. Visitors can override the display currency. Orders use USD and
+          sample exchange rates.
+        </small>
+        <button>Save storefront</button>
+        <small role="status"></small>
+      </form>
+    </template>
+    <template id="catalog-template">
+      <form class="listing">
+        <h3>Catalog</h3>
+        <div class="fields">
+          <label>
+            Product and variant
+            <select name="sku"></select>
+          </label>
+          <div class="listing-columns">
+            <section class="fields">
+              <h4>Product details</h4>
+              <div class="pair">
+                <label>
+                  Category
+                  <input required list="groups" name="category" maxlength="40">
+                </label>
+                <label>
+                  Subcategory
+                  <input name="subcategory" list="subgroups" maxlength="40" placeholder="Optional">
+                </label>
+              </div>
+              <datalist id="groups"></datalist>
+              <datalist id="subgroups"></datalist>
+              <small>Choose a name or type a new one. Up to 40 characters per level.</small>
+              <label>
+                Attributes
+                <textarea name="attributes" rows="3" placeholder="Origin: India&#10;Brew time: 4 minutes"></textarea>
+                <small>
+                  One name and value per line, separated by a colon. Up to 8 lines, 40 characters per name and
+                  100 per value.
+                </small>
+              </label>
+            </section>
+
+            <section class="fields">
+              <h4>Search appearance</h4>
+              <label>
+                URL slug
+                <input name="slug" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="morning-assam">
+                <small>
+                  Up to 64 lowercase letters (a–z), digits and hyphens. Leave blank to use the product name and
+                  size.
+                </small>
+              </label>
+              <label>
+                Page title
+                <input name="title" maxlength="70" placeholder="Automatic · up to 70 characters">
+              </label>
+              <label>
+                Meta description
+                <textarea rows="2" name="description" maxlength="160" placeholder="Product description by default · up to 160 characters"></textarea>
+              </label>
+              <div class="listing-preview">
+                <small></small>
+                <strong></strong>
+                <p></p>
+              </div>
+            </section>
+          </div>
+          <h4>Gallery</h4>
+          <small>
+            Add up to three photos after the main image. Use JPEG or PNG, up to 384 KiB and 1600 × 1600 px
+            each. Square photos work best.
+          </small>
+          <div class="gallery-slots"></div>
+          <div class="actions">
+            <button>Save listing</button>
+            <span role="status"></span>
+          </div>
+        </div>
+      </form>
+    </template>
+
+    <dialog id="panel" aria-labelledby="panel-title">
+      <div class="panel-head">
+        <h2 id="panel-title">Sign in</h2>
+        <button id="dismiss" class="plain" aria-label="Close">×</button>
+      </div>
+      <form id="credentials" class="fields" method="post">
+        <p>Sign in to keep a history of your demo orders.</p>
+        <label>
+          Username
+          <input name="username" required autocomplete="username" minlength="3" maxlength="64" autocapitalize="none">
+        </label>
+        <label>
+          Password
+          <input name="password" required type="password" autocomplete="current-password">
+        </label>
+        <small id="hint" hidden>
+          Use 3–64 letters, numbers, dots, underscores or hyphens. Start with a letter or number. Choose a
+          unique demo password of at least 15 characters.
+        </small>
+        <button id="login">Sign in</button>
+        <button class="plain" type="button" id="mode">Create an account</button>
+      </form>
+      <div id="dashboard" hidden>
+        <div class="owner-nav">
+          <div class="userbar">
+            <strong id="user"></strong>
+            <button class="plain" id="logout">Sign out</button>
+          </div>
+          <nav id="tabs" aria-label="Account sections">
+            <button data-view="account/orders">My orders</button>
+            <button data-view="account/favorites">Favorites</button>
+            <button data-view="account/reviews">Reviews</button>
+            <button data-view="account/addresses">Addresses</button>
+          </nav>
+          <section id="management" hidden>
+            <h3>Store management</h3>
+            <nav class="manager-tabs" aria-label="Store management">
+              <button data-view="admin/storefront">Storefront</button>
+              <button data-view="admin/documents">Documents</button>
+              <button data-view="admin/products">Products</button>
+              <button data-view="admin/catalog">Catalog</button>
+              <button data-view="admin/inventory">Inventory</button>
+              <button data-view="admin/promotions">Promotions</button>
+              <button data-view="admin/sales">Sales</button>
+              <button data-view="admin/payments">Payments</button>
+              <button data-view="admin/checkout">Checkout</button>
+              <button data-view="admin/orders">All orders</button>
+              <button data-view="admin/customers">Customers</button>
+            </nav>
+          </section>
+        </div>
+        <form id="editor" method="post" class="fields" hidden>
+          <h3 id="edit-title">Add product</h3>
+          <label>
+            Product name
+            <input required name="name" maxlength="60" placeholder="Morning Assam">
+            <small>1–60 characters. Use a short, recognizable name.</small>
+          </label>
+          <label>
+            Origin or subtitle
+            <input required name="origin" maxlength="100" placeholder="India · Black tea">
+            <small>1–100 characters. Shown above the name.</small>
+          </label>
+          <div class="pair">
+            <label>
+              Category
+              <input name="category" list="categories" maxlength="40" placeholder="Other">
+              <small>Up to 40 characters. Used by filters.</small>
+            </label>
+            <label>
+              Variant
+              <input name="variant" maxlength="32" placeholder="100 g">
+              <small>Up to 32 characters. Unique per product. Defaults to Standard for a new product.</small>
+            </label>
+          </div>
+          <datalist id="categories"></datalist>
+          <label>
+            Description
+            <textarea name="description" rows="3" maxlength="1500"></textarea>
+            <small>Optional, up to 1,500 characters. Include ingredients and brewing instructions.</small>
+          </label>
+          <div class="pair">
+            <label>
+              Price in USD
+              <input name="price" required type="number" min=".01" max="10000" step=".01">
+            </label>
+            <label>
+              Stock
+              <input name="stock" required type="number" min="0" max="1000000" placeholder="12">
+              <small>0–1,000,000 whole units. Zero means sold out.</small>
+            </label>
+          </div>
+          <div class="pair">
+            <label>
+              Discount (%)
+              <input name="discount" type="number" min="0" max="90" required value="0">
+              <small>Whole percent, 0–90. Use 0 for full price.</small>
+            </label>
+            <label>
+              Sale price (USD)<output id="sale-price"></output><small>Calculated before checkout offers.</small>
+            </label>
+          </div>
+          <label>
+            Product photo
+            <input name="photo" type="file" accept="image/jpeg,image/png">
+          </label>
+          <small>
+            JPEG or PNG up to 1 MiB and 1600 × 1600 px. Try 1000 × 1000 px. Leave empty to keep the current
+            image.
+          </small>
+          <label class="check" id="remove-photo" hidden>
+            <input type="checkbox" name="remove_photo">
+            Remove photo
+          </label>
+          <label class="check">
+            <input type="checkbox" name="archived">
+            Archive and hide from store
+          </label>
+          <small>Archiving the main product also hides its variants. Existing receipts stay unchanged.</small>
+          <div class="actions">
+            <button type="button" class="plain" id="cancel-edit">Cancel</button>
+            <button>Save product</button>
+          </div>
+        </form>
+        <div id="records"></div>
+      </div>
+      <p id="feedback" role="alert"></p>
+    </dialog>
+  </body>
 </html>

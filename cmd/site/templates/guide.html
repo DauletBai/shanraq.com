@@ -1,70 +1,144 @@
-{{define "go-readme"}}<a href="https://pkg.go.dev/shanraq.com@{{goVersion}}#section-readme">{{goVersion}} README on pkg.go.dev</a>{{end}}
+{{define "go-readme" -}}
+  <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}#section-readme">{{goVersion}} README on pkg.go.dev</a>
+{{- end}}
+
 {{define "docs"}}
-<div class="guide wrap">
-<aside aria-label="Documentation topics">
-  <b>On this page</b>
-  <a href="#jethttp">JetHTTP</a>
-  <a href="#start">Quick start</a>
-  <a href="#http">Native actions</a>
-  <a href="#api">Versioned APIs</a>
-  <a href="#distributed">Distributed systems</a>
-  <a href="#security">HTTP security</a>
-  <a href="#validation">Validation</a>
-  <a href="#views">Jet Templates</a>
-  <a href="#websocket">WebSocket</a>
-  <a href="#data">PostgreSQL</a>
-  <a href="#queries">Queries &amp; relations</a>
-  <a href="#auth">Authentication</a>
-  <a href="#jobs">Background jobs</a>
-  <a href="#notifications">Notifications</a>
-  <a href="#storage">File storage</a>
-  <a href="#cache">Caching</a>
-  <a href="#ratelimit">Rate limits</a>
-  <a href="#observe">Observability</a>
-  <a href="#cluster">Cluster monitoring</a>
-  <a href="#production">Production readiness</a>
-  <a href="#performance">Performance</a>
-</aside>
-<article>
-  <h1>Documentation</h1>
-  <p>Build a <a href="#start">website or JSON service</a> with the JetHTTP CLI. The {{template "go-readme"}} describes the tagged release.</p>
-  <p>For the commercial package, see the <a href="/studio/desktop">Studio Desktop guide</a> and the <a href="/studio/admin">Shanraq Admin guide</a>.</p>
-  <section id="jethttp">
-    <h2>JetHTTP</h2>
-    <p><strong>On main after RC5</strong> · Use <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/jethttp.md#adaptive-overload-protection">adaptive overload protection</a> to limit simultaneous requests as a service slows down. Give short queries and long reports separate budgets. When using a waiting limiter, disable the second queue at the database gate. See the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md">PostgreSQL guide</a> for pool limits and batch writes.</p>
-    <p>Import <code>shnrq "shanraq.com"</code>. JetHTTP parses HTTP/1.1, matches routes and sends HTML, static files and JSON on one private listener. The same engine handles reads and writes.</p>
-    <p>JetHTTP starts with <code>{{goVersion}}</code>. Projects built with RC4 need route and handler changes before upgrading. To run the <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/examples/jethttp/main.go">book API</a>, use Go 1.27.5 and a source checkout.</p>
-    <pre><code>git clone --branch {{goVersion}} --depth 1 https://github.com/DauletBai/shanraq.com.git
+  <div class="guide wrap">
+    <aside aria-label="Documentation topics">
+      <b>On this page</b>
+      <a href="#jethttp">JetHTTP</a>
+      <a href="#start">Quick start</a>
+      <a href="#http">Native actions</a>
+      <a href="#api">Versioned APIs</a>
+      <a href="#distributed">Distributed systems</a>
+      <a href="#security">HTTP security</a>
+      <a href="#validation">Validation</a>
+      <a href="#views">Jet Templates</a>
+      <a href="#websocket">WebSocket</a>
+      <a href="#data">PostgreSQL</a>
+      <a href="#queries">Queries &amp; relations</a>
+      <a href="#auth">Authentication</a>
+      <a href="#jobs">Background jobs</a>
+      <a href="#notifications">Notifications</a>
+      <a href="#storage">File storage</a>
+      <a href="#cache">Caching</a>
+      <a href="#ratelimit">Rate limits</a>
+      <a href="#observe">Observability</a>
+      <a href="#cluster">Cluster monitoring</a>
+      <a href="#production">Production readiness</a>
+      <a href="#performance">Performance</a>
+    </aside>
+    <article>
+      <h1>Documentation</h1>
+      <p>
+        Build a <a href="#start">website or JSON service</a> with the JetHTTP CLI. The {{template "go-readme"}}
+        describes the tagged release.
+      </p>
+      <p>
+        For a local model editor, <a href="/cli#resource-admin">generate a panel with shnrq</a>.
+        For the commercial package, see the <a href="/studio/desktop">Studio Desktop guide</a> and the
+        <a href="/studio/admin">Shanraq Admin guide</a>.
+      </p>
+      <section id="jethttp">
+        <h2>JetHTTP</h2>
+        <p>
+          Use
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/jethttp.md#adaptive-overload-protection">adaptive overload protection</a>
+          to limit simultaneous requests as a service slows down. Give short queries and long reports separate
+          budgets. When using a waiting limiter, disable the second queue at the database gate. See the
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/postgres.md">PostgreSQL guide</a>
+          for pool limits and batch writes.
+        </p>
+        <p>
+          Import <code>shnrq "shanraq.com"</code>. JetHTTP parses HTTP/1.1, matches routes and sends HTML,
+          static files and JSON on one private listener. The same engine handles reads and writes.
+        </p>
+        <p>
+          This guide uses <code>{{goVersion}}</code>. Projects built with RC4 need route and handler
+          changes before upgrading. To run the
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/examples/jethttp/main.go">book API</a>,
+          use Go 1.27.5 and a source checkout.
+        </p>
+        <pre><code>git clone --branch {{goVersion}} --depth 1 https://github.com/DauletBai/shanraq.com.git
 cd shanraq.com
 go run ./examples/jethttp</code></pre>
-    <p>In a second terminal, request the book using the configured host.</p>
-    <pre><code>curl -i -H 'Host: example.test' http://127.0.0.1:18082/books/42</code></pre>
-    <p>Expect HTTP 200 and <code>{"title":"A short history of Go"}</code>. Try <code>/books/43</code> for a 404. Press Ctrl+C to drain the server.</p>
-    <p>API reference · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jethttp">JetHTTP</a> · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jethttp/web">Browser handlers</a> · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jettmpl">Jet Templates</a> · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jethttp/ws">WebSocket</a></p>
-    <h3>Choose a listener at startup</h3>
-    <p>Use <code>shnrq.New</code> for actions, including the generated website with bounded HTML and assets. This site uses <a href="https://github.com/DauletBai/shanraq.com/tree/{{goVersion}}/jethttp/web">jethttp/web</a> for browser requests. Register routes on <code>web.Routes</code> and pass <code>routes.Compile()</code> to <code>web.New</code> for forms, cookies and file transfers.</p>
-    <p>Both profiles share JetHTTP’s router and connection lifecycle. The profile stays fixed as load changes. Run <a href="#websocket">WebSocket</a> on a separate listener.</p>
-    <h3>From a lookup to a resource</h3>
-    <p>Define actions on <code>shnrq.Resource</code> and pass <code>books.Routes("/books")</code> to <code>shnrq.New</code>. Set <code>Host</code> and choose <code>Authenticate</code> or explicit <code>AllowAnonymous</code>. Bind to loopback and terminate TLS at the proxy.</p>
-    <p>Map GET, POST, PUT, PATCH and DELETE to resource actions. Each receives a context and <code>shnrq.Input</code>. Pass the context to database calls, copy any path bytes you keep and return <code>shnrq.JSON</code>. Check each caller’s permission for the requested resource.</p>
-    <p><code>MaxConnections</code> caps sockets. <code>MaxInFlight</code> limits concurrent actions and authentication. A full in-flight limit returns 503. Keep timers enabled for database calls. Enable <code>BatchReads</code> only for independent, fast reads because one slow handler can delay the group.</p>
-    <p><a href="/benchmarks#jethttp">Compare CRUD with and without PostgreSQL</a> or review the <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/jethttp.md">API limits and proxy requirements</a>.</p>
-  </section>
-  <section id="start">
-    <h2>Generate a JetHTTP website</h2>
-    <p>Install the CLI from the <a href="/cli#version">CLI reference</a> to pin the module in each new app. For offline development, run the following from the source checkout instead. Keep that checkout in place for the local module replacement.</p>
-    <pre><code>go build -o bin/shnrq ./cmd/shnrq
+        <p>In a second terminal, request the book using the configured host.</p>
+        <pre><code>curl -i -H 'Host: example.test' http://127.0.0.1:18082/books/42</code></pre>
+        <p>
+          Expect HTTP 200 and <code>{"title":"A short history of Go"}</code>. Try <code>/books/43</code> for a
+          404. Press Ctrl+C to drain the server.
+        </p>
+        <p>
+          API reference · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jethttp">JetHTTP</a> ·
+          <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jethttp/web">Browser handlers</a> ·
+          <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jettmpl">Jet Templates</a> ·
+          <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/jethttp/ws">WebSocket</a> ·
+          <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/resource">Services</a> ·
+          <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/validation">Validation</a>
+        </p>
+        <h3>Choose a listener at startup</h3>
+        <p>
+          Use <code>shnrq.New</code> for actions, including the generated website with bounded HTML and assets.
+          This site uses
+          <a href="https://github.com/DauletBai/shanraq.com/tree/{{goVersion}}/jethttp/web">jethttp/web</a> for
+          browser requests. Register routes on <code>web.Routes</code> and pass <code>routes.Compile()</code>
+          to <code>web.New</code> for forms, cookies and file transfers.
+        </p>
+        <p>
+          Both profiles share JetHTTP’s router and connection lifecycle. The profile stays fixed as load
+          changes. Run <a href="#websocket">WebSocket</a> on a separate listener.
+        </p>
+        <h3>From a lookup to a resource</h3>
+        <p>
+          Define actions on <code>shnrq.Resource</code> and pass <code>books.Routes("/books")</code> to
+          <code>shnrq.New</code>. Set <code>Host</code> and choose one
+          <a href="#auth">authentication policy</a>. Bind to loopback and terminate TLS at the proxy.
+        </p>
+        <p>
+          Map GET, POST, PUT, PATCH and DELETE to resource actions. Each receives a context and
+          <code>shnrq.Input</code>. Pass the context to database calls, copy any path bytes you keep and return
+          <code>shnrq.JSON</code>. Check each caller’s permission for the requested resource.
+        </p>
+        <p>
+          <code>MaxConnections</code> caps sockets. <code>MaxInFlight</code> limits concurrent actions and
+          authentication. A full in-flight limit returns 503. Keep timers enabled for database calls. Enable
+          <code>BatchReads</code> only for independent, fast reads because one slow handler can delay the
+          group.
+        </p>
+        <p>
+          <a href="/benchmarks#jethttp">Compare CRUD with and without PostgreSQL</a> or review the
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/jethttp.md">API limits and proxy requirements</a>.
+        </p>
+      </section>
+
+      <section id="start">
+        <h2>Generate a JetHTTP website</h2>
+        <p>
+          Install the CLI from the <a href="/cli#version">CLI reference</a> to pin the module in each new app.
+          For offline development, run the following from the source checkout instead. Keep that checkout in
+          place for the local module replacement.
+        </p>
+        <pre><code>go build -o bin/shnrq ./cmd/shnrq
 export PATH="$PWD/bin:$PATH"
 shnrq new ../shop example.com/shop
 cd ../shop
 shnrq page about
 shnrq check
 go run .</code></pre>
-    <p>Open <code>http://127.0.0.1:8080/about</code>. If this site is using port 8080, start the application with <code>HTTP_ADDR=127.0.0.1:8090 go run .</code> and use port 8090 instead.</p>
-    <p>Check the build with <code>shnrq version -json</code>. Use the same source revision for the CLI and framework.</p>
-    <h3 id="source">Build a JSON API</h3>
-    <p>From the same checkout, generate an API without web assets. Demo data is local to the process. Production mode omits the example resources.</p>
-    <pre><code>go build -o bin/shnrq ./cmd/shnrq
+        <p>
+          Open <code>http://127.0.0.1:8080/about</code>. If this site is using port 8080, start the application
+          with <code>HTTP_ADDR=127.0.0.1:8090 go run .</code> and use port 8090 instead.
+        </p>
+        <p>
+          Check the build with <code>shnrq version -json</code>. Use the same source revision for the CLI and
+          framework.
+        </p>
+        <h3 id="source">Build a JSON API</h3>
+        <p>
+          From the same checkout, generate an API without web assets. Demo data is local to the process.
+          Production mode omits the example resources.
+        </p>
+        <pre><code>go build -o bin/shnrq ./cmd/shnrq
 export PATH="$PWD/bin:$PATH"
 shnrq new ../demo example.com/demo --template api
 cd ../demo
@@ -72,48 +146,87 @@ shnrq resource books title:string
 shnrq check
 shnrq routes
 go run .</code></pre>
-    <p>Inspect <code>/api/books</code> locally. For production, set one trusted <code>HTTP_ALLOWED_HOSTS</code> authority and keep the listener on IPv4 loopback.</p>
+        <p>
+          Inspect <code>/api/books</code> locally. For production, set one trusted
+          <code>HTTP_ALLOWED_HOSTS</code> authority and keep the listener on IPv4 loopback.
+        </p>
+      </section>
 
-  </section>
-  <section id="http">
-    <h2>Native actions</h2>
-    <p>Define an endpoint and pass it to <code>shnrq.New</code> in the route slice.</p>
-    <pre>{{template "go" `version := shnrq.Endpoint{
+      <section id="http">
+        <h2>Native actions</h2>
+        <p>Define an endpoint and pass it to <code>shnrq.New</code> in the route slice.</p>
+        <pre>{{template "go" `version := shnrq.Endpoint{
     Method: "GET", Path: "/version",
     Handle: func(ctx context.Context, in shnrq.Input) shnrq.Reply {
         return shnrq.JSON(200, "1.0")
     },
 }`}}</pre>
-    <p>Use <code>in.Decode</code> to read JSON. Use <code>view.Handler</code> for dynamic data, <code>set.PreRender</code> for identical public pages and <code>view.Static</code> for trusted embedded assets. Keep user input in template data.</p>
-  </section>
+        <p>
+          Use <code>in.Decode</code> to read JSON. Use <code>view.Handler</code> for dynamic data,
+          <code>set.PreRender</code> for identical public pages and <code>view.Static</code> for trusted
+          embedded assets. Keep user input in template data.
+        </p>
+      </section>
 
-  <section id="api">
-    <h2>Versioned APIs</h2>
-    <p>Mount each version with a distinct path. Give each resource its own decoder so a new field can be introduced without changing earlier clients.</p>
-    <pre>{{template "go" `routes := books.Routes("/v1/books")
+      <section id="api">
+        <h2>Versioned APIs</h2>
+        <p>
+          Mount each version with a distinct path. Give each resource its own decoder so a new field can be
+          introduced without changing earlier clients.
+        </p>
+        <pre>{{template "go" `routes := books.Routes("/v1/books")
 routes = append(routes, revised.Routes("/v2/books")...)
 srv, err := shnrq.New(cfg, routes)`}}</pre>
-  </section>
-  <section id="distributed">
-    <h2>Distributed events</h2>
-    <p>Record outgoing events in the same PostgreSQL transaction as the business change. Use stable event IDs and idempotent subscribers so retrying delivery is safe.</p>
-  </section>
-  <section id="security">
-    <h2>HTTP security</h2>
-    <p>Place a TLS proxy in front of a private HTTP/1.1 listener. Keep the configured host value intact, reject ambiguous message framing at the edge and bound incoming request bodies. Use separate authorization checks for writes.</p>
-  </section>
-  <section id="validation">
-    <h2>Validation</h2>
-    <p>Decode into a dedicated input type and check required fields, lengths and ranges before calling the store. Return field errors without echoing private input.</p>
-    <p>On main after RC5, <code>shnrq.Problem</code> returns a public error code and optional field errors. Generated writes reject duplicate JSON keys and unknown fields. Supply every required value on PUT. An omitted nullable value clears that column.</p>
-    <pre><code>{"error":"validation_failed","fields":{"state":"invalid_choice"}}</code></pre>
-  </section>
-  <section id="views">
-    <h2>Jet Templates</h2>
-    <p>For pages with dynamic text, use <a href="/cli#html">Jet Templates</a> (<code>shanraq.com/jettmpl</code>). Generate a typed Go page with <code>shnrq html</code>. Use <code>Reply()</code> on a generated page for plain HTML or <code>Live()</code> with the browser helper to update text and product lists. Use shared layouts, components, loops and conditions in generated pages. For immediate GET replies, <code>page.ReplyInto(in.HTMLBuffer())</code> or <code>page.LiveInto(in.HTMLBuffer())</code> can reuse connection memory. Never cache a borrowed body.</p>
-    <h3>Links and shared layouts</h3>
-    <p>For a script-free page, use <code>jettmpl.CompileHTML</code> with a struct of string fields. Put the complete link in a double-quoted <code>href</code>. Jet Templates escapes the link and visible text separately.</p>
-    <pre>{{template "go" `type Book struct{ Name, URL string }
+      </section>
+
+      <section id="distributed">
+        <h2>Distributed events</h2>
+        <p>
+          Record outgoing events in the same PostgreSQL transaction as the business change. Use stable event
+          IDs and idempotent subscribers so retrying delivery is safe.
+        </p>
+      </section>
+
+      <section id="security">
+        <h2>HTTP security</h2>
+        <p>
+          Place a TLS proxy in front of a private HTTP/1.1 listener. Keep the configured host value intact,
+          reject ambiguous message framing at the edge and bound incoming request bodies. Use separate
+          authorization checks for writes.
+        </p>
+      </section>
+
+      <section id="validation">
+        <h2>Validation</h2>
+        <p>
+          Decode into a dedicated input type and check required fields, lengths and ranges before calling the
+          store. Return field errors without echoing private input.
+        </p>
+        <p>
+          <code>shnrq.Problem</code> returns a public error code and optional field errors.
+          Generated writes reject duplicate JSON keys and unknown fields. Supply every required value on PUT.
+          An omitted nullable value clears that column.
+        </p>
+        <pre><code>{"error":"validation_failed","fields":{"state":"invalid_choice"}}</code></pre>
+      </section>
+
+      <section id="views">
+        <h2>Jet Templates</h2>
+        <p>
+          For pages with dynamic text, use <a href="/cli#html">Jet Templates</a> (<code>shanraq.com/jettmpl</code>).
+          Generate a typed Go page with <code>shnrq html</code>. Use <code>Reply()</code> on a generated page
+          for plain HTML or <code>Live()</code> with the browser helper to update text and product lists. Use
+          shared layouts, components, loops and conditions in generated pages. For immediate GET replies,
+          <code>page.ReplyInto(in.HTMLBuffer())</code> or <code>page.LiveInto(in.HTMLBuffer())</code> can reuse
+          connection memory. Never cache a borrowed body.
+        </p>
+        <h3>Links and shared layouts</h3>
+        <p>
+          For a script-free page, use <code>jettmpl.CompileHTML</code> with a struct of string fields. Put the
+          complete link in a double-quoted <code>href</code>. Jet Templates escapes the link and visible text
+          separately.
+        </p>
+        <pre>{{template "go" `type Book struct{ Name, URL string }
 
 const link = "<a href=\"{{.URL}}\">" +
     "{{.Name}}</a>"
@@ -136,49 +249,101 @@ func bookPage() (shnrq.Action, error) {
         return p.ReplyFor(in, book)
     }, nil
 }`}}</pre>
-    <p>For GET and HEAD, <code>ReplyFor</code> can reuse the connection buffer for pages up to 4 KiB. Larger pages borrow a shared buffer up to the 64 KiB response limit. Return the reply immediately. Use <code>Reply</code> if you need to keep the body.</p>
-    <p>Use <code>view.ParseNative[Book](files, "base", "book")</code> to combine <code>layouts/base.html</code>, <code>pages/book.html</code> and named partials. Bind a loader with <code>view.NativeHandler</code> to get the same reuse automatically. Unsupported markup fails at startup. For localized emails, <code>shnrq notification welcome</code> generates an example using <code>mail.ParseNative</code>.</p>
-    <h3>Lists and components</h3>
-    <p>The <a href="/examples/catalog">tea menu</a> uses <code>range</code> to show one price per tea. Format prices in Go before rendering. When the list is empty, <code>else</code> uses the parent data.</p>
-    <pre><code>{{`{{range .Items}}
+        <p>
+          For GET and HEAD, <code>ReplyFor</code> can reuse the connection buffer for pages up to 4 KiB. Larger
+          pages borrow a shared buffer up to the 64 KiB response limit. Return the reply immediately. Use
+          <code>Reply</code> if you need to keep the body.
+        </p>
+        <p>
+          Use <code>view.ParseNative[Book](files, "base", "book")</code> to combine
+          <code>layouts/base.html</code>, <code>pages/book.html</code> and named partials. Bind a loader with
+          <code>view.NativeHandler</code> to get the same reuse automatically. Unsupported markup fails at
+          startup. For localized emails, <code>shnrq notification welcome</code> generates an example using
+          <code>mail.ParseNative</code>.
+        </p>
+        <h3>Lists and components</h3>
+        <p>
+          The <a href="/examples/catalog">tea menu</a> uses <code>range</code> to show one price per tea.
+          Format prices in Go before rendering. When the list is empty, <code>else</code> uses the parent data.
+        </p>
+        <pre><code>{{`{{range .Items}}
   {{template "partials/book" .}}
 {{else}}
   <p>No books yet</p>
 {{end}}`}}</code></pre>
-    <p>Save the row in <code>partials/book.html</code>. Use <code>{{"{{if .Available}}"}}</code> with a boolean field to show a link only when a book is available. Pass <code>.Featured</code> instead of <code>.</code> to show a separate book with the same component. Balance tags in each branch. Keep the total across all lists within 512 rows and the escaped document within 64 KiB.</p>
-    <h3>Starter layouts and pre-rendering</h3>
-    <p>The starter and the documentation layout use contextual escaping for complex markup. The native compiler accepts a narrower HTML grammar. <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/template-engines.md">Compare template engines</a>.</p>
-    <p>Parse trusted layouts at startup with <code>html/template</code>. Use <code>shnrq.HTML</code> inside a dynamic action. To create a page in a web project, run <code>shnrq page about</code>.</p>
-    <pre>{{template "go" `func about(ctx context.Context, in shnrq.Input) shnrq.Reply {
+        <p>
+          Save the row in <code>partials/book.html</code>. Use <code>{{"{{if .Available}}"}}</code> with a
+          boolean field to show a link only when a book is available. Pass <code>.Featured</code> instead of
+          <code>.</code> to show a separate book with the same component. Balance tags in each branch. Keep the
+          total across all lists within 512 rows and the escaped document within 64 KiB.
+        </p>
+        <h3>Starter layouts and pre-rendering</h3>
+        <p>
+          The starter and the documentation layout use contextual escaping for complex markup. The native
+          compiler accepts a narrower HTML grammar.
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/template-engines.md">Compare template engines</a>.
+        </p>
+        <p>
+          Parse trusted layouts at startup with <code>html/template</code>. Use <code>shnrq.HTML</code> inside
+          a dynamic action. To create a page in a web project, run <code>shnrq page about</code>.
+        </p>
+        <pre>{{template "go" `func about(ctx context.Context, in shnrq.Input) shnrq.Reply {
     return shnrq.HTML(page, "About our shop")
 }`}}</pre>
-    <p>For a public page that looks the same for everyone, render it once at startup. In a generated web project, <code>set</code> comes from <code>view.Parse</code>. Keep personal data, tokens and expiring links in dynamic handlers.</p>
-    <pre>{{template "go" `home, err := set.PreRender("home", Home{Heading: "Our shop"})
+        <p>
+          For a public page that looks the same for everyone, render it once at startup. In a generated web
+          project, <code>set</code> comes from <code>view.Parse</code>. Keep personal data, tokens and expiring
+          links in dynamic handlers.
+        </p>
+        <pre>{{template "go" `home, err := set.PreRender("home", Home{Heading: "Our shop"})
 if err != nil {
     return nil, err
 }
 pages = append(pages, shnrq.Endpoint{
     Method: "GET", Path: "/", Handle: home,
 })`}}</pre>
-  </section>
-  <section id="websocket">
-    <h2>WebSocket</h2>
-    <p>Try a live deployment feed with <code>shanraq.com/jethttp/ws</code>. This experimental package serves UTF-8 text on a dedicated socket. The example sends a synthetic snapshot every second.</p>
-    <pre><code>go run ./examples/websocket</code></pre>
-    <p>Route <code>wss://localhost:8443/ws</code> through a local TLS proxy to <code>127.0.0.1:8091</code>. Use the <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/websocket.md">proxy and browser client instructions</a>. The demo channel is public.</p>
-    <p>For a private feed, verify the session and project permissions in <code>Authorize</code>. Return a server-selected channel or an empty string to deny access. <code>Publish</code> counts queued messages. Slow subscribers disconnect when their queues fill. Send a fresh snapshot on reconnect.</p>
-  </section>
-  <section id="data">
-    <h2>PostgreSQL</h2>
-    <p>Generate a resource in a starter project. Review the SQL before applying it. Supply your database driver, configure a bounded pool and pass the request context through to queries. The generated example starts with local data.</p>
-    <pre><code>shnrq resource products name:string price_tiyn:int64
+      </section>
+
+      <section id="websocket">
+        <h2>WebSocket</h2>
+        <p>
+          Try a live deployment feed with <code>shanraq.com/jethttp/ws</code>. This experimental package serves
+          UTF-8 text on a dedicated socket. The example sends a synthetic snapshot every second.
+        </p>
+        <pre><code>go run ./examples/websocket</code></pre>
+        <p>
+          Route <code>wss://localhost:8443/ws</code> through a local TLS proxy to <code>127.0.0.1:8091</code>.
+          Use the
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/websocket.md">proxy and browser client instructions</a>.
+          The demo channel is public.
+        </p>
+        <p>
+          For a private feed, verify the session and project permissions in <code>Authorize</code>. Return a
+          server-selected channel or an empty string to deny access. <code>Publish</code> counts queued
+          messages. Slow subscribers disconnect when their queues fill. Send a fresh snapshot on reconnect.
+        </p>
+      </section>
+
+      <section id="data">
+        <h2>PostgreSQL</h2>
+        <p>
+          Generate a resource in a starter project. Review the SQL before applying it. Supply your database
+          driver, configure a bounded pool and pass the request context through to queries. The generated
+          example starts with local data.
+        </p>
+        <pre><code>shnrq resource products name:string price_tiyn:int64
 shnrq migrate
 shnrq seed</code></pre>
-  </section>
-  <section id="queries">
-    <h2>Queries &amp; relations</h2>
-    <p><strong>On main after RC5</strong> · Start with the <a href="/cli#resource">authors and books example</a>. Use the generated Go methods to select a page of published books, then load the authors for the whole page.</p>
-    <pre>{{template "go" `repo := books.Postgres{DB: db}
+      </section>
+
+      <section id="queries">
+        <h2>Queries &amp; relations</h2>
+        <p>
+          Start with the
+          <a href="/cli#resource">authors and books example</a>. Use the generated Go methods to select a page
+          of published books, then load the authors for the whole page.
+        </p>
+        <pre>{{template "go" `repo := books.Postgres{DB: db}
 rows, err := repo.Query().WhereState("live").
     OrderByTitle(false).Fetch(ctx, 20, 0)
 if err != nil {
@@ -194,152 +359,417 @@ for _, row := range rows {
         fmt.Println(row.Title, writer.Name)
     }
 }`}}</pre>
-    <p>Look up each author by <code>writers[row.AuthorId]</code>. Check for missing rows. The loader requests each distinct ID once. Restrict both queries to data the caller can access.</p>
-    <p>Use <code>one</code> for a unique reference, <code>ref</code> for multiple records per parent and <code>many</code> for a link table. Use <code>postgres.Transaction</code> to save a group of related changes together. See <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/postgres.md#typed-queries-and-relations">query limits and examples</a>.</p>
-  </section>
-  <section id="auth">
-    <h2>Authentication and permissions</h2>
-    <p>Use <code>auth.Bearer</code> with a token lookup and required permissions. Verify ownership inside each action. Keep anonymous access limited to explicitly public services.</p>
-    <p>For browser sign-in, register <code>auth.NewSessions</code> routes before compiling <code>web.Routes</code>. Use <code>sessions.Require</code> to check permissions. Send the matching HTTPS origin and <code>X-Shanraq-Request: 1</code> on writes.</p>
-  </section>
-  <section id="jobs">
-    <h2>Background jobs</h2>
-    <p>Enqueue work with the business change. Handle retries in a worker and choose an idempotency key for each external effect.</p>
-  </section>
-  <section id="notifications">
-    <h2>Notifications</h2>
-    <p>Create localized templates for email and inbox delivery in a generated module.</p>
-    <pre><code>shnrq notification report_ready
+        <p>
+          Look up each author by <code>writers[row.AuthorId]</code>. Check for missing rows. The loader
+          requests each distinct ID once. Restrict both queries to data the caller can access.
+        </p>
+        <p>
+          Use <code>one</code> for a unique reference, <code>ref</code> for multiple records per parent and
+          <code>many</code> for a link table. Use <code>postgres.Transaction</code> to save a group of related
+          changes together. See
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/postgres.md#typed-queries-and-relations">query limits and examples</a>.
+        </p>
+      </section>
+
+      <section id="auth">
+        <h2>Authentication and permissions</h2>
+        <p>
+          For service tokens, set <code>Authenticate</code> to <code>auth.Bearer</code> with a token lookup
+          and required permissions. Set <code>AllowAnonymous</code> only on explicitly public listeners.
+        </p>
+        <p>
+          For account-backed APIs, expose <code>sessions.LoginAPI</code> on
+          a separate public POST route behind HTTPS. Set <code>ResolveBearer</code> to
+          <code>sessions.ResolveBearer</code> on the protected listener. Map operations to grants with
+          <code>resource.ByPermission</code> and verify record ownership in each action.
+        </p>
+        <p>
+          For browser sign-in, register <code>auth.NewSessions</code> routes before compiling
+          <code>web.Routes</code>. Use <code>sessions.Require</code> to check permissions. Send the matching
+          HTTPS origin and <code>X-Shanraq-Request: 1</code> on writes.
+        </p>
+      </section>
+
+      <section id="jobs">
+        <h2>Background jobs</h2>
+        <p>
+          Enqueue work with the business change. Handle retries in a worker and choose an idempotency key for
+          each external effect.
+        </p>
+      </section>
+
+      <section id="notifications">
+        <h2>Notifications</h2>
+        <p>Create localized templates for email and inbox delivery in a generated module.</p>
+        <pre><code>shnrq notification report_ready
 go test ./...</code></pre>
-  </section>
-  <section id="storage">
-    <h2>File storage</h2>
-    <p>Register a local store with <code>jethttp/web.Routes</code> and an authenticated lookup. Keep uploads outside public assets. Only the owner can issue a temporary download link. Anyone with that link can download the file until it expires.</p>
-  </section>
-  <section id="cache">
-    <h2>Caching</h2>
-    <p>Use <code>cache.PublicJSON</code> only for public JSON reads. Give each resource a separate scope and expire entries when the underlying data changes.</p>
-  </section>
-  <section id="ratelimit">
-    <h2>Rate limits</h2>
-    <p>Create a limiter with <code>ratelimit.NewMemory</code> and apply <code>limits.BySubject</code> to authenticated actions. Bound outstanding work with <code>MaxInFlight</code> and apply edge limits before requests reach the service.</p>
-  </section>
-  <section id="observe">
-    <h2>Observability</h2>
-    <p>Use <code>Monitor.Middleware</code> for native actions and <code>Monitor.Measure</code> for website handlers. Expose <code>Monitor.Metrics</code> only on a restricted monitoring route.</p>
-  </section>
-  <section id="cluster">
-    <h2>Cluster monitoring</h2>
-    <p>Monitor readiness on each replica separately. Check pool availability before directing writes to a new primary. Record the share of failed requests alongside response times.</p>
-  </section>
-  <section id="production">
-    <h2>Production readiness</h2>
-    <p>Set <code>APP_ENV=production</code> and <code>HTTP_ALLOWED_HOSTS</code> to the public authority. Run the generated application on IPv4 loopback behind your proxy. Add authorized production routes explicitly. Probe <code>/readyz</code> before forwarding traffic.</p>
-    <pre><code>go build -o bin/server .
+      </section>
+
+      <section id="storage">
+        <h2>File storage</h2>
+        <p>
+          Register a local store with <code>jethttp/web.Routes</code> and an authenticated lookup. Keep uploads
+          outside public assets. Only the owner can issue a temporary download link. Anyone with that link can
+          download the file until it expires.
+        </p>
+      </section>
+
+      <section id="cache">
+        <h2>Caching</h2>
+        <p>
+          Use <code>cache.PublicJSON</code> only for public JSON reads. Give each resource a separate scope and
+          expire entries when the underlying data changes.
+        </p>
+      </section>
+
+      <section id="ratelimit">
+        <h2>Rate limits</h2>
+        <p>
+          Create a limiter with <code>ratelimit.NewMemory</code> and apply <code>limits.BySubject</code> to
+          authenticated actions. Bound outstanding work with <code>MaxInFlight</code> and apply edge limits
+          before requests reach the service.
+        </p>
+      </section>
+
+      <section id="observe">
+        <h2>Observability</h2>
+        <p>
+          Use <code>Monitor.Middleware</code> for native actions and <code>Monitor.Measure</code> for website
+          handlers. Expose <code>Monitor.Metrics</code> only on a restricted monitoring route.
+        </p>
+      </section>
+
+      <section id="cluster">
+        <h2>Cluster monitoring</h2>
+        <p>
+          Monitor readiness on each replica separately. Check pool availability before directing writes to a
+          new primary. Record the share of failed requests alongside response times.
+        </p>
+      </section>
+
+      <section id="production">
+        <h2>Production readiness</h2>
+        <p>
+          Set <code>APP_ENV=production</code> and <code>HTTP_ALLOWED_HOSTS</code> to the public authority. Run
+          the generated application on IPv4 loopback behind your proxy. Add authorized production routes
+          explicitly. Probe <code>/readyz</code> before forwarding traffic.
+        </p>
+        <pre><code>go build -o bin/server .
 APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com bin/server -check</code></pre>
-  </section>
-  <section id="performance">
-    <h2>Performance</h2>
-    <p>Compare the same request mix at the same concurrency. Review <a href="/benchmarks#jethttp">the two Docker tables</a> separately. Storage changes both the throughput ceiling and latency.</p>
-  </section>
-</article>
-</div>
+      </section>
+
+      <section id="performance">
+        <h2>Performance</h2>
+        <p>
+          Compare the same request mix at the same concurrency. Review
+          <a href="/benchmarks#jethttp">the two Docker tables</a> separately. Storage changes both the
+          throughput ceiling and latency.
+        </p>
+      </section>
+    </article>
+  </div>
 {{end}}
+
 {{define "cli"}}
-<div class="guide wrap">
-<aside aria-label="Commands"><b>Commands</b>
-<a href="#version">version</a>
-<a href="#new">new</a><a href="#doctor">doctor</a><a href="#routes">routes</a><a href="#check">check</a><a href="#page">page</a><a href="#html">html</a><a href="#resource">resource</a><a href="#evolve">evolve</a><a href="#openapi">openapi</a><a href="#json">json</a><a href="#notification">notification</a><a href="#wire">wire</a><a href="#migrate">migrate</a><a href="#seed">seed</a>
-</aside>
-<article>
-<h1>CLI reference</h1>
-<p>Install the JetHTTP CLI with Go 1.27.5 or later. Each new project uses the same module version as the installed CLI. The default web template includes HTML, assets and JSON. Add <code>--template api</code> for JSON alone. Try <code>go run ./examples/jethttp</code> from the framework checkout.</p>
-<p>Run project commands from the application root. The {{template "go-readme"}} covers the tagged release.</p>
-<section id="version"><h2>version</h2>
-<p>Add the Go binary directory to your PATH. If you set <code>GOBIN</code>, use that directory instead.</p>
-<pre><code>go install shanraq.com/cmd/shnrq@{{goVersion}}
+  <div class="guide wrap">
+    <aside aria-label="Commands">
+      <b>Commands</b>
+      <a href="#version">version</a>
+      <a href="#new">new</a>
+      <a href="#doctor">doctor</a>
+      <a href="#routes">routes</a>
+      <a href="#check">check</a>
+      <a href="#page">page</a>
+      <a href="#html">html</a>
+      <a href="#resource">resource</a>
+      <a href="#evolve">evolve</a>
+      <a href="#resource-admin">admin</a>
+      <a href="#openapi">openapi</a>
+      <a href="#json">json</a>
+      <a href="#notification">notification</a>
+      <a href="#wire">wire</a>
+      <a href="#migrate">migrate</a>
+      <a href="#seed">seed</a>
+    </aside>
+    <article>
+      <h1>CLI reference</h1>
+      <p>
+        Install the JetHTTP CLI with Go 1.27.5 or later. Each new project uses the same module version as the
+        installed CLI. The default web template includes HTML, assets and JSON. Add <code>--template api</code>
+        for JSON alone. Try <code>go run ./examples/jethttp</code> from the framework checkout.
+      </p>
+      <p>Run project commands from the application root. The {{template "go-readme"}} covers the tagged release.</p>
+      <section id="version">
+        <h2>version</h2>
+        <p>Add the Go binary directory to your PATH. If you set <code>GOBIN</code>, use that directory instead.</p>
+        <pre><code>go install shanraq.com/cmd/shnrq@{{goVersion}}
 export PATH="$(go env GOPATH)/bin:$PATH"</code></pre>
-<p>Check the version, Go toolchain and target platform from any directory. The revision is available when the build includes Git metadata. Use JSON in build scripts.</p>
-<pre><code>shnrq version
-shnrq version -json</code></pre></section>
-<section id="new"><h2>new</h2><p>Create a Go module, routes, templates, tests and a matching framework dependency. The destination directory must be new.</p><pre><code>shnrq new shop example.com/shop
+        <p>
+          Check the version, Go toolchain and target platform from any directory. The revision is available
+          when the build includes Git metadata. Use JSON in build scripts.
+        </p>
+        <pre><code>shnrq version
+shnrq version -json</code></pre>
+      </section>
+
+      <section id="new">
+        <h2>new</h2>
+        <p>
+          Create a Go module, routes, templates, tests and a matching framework dependency. The destination
+          directory must be new.
+        </p>
+        <pre><code>shnrq new shop example.com/shop
 cd shop</code></pre>
-</section>
-<section id="doctor"><h2>doctor</h2>
-<p>Check HTTP settings, generated wiring, compilation and application startup without binding a port. Run only in a trusted project.</p><pre><code>shnrq doctor</code></pre></section>
-<section id="routes"><h2>routes</h2>
-<p>Print the registered HTTP patterns for the current environment. Compare development routes with the production configuration.</p>
-<pre><code>shnrq routes
-APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com shnrq routes</code></pre></section>
-<section id="check"><h2>check</h2>
-<p>Run diagnostics, check formatting, run go vet and execute the test suite. The command exits with a nonzero status if a check fails.</p>
-<pre><code>shnrq check</code></pre></section>
-<section id="page"><h2>page</h2><p>Create a public HTML page. Use lowercase words separated by hyphens.</p><pre><code>shnrq page about-us</code></pre></section>
-<section id="html"><h2>html</h2><p>Generate an experimental Jet Templates page from <code>views/native/book.html</code>. Use plain text fields inside tags without attributes. Generate typed pages with shared layouts, components, <code>if</code> and <code>range</code>. Rebuild the entry page after editing any component. Register it on a GET route. Run <code>go run ./examples/reactive</code> and open <code>/shop</code> on port 18087 for a searchable catalog.</p><pre><code>shnrq html book</code></pre></section>
-<section id="resource"><h2>resource</h2><p>Generate a CRUD API, typed Go models, PostgreSQL queries, migrations and sample data. RC5 supports string, int64 and bool. The example stores prices in tiyn, the minor unit of the Kazakhstani tenge (100 tiyn = 1 KZT).</p><pre><code>shnrq resource products \
+      </section>
+
+      <section id="doctor">
+        <h2>doctor</h2>
+        <p>
+          Check HTTP settings, generated wiring, compilation and application startup without binding a port.
+          Run only in a trusted project.
+        </p>
+        <pre><code>shnrq doctor</code></pre>
+      </section>
+
+      <section id="routes">
+        <h2>routes</h2>
+        <p>
+          Print the registered HTTP patterns for the current environment. Compare development routes with the
+          production configuration.
+        </p>
+        <pre><code>shnrq routes
+APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com shnrq routes</code></pre>
+      </section>
+
+      <section id="check">
+        <h2>check</h2>
+        <p>
+          Run diagnostics, check formatting, run go vet and execute the test suite. The command exits with a
+          nonzero status if a check fails.
+        </p>
+        <pre><code>shnrq check</code></pre>
+      </section>
+
+      <section id="page">
+        <h2>page</h2>
+        <p>Create a public HTML page. Use lowercase words separated by hyphens.</p>
+        <pre><code>shnrq page about-us</code></pre>
+      </section>
+
+      <section id="html">
+        <h2>html</h2>
+        <p>
+          Generate an experimental Jet Templates page from <code>views/native/book.html</code>. Use plain text
+          fields inside tags without attributes. Generate typed pages with shared layouts, components,
+          <code>if</code> and <code>range</code>. Rebuild the entry page after editing any component. Register
+          it on a GET route. Run <code>go run ./examples/reactive</code> and open <code>/shop</code> on port
+          18087 for a searchable catalog.
+        </p>
+        <pre><code>shnrq html book</code></pre>
+      </section>
+
+      <section id="resource">
+        <h2>resource</h2>
+        <p>
+          Generate a CRUD API, typed Go models, PostgreSQL queries, migrations and sample data.
+          The example stores prices in tiyn, the minor unit of the Kazakhstani tenge
+          (100 tiyn = 1 KZT).
+        </p>
+        <pre><code>shnrq resource products \
   name:string price_tiyn:int64 \
   active:bool</code></pre>
-<h3>Typed fields on main after RC5</h3>
-<p>Build the CLI from the framework checkout and use it with the same local module. Run the following in the checkout root with a new destination directory.</p>
-<pre><code>go build -o bin/shnrq ./cmd/shnrq
-export PATH="$PWD/bin:$PATH"
-shnrq new -local "$PWD" ../library example.org/library --template api
-cd ../library
+        <h3>Typed fields and relations</h3>
+        <p>
+          Use the matching CLI and module. Choose a new directory and generate the referenced model first.
+        </p>
+        <pre><code>go install shanraq.com/cmd/shnrq@{{goVersion}}
+shnrq new library example.org/library --template api
+cd library
 shnrq resource authors name:string
 shnrq resource books title:string \
   'author_id:ref(authors)' \
   'state:enum(draft,live)'</code></pre>
-<p>Use <code>uuid</code>, <code>date</code>, <code>datetime</code>, <code>decimal</code>, <code>money</code>, <code>jsonb</code> or arrays of string, int64 and bool. Quote arguments with brackets, parentheses or a question mark. Read the <a href="https://github.com/DauletBai/shanraq.com/blob/main/docs/cli.md#typed-resources-and-migrations">field guide</a> and <a href="/docs#queries">load related records</a>.</p></section>
-<section id="evolve"><h2>evolve</h2>
-<p>On main, give the complete field list to generate paired SQL migrations and refresh the model. Add a nullable price in minor currency units to the books above.</p>
-<pre><code>shnrq evolve books title:string \
+        <p>
+          Use <code>uuid</code>, <code>date</code>, <code>datetime</code>, <code>decimal</code>,
+          <code>money</code>, <code>jsonb</code> or arrays of string, int64 and bool. Quote arguments with
+          brackets, parentheses or a question mark. Read the
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/cli.md#typed-resources-and-migrations">field guide</a>
+          and <a href="/docs#queries">load related records</a>.
+        </p>
+      </section>
+
+      <section id="evolve">
+        <h2>evolve</h2>
+        <p>
+          Give the complete field list to generate paired SQL migrations and refresh the model. Add a
+          nullable price in minor currency units to the books above.
+        </p>
+        <pre><code>shnrq evolve books title:string \
   'author_id:ref(authors)' \
   'state:enum(draft,live)' \
   'price:money?'
 shnrq migrate &gt; review.sql</code></pre>
-<p>Review the SQL before applying it. Backfill existing rows before requiring a value. Renames, removals, type changes and edited generated files need manual review.</p></section>
-<section id="openapi"><h2>openapi</h2>
-<p>On main, export OpenAPI 3.1 JSON for the generated development CRUD routes. Add custom endpoints and production access rules separately.</p>
-<pre><code>shnrq openapi &gt; openapi.json</code></pre></section>
-<section id="json"><h2>json</h2>
-<p>Regenerate the typed JSON encoder after changing the resource model.</p>
-<pre><code>shnrq json products
+        <p>
+          Review the SQL before applying it. Backfill existing rows before requiring a value. Renames,
+          removals, type changes and edited generated files need manual review.
+        </p>
+      </section>
+
+      <section id="resource-admin">
+        <h2>admin</h2>
+        <p>
+          In the library project, choose one admin mode per model. To try the editor with temporary data,
+          run these commands and open the local address printed in your terminal.
+        </p>
+        <pre><code>shnrq admin books
+shnrq check
+go run ./cmd/admin_books</code></pre>
+        <p>
+          The owner key allows edits. The viewer key allows reads. Stop the process to discard the keys
+          and records. Keep the preview on your computer.
+        </p>
+        <h3>PostgreSQL workspaces</h3>
+        <p>
+          For persistent records, start with <code>shnrq admin books --postgres</code> in a project
+          without an existing books panel. Configure TLS, bootstrap an owner and enroll an authenticator.
+          Each company uses a separate database, security key and hostname. Assign roles, review activity
+          and control JSON import and export from the local panel.
+        </p>
+        <p>
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/application.md#run-a-postgresql-panel">Set up PostgreSQL and team access</a>
+          · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/resource/admin">Admin API</a>
+        </p>
+      </section>
+
+      <section id="openapi">
+        <h2>openapi</h2>
+        <p>
+          Export OpenAPI 3.1 JSON for the generated development CRUD routes. Add custom endpoints and
+          production access rules separately.
+        </p>
+        <pre><code>shnrq openapi &gt; openapi.json</code></pre>
+      </section>
+
+      <section id="json">
+        <h2>json</h2>
+        <p>Regenerate the typed JSON encoder after changing the resource model.</p>
+        <pre><code>shnrq json products
 go test ./...</code></pre>
-</section>
-<section id="notification"><h2>notification</h2><p>Generate a typed Go package with editable English, Kazakh and Russian HTML and text templates, plus a rendering test. The command leaves existing packages untouched.</p><pre><code>shnrq notification report_ready</code></pre></section>
-<section id="wire"><h2>wire</h2><p>Rebuild constructor calls in routes_gen.go after changing the set of resources.</p><pre><code>shnrq wire</code></pre></section>
-<section id="migrate"><h2>migrate</h2><p>Print a transactional PostgreSQL script. Applied files are skipped and checksums guard against edits.</p><pre><code>shnrq migrate &gt; migrate.sql</code></pre></section>
-<section id="seed"><h2>seed</h2><p>Print a separate script with sample records for a development database. Review the output before running it.</p><pre><code>shnrq seed &gt; seed.sql</code></pre></section>
-</article>
-</div>
+      </section>
+
+      <section id="notification">
+        <h2>notification</h2>
+        <p>
+          Generate a typed Go package with editable English, Kazakh and Russian HTML and text templates, plus a
+          rendering test. The command leaves existing packages untouched.
+        </p>
+        <pre><code>shnrq notification report_ready</code></pre>
+      </section>
+
+      <section id="wire">
+        <h2>wire</h2>
+        <p>Rebuild constructor calls in routes_gen.go after changing the set of resources.</p>
+        <pre><code>shnrq wire</code></pre>
+      </section>
+
+      <section id="migrate">
+        <h2>migrate</h2>
+        <p>Print a transactional PostgreSQL script. Applied files are skipped and checksums guard against edits.</p>
+        <pre><code>shnrq migrate &gt; migrate.sql</code></pre>
+      </section>
+
+      <section id="seed">
+        <h2>seed</h2>
+        <p>
+          Print a separate script with sample records for a development database. Review the output before
+          running it.
+        </p>
+        <pre><code>shnrq seed &gt; seed.sql</code></pre>
+      </section>
+    </article>
+  </div>
 {{end}}
+
 {{define "examples"}}
-<div class="examples">
-  <h1>Live examples</h1>
-  <p class="lede">Read the {{template "go-readme"}}, try the book API locally, open the <a href="#tea-house">storefront</a> or explore the <a href="#rust-examples">Rust walkthrough</a>.</p>
-  <section id="book-api">
-    <h2>Book API · JetHTTP</h2>
-    <p>Run <code>go run ./examples/jethttp</code> locally from the {{goVersion}} checkout. Look up book 42 and try a missing ID. Follow the <a href="/docs#jethttp">JetHTTP quick start</a> or <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/examples/jethttp/main.go">read the Go source</a> for the host check, request limits and graceful shutdown.</p>
-  </section>
-  <section id="native-examples">
-    <h2>Pages and live updates</h2>
-    <p>Open the <a href="/examples/catalog">tea menu</a> and compare its <a href="/api/menu">JSON data</a> with the HTML rendered by Jet Templates. For a searchable catalog, run <code>go run ./examples/reactive</code> and visit <code>http://127.0.0.1:18087/shop</code>.</p>
-    <p>For a stream of deployment snapshots, follow the <a href="/docs#websocket">WebSocket guide</a>. Both examples run locally from the source checkout.</p>
-  </section>
-  <section id="tea-house">
-    <h2>Tea House · Go</h2>
-    <p>Open a product image to compare the tin with an AI-generated illustration of the brewed tea. Save teas with the heart button and use the heart beside the filters to see your favorites. Write a star review and open the product page to read it. Both sizes share the same review.</p>
-    <p>Use Save for later in the cart. Open Account → Favorites to choose a size, add a tin or remove a favorite. Leave checkout before confirming and reload the tab to restore your cart. Check the current prices and quantities before you order.</p>
-    <p>Choose a tin size, switch currencies and try checkout. Open Account → Orders to review the receipt, cancel a demo order or add its items to your cart again. Try <code>TEA10</code> at checkout. Open Demo manager below the cart to adjust stock, manage promotions or process and complete an order under Sales. Try Catalog to organize categories, add attributes and gallery photos, and preview search titles and URLs. Open Payments to review simulated collections, amounts due and refunds. Expand a completed order to try a full refund. Open Customers to check order history and assign a personal discount. Complete two orders to see the repeat rate. Try Storefront to change the name, logo and browser icon. Use Checkout to set a delivery rate, offer free shipping and try approved or declined demo cards or payment on receipt. Open Documents for the owner guide and editable sample policies. Check Orders for points to spend on your next purchase. Under Account, try Favorites, Reviews and Addresses. Use fictional addresses only. Changes stay in this tab.</p>
-    <p>For a persistent customer account, run the standalone example in <code>examples/shop/server</code> from the source checkout. Follow <code>examples/shop/README.md</code> to set up a dedicated PostgreSQL database and local HTTPS. Sign in on another device to restore your cart and see saved orders, delivery addresses, favorites and private reviews. The local admin role unlocks product editing, inventory, order fulfillment, customer management, sales reports, promotions, checkout settings, branding and document publishing.</p>
-    <div class="actions"><a href="/examples/shop" class="btn primary">Open demo store ↗</a><a href="/docs#start" class="btn">Create a website →</a></div>
-  </section>
-  {{template "playground" .}}
-  <div class="actions"><a href="/examples/catalog" class="btn">Tea menu ↗</a><a class="btn" href="/api/menu">JSON response ↗</a></div>
-  <section id="rust-examples">
-    <h2>Shanraq Rust examples</h2>
-    <p>Replay a transfer, follow a three-bank RTGS queue and <a href="/examples/settlement#recovery">recover a payment after an interruption</a>.</p>
-    <a class="more" href="/examples/settlement">Explore interbank settlement {{template "arrow"}}</a>
-  </section>
-</div>
+  <div class="examples">
+    <h1>Live examples</h1>
+    <p class="lede">
+      Read the {{template "go-readme"}}, try the book API locally, open the <a href="#tea-house">storefront</a>
+      or explore the <a href="#rust-examples">Rust walkthrough</a>.
+    </p>
+    <section id="book-api">
+      <h2>Book API · JetHTTP</h2>
+      <p>
+        Run <code>go run ./examples/jethttp</code> locally from the {{goVersion}} checkout. Look up book 42 and
+        try a missing ID. Follow the <a href="/docs#jethttp">JetHTTP quick start</a> or
+        <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/examples/jethttp/main.go">read the Go source</a>
+        for the host check, request limits and graceful shutdown.
+      </p>
+    </section>
+
+    <section id="native-examples">
+      <h2>Pages and live updates</h2>
+      <p>
+        Open the <a href="/examples/catalog">tea menu</a> and compare its <a href="/api/menu">JSON data</a>
+        with the HTML rendered by Jet Templates. For a searchable catalog, run
+        <code>go run ./examples/reactive</code> and visit <code>http://127.0.0.1:18087/shop</code>.
+      </p>
+      <p>
+        For a stream of deployment snapshots, follow the <a href="/docs#websocket">WebSocket guide</a>. Both
+        examples run locally from the source checkout.
+      </p>
+    </section>
+
+    <section id="tea-house">
+      <h2>Tea House · Go</h2>
+      <p>
+        Open a product image to compare the tin with an AI-generated illustration of the brewed tea. Save teas
+        with the heart button and use the heart beside the filters to see your favorites. Write a star review
+        and open the product page to read it. Both sizes share the same review.
+      </p>
+      <p>
+        Use Save for later in the cart. Open Account → Favorites to choose a size, add a tin or remove a
+        favorite. Leave checkout before confirming and reload the tab to restore your cart. Check the current
+        prices and quantities before you order.
+      </p>
+      <p>
+        Choose a tin size, switch currencies and try checkout. Open Account → Orders to review the receipt,
+        cancel a demo order or add its items to your cart again. Try <code>TEA10</code> at checkout. Open Demo
+        manager below the cart to adjust stock, manage promotions or process and complete an order under Sales.
+        Try Catalog to organize categories, add attributes and gallery photos, and preview search titles and
+        URLs. Open Payments to review simulated collections, amounts due and refunds. Expand a completed order
+        to try a full refund. Open Customers to check order history and assign a personal discount. Complete
+        two orders to see the repeat rate. Try Storefront to change the name, logo and browser icon. Use
+        Checkout to set a delivery rate, offer free shipping and try approved or declined demo cards or payment
+        on receipt. Open Documents for the owner guide and editable sample policies. Check Orders for points to
+        spend on your next purchase. Under Account, try Favorites, Reviews and Addresses. Use fictional
+        addresses only. Changes stay in this tab.
+      </p>
+      <p>
+        For a persistent customer account, run the standalone example in <code>examples/shop/server</code> from
+        the source checkout. Follow <code>examples/shop/README.md</code> to set up a dedicated PostgreSQL
+        database and local HTTPS. Sign in on another device to restore your cart and see saved orders, delivery
+        addresses, favorites and private reviews. The local admin role unlocks product editing, inventory,
+        order fulfillment, customer management, sales reports, promotions, checkout settings, branding and
+        document publishing.
+      </p>
+      <div class="actions">
+        <a href="/examples/shop" class="btn primary">Open demo store ↗</a>
+        <a href="/docs#start" class="btn">Create a website →</a>
+      </div>
+    </section>
+    {{template "playground" .}}
+    <div class="actions">
+      <a href="/examples/catalog" class="btn">Tea menu ↗</a>
+      <a class="btn" href="/api/menu">JSON response ↗</a>
+    </div>
+    <section id="rust-examples">
+      <h2>Shanraq Rust examples</h2>
+      <p>
+        Replay a transfer, follow a three-bank RTGS queue and
+        <a href="/examples/settlement#recovery">recover a payment after an interruption</a>.
+      </p>
+      <a class="more" href="/examples/settlement">Explore interbank settlement {{template "arrow"}}</a>
+    </section>
+  </div>
 {{end}}

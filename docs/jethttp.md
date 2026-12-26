@@ -11,11 +11,11 @@ authorization and failure handling have been reviewed for your application.
 
 ## Run the book API
 
-Use Go 1.27.5 or later with the [RC5 module](https://pkg.go.dev/shanraq.com@v0.1.0-rc.5/jethttp).
+Use Go 1.27.5 or later with the [RC6 module](https://pkg.go.dev/shanraq.com@v0.1.0-rc.6/jethttp).
 From the repository root, run `go run ./examples/jethttp` to start the
 [book API](../examples/jethttp/main.go). To follow along outside the
 repository, save the code below in a separate Go module and run
-`go get shanraq.com@v0.1.0-rc.5`,
+`go get shanraq.com@v0.1.0-rc.6`,
 `go mod tidy` and `go run .`. The example intentionally serves public
 book metadata to local callers without authentication.
 
@@ -90,7 +90,7 @@ input and an empty reply on success, or an error reply to stop a write.
 A list accepts one optional `after` ID (default 0) and one `limit`
 (1–100, default 50). Keep rows and pages within the response size limit.
 POST and PUT require all non-nullable fields, including false and zero values.
-On main, omitted nullable fields become SQL NULL on full replacement.
+Omitted nullable fields become SQL NULL on full replacement.
 Implement PATCH separately with an atomic store operation.
 
 For persistent data, provide a configured `*sql.DB` to `endpoints(ctx, db, false)` for local testing
@@ -102,10 +102,17 @@ shutdown.
 ## Access control and request data
 
 Select exactly one policy. `AllowAnonymous: true` rejects requests carrying
-Authorization. For protected services omit that flag and supply
-`Authenticate func(context.Context, string) (string, bool)`. Its second
-argument is the token without the Bearer scheme. Use a trusted verifier
-that checks token validity and returns a nonempty subject on success.
+Authorization. Protected listeners use one verifier. Both receive the
+request context and the token without the Bearer scheme.
+
+- `Authenticate` returns a nonempty subject and true on success.
+- `ResolveBearer` returns `jethttp.Claims` and an error. Return empty claims
+  for invalid credentials (401) or an error for a failed lookup (503).
+  Keep the returned slices immutable. Actions can use
+  `jethttp.CurrentClaims(ctx)` for a copy or check a grant with
+  `jethttp.Permitted(ctx, in.Subject, "books.read")`.
+  See [account-backed sessions](auth.md#account-backed-api-sessions).
+
 Never log credentials or send them over an unprotected network. Provide
 TLS on the client connection and protect the hop to the backend. See
 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3).
@@ -188,7 +195,7 @@ or pass a derived context to the next action.
   Unavailable work yields 503.
   HEAD runs the read action without sending the body. Keep reads idempotent.
 
-### Generated CRUD responses after RC5
+### Generated CRUD responses
 
 New `shnrq json` output supplies `ShanraqStaticJSONEncoder`. CRUD calls it
 on a zero model at registration and reuses the returned function for single
@@ -199,7 +206,7 @@ actual row on each call. Regeneration is optional.
 
 ## Keeping request data
 
-The source tree after RC5 adds three methods to both `shanraq.Input` and
+RC6 adds three methods to both `shanraq.Input` and
 `jethttp.Input`. The public packages share one implementation in
 `internal/jethttp/tcp`. Applications import the public packages only.
 
@@ -510,7 +517,7 @@ up to 1% early, capped at 50 ms. Request deadlines remain independent.
 
 ## Adaptive overload protection
 
-Available in development after RC5. Use one optional limiter per dependency
+Use one optional limiter per dependency
 and latency budget. Share it across the actions using that resource. Keep
 health checks and unrelated work outside it.
 
@@ -573,7 +580,7 @@ durations using a weight of 1/8 for each subsequent sample. A downstream
 503, deadline expiry during an action, limit cut or idle reset clears the
 estimate. A cancellation or unrelated error supplies no timing sample.
 
-In the development checkout, the limiter reserves the smoothed action duration
+The limiter reserves the smoothed action duration
 plus the smoothed absolute deviation for each excess arrival
 within both the target and remaining request deadline. The smaller of the
 remaining budget and the configured wait bounds queue time. It estimates
@@ -677,7 +684,7 @@ Run `make check-jethttp` for parser, TCP, website and allocation checks.
 See [the historical matrix](benchmarks/README.md) and the
 [current commands](../CONTRIBUTING.md#validate-the-checkout).
 
-## API errors after RC5
+## API errors
 
 Use `jethttp.Problem(422, "validation_failed", map[string]string{"state": "invalid_choice"})`
 to return `{"error":"validation_failed","fields":{"state":"invalid_choice"}}`.

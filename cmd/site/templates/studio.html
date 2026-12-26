@@ -1,164 +1,287 @@
 {{define "studio"}}
-<section class="wrap studio-intro" aria-labelledby="studio">
-  <div>
-    <div class="version"><i></i> Commercial package <span></span> Interactive demo</div>
-    <h1 id="studio">Shanraq <em>Studio</em></h1>
-    <p class="lede">Build Go applications on your own computer. Generate editable code, review changes and deliver a branded admin panel that runs on your client’s server.</p>
-    <div class="actions">
-      <a class="btn primary" href="/go/studio">Try live demo {{template "arrow"}}</a>
-      <a class="btn" href="/studio/waitlist">Join the waitlist</a>
-    </div>
-    <div class="studio-guides">
-      <a class="more" href="#licensing">Licensing &amp; support {{template "arrow"}}</a>
-      <a class="more" href="/studio/desktop">Desktop guide {{template "arrow"}}</a>
-      <a class="more" href="/studio/admin">Admin guide {{template "arrow"}}</a>
-    </div>
-  </div>
-  {{template "studio-dashboard-image"}}
-</section>
-
-<div class="quickstart">
-  <section class="wrap features studio-desktop" aria-labelledby="desktop">
-    <div class="section-head">
-      <h2 id="desktop">Studio Desktop<em>.</em></h2>
-      <a class="more" href="/studio/desktop">Build a marketplace {{template "arrow"}}</a>
-    </div>
-    <p class="studio-summary">Open the workspace in your browser. A local Go service runs the builder and keeps your projects on your computer. You can work without an AI account.</p>
-    <div class="studio-workspace">
-      {{template "studio-builder-image"}}
-      <div class="studio-steps">
-        <h3>Choose a starting point</h3>
-        <p>Start with bookings, sales CRM, warehouse inventory, logistics, a marketplace, invoice reconciliation or SaaS workspaces. Choose a record starter or a workflow with business rules.</p>
-        <h3>Review what Studio will generate</h3>
-        <p>A marketplace starter includes sellers, products and orders. Add returns and review the plan before writing files. Your team implements checkout and payouts.</p>
-        <h3>Keep the source</h3>
-        <p>Save a local project or export a ZIP. Edit the Go handlers, tests, OpenAPI contract, PostgreSQL migrations and seed data. Prepare maintenance notes and a handover guide for your client.</p>
+  <section class="wrap studio-intro" aria-labelledby="studio">
+    <div>
+      <div class="version"><i></i> Commercial package <span></span> Interactive demo</div>
+      <h1 id="studio">Shanraq <em>Studio</em></h1>
+      <p class="lede">
+        Build Go applications on your own computer. Generate editable code, review changes and deliver a
+        branded admin panel that runs on your client’s server.
+      </p>
+      <div class="actions">
+        <a class="btn primary" href="/go/studio">Try live demo {{template "arrow"}}</a>
+        <a class="btn" href="/studio/waitlist">Join the waitlist</a>
+      </div>
+      <div class="studio-guides">
+        <a class="more" href="#licensing">Licensing &amp; support {{template "arrow"}}</a>
+        <a class="more" href="/studio/desktop">Desktop guide {{template "arrow"}}</a>
+        <a class="more" href="/studio/admin">Admin guide {{template "arrow"}}</a>
       </div>
     </div>
-    <article class="studio-example" id="saas">
-      <h3>Run a SaaS workspace</h3>
-      <p>In the sandbox, hosting and billing use sample data. Give a team more seats, issue a sample invoice and reserve CPU, memory and storage. Then deploy an update and test what happens when a new release fails its health check.</p>
-      <p><a href="/studio/desktop#saas">Follow the provider walkthrough →</a> or <a href="/go/studio">open the live demo</a> and choose <strong>SaaS → Provider</strong>. The demo uses sample data and simulates hosting and payments.</p>
-    </article>
-    <details class="studio-example" id="fulfillment">
-      <summary>How a generated order fulfillment app works</summary>
-      <p>Follow a sample order from a sales deal to delivery. The warehouse receives ten units and reserves two at checkout. A courier collects the parcel. After delivery, a receipt check flags any difference between the invoice and the sample receipt. The example moves no money.</p>
-      <p>Generate an API alone or include a web interface. Try the flow in memory or choose PostgreSQL to run each command in a transaction. If a checkout step fails, its stock and order changes roll back together.</p>
-    </details>
-    <div class="studio-notes">
+    {{template "studio-dashboard-image"}}
+  </section>
+
+  <div class="quickstart">
+    <section class="wrap features studio-desktop" aria-labelledby="desktop">
+      <div class="section-head">
+        <h2 id="desktop">Studio Desktop<em>.</em></h2>
+        <a class="more" href="/studio/desktop">Build a marketplace {{template "arrow"}}</a>
+      </div>
+      <p class="studio-summary">
+        Open the workspace in your browser. A local Go service runs the builder and keeps your projects on your
+        computer. You can work without an AI account.
+      </p>
+      <div class="studio-workspace">
+        {{template "studio-builder-image"}}
+        <div class="studio-steps">
+          <h3>Choose a starting point</h3>
+          <p>
+            Start with bookings, sales CRM, warehouse inventory, logistics, a marketplace, invoice
+            reconciliation or SaaS workspaces. Choose a record starter or a workflow with business rules.
+          </p>
+          <h3>Review what Studio will generate</h3>
+          <p>
+            A marketplace starter includes sellers, products and orders. Add returns and review the plan before
+            writing files. Your team implements checkout and payouts.
+          </p>
+          <h3>Keep the source</h3>
+          <p>
+            Save a local project or export a ZIP. Edit the Go handlers, tests, OpenAPI contract, PostgreSQL
+            migrations and seed data. Prepare maintenance notes and a handover guide for your client.
+          </p>
+        </div>
+      </div>
+      <article class="studio-example" id="saas">
+        <h3>Run a SaaS workspace</h3>
+        <p>
+          In the sandbox, hosting and billing use sample data. Give a team more seats, issue a sample invoice
+          and reserve CPU, memory and storage. Then deploy an update and test what happens when a new release
+          fails its health check.
+        </p>
+        <p>
+          <a href="/studio/desktop#saas">Follow the provider walkthrough →</a> or
+          <a href="/go/studio">open the live demo</a> and choose <strong>SaaS → Provider</strong>. The demo
+          uses sample data and simulates hosting and payments.
+        </p>
+      </article>
+      <details class="studio-example" id="fulfillment">
+        <summary>How a generated order fulfillment app works</summary>
+        <p>
+          Follow a sample order from a sales deal to delivery. The warehouse receives ten units and reserves
+          two at checkout. A courier collects the parcel. After delivery, a receipt check flags any difference
+          between the invoice and the sample receipt. The example moves no money.
+        </p>
+        <p>
+          Generate an API alone or include a web interface. Try the flow in memory or choose PostgreSQL to run
+          each command in a transaction. If a checkout step fails, its stock and order changes roll back
+          together.
+        </p>
+      </details>
+      <div class="studio-notes">
+        <article>
+          <h3 id="ai">Optional AI assistance</h3>
+          <p>
+            <a href="/go/ai">Try the AI simulation →</a> Review a proposed change on sample data without a
+            model or API key.
+          </p>
+          <p>
+            Describe the extra work you need. Studio uses the project structure to help plan changes. Choose a
+            supported OpenAI or Anthropic model with your own API key.
+          </p>
+          <p>
+            When you approve a request, the prompt and selected project details go directly to the provider.
+            Usage may incur charges. Keep secrets and client data out of prompts.
+          </p>
+        </article>
+        <article>
+          <h3 id="review">Project updates &amp; checks</h3>
+          <p>
+            Inspect an existing project, review the proposed patch and approve it before applying changes. Undo
+            is available while the patched files remain unchanged. Plan database recovery separately.
+          </p>
+          <p>
+            On supported order fulfillment builds, compare performance across revisions and test cases such as
+            insufficient stock and order cancellation. Run your own acceptance tests before delivery.
+          </p>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <section class="wrap features" aria-labelledby="admin">
+    <div class="section-head">
+      <h2 id="admin">Shanraq Admin<em>.</em></h2>
+      <a class="more" href="/go/admin">Try Admin demo {{template "arrow"}}</a>
+    </div>
+    <p class="studio-summary">
+      Include Admin when you generate a new project. Pick the brand and accent color. The panel’s source, tests
+      and setup guide stay with the application. Your client can use it without installing Studio.
+    </p>
+    <p class="studio-summary">
+      The tools below are available in new PostgreSQL record projects. Add your Go database driver, run
+      migrations and set up the first owner. The in-memory demo resets on restart.
+    </p>
+    <div class="capabilities">
       <article>
-        <h3 id="ai">Optional AI assistance</h3>
-        <p><a href="/go/ai">Try the AI simulation →</a> Review a proposed change on sample data without a model or API key.</p>
-        <p>Describe the extra work you need. Studio uses the project structure to help plan changes. Choose a supported OpenAI or Anthropic model with your own API key.</p>
-        <p>When you approve a request, the prompt and selected project details go directly to the provider. Usage may incur charges. Keep secrets and client data out of prompts.</p>
+        {{template "icon-auth"}}
+        <h3>People &amp; permissions</h3>
+        <p>Create employee accounts, assign roles and review the audit log to see who changed a record and when.</p>
       </article>
       <article>
-        <h3 id="review">Project updates &amp; checks</h3>
-        <p>Inspect an existing project, review the proposed patch and approve it before applying changes. Undo is available while the patched files remain unchanged. Plan database recovery separately.</p>
-        <p>On supported order fulfillment builds, compare performance across revisions and test cases such as insufficient stock and order cancellation. Run your own acceptance tests before delivery.</p>
+        {{template "icon-data"}}
+        <h3>Data management</h3>
+        <p>
+          Search, filter and follow related records. Edit up to 20 rows at once, transfer JSON data and restore
+          deleted records with their original IDs.
+        </p>
+      </article>
+      <article>
+        {{template "icon-analytics"}}
+        <h3>Dashboard &amp; analytics</h3>
+        <p>
+          Customize widgets, see current totals and compare activity over 7, 30 or 90 days. Export permitted
+          reports as CSV.
+        </p>
+      </article>
+      <article>
+        {{template "icon-views"}}
+        <h3>Visual builder</h3>
+        <p>
+          Combine charts, tables and forms on a page. Preview a private draft, publish it to the team menu and
+          keep earlier revisions.
+        </p>
+      </article>
+      <article id="workflows">
+        {{template "icon-distributed"}}
+        <h3>Workflow automation</h3>
+        <p>
+          Turn record changes into tasks, approval requests or automatic updates. Test each rule against an
+          existing record before enabling it.
+        </p>
+      </article>
+      <article>
+        {{template "icon-notifications"}}
+        <h3>Notification center</h3>
+        <p>
+          Receive private messages, schedule reminders and track decisions in your inbox. Enable opt-in email
+          alerts with your own mail relay.
+        </p>
+      </article>
+      <article id="media">
+        {{template "icon-storage"}}
+        <h3>Files &amp; media</h3>
+        <p>
+          Organize private uploads, preview images and text, share files with teammates and attach documents to
+          records.
+        </p>
+      </article>
+      <article id="backup">
+        {{template "icon-backup"}}
+        <h3>Backup &amp; recovery</h3>
+        <p>
+          Schedule encrypted backups of PostgreSQL and media files. Verify backups and test recovery into a
+          fresh database and directory.
+        </p>
+      </article>
+      <article id="health">
+        {{template "icon-observe"}}
+        <h3>System health</h3>
+        <p>
+          Monitor HTTP traffic, Go memory, database latency, jobs, disk usage and backups. Each process keeps
+          15 minutes of samples at 10-second intervals.
+        </p>
       </article>
     </div>
   </section>
-</div>
 
-<section class="wrap features" aria-labelledby="admin">
-  <div class="section-head">
-    <h2 id="admin">Shanraq Admin<em>.</em></h2>
-    <a class="more" href="/go/admin">Try Admin demo {{template "arrow"}}</a>
-  </div>
-  <p class="studio-summary">Include Admin when you generate a new project. Pick the brand and accent color. The panel’s source, tests and setup guide stay with the application. Your client can use it without installing Studio.</p>
-  <p class="studio-summary">The tools below are available in new PostgreSQL record projects. Add your Go database driver, run migrations and set up the first owner. The in-memory demo resets on restart.</p>
-  <div class="capabilities">
-    <article>
-      {{template "icon-auth"}}
-      <h3>People &amp; permissions</h3>
-      <p>Create employee accounts, assign roles and review the audit log to see who changed a record and when.</p>
-    </article>
-    <article>
-      {{template "icon-data"}}
-      <h3>Data management</h3>
-      <p>Search, filter and follow related records. Edit up to 20 rows at once, transfer JSON data and restore deleted records with their original IDs.</p>
-    </article>
-    <article>
-      {{template "icon-analytics"}}
-      <h3>Dashboard &amp; analytics</h3>
-      <p>Customize widgets, see current totals and compare activity over 7, 30 or 90 days. Export permitted reports as CSV.</p>
-    </article>
-    <article>
-      {{template "icon-views"}}
-      <h3>Visual builder</h3>
-      <p>Combine charts, tables and forms on a page. Preview a private draft, publish it to the team menu and keep earlier revisions.</p>
-    </article>
-    <article id="workflows">
-      {{template "icon-distributed"}}
-      <h3>Workflow automation</h3>
-      <p>Turn record changes into tasks, approval requests or automatic updates. Test each rule against an existing record before enabling it.</p>
-    </article>
-    <article>
-      {{template "icon-notifications"}}
-      <h3>Notification center</h3>
-      <p>Receive private messages, schedule reminders and track decisions in your inbox. Enable opt-in email alerts with your own mail relay.</p>
-    </article>
-    <article id="media">
-      {{template "icon-storage"}}
-      <h3>Files &amp; media</h3>
-      <p>Organize private uploads, preview images and text, share files with teammates and attach documents to records.</p>
-    </article>
-    <article id="backup">
-      {{template "icon-backup"}}
-      <h3>Backup &amp; recovery</h3>
-      <p>Schedule encrypted backups of PostgreSQL and media files. Verify backups and test recovery into a fresh database and directory.</p>
-    </article>
-    <article id="health">
-      {{template "icon-observe"}}
-      <h3>System health</h3>
-      <p>Monitor HTTP traffic, Go memory, database latency, jobs, disk usage and backups. Each process keeps 15 minutes of samples at 10-second intervals.</p>
-    </article>
-  </div>
-</section>
+  <section class="wrap features" aria-labelledby="cloud">
+    <div class="section-head">
+      <h2 id="cloud">Shanraq Cloud<em>.</em></h2>
+      <a class="more" href="/studio/desktop#cloud">Inside the pilot {{template "arrow"}}</a>
+    </div>
+    <p class="studio-summary">
+      Our private pilot runs a JetHTTP sales app with PostgreSQL on a single Docker host. Customers can deploy
+      updates and verify backups. Providers can monitor capacity and pause new launches. Hosted accounts are
+      not available yet.
+    </p>
+  </section>
 
-<section class="wrap features" aria-labelledby="cloud">
-  <div class="section-head">
-    <h2 id="cloud">Shanraq Cloud<em>.</em></h2>
-    <a class="more" href="/studio/desktop#cloud">Inside the pilot {{template "arrow"}}</a>
-  </div>
-  <p class="studio-summary">Our private pilot runs a JetHTTP sales app with PostgreSQL on a single Docker host. Customers can deploy updates and verify backups. Providers can monitor capacity and pause new launches. Hosted accounts are not available yet.</p>
-</section>
-
-<section class="wrap features studio-terms" aria-labelledby="licensing">
-  <h2 id="licensing">Licensing &amp; support<em>.</em></h2>
-  <p class="studio-summary">The free browser demo lets you customize eight templates and try workflows with sample data. Sessions last up to 30 minutes and expire after 10 minutes of inactivity. Code generation and export are exclusive to Desktop. Pricing and final commercial terms are pending.</p>
-  <div class="capabilities">
-    <article>
-      <h3>Free framework</h3>
-      <p>Shanraq and the shnrq CLI remain free under the MIT license. You can build and deploy commercial applications without Studio.</p>
-      <a class="more" href="/docs#start">Get started {{template "arrow"}}</a>
-    </article>
-    <article>
-      <h3>Studio Developer</h3>
-      <p>The planned license covers paid client work. You keep Studio and its license. Your client receives the application. Eligible builds continue to run after update coverage ends.</p>
-      <a class="more" href="/studio/waitlist">Join the waitlist {{template "arrow"}}</a>
-    </article>
-    <article>
-      <h3>Client support</h3>
-      <p>Shanraq supports purchasers with reproducible defects in Studio and its tools. Your team handles localization, hosting, data, updates, incidents and support for your clients.</p>
-    </article>
-  </div>
-</section>
+  <section class="wrap features studio-terms" aria-labelledby="licensing">
+    <h2 id="licensing">Licensing &amp; support<em>.</em></h2>
+    <p class="studio-summary">
+      The free browser demo lets you customize eight templates and try workflows with sample data. Sessions
+      last up to 30 minutes and expire after 10 minutes of inactivity. Code generation and export are exclusive
+      to Desktop. Pricing and final commercial terms are pending.
+    </p>
+    <div class="capabilities">
+      <article>
+        <h3>Free framework</h3>
+        <p>
+          Shanraq and the shnrq CLI remain free under the MIT license. You can build and deploy commercial
+          applications without Studio.
+        </p>
+        <a class="more" href="/docs#start">Get started {{template "arrow"}}</a>
+      </article>
+      <article>
+        <h3>Studio Developer</h3>
+        <p>
+          The planned license covers paid client work. You keep Studio and its license. Your client receives
+          the application. Eligible builds continue to run after update coverage ends.
+        </p>
+        <a class="more" href="/studio/waitlist">Join the waitlist {{template "arrow"}}</a>
+      </article>
+      <article>
+        <h3>Client support</h3>
+        <p>
+          Shanraq supports purchasers with reproducible defects in Studio and its tools. Your team handles
+          localization, hosting, data, updates, incidents and support for your clients.
+        </p>
+      </article>
+    </div>
+  </section>
 {{end}}
 
 {{define "studio-dashboard-image"}}
-<figure class="studio-preview">
-  <a class="preview-light" href="/static/studio/admin-dashboard.jpg"><img src="/static/studio/admin-dashboard.jpg" width="1195" height="855" alt="Enlarge the Shanraq Admin dashboard showing order activity and active records"></a>
-  <a class="preview-dark" href="/static/studio/admin-dashboard-dark.jpg"><img src="/static/studio/admin-dashboard-dark.jpg" width="1115" height="795" alt="Enlarge the Shanraq Admin dashboard showing order activity and active records in dark mode"></a>
-  <figcaption>Shanraq Admin · Marketplace with sample data</figcaption>
-</figure>
+  <figure class="studio-preview">
+    <a class="preview-light" href="/static/studio/admin-dashboard.jpg">
+      <img
+        src="/static/studio/admin-dashboard.jpg"
+        width="1195"
+        height="855"
+        alt="Enlarge the Shanraq Admin dashboard showing order activity and active records"
+      >
+    </a>
+    <a class="preview-dark" href="/static/studio/admin-dashboard-dark.jpg">
+      <img
+        src="/static/studio/admin-dashboard-dark.jpg"
+        width="1115"
+        height="795"
+        alt="Enlarge the Shanraq Admin dashboard showing order activity and active records in dark mode"
+      >
+    </a>
+    <figcaption>Shanraq Admin · Marketplace with sample data</figcaption>
+  </figure>
 {{end}}
 
 {{define "studio-builder-image"}}
-<figure class="studio-preview">
-  <a class="preview-light" href="/static/studio/desktop-builder.jpg"><img src="/static/studio/desktop-builder.jpg" loading="lazy" width="843" height="614" alt="Enlarge the Studio builder with options for stock, shipment and return records"></a>
-  <a class="preview-dark" href="/static/studio/desktop-builder-dark.jpg"><img src="/static/studio/desktop-builder-dark.jpg" loading="lazy" width="843" height="614" alt="Enlarge the Studio builder with options for stock, shipment and return records"></a>
-  <figcaption>Studio Builder · Configuring a marketplace</figcaption>
-</figure>
+  <figure class="studio-preview">
+    <a class="preview-light" href="/static/studio/desktop-builder.jpg">
+      <img
+        src="/static/studio/desktop-builder.jpg"
+        loading="lazy"
+        width="843"
+        height="614"
+        alt="Enlarge the Studio builder with options for stock, shipment and return records"
+      >
+    </a>
+    <a class="preview-dark" href="/static/studio/desktop-builder-dark.jpg">
+      <img
+        src="/static/studio/desktop-builder-dark.jpg"
+        loading="lazy"
+        width="843"
+        height="614"
+        alt="Enlarge the Studio builder with options for stock, shipment and return records"
+      >
+    </a>
+    <figcaption>Studio Builder · Configuring a marketplace</figcaption>
+  </figure>
 {{end}}

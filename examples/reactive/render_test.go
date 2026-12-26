@@ -98,6 +98,7 @@ func TestPageBuffers(t *testing.T) {
 		}{
 			{p.Reply(), p.ReplyInto}, {p.Live(), p.LiveInto},
 		} {
+			original := bytes.Clone(tc.owned.Body)
 			for _, n := range []int{0, 1, len(tc.owned.Body), 16384} {
 				buf := bytes.Repeat([]byte("x"), n)
 				got := tc.render(buf)
@@ -108,7 +109,7 @@ func TestPageBuffers(t *testing.T) {
 					t.Fatal("failed to use caller buffer")
 				}
 				clear(buf)
-				if tc.owned.Body[0] != '<' {
+				if !bytes.Equal(tc.owned.Body, original) {
 					t.Fatal("owned body changed")
 				}
 			}

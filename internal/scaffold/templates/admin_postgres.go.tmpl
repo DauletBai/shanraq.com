@@ -1,0 +1,85 @@
+// Dedicated HTTPS admin. Add application validation rules to model.Service.
+package main
+
+import (
+ "context"
+ "crypto/tls"
+ "database/sql"
+ "encoding/hex"
+ "flag"
+ "io"
+ "log"
+ "os"
+ "strings"
+ "time"
+
+ _ "github.com/jackc/pgx/v5/stdlib"
+ model {{printf "%q" .Path}}
+ shnrq "shanraq.com"
+ "shanraq.com/jethttp/web"
+ "shanraq.com/resource"
+ "shanraq.com/resource/admin"
+)
+
+func main(){
+ owner:=flag.String("bootstrap","","create an owner using a password from standard input and exit")
+ tenant:=flag.String("tenant","","workspace to bootstrap")
+ upgrade:=flag.Bool("upgrade",false,"upgrade an existing single-company admin schema")
+ flag.Parse()
+ if flag.NArg()!=0{log.Fatal("Unexpected argument")}
+ names:=strings.Split(os.Getenv("ADMIN_TENANTS"),",")
+ if len(names)>16 || (*tenant!="" && *owner=="") || (*upgrade&&(*owner!=""||os.Getenv("ADMIN_TENANTS")!="")){log.Fatal("Check tenant configuration")}
+ handlers:=map[string]web.Handler{}
+ seen:=map[string]bool{}
+ for _,name:=range names{
+  if seen[name]|| (name==""&&len(names)>1){log.Fatal("Invalid workspace list")}
+  seen[name]=true
+  if *owner!="" && name!=*tenant {continue}
+  prefix:="ADMIN_"
+  if name!=""{prefix+=strings.ToUpper(name)+"_"}
+  dsn:=os.Getenv(prefix+"DATABASE_URL")
+  key,err:=hex.DecodeString(os.Getenv(prefix+"SECURITY_KEY"))
+  if err!=nil||len(key)!=32||dsn==""{log.Fatal("Set ",prefix,"DATABASE_URL and ",prefix,"SECURITY_KEY (32 random bytes in hex)")}
+ db,err:=sql.Open("pgx",dsn)
+ if err!=nil{log.Fatal("Invalid admin database configuration")}
+ defer db.Close()
+ db.SetMaxOpenConns(8)
+ panel,err:=admin.NewPanel(db,key,{{printf "%q" .Alias}},fields,
+ func(tx *sql.Tx,allow resource.Policy)shnrq.Resource{
+  return model.Service(model.Postgres{DB:tx},allow).Actions()
+ },
+ func(ctx context.Context,tx *sql.Tx,ids []int64)([]model.Model,error){
+  return (model.Postgres{DB:tx}).GetMany(ctx,ids)
+ })
+ if err!=nil{log.Fatal(err)}
+ if err=panel.Workspace(name,relations);err!=nil{log.Fatal(err)}
+ ctx,cancel:=context.WithTimeout(context.Background(),15*time.Second)
+ defer cancel()
+ if err=db.PingContext(ctx);err!=nil{log.Fatal("Cannot reach the admin database")}
+ if *upgrade{if err=panel.Upgrade(ctx);err!=nil{log.Fatal(err)};log.Print("Admin schema upgraded");return}
+ if *owner!=""{
+  if info,e:=os.Stdin.Stat();e!=nil||info.Mode()&os.ModeCharDevice!=0{log.Fatal("Pipe a password from your secret manager")}
+  raw,e:=io.ReadAll(io.LimitReader(os.Stdin,4099))
+  if e!=nil||len(raw)>4098{log.Fatal("Cannot read password")}
+  if e=panel.Bootstrap(ctx,*owner,strings.TrimSuffix(strings.TrimSuffix(string(raw),"\n"),"\r"));e!=nil{log.Fatal(e)}
+  log.Print("Owner created. Sign in to enroll your authenticator.")
+  return
+ }
+ h,err:=panel.ServeWorkspace(ctx)
+ if err!=nil{log.Fatal(err)}
+ handlers[name]=h
+ cancel()
+ }
+ if *owner!=""{log.Fatal("Select a configured workspace with -tenant")}
+ hosts,h,err:=admin.WorkspaceHosts(handlers)
+ if err!=nil{log.Fatal(err)}
+ cert,err:=tls.LoadX509KeyPair(os.Getenv("ADMIN_CERT"),os.Getenv("ADMIN_KEY"))
+ if err!=nil{log.Fatal("Check ADMIN_CERT and ADMIN_KEY")}
+ const addr="127.0.0.1:18444"
+ server,err:=web.New(hosts,64<<10,h)
+ if err!=nil{log.Fatal(err)}
+ ln,err:=tls.Listen("tcp4",addr,&tls.Config{Certificates:[]tls.Certificate{cert},MinVersion:tls.VersionTLS12})
+ if err!=nil{log.Fatal(err)}
+ for _,host:=range hosts{log.Print("Shanraq Admin https://",host,"/")}
+ log.Fatal(server.Serve(ln))
+}

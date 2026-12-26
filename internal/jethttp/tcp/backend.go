@@ -16,6 +16,7 @@ import (
 type Options struct {
 	Host           string
 	Authenticate   func(context.Context, string) (string, bool)
+	ResolveBearer  func(context.Context, string) (Claims, error)
 	AllowAnonymous bool
 	BrowserReads   bool
 	Polling        bool
@@ -31,8 +32,14 @@ type Options struct {
 }
 
 func NewBackend(o Options, endpoints []Endpoint, middleware ...Middleware) (*Server, error) {
-	if o.AllowAnonymous == (o.Authenticate != nil) {
-		return nil, errors.New("jethttp: configure exactly one of Authenticate or AllowAnonymous")
+	policies := 0
+	for _, enabled := range [...]bool{o.AllowAnonymous, o.Authenticate != nil, o.ResolveBearer != nil} {
+		if enabled {
+			policies++
+		}
+	}
+	if policies != 1 {
+		return nil, errors.New("jethttp: configure exactly one of Authenticate, ResolveBearer or AllowAnonymous")
 	}
 	parser, valid := jethttp.NewHeaderParser(o.Host)
 	if !valid {

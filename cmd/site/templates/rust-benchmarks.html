@@ -1,48 +1,139 @@
 {{define "rustbenchmarks"}}
-<section class="wrap benchmarks" id="benchmarks" aria-labelledby="financial-title">
+  <section class="wrap benchmarks" id="benchmarks" aria-labelledby="financial-title">
     <div class="bench-intro" id="cross">
       <div>
         <h1 id="financial-title">Rust benchmarks<span>.</span></h1>
         <p>6 adapters · 128 warm HTTP/1.1 connections · One Mac</p>
       </div>
       <div class="bench-files">
-        <a class="btn" href="https://github.com/DauletBai/shanraq-rust/blob/b0726e8442b033c695f235aefa8d5f7803e951c8/benchmarks/results/xliii/README.md">XLIII on GitHub {{template "arrow"}}</a>
+        <a
+          class="btn"
+          href="https://github.com/DauletBai/shanraq-rust/blob/b0726e8442b033c695f235aefa8d5f7803e951c8/benchmarks/results/xliii/README.md"
+        >
+          XLIII on GitHub {{template "arrow"}}
+        </a>
       </div>
     </div>
-    <p><strong>19 Dec 2026 · Apple M2 · Rust 1.99.0 · Battery power · Low Power Mode off</strong><br>Each figure is the median of 12 rounds across two series with reversed adapter order.</p>
-    <p>Compare six HTTP adapters serving JSON receipts and synthetic payments. Shanraq Native uses our HTTP/1.1 transport. Shanraq Hyper runs the same router on Hyper. Direct Hyper matches the routes by hand.</p>
+    <p>
+      <strong>19 Dec 2026 · Apple M2 · Rust 1.99.0 · Battery power · Low Power Mode off</strong><br>Each figure
+      is the median of 12 rounds across two series with reversed adapter order.
+    </p>
+    <p>
+      Compare six HTTP adapters serving JSON receipts and synthetic payments. Shanraq Native uses our HTTP/1.1
+      transport. Shanraq Hyper runs the same router on Hyper. Direct Hyper matches the routes by hand.
+    </p>
     <div class="rust-summary">
       <table>
         <caption>JSON receipts</caption>
-        <thead><tr><th scope="col">Adapter</th><th scope="col">Requests/s</th><th scope="col">p99 ms</th> <th scope="col">Peak MiB</th></tr></thead>
+        <thead>
+          <tr>
+            <th scope="col">Adapter</th>
+            <th scope="col">Requests/s</th>
+            <th scope="col">p99 ms</th>
+            <th scope="col">Peak MiB</th>
+          </tr>
+        </thead>
         <tbody>
-          <tr><th scope="row">Shanraq Native</th><td>213,451<meter aria-hidden="true" min="0" max="213451" value="213451"></meter></td><td>0.863</td><td>10.59</td></tr>
-          <tr><th scope="row">Shanraq Hyper</th><td>212,274<meter aria-hidden="true" min="0" max="213451" value="212274"></meter></td><td>0.883</td><td>10.96</td></tr>
-          <tr><th scope="row">Hyper</th><td>212,042<meter aria-hidden="true" min="0" max="213451" value="212042"></meter></td><td>0.895</td><td>10.94</td></tr>
-          <tr><th scope="row">Axum</th><td>192,044<meter aria-hidden="true" min="0" max="213451" value="192044"></meter></td><td>0.950</td><td>11.14</td></tr>
-          <tr><th scope="row">Actix Web</th><td>154,287<meter aria-hidden="true" min="0" max="213451" value="154287"></meter></td><td>1.085</td><td>11.36</td></tr>
-          <tr><th scope="row">Laravel Rust</th><td>97,442<meter aria-hidden="true" min="0" max="213451" value="97442"></meter></td><td>1.499</td><td>15.69</td></tr>
+          <tr>
+            <th scope="row">Shanraq Native</th>
+            <td>213,451<meter aria-hidden="true" min="0" max="213451" value="213451"></meter></td>
+            <td>0.863</td>
+            <td>10.59</td>
+          </tr>
+          <tr>
+            <th scope="row">Shanraq Hyper</th>
+            <td>212,274<meter aria-hidden="true" min="0" max="213451" value="212274"></meter></td>
+            <td>0.883</td>
+            <td>10.96</td>
+          </tr>
+          <tr>
+            <th scope="row">Hyper</th>
+            <td>212,042<meter aria-hidden="true" min="0" max="213451" value="212042"></meter></td>
+            <td>0.895</td>
+            <td>10.94</td>
+          </tr>
+          <tr>
+            <th scope="row">Axum</th>
+            <td>192,044<meter aria-hidden="true" min="0" max="213451" value="192044"></meter></td>
+            <td>0.950</td>
+            <td>11.14</td>
+          </tr>
+          <tr>
+            <th scope="row">Actix Web</th>
+            <td>154,287<meter aria-hidden="true" min="0" max="213451" value="154287"></meter></td>
+            <td>1.085</td>
+            <td>11.36</td>
+          </tr>
+          <tr>
+            <th scope="row">Laravel Rust</th>
+            <td>97,442<meter aria-hidden="true" min="0" max="213451" value="97442"></meter></td>
+            <td>1.499</td>
+            <td>15.69</td>
+          </tr>
         </tbody>
       </table>
       <table>
         <caption>Synthetic payments</caption>
-        <thead><tr><th scope="col">Adapter</th><th scope="col">Payments/s</th><th scope="col">p99 ms</th></tr></thead>
+        <thead>
+          <tr>
+            <th scope="col">Adapter</th>
+            <th scope="col">Payments/s</th>
+            <th scope="col">p99 ms</th>
+          </tr>
+        </thead>
         <tbody>
-          <tr><th scope="row">Axum</th><td>18,536<meter aria-hidden="true" min="0" max="18536" value="18536"></meter></td><td>7.448</td></tr>
-          <tr><th scope="row">Shanraq Native</th><td>18,455<meter aria-hidden="true" min="0" max="18536" value="18455"></meter></td><td>7.882</td></tr>
-          <tr><th scope="row">Hyper</th><td>17,844<meter aria-hidden="true" min="0" max="18536" value="17844"></meter></td><td>7.893</td></tr>
-          <tr><th scope="row">Shanraq Hyper</th><td>17,619<meter aria-hidden="true" min="0" max="18536" value="17619"></meter></td><td>7.884</td></tr>
-          <tr><th scope="row">Laravel Rust</th><td>16,800<meter aria-hidden="true" min="0" max="18536" value="16800"></meter></td><td>7.876</td></tr>
-          <tr><th scope="row">Actix Web</th><td>16,448<meter aria-hidden="true" min="0" max="18536" value="16448"></meter></td><td>8.224</td></tr>
+          <tr>
+            <th scope="row">Axum</th>
+            <td>18,536<meter aria-hidden="true" min="0" max="18536" value="18536"></meter></td>
+            <td>7.448</td>
+          </tr>
+          <tr>
+            <th scope="row">Shanraq Native</th>
+            <td>18,455<meter aria-hidden="true" min="0" max="18536" value="18455"></meter></td>
+            <td>7.882</td>
+          </tr>
+          <tr>
+            <th scope="row">Hyper</th>
+            <td>17,844<meter aria-hidden="true" min="0" max="18536" value="17844"></meter></td>
+            <td>7.893</td>
+          </tr>
+          <tr>
+            <th scope="row">Shanraq Hyper</th>
+            <td>17,619<meter aria-hidden="true" min="0" max="18536" value="17619"></meter></td>
+            <td>7.884</td>
+          </tr>
+          <tr>
+            <th scope="row">Laravel Rust</th>
+            <td>16,800<meter aria-hidden="true" min="0" max="18536" value="16800"></meter></td>
+            <td>7.876</td>
+          </tr>
+          <tr>
+            <th scope="row">Actix Web</th>
+            <td>16,448<meter aria-hidden="true" min="0" max="18536" value="16448"></meter></td>
+            <td>8.224</td>
+          </tr>
         </tbody>
       </table>
     </div>
-    <p><strong>The throughput leader changed in 11 of 20 scenarios.</strong> Shanraq Native and direct Hyper were within 0.7% on warm JSON throughput at 128 connections. Axum and Native were within 0.5% on payments. These small gaps do not establish a consistent winner.</p>
+    <p>
+      <strong>The throughput leader changed in 11 of 20 scenarios.</strong> Shanraq Native and direct Hyper
+      were within 0.7% on warm JSON throughput at 128 connections. Axum and Native were within 0.5% on
+      payments. These small gaps do not establish a consistent winner.
+    </p>
     <details>
       <summary>XLIII methodology and limits</summary>
-      <p>Across 20 scenarios, 1,440 runs completed 1,695,744 timed requests with zero errors. We checked 248,832 receipts including warmup. The tables show two scenarios. Each round warmed up with 128 requests, then measured 4,096 JSON requests or 896 payments.</p>
-      <p>One HTTP worker served each adapter over loopback. All six payment adapters used the same Shanraq engine, authorization checks and three local journals on one disk. Receipt verification ran outside the timed window. Peak memory is process RSS in MiB. Each rate bar is relative to the highest median in its table.</p>
+      <p>
+        Across 20 scenarios, 1,440 runs completed 1,695,744 timed requests with zero errors. We checked 248,832
+        receipts including warmup. The tables show two scenarios. Each round warmed up with 128 requests, then
+        measured 4,096 JSON requests or 896 payments.
+      </p>
+      <p>
+        One HTTP worker served each adapter over loopback. All six payment adapters used the same Shanraq
+        engine, authorization checks and three local journals on one disk. Receipt verification ran outside the
+        timed window. Peak memory is process RSS in MiB. Each rate bar is relative to the highest median in its
+        table.
+      </p>
       <p>Only aggregate results are available for XLIII. <a href="/rust/cli#cross">Run a new paired comparison</a>.</p>
     </details>
-</section>
+  </section>
 {{end}}

@@ -1,106 +1,125 @@
 {{define "home"}}
-<div class="showcase">
-  <section class="hero">
-    <div class="intro">
-      <div class="version"><i></i> JetHTTP · {{goVersion}} <span></span> Go 1.27.5</div>
-      {{template "brand-pulse"}}
-      <h1>A web framework<br>built in <em>pure Go.</em></h1>
-      <p>Serve websites and JSON APIs with JetHTTP.<br class="wide"> Render typed HTML with Jet Templates.</p>
-      <div class="actions">
-        <a class="btn primary" href="/docs#jethttp">Try JetHTTP {{template "arrow"}}</a>
-        <a class="btn" href="/examples">{{template "icon-examples"}}View examples</a>
+  <div class="showcase">
+    <section class="hero">
+      <div class="intro">
+        <div class="version"><i></i> JetHTTP · {{goVersion}} <span></span> Go 1.27.5</div>
+        {{template "brand-pulse"}}
+        <h1>A web framework<br>built in <em>pure Go.</em></h1>
+        <p>Serve websites and JSON APIs with JetHTTP.<br class="wide"> Render typed HTML with Jet Templates.</p>
+        <div class="actions">
+          <a class="btn primary" href="/docs#jethttp">Try JetHTTP {{template "arrow"}}</a>
+          <a class="btn" href="/examples">{{template "icon-examples"}}View examples</a>
+        </div>
       </div>
+    </section>
+    {{template "playground" .}}
+    {{if .Development}}
+      <nav class="demos" aria-label="Live demos">
+        <a href="/examples/catalog">Tea menu ↗</a>
+      </nav>
+    {{end}}
+  </div>
+
+  <section class="wrap features" aria-labelledby="features">
+    <div class="section-head">
+      <h2 id="features">Explore the framework<em>.</em></h2>
+      <a class="more" href="/docs">All documentation {{template "arrow"}}</a>
+    </div>
+    <div class="capabilities">
+      <a href="/docs#jethttp">
+        {{template "icon-http"}}
+        <h3>JetHTTP routing</h3>
+        <p>Group JSON actions by resource. Set access checks, request deadlines and concurrency limits.</p>
+      </a>
+      <a href="/docs#api">
+        {{template "icon-api"}}
+        <h3>Versioned APIs</h3>
+        <p>Group resources under explicit version prefixes and validate JSON input.</p>
+      </a>
+      <a href="/docs#views">
+        {{template "icon-views"}}
+        <h3>Jet Templates</h3>
+        <p>
+          Build menus and catalogs with Jet Templates. Share layouts, escape links and reuse a component for
+          each row.
+        </p>
+      </a>
+      <a href="/docs#websocket">
+        {{template "icon-realtime"}}
+        <h3>WebSocket</h3>
+        <p>Stream updates over a dedicated listener with channel permissions and bounded queues. Experimental.</p>
+      </a>
+      <a href="/docs#data">
+        {{template "icon-data"}}
+        <h3>PostgreSQL</h3>
+        <p>Generate repositories and migrations. Filter typed queries and load relations in batches.</p>
+      </a>
+      <a href="/docs#auth">
+        {{template "icon-auth"}}
+        <h3>Authentication &amp; access</h3>
+        <p>Validate bearer tokens and check permissions in actions.</p>
+      </a>
+      <a href="/docs#validation">
+        {{template "icon-validation"}}
+        <h3>Validation</h3>
+        <p>Check fields with typed rules and translate error codes into English, Kazakh or Russian.</p>
+      </a>
+      <a href="/docs#jobs">
+        {{template "icon-jobs"}}
+        <h3>Queues &amp; scheduling</h3>
+        <p>Commit jobs alongside business data, retry failed work and schedule recurring tasks.</p>
+      </a>
+      <a href="/docs#notifications">
+        {{template "icon-notifications"}}
+        <h3>Mail &amp; notifications</h3>
+        <p>Send localized emails and private inbox messages from the same notification templates.</p>
+      </a>
+      <a href="/docs#storage">
+        {{template "icon-storage"}}
+        <h3>File storage</h3>
+        <p>Store uploads locally, create image previews and issue expiring download links.</p>
+      </a>
+      <a href="/docs#distributed">
+        {{template "icon-distributed"}}
+        <h3>Distributed events</h3>
+        <p>Coordinate replicas with a PostgreSQL outbox, durable subscriptions and idempotency keys.</p>
+      </a>
+      <a href="/docs#cache">
+        {{template "icon-cache"}}
+        <h3>Caching</h3>
+        <p>
+          Cache query results and public HTTP responses in memory or PostgreSQL. Invalidate related entries by
+          tag.
+        </p>
+      </a>
     </div>
   </section>
-  {{template "playground" .}}
-  {{if .Development}}
-  <nav class="demos" aria-label="Live demos">
-    <a href="/examples/catalog">Tea menu ↗</a>
-  </nav>
-  {{end}}
-</div>
 
-<section class="wrap features" aria-labelledby="features">
-  <div class="section-head">
-    <h2 id="features">Explore the framework<em>.</em></h2>
-    <a class="more" href="/docs">All documentation {{template "arrow"}}</a>
-  </div>
-  <div class="capabilities">
-    <a href="/docs#jethttp">
-      {{template "icon-http"}}
-      <h3>JetHTTP routing</h3>
-      <p>Group JSON actions by resource. Set access checks, request deadlines and concurrency limits.</p>
-    </a>
-    <a href="/docs#api">
-      {{template "icon-api"}}
-      <h3>Versioned APIs</h3>
-      <p>Group resources under explicit version prefixes and validate JSON input.</p>
-    </a>
-    <a href="/docs#views">
-      {{template "icon-views"}}
-      <h3>Jet Templates</h3>
-      <p>Build menus and catalogs with Jet Templates. Share layouts, escape links and reuse a component for each row.</p>
-    </a>
-    <a href="/docs#websocket">
-      {{template "icon-realtime"}}
-      <h3>WebSocket</h3>
-      <p>Stream updates over a dedicated listener with channel permissions and bounded queues. Experimental.</p>
-    </a>
-    <a href="/docs#data">
-      {{template "icon-data"}}
-      <h3>PostgreSQL</h3>
-      <p>Generate repositories and migrations. On main, filter typed queries and load relations in batches.</p>
-    </a>
-    <a href="/docs#auth">
-      {{template "icon-auth"}}
-      <h3>Authentication &amp; access</h3>
-      <p>Validate bearer tokens and check permissions in actions.</p>
-    </a>
-    <a href="/docs#validation">
-      {{template "icon-validation"}}
-      <h3>Validation</h3>
-      <p>Check fields with typed rules and translate error codes into English, Kazakh or Russian.</p>
-    </a>
-    <a href="/docs#jobs">
-      {{template "icon-jobs"}}
-      <h3>Queues &amp; scheduling</h3>
-      <p>Commit jobs alongside business data, retry failed work and schedule recurring tasks.</p>
-    </a>
-    <a href="/docs#notifications">
-      {{template "icon-notifications"}}
-      <h3>Mail &amp; notifications</h3>
-      <p>Send localized emails and private inbox messages from the same notification templates.</p>
-    </a>
-    <a href="/docs#storage">
-      {{template "icon-storage"}}
-      <h3>File storage</h3>
-      <p>Store uploads locally, create image previews and issue expiring download links.</p>
-    </a>
-    <a href="/docs#distributed">
-      {{template "icon-distributed"}}
-      <h3>Distributed events</h3>
-      <p>Coordinate replicas with a PostgreSQL outbox, durable subscriptions and idempotency keys.</p>
-    </a>
-    <a href="/docs#cache">
-      {{template "icon-cache"}}
-      <h3>Caching</h3>
-      <p>Cache query results and public HTTP responses in memory or PostgreSQL. Invalidate related entries by tag.</p>
-    </a>
-  </div>
-</section>
-
-<section class="quickstart" aria-labelledby="quickstart">
-  <div class="wrap split">
-    <div>
-      <h2 id="quickstart">Start with <em>shnrq</em>.</h2>
-      <p>Install the CLI with Go 1.27.5 or later. If you set <code>GOBIN</code>, add that directory to your PATH instead. The <a href="/docs#jethttp">JetHTTP starter</a> includes templates and static files.</p>
-      <p>Open <code>http://127.0.0.1:8090/about</code> and edit the page. Use <code>--template api</code> for a JSON-only project.</p>
-      <p><a href="/benchmarks#jethttp">Compare CRUD in memory and with PostgreSQL</a>. Explore <a href="/docs#queries">typed queries on main</a> or read the {{template "go-readme"}} for the tagged release.</p>
-      <a class="more" href="/cli">CLI reference {{template "arrow"}}</a>
-    </div>
-    <div class="terminal">
-      <div class="editor-head"><span>Terminal</span>{{template "copy"}}</div>
-      <pre tabindex="0"><code>go install shanraq.com/cmd/shnrq@{{goVersion}}
+  <section class="quickstart" aria-labelledby="quickstart">
+    <div class="wrap split">
+      <div>
+        <h2 id="quickstart">Start with <em>shnrq</em>.</h2>
+        <p>
+          Install the CLI with Go 1.27.5 or later. If you set <code>GOBIN</code>, add that directory to your
+          PATH instead. The <a href="/docs#jethttp">JetHTTP starter</a> includes templates and static files.
+        </p>
+        <p>
+          Open <code>http://127.0.0.1:8090/about</code> and edit the page. Use <code>--template api</code> for
+          a JSON-only project.
+        </p>
+        <p>
+          <a href="/benchmarks#jethttp">Compare CRUD in memory and with PostgreSQL</a>. Explore
+          <a href="/docs#queries">typed queries</a> and <a href="/cli#resource-admin">the local admin panel</a>.
+          Read the {{template "go-readme"}} for the tagged release.
+        </p>
+        <a class="more" href="/cli">CLI reference {{template "arrow"}}</a>
+      </div>
+      <div class="terminal">
+        <div class="editor-head">
+          <span>Terminal</span>
+          {{template "copy"}}
+        </div>
+        <pre tabindex="0"><code>go install shanraq.com/cmd/shnrq@{{goVersion}}
 export PATH="$(go env GOPATH)/bin:$PATH"
 shnrq new library example.org/library
 cd library
@@ -108,61 +127,110 @@ shnrq page about
 shnrq resource products name:string
 shnrq check
 HTTP_ADDR=127.0.0.1:8090 go run .</code></pre>
+      </div>
     </div>
-  </div>
-</section>
+  </section>
 
-<section class="wrap split operations" aria-labelledby="operations">
-  <div>
-    <h2 id="operations">Run in production<em>.</em></h2>
-    <p><a href="/docs#start">Generate a project</a> and register <a href="/docs#http">native actions</a>. Set a trusted host and bound the number of active requests. Use <a href="/docs#observe">metrics</a> to watch response times and errors as traffic grows. Check <a href="/docs#cluster">each replica</a> separately.</p>
-    <p><a href="/benchmarks#jethttp">Review the Docker measurements</a> for JSON CRUD in memory and with PostgreSQL.</p>
-    <a class="more" href="/docs#production">Deployment guide {{template "arrow"}}</a>
-  </div>
-  <div class="guides">
-    <a href="/docs#security"><h3>HTTP security</h3><p>Browser policies, host checks and TLS</p>{{template "arrow"}}</a>
-    <a href="/docs#ratelimit"><h3>Rate limits</h3><p>Quotas per authenticated subject</p>{{template "arrow"}}</a>
-    <a href="/docs#observe"><h3>Observability</h3><p>Request IDs, metrics and health checks</p>{{template "arrow"}}</a>
-    <a href="/docs#performance"><h3>Performance</h3><p>Benchmarks, profiles and regression tests</p>{{template "arrow"}}</a>
-  </div>
-</section>
+  <section class="wrap split operations" aria-labelledby="operations">
+    <div>
+      <h2 id="operations">Run in production<em>.</em></h2>
+      <p>
+        <a href="/docs#start">Generate a project</a> and register <a href="/docs#http">native actions</a>. Set
+        a trusted host and bound the number of active requests. Use <a href="/docs#observe">metrics</a> to
+        watch response times and errors as traffic grows. Check <a href="/docs#cluster">each replica</a>
+        separately.
+      </p>
+      <p>
+        <a href="/benchmarks#jethttp">Review the Docker measurements</a> for JSON CRUD in memory and with
+        PostgreSQL.
+      </p>
+      <a class="more" href="/docs#production">Deployment guide {{template "arrow"}}</a>
+    </div>
+    <div class="guides">
+      <a href="/docs#security">
+        <h3>HTTP security</h3>
+        <p>Browser policies, host checks and TLS</p>
+        {{template "arrow"}}
+      </a>
+      <a href="/docs#ratelimit">
+        <h3>Rate limits</h3>
+        <p>Quotas per authenticated subject</p>
+        {{template "arrow"}}
+      </a>
+      <a href="/docs#observe">
+        <h3>Observability</h3>
+        <p>Request IDs, metrics and health checks</p>
+        {{template "arrow"}}
+      </a>
+      <a href="/docs#performance">
+        <h3>Performance</h3>
+        <p>Benchmarks, profiles and regression tests</p>
+        {{template "arrow"}}
+      </a>
+    </div>
+  </section>
 
-<section class="wrap section-head studio-link" aria-labelledby="studio-title">
-  <div>
-    <h2 id="studio-title">Shanraq <em>Studio</em></h2>
-    <p>Preview our commercial desktop tools for building Go applications with an optional admin panel.</p>
-  </div>
-  <a class="more" href="/studio">Explore Studio {{template "arrow"}}</a>
-</section>
+  <section class="wrap section-head studio-link" aria-labelledby="studio-title">
+    <div>
+      <h2 id="studio-title">Shanraq <em>Studio</em></h2>
+      <p>Preview our commercial desktop tools for building Go applications with an optional admin panel.</p>
+    </div>
+    <a class="more" href="/studio">Explore Studio {{template "arrow"}}</a>
+  </section>
 {{end}}
 
 {{define "playground"}}
-{{$rust := eq .Section "rust"}}
-<section class="editor" aria-label="{{if $rust}}Rust{{else}}Go{{end}} code examples">
-  <div class="editor-head">
-    <div role="tablist" aria-label="Choose a {{if $rust}}Rust{{else}}Go{{end}} example">
-      {{range $i,$sample:=.Samples}}
-      <button type="button" role="tab" id="tab-{{$i}}" aria-controls="panel-{{$i}}" aria-selected="{{if $i}}false{{else}}true{{end}}" tabindex="{{if $i}}-1{{else}}0{{end}}">
-        {{if $rust}}
-          {{if eq $i 0}}{{template "icon-data"}}{{else if eq $i 1}}{{template "icon-auth"}}{{else}}{{template "icon-validation"}}{{end}}
-        {{else if eq $i 0}}{{template "icon-data"}}
-        {{else if eq $i 1}}{{template "icon-http"}}
-        {{else if eq $i 2}}{{template "icon-api"}}
-        {{else}}{{template "icon-views"}}{{end}}
-        {{$sample.Label}}
-      </button>
-      {{end}}
+  {{$rust := eq .Section "rust"}}
+  <section class="editor" aria-label="{{if $rust}}Rust{{else}}Go{{end}} code examples">
+    <div class="editor-head">
+      <div role="tablist" aria-label="Choose a {{if $rust}}Rust{{else}}Go{{end}} example">
+        {{range $i,$sample:=.Samples}}
+          <button
+            type="button"
+            role="tab"
+            id="tab-{{$i}}"
+            aria-controls="panel-{{$i}}"
+            aria-selected="{{if $i}}false{{else}}true{{end}}"
+            tabindex="{{if $i}}-1{{else}}0{{end}}"
+          >
+            {{if $rust}}
+              {{if eq $i 0}}
+                {{template "icon-data"}}
+              {{else if eq $i 1}}
+                {{template "icon-auth"}}
+              {{else}}
+                {{template "icon-validation"}}
+              {{end}}
+            {{else if eq $i 0}}
+              {{template "icon-data"}}
+            {{else if eq $i 1}}
+              {{template "icon-http"}}
+            {{else if eq $i 2}}
+              {{template "icon-api"}}
+            {{else}}
+              {{template "icon-views"}}
+            {{end}}
+            {{$sample.Label}}
+          </button>
+        {{end}}
+      </div>
+      {{template "copy"}}
     </div>
-    {{template "copy"}}
-  </div>
-  {{range $i,$sample:=.Samples}}
-  <div role="tabpanel" id="panel-{{$i}}" aria-labelledby="tab-{{$i}}" {{if $i}}hidden{{end}}>
-    <pre tabindex="0">{{if $rust}}<code class="syntax">{{highlightRust $sample.Code}}</code>{{else}}{{template "go" $sample.Code}}{{end}}</pre>
-    {{if eq $sample.Label "JetHTTP"}}
-    <a class="try" href="/docs#jethttp"><code><b>GET</b> /books/42</code><span>Run locally →</span></a>
-    {{else if $sample.URL}}
-    <a class="try" href="{{$sample.URL}}" target="_blank" rel="noopener"><code><b>GET</b> {{$sample.URL}}</code><span>Open example ↗</span></a>{{end}}
-  </div>
-  {{end}}
-</section>
+    {{range $i,$sample:=.Samples}}
+      <div role="tabpanel" id="panel-{{$i}}" aria-labelledby="tab-{{$i}}" {{if $i}}hidden{{end}}>
+        <pre tabindex="0">{{if $rust}}<code class="syntax">{{highlightRust $sample.Code}}</code>{{else}}{{template "go" $sample.Code}}{{end}}</pre>
+        {{if eq $sample.Label "JetHTTP"}}
+          <a class="try" href="/docs#jethttp">
+            <code><b>GET</b> /books/42</code>
+            <span>Run locally →</span>
+          </a>
+        {{else if $sample.URL}}
+          <a class="try" href="{{$sample.URL}}" target="_blank" rel="noopener">
+            <code><b>GET</b> {{$sample.URL}}</code>
+            <span>Open example ↗</span>
+          </a>
+        {{end}}
+      </div>
+    {{end}}
+  </section>
 {{end}}

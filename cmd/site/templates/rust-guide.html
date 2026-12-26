@@ -1,113 +1,228 @@
 {{define "rustdocs"}}
-<div class="guide wrap">
-  <aside aria-label="Rust documentation topics">
-    <b>Shanraq Rust</b>
-    <a href="#start">Getting started</a>
-    <a href="#ledger">Money and postings</a>
-    <a href="#day">Settlement day</a>
-    <a href="#groups">Group commit</a>
-    <a href="#consensus">Distributed settlement</a>
-    <a href="#failover">Automatic failover</a>
-    <a href="#snapshots">Leader snapshots</a>
-    <a href="#replication">Replica recovery</a>
-    <a href="#parallel">Parallel replication</a>
-    <a href="#pipeline">Pipelined consensus</a>
-    <a href="#io">Consensus I/O</a>
-    <a href="#restart">Recovery and retries</a>
-    <a href="#engine">Unified payments</a>
-    <a href="#cross">HTTP comparison</a>
-    <a href="#distributed">Distributed payments</a>
-    <a href="#http-restart">HTTP restart</a>
-    <a href="#messages">Financial messages</a>
-  </aside>
-  <article>
-    <h1>Rust documentation</h1>
-    <p>Follow one payment from validation to a durable receipt. Use fictional participants and synthetic balances throughout. The Rust workspace is a research prototype.</p>
-    <section id="start">
-      <h2>Getting started</h2>
-      <p>Follow the <a href="/rust/cli#setup">Cargo setup guide</a> or <a href="/examples/settlement">walk through a transfer</a> in your browser. The browser replays recorded results. The local examples run the actual crates.</p>
-    </section>
-    <section id="ledger">
-      <h2>Money and postings</h2>
-      <p>Represent USD and KZT as integer minor units. USD 12.50 is 1,250 cents. Choose a rounding rule explicitly when applying a ratio. The core checks both legs before changing either account.</p>
-      <pre><code>use shanraq_core::{Currency, Money};
+  <div class="guide wrap">
+    <aside aria-label="Rust documentation topics">
+      <b>Shanraq Rust</b>
+      <a href="#start">Getting started</a>
+      <a href="#ledger">Money and postings</a>
+      <a href="#day">Settlement day</a>
+      <a href="#groups">Group commit</a>
+      <a href="#consensus">Distributed settlement</a>
+      <a href="#failover">Automatic failover</a>
+      <a href="#snapshots">Leader snapshots</a>
+      <a href="#replication">Replica recovery</a>
+      <a href="#parallel">Parallel replication</a>
+      <a href="#pipeline">Pipelined consensus</a>
+      <a href="#io">Consensus I/O</a>
+      <a href="#restart">Recovery and retries</a>
+      <a href="#engine">Unified payments</a>
+      <a href="#cross">HTTP comparison</a>
+      <a href="#distributed">Distributed payments</a>
+      <a href="#http-restart">HTTP restart</a>
+      <a href="#messages">Financial messages</a>
+    </aside>
+    <article>
+      <h1>Rust documentation</h1>
+      <p>
+        Follow one payment from validation to a durable receipt. Use fictional participants and synthetic
+        balances throughout. The Rust workspace is a research prototype.
+      </p>
+      <section id="start">
+        <h2>Getting started</h2>
+        <p>
+          Follow the <a href="/rust/cli#setup">Cargo setup guide</a> or
+          <a href="/examples/settlement">walk through a transfer</a> in your browser. The browser replays
+          recorded results. The local examples run the actual crates.
+        </p>
+      </section>
+
+      <section id="ledger">
+        <h2>Money and postings</h2>
+        <p>
+          Represent USD and KZT as integer minor units. USD 12.50 is 1,250 cents. Choose a rounding rule
+          explicitly when applying a ratio. The core checks both legs before changing either account.
+        </p>
+        <pre><code>use shanraq_core::{Currency, Money};
 
 let amount = Money::from_minor(Currency::Usd, 1_250);
 assert_eq!(amount.minor_units(), 1_250);</code></pre>
-      <p>Give each transfer a stable ID. An identical retry returns the existing result. Changing the amount or participants under that ID causes a conflict.</p>
-    </section>
-    <section id="day">
-      <h2>Settlement day</h2>
-      <p>Open a day with known balances and an ID limit. Funded orders settle individually. When a sender lacks liquidity, urgent orders precede normal ones. Within a priority, orders stay in arrival order. A new credit can release several waiting orders.</p>
-      <p>A queued order leaves funds available. A hold reserves them until confirmation or cancellation. At cutoff, unresolved orders expire and the day reconciles its journal. ID protection ends with the day. Your application must prevent cross-day replay.</p>
-      <p><a href="/examples/settlement#rtgs">Follow the three-bank example →</a></p>
-    </section>
-    <section id="groups">
-      <h2>Durable group commit</h2>
-      <p>Use <code>MirroredDay</code> for two local copies and a separate commit log. Pass 1–128 commands to <code>commit_group</code>. The writer preserves their order and returns one result per command. A rejected payment does not cancel a valid neighbour.</p>
-      <pre><code>let results = day.commit_group(vec![
+        <p>
+          Give each transfer a stable ID. An identical retry returns the existing result. Changing the amount
+          or participants under that ID causes a conflict.
+        </p>
+      </section>
+
+      <section id="day">
+        <h2>Settlement day</h2>
+        <p>
+          Open a day with known balances and an ID limit. Funded orders settle individually. When a sender
+          lacks liquidity, urgent orders precede normal ones. Within a priority, orders stay in arrival order.
+          A new credit can release several waiting orders.
+        </p>
+        <p>
+          A queued order leaves funds available. A hold reserves them until confirmation or cancellation. At
+          cutoff, unresolved orders expire and the day reconciles its journal. ID protection ends with the day.
+          Your application must prevent cross-day replay.
+        </p>
+        <p><a href="/examples/settlement#rtgs">Follow the three-bank example →</a></p>
+      </section>
+
+      <section id="groups">
+        <h2>Durable group commit</h2>
+        <p>
+          Use <code>MirroredDay</code> for two local copies and a separate commit log. Pass 1–128 commands to
+          <code>commit_group</code>. The writer preserves their order and returns one result per command. A
+          rejected payment does not cancel a valid neighbour.
+        </p>
+        <pre><code>let results = day.commit_group(vec![
     Command::Reserve(transfer),
     Command::Confirm("PAY-42"),
 ])?;
 for result in results {
     println!("{result:?}");
 }</code></pre>
-      <p>This fragment assumes an open mirrored day and a transfer with ID <code>PAY-42</code>. For multiple callers, use a bounded channel and one <code>commit_next</code> writer. Set a cap and a collection window. A zero window drains ready requests without waiting to fill the group.</p>
-      <p>Each changed group syncs both copies before syncing the log. Only then can the writer send replies. Each command retains its own digest.</p>
-    </section>
-    <section id="consensus">
-      <h2>Distributed settlement</h2>
-      <p>Three voters keep independent logs. A coordinator proposes individual commands or ordered batches. Two voters must persist their acceptance before the coordinator applies the command to the settlement day. One isolated voter cannot confirm a payment.</p>
-      <p>By default, a replacement coordinator recovers each position in order. A previous proposal can survive a lost reply. Retry the original payment ID after recovery and check its sequence. A quorum chooses the command order. The ledger still decides whether the payment settles, waits or fails.</p>
-      <p>The <a href="/rust/cli#quorum">manual drill</a> uses plaintext loopback TCP and explicit ballots. Use the separate <a href="#failover">automatic drill</a> to test an authenticated standby.</p>
-    </section>
-    <section id="failover">
-      <h2>Automatic failover</h2>
-      <p>Three voters keep the settlement history. Two candidates compete to coordinate writes. The active coordinator sends heartbeats. When the standby stops seeing fresh activity on a majority, it asks for a higher ballot and recovers the journal before accepting work.</p>
-      <p>A timeout starts an election. Every new payment still needs two votes. A returning leader cannot use an older ballot to confirm a payment. If a reply was lost, retry the original payment ID and amount after recovery.</p>
-      <p>The optional <code>mtls</code> transport uses TLS 1.3. Both endpoints verify certificates against a private authority and a list of approved identities. Each voter checks that the candidate owns the proposed ballot.</p>
-      <p><a href="/rust/cli#automatic">Run the five-process drill</a> on one machine with synthetic balances. It tests process failures. It does not cover separate data centers, malicious participants or live banking operations.</p>
-    </section>
-    <section id="snapshots">
-      <h2>Leader snapshots</h2>
-      <p>Save the settlement day while the leader still has a majority. Use a new private file for each snapshot. Keep the returned slot count and digest in separate trusted storage. The file records each admitted payment once, even if the client retried it.</p>
-      <pre><code>let anchor = leader.snapshot(
+        <p>
+          This fragment assumes an open mirrored day and a transfer with ID <code>PAY-42</code>. For multiple
+          callers, use a bounded channel and one <code>commit_next</code> writer. Set a cap and a collection
+          window. A zero window drains ready requests without waiting to fill the group.
+        </p>
+        <p>
+          Each changed group syncs both copies before syncing the log. Only then can the writer send replies.
+          Each command retains its own digest.
+        </p>
+      </section>
+
+      <section id="consensus">
+        <h2>Distributed settlement</h2>
+        <p>
+          Three voters keep independent logs. A coordinator proposes individual commands or ordered batches.
+          Two voters must persist their acceptance before the coordinator applies the command to the settlement
+          day. One isolated voter cannot confirm a payment.
+        </p>
+        <p>
+          By default, a replacement coordinator recovers each position in order. A previous proposal can
+          survive a lost reply. Retry the original payment ID after recovery and check its sequence. A quorum
+          chooses the command order. The ledger still decides whether the payment settles, waits or fails.
+        </p>
+        <p>
+          The <a href="/rust/cli#quorum">manual drill</a> uses plaintext loopback TCP and explicit ballots. Use
+          the separate <a href="#failover">automatic drill</a> to test an authenticated standby.
+        </p>
+      </section>
+
+      <section id="failover">
+        <h2>Automatic failover</h2>
+        <p>
+          Three voters keep the settlement history. Two candidates compete to coordinate writes. The active
+          coordinator sends heartbeats. When the standby stops seeing fresh activity on a majority, it asks for
+          a higher ballot and recovers the journal before accepting work.
+        </p>
+        <p>
+          A timeout starts an election. Every new payment still needs two votes. A returning leader cannot use
+          an older ballot to confirm a payment. If a reply was lost, retry the original payment ID and amount
+          after recovery.
+        </p>
+        <p>
+          The optional <code>mtls</code> transport uses TLS 1.3. Both endpoints verify certificates against a
+          private authority and a list of approved identities. Each voter checks that the candidate owns the
+          proposed ballot.
+        </p>
+        <p>
+          <a href="/rust/cli#automatic">Run the five-process drill</a> on one machine with synthetic balances.
+          It tests process failures. It does not cover separate data centers, malicious participants or live
+          banking operations.
+        </p>
+      </section>
+
+      <section id="snapshots">
+        <h2>Leader snapshots</h2>
+        <p>
+          Save the settlement day while the leader still has a majority. Use a new private file for each
+          snapshot. Keep the returned slot count and digest in separate trusted storage. The file records each
+          admitted payment once, even if the client retried it.
+        </p>
+        <pre><code>let anchor = leader.snapshot(
     &amp;mut links, path,
 )?;
 // On the standby
 standby.set_snapshot(Some((
     path, anchor,
 )));</code></pre>
-      <p>Before asking for votes, the standby verifies the file and reconciles the ledger. It then obtains a fresh ballot. Two voters must confirm the same command history through the saved slot. Only later commands go through voting again, including payments whose replies were lost.</p>
-      <p>If the file fails validation, keep the original journals. If too few voters confirm the saved history, investigate the discrepancy. An operator can select full replay with <code>standby.set_snapshot(None)</code> for a fresh election. Never replace a voter journal with a snapshot.</p>
-      <p><a href="/rust/cli#snapshots">Compare snapshot recovery with full replay</a> on one machine.</p>
-    </section>
-    <section id="replication">
-      <h2>Replica recovery</h2>
-      <p>Suppose voter 2 loses its link while voters 0 and 1 keep recording payments. When the link returns, reopen the original journal if the process restarted. Keep both healthy voters online and call the leader’s recovery method.</p>
-      <pre><code>let copied = leader.catch_up(
+        <p>
+          Before asking for votes, the standby verifies the file and reconciles the ledger. It then obtains a
+          fresh ballot. Two voters must confirm the same command history through the saved slot. Only later
+          commands go through voting again, including payments whose replies were lost.
+        </p>
+        <p>
+          If the file fails validation, keep the original journals. If too few voters confirm the saved
+          history, investigate the discrepancy. An operator can select full replay with
+          <code>standby.set_snapshot(None)</code> for a fresh election. Never replace a voter journal with a
+          snapshot.
+        </p>
+        <p><a href="/rust/cli#snapshots">Compare snapshot recovery with full replay</a> on one machine.</p>
+      </section>
+
+      <section id="replication">
+        <h2>Replica recovery</h2>
+        <p>
+          Suppose voter 2 loses its link while voters 0 and 1 keep recording payments. When the link returns,
+          reopen the original journal if the process restarted. Keep both healthy voters online and call the
+          leader’s recovery method.
+        </p>
+        <pre><code>let copied = leader.catch_up(
     &amp;mut transport, 2,
 )?;</code></pre>
-      <p>The leader pauses submissions, checks the majority and compares a digest of the shared commands. It copies only the missing suffix, verifies the full history and checks the original majority again. The count includes command retries and rejections. Recovery creates no new postings.</p>
-      <p>Retry a lost connection with the original journal. A conflicting history, extra commands or a higher ballot requires investigation and a new election. Never erase the journal or create an empty replacement. <a href="/rust/cli#cluster">Test the recovery path</a> with synthetic payments.</p>
-    </section>
-    <section id="parallel">
-      <h2>Parallel replication</h2>
-      <p>When several payments are ready, the coordinator can send them to three voters at once. Each voter writes the commands in order and syncs its journal once per batch. A batch holds 1 to 128 commands. Upgrade all participants before enabling batches.</p>
-      <pre><code>let mut links =
+        <p>
+          The leader pauses submissions, checks the majority and compares a digest of the shared commands. It
+          copies only the missing suffix, verifies the full history and checks the original majority again. The
+          count includes command retries and rejections. Recovery creates no new postings.
+        </p>
+        <p>
+          Retry a lost connection with the original journal. A conflicting history, extra commands or a higher
+          ballot requires investigation and a new election. Never erase the journal or create an empty
+          replacement. <a href="/rust/cli#cluster">Test the recovery path</a> with synthetic payments.
+        </p>
+      </section>
+
+      <section id="parallel">
+        <h2>Parallel replication</h2>
+        <p>
+          When several payments are ready, the coordinator can send them to three voters at once. Each voter
+          writes the commands in order and syncs its journal once per batch. A batch holds 1 to 128 commands.
+          Upgrade all participants before enabling batches.
+        </p>
+        <pre><code>let mut links =
     network.into_parallel()?;
 let results = leader.submit_batch(
     &amp;mut links, &amp;commands,
 )?;</code></pre>
-      <p>With the <code>mtls</code> feature enabled, each voter has a dedicated worker. The coordinator waits for each active worker to reply or report a failure. It needs two valid votes to apply the commands. A slow voter can still delay the round.</p>
-      <p>Check every result. One payment can settle while another is queued or rejected. A crash can leave a partial batch. On <code>UnknownOutcome</code>, stop the writer, elect a new leader with a higher ballot and reconcile the original payment IDs before retrying.</p>
-      <p>Compare delivery modes at the same batch size when you <a href="/rust/cli#parallel">run the experiment</a>.</p>
-    </section>
-    <section id="pipeline">
-      <h2>Pipelined consensus</h2>
-      <p>Use <code>submit_batch</code> to finish one batch before sending the next. Use <code>submit_ready</code> to overlap up to four rounds across voters. Each worker still handles one request at a time in order. The coordinator checks replies and applies results in order.</p>
-      <p>With the <code>mtls</code> feature, create the links and policy once per writer. Pass 1 to 128 ready commands per call and check each returned result.</p>
-      <pre><code>use shanraq_recovery::
+        <p>
+          With the <code>mtls</code> feature enabled, each voter has a dedicated worker. The coordinator waits
+          for each active worker to reply or report a failure. It needs two valid votes to apply the commands.
+          A slow voter can still delay the round.
+        </p>
+        <p>
+          Check every result. One payment can settle while another is queued or rejected. A crash can leave a
+          partial batch. On <code>UnknownOutcome</code>, stop the writer, elect a new leader with a higher
+          ballot and reconcile the original payment IDs before retrying.
+        </p>
+        <p>
+          Compare delivery modes at the same batch size when you
+          <a href="/rust/cli#parallel">run the experiment</a>.
+        </p>
+      </section>
+
+      <section id="pipeline">
+        <h2>Pipelined consensus</h2>
+        <p>
+          Use <code>submit_batch</code> to finish one batch before sending the next. Use
+          <code>submit_ready</code> to overlap up to four rounds across voters. Each worker still handles one
+          request at a time in order. The coordinator checks replies and applies results in order.
+        </p>
+        <p>
+          With the <code>mtls</code> feature, create the links and policy once per writer. Pass 1 to 128 ready
+          commands per call and check each returned result.
+        </p>
+        <pre><code>use shanraq_recovery::
     consensus::Pipeline;
 
 let mut links =
@@ -119,116 +234,258 @@ let results = leader.submit_ready(
     &amp;mut policy,
     &amp;commands,
 )?;</code></pre>
-      <p>The adaptive limit starts at 8. It rounds the ready count up to a power of two between 8 and 64 and grows by at most one doubling per call. Three calls with 128 commands use limits of 16, 32 and 64. A lone command resets the limit to 8 and goes out immediately. Use <code>Pipeline::fixed(32)?</code> for a constant limit.</p>
-      <p>If the leader loses its majority, it stops sending batches and drains pending replies. Later batches may already be on disk. Before retrying, elect a leader with a higher ballot and reconcile every original ID, including those in later batches.</p>
-      <p><a href="/rust/cli#pipeline">Run the pipeline test</a>.</p>
-    </section>
-    <section id="io">
-      <h2>Consensus I/O</h2>
-      <p>When voters share a disk, a write on one journal can compete with a sync on another. Try pacing the <a href="#pipeline">pipeline</a>. The coordinator checks all ready commands first, sends one batch to the voters in parallel and processes their replies before sending another.</p>
-      <pre><code>let mut policy =
+        <p>
+          The adaptive limit starts at 8. It rounds the ready count up to a power of two between 8 and 64 and
+          grows by at most one doubling per call. Three calls with 128 commands use limits of 16, 32 and 64. A
+          lone command resets the limit to 8 and goes out immediately. Use <code>Pipeline::fixed(32)?</code>
+          for a constant limit.
+        </p>
+        <p>
+          If the leader loses its majority, it stops sending batches and drains pending replies. Later batches
+          may already be on disk. Before retrying, elect a leader with a higher ballot and reconcile every
+          original ID, including those in later batches.
+        </p>
+        <p><a href="/rust/cli#pipeline">Run the pipeline test</a>.</p>
+      </section>
+
+      <section id="io">
+        <h2>Consensus I/O</h2>
+        <p>
+          When voters share a disk, a write on one journal can compete with a sync on another. Try pacing the
+          <a href="#pipeline">pipeline</a>. The coordinator checks all ready commands first, sends one batch to
+          the voters in parallel and processes their replies before sending another.
+        </p>
+        <pre><code>let mut policy =
     Pipeline::fixed(32)?.paced();
 let results = leader.submit_ready(
     &amp;mut links,
     &amp;mut policy,
     &amp;commands,
 )?;</code></pre>
-      <p>Use <code>Pipeline::adaptive().paced()</code> to adjust batch size independently. Pacing changes the number of outstanding rounds. It keeps the same journal sync per batch and the same majority checks. The default allows up to four rounds.</p>
-      <h3>Recover a returning voter</h3>
-      <p>With a batch transport, the leader reads each missing slot from the source and sends up to 128 commands together to the returning voter. For voter 2, use this call independently of the pacing policy.</p>
-      <pre><code>let copied = leader
+        <p>
+          Use <code>Pipeline::adaptive().paced()</code> to adjust batch size independently. Pacing changes the
+          number of outstanding rounds. It keeps the same journal sync per batch and the same majority checks.
+          The default allows up to four rounds.
+        </p>
+        <h3>Recover a returning voter</h3>
+        <p>
+          With a batch transport, the leader reads each missing slot from the source and sends up to 128
+          commands together to the returning voter. For voter 2, use this call independently of the pacing
+          policy.
+        </p>
+        <pre><code>let copied = leader
     .catch_up_batched(&amp;mut links, 2)?;</code></pre>
-      <p>If a reply is lost, keep the voter out of the majority. Retry recovery to verify the saved prefix and copy only the missing suffix. The voter can rejoin after verification and a final majority check. If that check loses quorum, the writer steps down.</p>
-      <p><a href="/rust/cli#io">Run the comparison</a>.</p>
-    </section>
-    <section id="restart">
-      <h2>Recovery and retries</h2>
-      <p>Keep a trusted checkpoint separately. A lost reply leaves the outcome unknown. Stop the writer after an I/O failure. Reopen with the same book, opening balances and checkpoint. Verify the journal before retrying the original IDs. A crash can leave a committed prefix of a group.</p>
-      <p>If a copy has extra records, preserve both originals. The <a href="/rust/cli#recovery">recovery drill</a> demonstrates rebuilding two new files from one survivor under the original commit log lock. A damaged log requires independent evidence. Two local files share the same host.</p>
-    </section>
-    <section id="engine">
-      <h2>Unified financial transaction engine</h2>
-      <p>Suppose a client sends a JSON transfer and loses the response. It can retry with the same payment ID and details in a pacs.009 message. The operator must be authorized for the same accounts. Both formats share one posting.</p>
-      <p>The first accepted XML request binds the message ID and payment details. A conflicting retry is rejected. An observer can read the original posting and balances with <code>GET /v1/receipts/1</code>. Receipt numbers start at one in each book.</p>
-      <p>By default the sandbox keeps payments in memory. In <a href="/rust/cli#engine">replicated mode</a>, three local journals preserve the postings and XML references. If the quorum response is lost, reopen the same book before retrying. An unfunded payment is rejected immediately.</p>
-      <p>The single-use writer takes up to 16 ready jobs. With keep-alive, the grouped local writer can collect 64 payments by default or 128 when enabled. It uses the size of the previous group and the backlog before replies to estimate demand. A group of 82 with 46 jobs waiting can set a target of 128. The estimate expires after 2 ms.</p>
-      <p>An isolated payment without a recent burst starts immediately. The collection deadline is 2 ms for targets up to 64 and 4 ms above that. New arrivals never extend the deadline. A larger window can save a second disk sync, but the end of a burst can wait longer.</p>
-      <p>Two persistent workers handle one local journal each. The writer handles the third and collects both replies before starting another group. It checks funds in order and writes eligible groups to three journals in parallel. A read ends the group. If the group includes a retry or a failed check, the writer processes requests individually in order.</p>
-      <p>Each payment has its own outcome. A stop during a write can leave a prefix of a group on disk. Recover the same book before retrying uncertain IDs.</p>
-    </section>
-    <section id="cross">
-      <h2>HTTP comparison</h2>
-      <p>Shanraq Native is the focus of new transport optimization. The sandbox defaults to Shanraq Hyper for compatibility. We keep it as a regression control alongside direct Hyper. Set <code>SHANRAQ_HTTP_ENGINE=native</code> to try the experimental HTTP/1.1 transport on loopback. Add <code>SHANRAQ_HTTP_KEEP_ALIVE=1</code> to either transport for up to 64 simultaneous sockets. To test larger groups, also set <code>SHANRAQ_HTTP_MAX_SESSIONS=128</code>. Without keep-alive, that setting prevents startup. The <a href="/rust/benchmarks#cross">comparison</a> also runs Hyper directly, Axum, Laravel Rust and Actix Web. Each adapter serves the same generated JSON and calls the same payment handler.</p>
-      <p>After serialization, Native passes the response header and the original payload to the socket together. If the socket accepts only part of the response, Native resumes from the next byte. Serialization, request parsing and kernel I/O can still allocate or copy data.</p>
-      <p>Use JSON to study request handling. Choose Payments to include bearer authentication, account limits, audit records and writes to three local journals. Only the benchmark process serves generated receipts without authentication. The payment sandbox still requires a reader token.</p>
-      <p><a href="/rust/cli#cross">Run the comparison locally</a> and inspect every round before drawing conclusions from small differences.</p>
-    </section>
-    <section id="distributed">
-      <h2>Distributed payments</h2>
-      <p>The optional <code>cluster</code> feature keeps the HTTP API on loopback. Three separate voters each hold an original journal. The writer contacts them in parallel over mutually authenticated TLS 1.3. By default it waits for every response or failure before checking the majority.</p>
-      <p>In normal operation two votes suffice. After a quorum loss, stop the writer. Reopen each stopped voter with its original journal and start a writer with a higher ballot. Retry uncertain payments with their original IDs. The HTTP example requires manual leadership changes.</p>
-      <p>Use <code>--cluster-quorum</code> to return receipts after two matching, durable votes. The third voter continues in order. After four outstanding replies the writer waits for space. Balance and receipt reads wait for pending votes before checking the current ballot.</p>
-      <p>Both reply policies require all three replies before a benchmark round passes. A disconnected voter invalidates a timed run. <a href="/rust/cli#distributed">Run the drill</a>.</p>
-    </section>
-    <section id="http-restart">
-      <h2>HTTP restart</h2>
-      <p>Use <code>--open</code> with the original book and all three journals. The writer validates each file, then rebuilds the consecutive decisions with matching ballots and commands. It obtains a new majority and checks that history before it can serve requests. The first missing or different vote starts normal recovery for the remaining slots.</p>
-      <p>For a saved image, keep the slot count and SHA-256 digest in separate trusted storage. An XML binding can add a slot without moving money. Never substitute the payment count for the slot count.</p>
-      <p>Restore requires the original journals, even with a recent image. A damaged image or missing quorum stops startup. Preserve the files and investigate. Local agreement cannot detect a rollback of every copy. <a href="/rust/cli#http-restart">Run the restart drill</a>.</p>
-    </section>
-    <section id="messages">
-      <h2>Financial messages</h2>
-      <p>The <a href="/rust/cli#messages">messaging example</a> accepts a single synthetic pacs.009.001.08 instruction and writes pacs.002.001.10 statuses. The HTTP sandbox uses a separate synthetic settlement book and has no connection to a banking network.</p>
-    </section>
-  </article>
-</div>
+        <p>
+          If a reply is lost, keep the voter out of the majority. Retry recovery to verify the saved prefix and
+          copy only the missing suffix. The voter can rejoin after verification and a final majority check. If
+          that check loses quorum, the writer steps down.
+        </p>
+        <p><a href="/rust/cli#io">Run the comparison</a>.</p>
+      </section>
+
+      <section id="restart">
+        <h2>Recovery and retries</h2>
+        <p>
+          Keep a trusted checkpoint separately. A lost reply leaves the outcome unknown. Stop the writer after
+          an I/O failure. Reopen with the same book, opening balances and checkpoint. Verify the journal before
+          retrying the original IDs. A crash can leave a committed prefix of a group.
+        </p>
+        <p>
+          If a copy has extra records, preserve both originals. The
+          <a href="/rust/cli#recovery">recovery drill</a> demonstrates rebuilding two new files from one
+          survivor under the original commit log lock. A damaged log requires independent evidence. Two local
+          files share the same host.
+        </p>
+      </section>
+
+      <section id="engine">
+        <h2>Unified financial transaction engine</h2>
+        <p>
+          Suppose a client sends a JSON transfer and loses the response. It can retry with the same payment ID
+          and details in a pacs.009 message. The operator must be authorized for the same accounts. Both
+          formats share one posting.
+        </p>
+        <p>
+          The first accepted XML request binds the message ID and payment details. A conflicting retry is
+          rejected. An observer can read the original posting and balances with <code>GET /v1/receipts/1</code>.
+          Receipt numbers start at one in each book.
+        </p>
+        <p>
+          By default the sandbox keeps payments in memory. In <a href="/rust/cli#engine">replicated mode</a>,
+          three local journals preserve the postings and XML references. If the quorum response is lost, reopen
+          the same book before retrying. An unfunded payment is rejected immediately.
+        </p>
+        <p>
+          The single-use writer takes up to 16 ready jobs. With keep-alive, the grouped local writer can
+          collect 64 payments by default or 128 when enabled. It uses the size of the previous group and the
+          backlog before replies to estimate demand. A group of 82 with 46 jobs waiting can set a target of
+          128. The estimate expires after 2 ms.
+        </p>
+        <p>
+          An isolated payment without a recent burst starts immediately. The collection deadline is 2 ms for
+          targets up to 64 and 4 ms above that. New arrivals never extend the deadline. A larger window can
+          save a second disk sync, but the end of a burst can wait longer.
+        </p>
+        <p>
+          Two persistent workers handle one local journal each. The writer handles the third and collects both
+          replies before starting another group. It checks funds in order and writes eligible groups to three
+          journals in parallel. A read ends the group. If the group includes a retry or a failed check, the
+          writer processes requests individually in order.
+        </p>
+        <p>
+          Each payment has its own outcome. A stop during a write can leave a prefix of a group on disk.
+          Recover the same book before retrying uncertain IDs.
+        </p>
+      </section>
+
+      <section id="cross">
+        <h2>HTTP comparison</h2>
+        <p>
+          Shanraq Native is the focus of new transport optimization. The sandbox defaults to Shanraq Hyper for
+          compatibility. We keep it as a regression control alongside direct Hyper. Set
+          <code>SHANRAQ_HTTP_ENGINE=native</code> to try the experimental HTTP/1.1 transport on loopback. Add
+          <code>SHANRAQ_HTTP_KEEP_ALIVE=1</code> to either transport for up to 64 simultaneous sockets. To test
+          larger groups, also set <code>SHANRAQ_HTTP_MAX_SESSIONS=128</code>. Without keep-alive, that setting
+          prevents startup. The <a href="/rust/benchmarks#cross">comparison</a> also runs Hyper directly, Axum,
+          Laravel Rust and Actix Web. Each adapter serves the same generated JSON and calls the same payment
+          handler.
+        </p>
+        <p>
+          After serialization, Native passes the response header and the original payload to the socket
+          together. If the socket accepts only part of the response, Native resumes from the next byte.
+          Serialization, request parsing and kernel I/O can still allocate or copy data.
+        </p>
+        <p>
+          Use JSON to study request handling. Choose Payments to include bearer authentication, account limits,
+          audit records and writes to three local journals. Only the benchmark process serves generated
+          receipts without authentication. The payment sandbox still requires a reader token.
+        </p>
+        <p>
+          <a href="/rust/cli#cross">Run the comparison locally</a> and inspect every round before drawing
+          conclusions from small differences.
+        </p>
+      </section>
+
+      <section id="distributed">
+        <h2>Distributed payments</h2>
+        <p>
+          The optional <code>cluster</code> feature keeps the HTTP API on loopback. Three separate voters each
+          hold an original journal. The writer contacts them in parallel over mutually authenticated TLS 1.3.
+          By default it waits for every response or failure before checking the majority.
+        </p>
+        <p>
+          In normal operation two votes suffice. After a quorum loss, stop the writer. Reopen each stopped
+          voter with its original journal and start a writer with a higher ballot. Retry uncertain payments
+          with their original IDs. The HTTP example requires manual leadership changes.
+        </p>
+        <p>
+          Use <code>--cluster-quorum</code> to return receipts after two matching, durable votes. The third
+          voter continues in order. After four outstanding replies the writer waits for space. Balance and
+          receipt reads wait for pending votes before checking the current ballot.
+        </p>
+        <p>
+          Both reply policies require all three replies before a benchmark round passes. A disconnected voter
+          invalidates a timed run. <a href="/rust/cli#distributed">Run the drill</a>.
+        </p>
+      </section>
+
+      <section id="http-restart">
+        <h2>HTTP restart</h2>
+        <p>
+          Use <code>--open</code> with the original book and all three journals. The writer validates each
+          file, then rebuilds the consecutive decisions with matching ballots and commands. It obtains a new
+          majority and checks that history before it can serve requests. The first missing or different vote
+          starts normal recovery for the remaining slots.
+        </p>
+        <p>
+          For a saved image, keep the slot count and SHA-256 digest in separate trusted storage. An XML binding
+          can add a slot without moving money. Never substitute the payment count for the slot count.
+        </p>
+        <p>
+          Restore requires the original journals, even with a recent image. A damaged image or missing quorum
+          stops startup. Preserve the files and investigate. Local agreement cannot detect a rollback of every
+          copy. <a href="/rust/cli#http-restart">Run the restart drill</a>.
+        </p>
+      </section>
+
+      <section id="messages">
+        <h2>Financial messages</h2>
+        <p>
+          The <a href="/rust/cli#messages">messaging example</a> accepts a single synthetic pacs.009.001.08
+          instruction and writes pacs.002.001.10 statuses. The HTTP sandbox uses a separate synthetic
+          settlement book and has no connection to a banking network.
+        </p>
+      </section>
+    </article>
+  </div>
 {{end}}
 
 {{define "rustcli"}}
-<div class="guide wrap rust-commands">
-  <aside aria-label="Rust commands">
-    <b>Cargo commands</b>
-    <a href="#setup">Setup</a>
-    <a href="#examples">Run examples</a>
-    <a href="#engine">Unified payments</a>
-    <a href="#cross">HTTP comparison</a>
-    <a href="#distributed">Distributed payments</a>
-    <a href="#http-restart">HTTP restart</a>
-    <a href="#messages">ISO 20022</a>
-    <a href="#recovery">Recovery drill</a>
-    <a href="#quorum">Consensus drill</a>
-    <a href="#automatic">Automatic failover</a>
-    <a href="#snapshots">Snapshot drill</a>
-    <a href="#cluster">Cluster benchmark</a>
-    <a href="#parallel">Parallel replication</a>
-    <a href="#pipeline">Pipelined consensus</a>
-    <a href="#io">Consensus I/O</a>
-    <a href="#test">Test the workspace</a>
-    <a href="#measure">Run benchmarks</a>
-  </aside>
-  <article>
-    <h1>Rust CLI</h1>
-    <p>Use Cargo from the Shanraq Rust workspace root. The <a href="/cli">shnrq CLI</a> generates Go applications. These commands run the Rust prototype locally with synthetic data.</p>
-    <section id="setup"><h2>Setup</h2>
-      <p>Install Git, Rust 1.89 or later and a C toolchain. Clone the <a href="https://github.com/DauletBai/shanraq-rust">MIT-licensed source</a> and fetch locked dependencies once.</p>
-      <pre><code>git clone https://github.com/DauletBai/shanraq-rust.git
+  <div class="guide wrap rust-commands">
+    <aside aria-label="Rust commands">
+      <b>Cargo commands</b>
+      <a href="#setup">Setup</a>
+      <a href="#examples">Run examples</a>
+      <a href="#engine">Unified payments</a>
+      <a href="#cross">HTTP comparison</a>
+      <a href="#distributed">Distributed payments</a>
+      <a href="#http-restart">HTTP restart</a>
+      <a href="#messages">ISO 20022</a>
+      <a href="#recovery">Recovery drill</a>
+      <a href="#quorum">Consensus drill</a>
+      <a href="#automatic">Automatic failover</a>
+      <a href="#snapshots">Snapshot drill</a>
+      <a href="#cluster">Cluster benchmark</a>
+      <a href="#parallel">Parallel replication</a>
+      <a href="#pipeline">Pipelined consensus</a>
+      <a href="#io">Consensus I/O</a>
+      <a href="#test">Test the workspace</a>
+      <a href="#measure">Run benchmarks</a>
+    </aside>
+    <article>
+      <h1>Rust CLI</h1>
+      <p>
+        Use Cargo from the Shanraq Rust workspace root. The <a href="/cli">shnrq CLI</a> generates Go
+        applications. These commands run the Rust prototype locally with synthetic data.
+      </p>
+      <section id="setup">
+        <h2>Setup</h2>
+        <p>
+          Install Git, Rust 1.89 or later and a C toolchain. Clone the
+          <a href="https://github.com/DauletBai/shanraq-rust">MIT-licensed source</a> and fetch locked
+          dependencies once.
+        </p>
+        <pre><code>git clone https://github.com/DauletBai/shanraq-rust.git
 cd shanraq-rust
 cargo fetch <span>--locked</span></code></pre>
-    </section>
-    <section id="examples"><h2>Run examples</h2>
-      <p>Start with two participants. Then run a three-bank day and compare the closing balances with the <a href="/examples/settlement#rtgs">recorded walkthrough</a>.</p>
-      <pre><code>cargo run <span>--locked</span> <span>--offline</span> -p shanraq-rtgs-demo
+      </section>
+
+      <section id="examples">
+        <h2>Run examples</h2>
+        <p>
+          Start with two participants. Then run a three-bank day and compare the closing balances with the
+          <a href="/examples/settlement#rtgs">recorded walkthrough</a>.
+        </p>
+        <pre><code>cargo run <span>--locked</span> <span>--offline</span> -p shanraq-rtgs-demo
 cargo run <span>--locked</span> <span>--offline</span> -p shanraq-rtgs <span>--example</span> business_day</code></pre>
-    </section>
-    <section id="engine"><h2>Unified payments</h2>
-      <p>Run the loopback tests to follow a synthetic transfer through a forced restart and a retry in another format. Check that both submissions return the same posting number.</p>
-      <pre><code>cargo test <span>--locked</span> <span>--offline</span> \
+      </section>
+
+      <section id="engine">
+        <h2>Unified payments</h2>
+        <p>
+          Run the loopback tests to follow a synthetic transfer through a forced restart and a retry in another
+          format. Check that both submissions return the same posting number.
+        </p>
+        <pre><code>cargo test <span>--locked</span> <span>--offline</span> \
   -p shanraq-engine
 
 cargo test <span>--locked</span> <span>--offline</span> \
   -p shanraq-http <span>--test</span> loopback</code></pre>
-      <p>Compare individual and grouped writes on macOS or Linux with Python 3.9 or later. Keep the capacity drill separate from the two five-round series.</p>
-      <pre><code>python3 benchmarks/engine.py \
+        <p>
+          Compare individual and grouped writes on macOS or Linux with Python 3.9 or later. Keep the capacity
+          drill separate from the two five-round series.
+        </p>
+        <pre><code>python3 benchmarks/engine.py \
   <span>--compare</span> <span>--smoke</span>
 
 python3 benchmarks/engine.py \
@@ -239,160 +496,348 @@ python3 benchmarks/engine.py \
 
 python3 benchmarks/engine.py \
   <span>--compare</span> <span>--capacity</span> &gt; full.json</code></pre>
-      <p>Grouped writes are the default for a replicated book. For the individual control, put <code>--serial</code> before <code>--create</code> or <code>--open</code>. The journal format is identical.</p>
-      <p>For a manual run, follow the <a href="https://github.com/DauletBai/shanraq-rust/tree/main/examples/shanraq-http">sandbox setup</a> to create three credentials. Start with <code>--create ./voters demo-day-01</code> in a fresh location. Stop the process and use <code>--open ./voters demo-day-01</code> to recover the same book.</p>
-      <p>All three voters share one machine. Only one writer can open the journals. The signing key and audit window change on restart. <a href="/rust/docs#engine">Read the retry rules</a>.</p>
-    </section>
-    <section id="cross">
-      <h2>HTTP comparison</h2>
-      <p>Use the <a href="https://github.com/DauletBai/shanraq-rust/tree/main/benchmarks/cross">separate benchmark workspace</a> with Python 3.11 or newer and a C compiler. Run these commands from the Rust repository root in a fresh terminal.</p>
-      <pre><code>cd benchmarks/cross
+        <p>
+          Grouped writes are the default for a replicated book. For the individual control, put
+          <code>--serial</code> before <code>--create</code> or <code>--open</code>. The journal format is
+          identical.
+        </p>
+        <p>
+          For a manual run, follow the
+          <a href="https://github.com/DauletBai/shanraq-rust/tree/main/examples/shanraq-http">sandbox setup</a>
+          to create three credentials. Start with <code>--create ./voters demo-day-01</code> in a fresh
+          location. Stop the process and use <code>--open ./voters demo-day-01</code> to recover the same book.
+        </p>
+        <p>
+          All three voters share one machine. Only one writer can open the journals. The signing key and audit
+          window change on restart. <a href="/rust/docs#engine">Read the retry rules</a>.
+        </p>
+      </section>
+
+      <section id="cross">
+        <h2>HTTP comparison</h2>
+        <p>
+          Use the
+          <a href="https://github.com/DauletBai/shanraq-rust/tree/main/benchmarks/cross">separate benchmark workspace</a>
+          with Python 3.11 or newer and a C compiler. Run these commands from the Rust repository root in a
+          fresh terminal.
+        </p>
+        <pre><code>cd benchmarks/cross
 rustup toolchain install 1.99.0 --profile minimal
 export RUSTUP_TOOLCHAIN=1.99.0
 cargo fetch --locked
 python3 -B paired.py --burst <span>--local</span></code></pre>
-      <p>The published series used battery power with Low Power Mode off. On macOS, <code>--local</code> permits a matched pair on battery. Omit <code>--local</code> to require AC power on macOS. The paired runner builds in temporary storage, compares executable hashes and prints the two series with a warning when the leader changes. <a href="/rust/benchmarks#cross">Read the XLIII summary</a>.</p>
-    </section>
-    <section id="distributed">
-      <h2>Distributed payments</h2>
-      <p>From the Rust workspace, use Python 3, OpenSSL and the offline Cargo dependencies. The drill creates disposable credentials, three local voter processes and one HTTP writer.</p>
-      <pre><code>python3 benchmarks/distributed.py \
+        <p>
+          The published series used battery power with Low Power Mode off. On macOS, <code>--local</code>
+          permits a matched pair on battery. Omit <code>--local</code> to require AC power on macOS. The paired
+          runner builds in temporary storage, compares executable hashes and prints the two series with a
+          warning when the leader changes. <a href="/rust/benchmarks#cross">Read the XLIII summary</a>.
+        </p>
+      </section>
+
+      <section id="distributed">
+        <h2>Distributed payments</h2>
+        <p>
+          From the Rust workspace, use Python 3, OpenSSL and the offline Cargo dependencies. The drill creates
+          disposable credentials, three local voter processes and one HTTP writer.
+        </p>
+        <pre><code>python3 benchmarks/distributed.py \
   <span>--smoke</span>
 
 python3 benchmarks/distributed.py \
   <span>--rounds</span> 4 &gt; distributed.json</code></pre>
-      <p>Compare grouped writes with and without early quorum acknowledgement. The report includes the time to finish the entire run with all three voters.</p>
-      <pre><code>python3 benchmarks/distributed.py \
+        <p>
+          Compare grouped writes with and without early quorum acknowledgement. The report includes the time to
+          finish the entire run with all three voters.
+        </p>
+        <pre><code>python3 benchmarks/distributed.py \
   <span>--quorum</span> <span>--rounds</span> 4 &gt; quorum.json</code></pre>
-      <p>Build the <code>cluster</code> feature for a private network.</p>
-      <pre><code>cargo build -p shanraq-http \
+        <p>Build the <code>cluster</code> feature for a private network.</p>
+        <pre><code>cargo build -p shanraq-http \
   <span>--release</span> <span>--locked</span> <span>--offline</span> \
   <span>--features</span> cluster</code></pre>
-      <p>Provision a unique identity for each role. Use dedicated test hosts and an empty synthetic book. See the <a href="https://github.com/DauletBai/shanraq-rust/tree/main/examples/shanraq-http#private-voters">private voter setup</a> and <a href="/rust/docs#distributed">recovery rules</a>.</p>
-    </section>
-    <section id="http-restart">
-      <h2>HTTP restart</h2>
-      <p>Compare four recovery methods on the same journals. Run the command twice for two series of four rounds. Use a different output file for each series.</p>
-      <pre><code>python3 benchmarks/engine.py \
+        <p>
+          Provision a unique identity for each role. Use dedicated test hosts and an empty synthetic book. See
+          the
+          <a href="https://github.com/DauletBai/shanraq-rust/tree/main/examples/shanraq-http#private-voters">private voter setup</a>
+          and <a href="/rust/docs#distributed">recovery rules</a>.
+        </p>
+      </section>
+
+      <section id="http-restart">
+        <h2>HTTP restart</h2>
+        <p>
+          Compare four recovery methods on the same journals. Run the command twice for two series of four
+          rounds. Use a different output file for each series.
+        </p>
+        <pre><code>python3 benchmarks/engine.py \
   <span>--recovery</span> <span>--rounds</span> 4 &gt; restart.json</code></pre>
-      <p>To keep a snapshot, stop the server first. In the <a href="#engine">configured sandbox</a>, use a new image path. Save the two values it prints separately as <code>slots</code> and <code>digest</code>. Export starts a new election and exits without opening an HTTP listener.</p>
-      <pre><code>bin=target/debug/shanraq-http
+        <p>
+          To keep a snapshot, stop the server first. In the <a href="#engine">configured sandbox</a>, use a new
+          image path. Save the two values it prints separately as <code>slots</code> and <code>digest</code>.
+          Export starts a new election and exits without opening an HTTP listener.
+        </p>
+        <pre><code>bin=target/debug/shanraq-http
 "$bin" <span>--snapshot</span> ./voters demo-day-01 day.img</code></pre>
-      <p>With the original journals and the three role tokens set in your environment, choose one of these commands.</p>
-      <pre><code>"$bin" <span>--open</span> ./voters demo-day-01
+        <p>
+          With the original journals and the three role tokens set in your environment, choose one of these
+          commands.
+        </p>
+        <pre><code>"$bin" <span>--open</span> ./voters demo-day-01
 
 "$bin" <span>--restore</span> ./voters demo-day-01 \
   day.img "$slots" "$digest"
 
 "$bin" <span>--full-replay</span> ./voters demo-day-01</code></pre>
-      <p><a href="/rust/docs#http-restart">Check the recovery rules</a>.</p>
-    </section>
-    <section id="messages"><h2>ISO 20022</h2>
-      <p>Parse a fixture and inspect the status reports. Choose a fresh output path for every run. The second example compares confirmation and cancellation.</p>
-      <pre><code>cargo run <span>--locked</span> <span>--offline</span> -p shanraq-iso20022 <span>--example</span> exchange -- ./sample-reports
+        <p><a href="/rust/docs#http-restart">Check the recovery rules</a>.</p>
+      </section>
+
+      <section id="messages">
+        <h2>ISO 20022</h2>
+        <p>
+          Parse a fixture and inspect the status reports. Choose a fresh output path for every run. The second
+          example compares confirmation and cancellation.
+        </p>
+        <pre><code>cargo run <span>--locked</span> <span>--offline</span> -p shanraq-iso20022 <span>--example</span> exchange -- ./sample-reports
 cargo run <span>--locked</span> <span>--offline</span> -p shanraq-iso20022 <span>--example</span> lifecycle</code></pre>
-    </section>
-    <section id="recovery"><h2>Recovery drill</h2>
-      <p>Use a new private directory on a local filesystem. This shell example for macOS and Linux leaves the files available for inspection.</p>
-      <pre><code>work=$(mktemp -d)
+      </section>
+
+      <section id="recovery">
+        <h2>Recovery drill</h2>
+        <p>
+          Use a new private directory on a local filesystem. This shell example for macOS and Linux leaves the
+          files available for inspection.
+        </p>
+        <pre><code>work=$(mktemp -d)
 cargo run <span>--locked</span> <span>--offline</span> -p shanraq-recovery <span>--example</span> failover -- "$work"</code></pre>
-      <p>Check that the recovered hold releases the waiting payment exactly once. Review the <a href="/rust/docs#restart">recovery procedure</a> before retrying an interrupted write.</p>
-    </section>
-    <section id="quorum"><h2>Consensus drill</h2>
-      <p>Run three local voter processes with separate logs in a fresh directory. The example stops one voter, replaces the coordinator, then tests a partition and recovery.</p>
-      <pre><code>cargo run <span>--locked</span> <span>--offline</span> -p shanraq-recovery <span>--example</span> quorum -- "$(mktemp -d)"</code></pre>
-      <p>Check that the first payment keeps its original posting sequence and that the isolated voter cannot authorize the next payment. See <a href="/rust/docs#consensus">distributed settlement</a> for the assumptions.</p>
-    </section>
-    <section id="automatic"><h2>Automatic failover</h2>
-      <p>After <a href="#setup">setup</a>, use macOS or Linux with a C compiler, Python 3.9+ with TLS 1.3 and OpenSSL 3 on your path. From the Rust repository root, run the following command.</p>
-      <pre><code>python3 crates/shanraq-recovery/examples/automatic.py</code></pre>
-      <p>The script creates temporary certificates and starts three voters and two candidates on loopback. It checks rejected connections, then stops the leader and one voter. The standby retries USD 20 and posts a new USD 5 payment.</p>
-      <p>Look for <code>demoted</code> after the second voter stops. After restarting, expect two postings and USD 75.00 in each account. The script removes the test keys and logs on exit. See <a href="/rust/docs#failover">how the election works</a>.</p>
-    </section>
-    <section id="snapshots">
-      <h2>Snapshot drill</h2>
-      <p>Use a new directory for each run. This example saves the day after 1,000 synthetic payments, adds eight more and recovers all 1,008 payments. It checks the posting order and closing balances on each run.</p>
-      <pre><code>cargo run --release --locked \
+        <p>
+          Check that the recovered hold releases the waiting payment exactly once. Review the
+          <a href="/rust/docs#restart">recovery procedure</a> before retrying an interrupted write.
+        </p>
+      </section>
+
+      <section id="quorum">
+        <h2>Consensus drill</h2>
+        <p>
+          Run three local voter processes with separate logs in a fresh directory. The example stops one voter,
+          replaces the coordinator, then tests a partition and recovery.
+        </p>
+        <pre><code>cargo run <span>--locked</span> <span>--offline</span> -p shanraq-recovery <span>--example</span> quorum -- "$(mktemp -d)"</code></pre>
+        <p>
+          Check that the first payment keeps its original posting sequence and that the isolated voter cannot
+          authorize the next payment. See <a href="/rust/docs#consensus">distributed settlement</a> for the
+          assumptions.
+        </p>
+      </section>
+
+      <section id="automatic">
+        <h2>Automatic failover</h2>
+        <p>
+          After <a href="#setup">setup</a>, use macOS or Linux with a C compiler, Python 3.9+ with TLS 1.3 and
+          OpenSSL 3 on your path. From the Rust repository root, run the following command.
+        </p>
+        <pre><code>python3 crates/shanraq-recovery/examples/automatic.py</code></pre>
+        <p>
+          The script creates temporary certificates and starts three voters and two candidates on loopback. It
+          checks rejected connections, then stops the leader and one voter. The standby retries USD 20 and
+          posts a new USD 5 payment.
+        </p>
+        <p>
+          Look for <code>demoted</code> after the second voter stops. After restarting, expect two postings and
+          USD 75.00 in each account. The script removes the test keys and logs on exit. See
+          <a href="/rust/docs#failover">how the election works</a>.
+        </p>
+      </section>
+
+      <section id="snapshots">
+        <h2>Snapshot drill</h2>
+        <p>
+          Use a new directory for each run. This example saves the day after 1,000 synthetic payments, adds
+          eight more and recovers all 1,008 payments. It checks the posting order and closing balances on each
+          run.
+        </p>
+        <pre><code>cargo run --release --locked \
   --offline -p shanraq-recovery \
   --example snapshot -- \
   ./snapshot-run 1000 8 4 --baseline</code></pre>
-      <p>The first run reopens all three journals. Three more runs use live voters. The final run repeats every vote. Compare <code>campaign_us</code> and <code>peer_exchanges</code>. The separate <code>reopen_us</code> column measures journal loading. All voters share one process and disk. <a href="/rust/docs#snapshots">Review the recovery checks</a>.</p>
-    </section>
-    <section id="cluster"><h2>Cluster benchmark</h2>
-      <p>Use the <a href="#automatic">automatic failover prerequisites</a>. Run the short check first, then repeat the full series with the same power settings.</p>
-      <pre><code>python3 benchmarks/cluster.py <span>--smoke</span>
+        <p>
+          The first run reopens all three journals. Three more runs use live voters. The final run repeats
+          every vote. Compare <code>campaign_us</code> and <code>peer_exchanges</code>. The separate
+          <code>reopen_us</code> column measures journal loading. All voters share one process and disk.
+          <a href="/rust/docs#snapshots">Review the recovery checks</a>.
+        </p>
+      </section>
+
+      <section id="cluster">
+        <h2>Cluster benchmark</h2>
+        <p>
+          Use the <a href="#automatic">automatic failover prerequisites</a>. Run the short check first, then
+          repeat the full series with the same power settings.
+        </p>
+        <pre><code>python3 benchmarks/cluster.py <span>--smoke</span>
 python3 benchmarks/cluster.py <span>--rounds</span> 5 &gt; cluster-1.json
 python3 benchmarks/cluster.py <span>--rounds</span> 5 &gt; cluster-2.json</code></pre>
-      <p>Compare fresh and reused TLS connections. Each case verifies receipts and tests <a href="/rust/docs#replication">replica recovery</a> on loopback. The dedicated connection mode occupies a serial listener. Keep the default one-frame mode for competing candidates.</p>
-    </section>
-    <section id="parallel"><h2>Parallel replication</h2>
-      <p>Use the <a href="#cluster">cluster setup</a>. Start with a short correctness check, then collect two full series without other builds running.</p>
-      <pre><code>python3 benchmarks/cluster.py <span>--parallel</span> <span>--smoke</span>
+        <p>
+          Compare fresh and reused TLS connections. Each case verifies receipts and tests
+          <a href="/rust/docs#replication">replica recovery</a> on loopback. The dedicated connection mode
+          occupies a serial listener. Keep the default one-frame mode for competing candidates.
+        </p>
+      </section>
+
+      <section id="parallel">
+        <h2>Parallel replication</h2>
+        <p>
+          Use the <a href="#cluster">cluster setup</a>. Start with a short correctness check, then collect two
+          full series without other builds running.
+        </p>
+        <pre><code>python3 benchmarks/cluster.py <span>--parallel</span> <span>--smoke</span>
 python3 benchmarks/cluster.py <span>--parallel</span> <span>--rounds</span> 5 &gt; parallel-1.json
 python3 benchmarks/cluster.py <span>--parallel</span> <span>--rounds</span> 5 &gt; parallel-2.json</code></pre>
-      <p>Each file contains one series. Combine the two arrays and group rounds by case and temperature. Compare sequential and parallel delivery at 1 or 32 payments per batch. The 8-payment case measures parallel delivery only.</p>
-      <p>Read the <a href="/rust/docs#parallel">batch recovery rules</a> and compare throughput and batch latency.</p>
-    </section>
-    <section id="pipeline"><h2>Pipelined consensus</h2>
-      <p>Use the same setup as <a href="#cluster">three-voter replication</a>. Run the smoke check first. Keep the power settings unchanged for both measured series.</p>
-      <pre><code>python3 benchmarks/cluster.py <span>--pipeline</span> <span>--smoke</span>
+        <p>
+          Each file contains one series. Combine the two arrays and group rounds by case and temperature.
+          Compare sequential and parallel delivery at 1 or 32 payments per batch. The 8-payment case measures
+          parallel delivery only.
+        </p>
+        <p>
+          Read the <a href="/rust/docs#parallel">batch recovery rules</a> and compare throughput and batch
+          latency.
+        </p>
+      </section>
+
+      <section id="pipeline">
+        <h2>Pipelined consensus</h2>
+        <p>
+          Use the same setup as <a href="#cluster">three-voter replication</a>. Run the smoke check first. Keep
+          the power settings unchanged for both measured series.
+        </p>
+        <pre><code>python3 benchmarks/cluster.py <span>--pipeline</span> <span>--smoke</span>
 python3 benchmarks/cluster.py <span>--pipeline</span> <span>--rounds</span> 5 &gt; pipeline-1.json
 python3 benchmarks/cluster.py <span>--pipeline</span> <span>--rounds</span> 5 &gt; pipeline-2.json</code></pre>
-      <p>Combine both JSON arrays. Group by case and temperature and use all ten round rates. Compare fixed limits of 32 and 64 with their respective controls. Only the two mixed cases use arrivals of 1, 15, 32 and 80 commands per window.</p>
-      <p>Read the <a href="/rust/docs#pipeline">ordering and retry rules</a>.</p>
-    </section>
-    <section id="io"><h2>Consensus I/O</h2>
-      <p>Use the <a href="#cluster">three-voter setup</a> on one host. Keep power settings and storage unchanged across both series. The smoke test checks the setup before timing.</p>
-      <pre><code>python3 benchmarks/cluster.py <span>--io</span> <span>--smoke</span>
+        <p>
+          Combine both JSON arrays. Group by case and temperature and use all ten round rates. Compare fixed
+          limits of 32 and 64 with their respective controls. Only the two mixed cases use arrivals of 1, 15,
+          32 and 80 commands per window.
+        </p>
+        <p>Read the <a href="/rust/docs#pipeline">ordering and retry rules</a>.</p>
+      </section>
+
+      <section id="io">
+        <h2>Consensus I/O</h2>
+        <p>
+          Use the <a href="#cluster">three-voter setup</a> on one host. Keep power settings and storage
+          unchanged across both series. The smoke test checks the setup before timing.
+        </p>
+        <pre><code>python3 benchmarks/cluster.py <span>--io</span> <span>--smoke</span>
 python3 benchmarks/cluster.py <span>--io</span> <span>--rounds</span> 5 &gt; io-1.json
 python3 benchmarks/cluster.py <span>--io</span> <span>--rounds</span> 5 &gt; io-2.json</code></pre>
-      <p>Combine both arrays. Group by name and temperature. Compare ten rates at each matching batch limit. Check <code>p99_ns</code> for the slowest window of each round and <code>repair_ns</code> for the separate recovery of 16 missed commands.</p>
-      <p>Read about <a href="/rust/docs#io">pacing and recovery</a>.</p>
-    </section>
-    <section id="test"><h2>Test the workspace</h2>
-      <pre><code>cargo test <span>--locked</span> <span>--offline</span> -p shanraq-recovery
+        <p>
+          Combine both arrays. Group by name and temperature. Compare ten rates at each matching batch limit.
+          Check <code>p99_ns</code> for the slowest window of each round and <code>repair_ns</code> for the
+          separate recovery of 16 missed commands.
+        </p>
+        <p>Read about <a href="/rust/docs#io">pacing and recovery</a>.</p>
+      </section>
+
+      <section id="test">
+        <h2>Test the workspace</h2>
+        <pre><code>cargo test <span>--locked</span> <span>--offline</span> -p shanraq-recovery
 cargo test <span>--locked</span> <span>--offline</span> <span>--workspace</span> <span>--all-features</span></code></pre>
-    </section>
-    <section id="measure"><h2>Run benchmarks</h2>
-      <p>Use Python 3.9+ on macOS or Linux. The smoke test verifies correctness. Use two separate five-round series to compare group sizes.</p>
-      <pre><code>python3 benchmarks/run.py <span>--groups</span> <span>--smoke</span>
+      </section>
+
+      <section id="measure">
+        <h2>Run benchmarks</h2>
+        <p>
+          Use Python 3.9+ on macOS or Linux. The smoke test verifies correctness. Use two separate five-round
+          series to compare group sizes.
+        </p>
+        <pre><code>python3 benchmarks/run.py <span>--groups</span> <span>--smoke</span>
 python3 benchmarks/run.py <span>--groups</span> <span>--rounds</span> 5 &gt; first.json
 python3 benchmarks/run.py <span>--groups</span> <span>--rounds</span> 5 &gt; repeat.json</code></pre>
-      <p>Omit <code>--groups</code> for the local financial benchmark suite. Keep every round and compare identical workloads and power settings.</p>
-    </section>
-  </article>
-</div>
+        <p>
+          Omit <code>--groups</code> for the local financial benchmark suite. Keep every round and compare
+          identical workloads and power settings.
+        </p>
+      </section>
+    </article>
+  </div>
 {{end}}
 
 {{define "ruststudio"}}
-<section class="wrap features rust-product">
-  <h1>Rust in Studio<em>.</em></h1>
-  <p class="lede">Rust project generation is planned. Studio currently builds Go applications. You can explore a settlement in the browser today or run the same financial core locally with Cargo.</p>
-  <div class="actions">
-    <a class="btn primary" href="/examples/settlement">Explore settlement {{template "arrow"}}</a>
-    <a class="btn" href="/rust/cli#setup">Set up Cargo</a>
-  </div>
-  <div class="capabilities">
-    <article>{{template "icon-examples"}}<h3>Follow a payment</h3><p>Use the recorded walkthrough to trace a reservation, a queued transfer and the closing balances. No installation or account is required.</p></article>
-    <article>{{template "icon-data"}}<h3>Change the inputs</h3><p>Open the three-bank example in your local checkout. Change the opening balances, then <a href="/rust/cli#examples">run the example</a> and compare which payments wait.</p></article>
-    <article>{{template "icon-backup"}}<h3>Rehearse a failure</h3><p>Use a fresh directory for the <a href="/rust/cli#recovery">recovery drill</a>. Check that a repeated instruction leaves the recovered balances unchanged.</p></article>
-  </div>
-</section>
+  <section class="wrap features rust-product">
+    <h1>Rust in Studio<em>.</em></h1>
+    <p class="lede">
+      Rust project generation is planned. Studio currently builds Go applications. You can explore a settlement
+      in the browser today or run the same financial core locally with Cargo.
+    </p>
+    <div class="actions">
+      <a class="btn primary" href="/examples/settlement">Explore settlement {{template "arrow"}}</a>
+      <a class="btn" href="/rust/cli#setup">Set up Cargo</a>
+    </div>
+    <div class="capabilities">
+      <article>
+        {{template "icon-examples"}}
+        <h3>Follow a payment</h3>
+        <p>
+          Use the recorded walkthrough to trace a reservation, a queued transfer and the closing balances. No
+          installation or account is required.
+        </p>
+      </article>
+      <article>
+        {{template "icon-data"}}
+        <h3>Change the inputs</h3>
+        <p>
+          Open the three-bank example in your local checkout. Change the opening balances, then
+          <a href="/rust/cli#examples">run the example</a> and compare which payments wait.
+        </p>
+      </article>
+      <article>
+        {{template "icon-backup"}}
+        <h3>Rehearse a failure</h3>
+        <p>
+          Use a fresh directory for the <a href="/rust/cli#recovery">recovery drill</a>. Check that a repeated
+          instruction leaves the recovered balances unchanged.
+        </p>
+      </article>
+    </div>
+  </section>
 {{end}}
 
 {{define "ruststore"}}
-<section class="wrap features rust-product">
-  <h1>Shanraq Rust<em>.</em></h1>
-  <p class="lede">Free · MIT license · Research prototype</p>
-  <p class="lede">Get the financial core, examples and tests in one Cargo workspace. You can inspect the code and run synthetic settlement days without a subscription. Commercial Rust modules are not on sale.</p>
-  <div class="actions">
-    <a class="btn primary" href="https://github.com/DauletBai/shanraq-rust">Get the source {{template "arrow"}}</a>
-    <a class="btn" href="https://github.com/DauletBai/shanraq-rust/blob/main/LICENSE">Read the license</a>
-  </div>
-  <div class="capabilities">
-    <article>{{template "icon-bank"}}<h3>Financial core</h3><p>Explore integer money, double-entry accounting, holds and liquidity queues in the <a href="/rust/docs">core guide</a>.</p></article>
-    <article>{{template "icon-start"}}<h3>Local examples</h3><p>Follow the <a href="/rust/cli">Cargo instructions</a> to try synthetic messaging, settlement and recovery on your computer.</p></article>
-    <article>{{template "icon-performance"}}<h3>Measurement tools</h3><p>Run the <a href="/rust/cli#cross">paired comparison</a> and measure HTTP requests and synthetic payments on your hardware.</p></article>
-  </div>
-</section>
+  <section class="wrap features rust-product">
+    <h1>Shanraq Rust<em>.</em></h1>
+    <p class="lede">Free · MIT license · Research prototype</p>
+    <p class="lede">
+      Get the financial core, examples and tests in one Cargo workspace. You can inspect the code and run
+      synthetic settlement days without a subscription. Commercial Rust modules are not on sale.
+    </p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/DauletBai/shanraq-rust">Get the source {{template "arrow"}}</a>
+      <a class="btn" href="https://github.com/DauletBai/shanraq-rust/blob/main/LICENSE">Read the license</a>
+    </div>
+    <div class="capabilities">
+      <article>
+        {{template "icon-bank"}}
+        <h3>Financial core</h3>
+        <p>
+          Explore integer money, double-entry accounting, holds and liquidity queues in the
+          <a href="/rust/docs">core guide</a>.
+        </p>
+      </article>
+      <article>
+        {{template "icon-start"}}
+        <h3>Local examples</h3>
+        <p>
+          Follow the <a href="/rust/cli">Cargo instructions</a> to try synthetic messaging, settlement and
+          recovery on your computer.
+        </p>
+      </article>
+      <article>
+        {{template "icon-performance"}}
+        <h3>Measurement tools</h3>
+        <p>
+          Run the <a href="/rust/cli#cross">paired comparison</a> and measure HTTP requests and synthetic
+          payments on your hardware.
+        </p>
+      </article>
+    </div>
+  </section>
 {{end}}

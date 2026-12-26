@@ -144,8 +144,15 @@ func TestPublishedGoExamples(t *testing.T) {
 		if (path == "/go" || path == "/cli") && !strings.Contains(body, "go install shanraq.com/cmd/shnrq@"+goVersion) {
 			t.Errorf("%s missing pinned CLI installation", path)
 		}
+		if path == "/cli" {
+			for _, want := range []string{`id="resource-admin"`, "shnrq admin books --postgres", "https://pkg.go.dev/shanraq.com@" + goVersion + "/resource/admin", "/blob/" + goVersion + "/docs/application.md"} {
+				if !strings.Contains(body, want) {
+					t.Errorf("missing admin guide entry %s", want)
+				}
+			}
+		}
 		if path == "/docs" {
-			for _, pkg := range []string{"jethttp", "jethttp/web", "jettmpl", "jethttp/ws"} {
+			for _, pkg := range []string{"jethttp", "jethttp/web", "jettmpl", "jethttp/ws", "resource", "validation"} {
 				if !strings.Contains(body, `href="https://pkg.go.dev/shanraq.com@`+goVersion+"/"+pkg+`"`) {
 					t.Errorf("missing package reference for %s", pkg)
 				}

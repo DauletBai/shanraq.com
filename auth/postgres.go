@@ -7,6 +7,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"time"
+
+	"shanraq.com/postgres"
 )
 
 //go:embed sql/create.sql
@@ -21,10 +23,19 @@ var resumeSQL string
 //go:embed sql/replace.sql
 var replaceSQL string
 
-type postgresStore struct{ db *sql.DB }
+type postgresStore struct{ db postgres.DBTX }
 
 // NewPostgresStore uses an application-owned pool and the sessions migration.
 func NewPostgresStore(db *sql.DB) SessionStore {
+	if db == nil {
+		return nil
+	}
+	return postgresStore{db}
+}
+
+// NewSessionStore binds account work to an application-owned pool or transaction.
+// The caller must keep it alive for the lifetime of the returned store.
+func NewSessionStore(db postgres.DBTX) SessionStore {
 	if db == nil {
 		return nil
 	}

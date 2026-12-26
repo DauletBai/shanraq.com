@@ -20,7 +20,7 @@ jobs:
           - name: Go checks and race detector
             target: check
           - name: PostgreSQL integration
-            target: test-postgres
+            target: test-postgres-batches
           - name: HTTP performance regression
             target: perf-ci
     steps:
@@ -33,7 +33,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Locate PostgreSQL 16 tools
-        if: matrix.target == 'test-postgres'
+        if: matrix.target == 'test-postgres-batches'
         run: |
           if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
             sudo apt-get update
@@ -43,8 +43,12 @@ jobs:
       - name: Run make ${{ matrix.target }}
         run: make ${{ matrix.target }}
         env:
-          GOPROXY: "off"
+          # Only the disposable PostgreSQL app needs the pinned pgx driver.
+          GOPROXY: ${{ matrix.target == 'test-postgres-batches' && 'https://proxy.golang.org' || 'off' }}
           GOTOOLCHAIN: local
+      - name: Check RC numbering against a disposable local remote
+        if: matrix.target == 'check'
+        run: bash scripts/test-next-rc.sh
       - name: Audit library dependencies and statement coverage
         if: matrix.target == 'check'
         run: make audit
@@ -85,12 +89,34 @@ jobs:
           GOPROXY: "off"
           GOTOOLCHAIN: local
 
+  auto-rc:
+    name: Tag the tested main revision
+    needs: [test, native]
+    if: github.repository == 'DauletBai/shanraq.com' && github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency: shanraq-release-candidate
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - id: tag
+        name: Reuse this commit's RC or create the next one
+        run: |
+          tag=$(bash scripts/next-rc.sh "$GITHUB_SHA")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ -n "$tag" ]]; then echo "Tested candidate $tag" >> "$GITHUB_STEP_SUMMARY"; fi
+
   go-docs:
     name: Verify the public Go module and documentation
-    # A pushed tag is already public. Check its index even when a hosted
-    # Mac is unavailable. Draft artifacts still require every native test.
-    needs: test
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted
+    # GITHUB_TOKEN pushes do not start another tag workflow. Consume the
+    # tag here. A manual tag still runs this job independently of hosted Macs.
+    needs: [test, auto-rc]
+    if: >-
+      !cancelled() && needs.test.result == 'success' && github.event_name == 'push' && !github.event.deleted &&
+      (startsWith(github.ref, 'refs/tags/v') || needs.auto-rc.outputs.tag != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -104,12 +130,14 @@ jobs:
       - name: Download the tag via Go Proxy and check pkg.go.dev
         working-directory: ${{ runner.temp }}
         env:
+          RELEASE_VERSION: ${{ needs.auto-rc.outputs.tag || github.ref_name }}
+          AUTO_RC: ${{ needs.auto-rc.outputs.tag }}
           GOPROXY: https://proxy.golang.org
           GOSUMDB: sum.golang.org
           GOTOOLCHAIN: local
           GOWORK: 'off'
         run: |
-          tag="$GITHUB_REF_NAME"
+          tag="$RELEASE_VERSION"
           [[ "$tag" =~ ^v[01]\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
           for delay in 0 15 30 60; do
             sleep "$delay"
@@ -121,14 +149,18 @@ jobs:
           GOBIN="$PWD" go install "shanraq.com/cmd/shnrq@$tag"
           ./shnrq version -json | grep -F "\"version\":\"$tag\""
           pending=(":New" "jethttp:New" "jethttp/web:Routes" "jethttp/ws:Server" "jettmpl:CompileHTML")
+          if [[ -n "$AUTO_RC" ]]; then
+            pending+=("resource:NewService" "resource/admin:Preview" "validation:Schema" "latest:New")
+          fi
           for attempt in {1..15}; do
             retry=()
             for entry in "${pending[@]}"; do
               pkg="${entry%:*}"
               symbol="${entry#*:}"
               page="$url${pkg:+/$pkg}"
-              if curl -fsSL --max-time 10 "$page" -o package.html &&
-                 grep -Fq "Version: $tag" package.html &&
+              if [[ "$pkg" == latest ]]; then page="https://pkg.go.dev/shanraq.com"; fi
+              if curl -fsSL --max-time 7 "$page" -o package.html &&
+                 grep -Fq "aria-label=\"Version: $tag\"" package.html &&
                  grep -Fq "id=\"$symbol\"" package.html; then
                 echo "[${pkg:-shanraq.com}]($page)" >> "$GITHUB_STEP_SUMMARY"
               else
@@ -145,8 +177,11 @@ jobs:
 
   draft:
     name: Prepare a draft release
-    needs: [test, native]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted
+    needs: [test, native, auto-rc]
+    if: >-
+      !cancelled() && needs.test.result == 'success' && needs.native.result == 'success' &&
+      github.event_name == 'push' && !github.event.deleted &&
+      (startsWith(github.ref, 'refs/tags/v') || needs.auto-rc.outputs.tag != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -154,12 +189,13 @@ jobs:
       id-token: write
       attestations: write
     env:
-      RELEASE_VERSION: ${{ github.ref_name }}
+      RELEASE_VERSION: ${{ needs.auto-rc.outputs.tag || github.ref_name }}
       GOTOOLCHAIN: local
       GOPROXY: "off"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: refs/tags/${{ env.RELEASE_VERSION }}
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
@@ -174,12 +210,16 @@ jobs:
       - name: Sign the release artifacts with GitHub provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: bin/releases/${{ github.ref_name }}/*
+          subject-path: bin/releases/${{ env.RELEASE_VERSION }}/*
       - name: Create an unpublished draft for review
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd "bin/releases/$RELEASE_VERSION"
+          if gh release view "$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists for $RELEASE_VERSION. Preserving it."
+            exit 0
+          fi
           flags=(--draft --verify-tag)
           notes="$GITHUB_WORKSPACE/docs/releases/$RELEASE_VERSION.md"
           if [[ -s "$notes" ]]; then

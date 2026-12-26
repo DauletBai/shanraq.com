@@ -11,7 +11,7 @@ type ClockPage struct {
 	Time  string
 }
 
-var clockHTML = jettmpl.MustCompile("<main><h1>{{.Title}}</h1><p>Local time <strong>{{.Time}}</strong></p></main>\n")
+var clockHTML = jettmpl.MustCompile("<main>\n  <h1>{{.Title}}</h1>\n  <p>Local time <strong>{{.Time}}</strong></p>\n</main>\n")
 
 func (p ClockPage) Reply() shnrq.Reply {
 	return clockHTML.Reply(p.Title, p.Time)

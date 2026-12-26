@@ -28,7 +28,7 @@ The S3 backend and CLI rollout commands are outside this build.
 
 ## Rehearse failure and recovery
 
-In the development build after RC5, the shared TCP listener retries selected
+The shared TCP listener retries selected
 temporary accept errors, including descriptor exhaustion. The delay doubles
 from 5 ms up to 1 s and resets on a successful accept. Existing requests
 can finish during a retry. Shutdown interrupts the wait. Other accept errors

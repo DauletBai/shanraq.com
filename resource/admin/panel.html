@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Shanraq Admin</title>
+    <link rel="icon" href="/mark.svg">
+    <link rel="stylesheet" href="/admin.css">
+    <script defer src="/panel.js"></script>
+    <script defer src="/admin.js"></script>
+  </head>
+  <body class="persistent">
+    <header>
+      <nav>
+        <img src="/mark.svg" width="36" height="36" alt="">
+        <strong>Shanraq <span>Admin</span></strong>
+        <select id="language" aria-label="Language">
+          <option value="en">English</option>
+          <option value="kk">Қазақша</option>
+          <option value="ru">Русский</option>
+        </select>
+        <button id="theme" aria-label="Theme">◐</button>
+        <button id="exit" hidden>Sign out</button>
+      </nav>
+    </header>
+    <main>
+      <form id="login" class="panel">
+        <h1>Sign in</h1>
+        <label for="user">Username</label>
+        <input id="user" autocomplete="username" required autofocus>
+        <label for="password">Password</label>
+        <input type="password" id="password" autocomplete="current-password" required>
+        <label for="otp">Authenticator code</label>
+        <input id="otp" autocomplete="one-time-code" inputmode="numeric">
+        <div class="hint">Leave blank on your first sign-in.</div>
+        <button class="primary">Sign in</button>
+        <button id="recover" type="button">Use recovery code</button>
+      </form>
+      <section class="panel narrow" id="enrollment" hidden>
+        <h1>Set up two-step verification</h1>
+        <form id="start">
+          <label for="confirmPassword">Confirm password</label>
+          <input id="confirmPassword" type="password" autocomplete="current-password" required>
+          <button class="primary">Start setup</button>
+        </form>
+        <form id="confirm" hidden>
+          <p>Enter this key in your authenticator app. It expires in five minutes.</p>
+          <code id="secret"></code>
+          <label for="code">Authenticator code</label>
+          <input id="code" autocomplete="one-time-code" inputmode="numeric" required pattern="[0-9]{6}">
+          <button class="primary">Verify</button>
+        </form>
+        <div id="rescue" hidden>
+          <p>Save your recovery code privately. Sign in again with the next authenticator code.</p>
+          <code id="backup"></code>
+          <button id="continue">Continue</button>
+        </div>
+      </section>
+      <div id="workspace" hidden>
+        <div class="row identity">
+          <h1 id="title"></h1>
+          <small id="company" hidden></small>
+          <small id="role"></small>
+        </div>
+        <div class="row tabs">
+          <button data-page="data" aria-current="true">Records</button>
+          <button data-page="team" hidden>Team</button>
+          <button data-page="history" hidden>Activity</button>
+          <button data-page="security">Security</button>
+        </div>
+        <div id="data" class="grid">
+          <section class="panel" id="collection">
+            <div class="row">
+              <h2>Records</h2>
+              <button id="refresh">Refresh</button>
+            </div>
+            <form id="filters">
+              <div class="row">
+                <input type="search" id="search" placeholder="Search records" aria-label="Search records" maxlength="80">
+                <button class="primary">Search</button>
+              </div>
+              <details>
+                <summary>Filter and sort</summary>
+                <div class="pair">
+                  <label>
+                    <span>Field</span>
+                    <select id="filter"><option value="">All fields</option></select>
+                  </label>
+                  <label>
+                    <span>Exact value</span>
+                    <input id="equals" disabled maxlength="80">
+                  </label>
+                  <label>
+                    <span>Sort by</span>
+                    <select id="sort"></select>
+                  </label>
+                  <label>
+                    <span>Order</span>
+                    <select id="direction">
+                      <option value="asc">Ascending</option>
+                      <option value="desc">Descending</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="row">
+                  <button>Apply</button>
+                  <button id="clear" type="reset">Clear</button>
+                </div>
+              </details>
+            </form>
+            <details id="transfer" hidden>
+              <summary>Import and export</summary>
+              <p class="hint">Export this page without IDs or links. Import creates new records from a JSON array, up to 100 rows and 64 KiB. A failed batch saves nothing.</p>
+              <div class="row">
+                <button id="download" hidden>Export page</button>
+                <button id="upload" hidden>Import JSON</button>
+                <input type="file" accept=".json,application/json" id="file" hidden>
+              </div>
+            </details>
+            <div id="rows"></div>
+            <div class="row" id="pager">
+              <button id="back">Previous</button>
+              <span id="number"></span>
+              <button id="next">Next</button>
+            </div>
+          </section>
+          <div class="stack" id="inspector">
+            <form id="editor" class="panel">
+              <div class="row">
+                <h2 id="heading"></h2>
+                <button type="button" id="reset">New record</button>
+              </div>
+              <div id="fields"></div>
+              <div class="row">
+                <button class="primary" id="save">Create record</button>
+                <button type="button" id="remove">Delete</button>
+              </div>
+            </form>
+            <section class="panel" id="links" hidden>
+              <h2>Related records</h2>
+              <p class="hint">Save links separately. Enter up to 100 IDs separated by commas. Clear the field to remove all links.</p>
+              <div id="linkForms"></div>
+            </section>
+          </div>
+        </div>
+        <div id="team" class="grid" hidden>
+          <section class="panel">
+            <h2>Team</h2>
+            <p>All roles can read. Editors can create and edit. Only owners manage access.</p>
+            <div id="members"></div>
+            <button id="more">Show more</button>
+          </section>
+          <div class="stack">
+            <form class="panel" id="invite">
+              <h2>Create account</h2>
+              <label for="newUser">Username</label>
+              <input id="newUser" autocomplete="off" required pattern="[a-z0-9][a-z0-9_.\-]{2,63}">
+              <div class="hint">3–64 lowercase Latin letters, numbers or . _ - . Start with a letter or number.</div>
+              <label for="newPassword">Password</label>
+              <input id="newPassword" type="password" minlength="15" autocomplete="new-password" required>
+              <div class="hint">At least 15 characters. Share privately and ask the user to change it.</div>
+              <label for="newRole">Role</label>
+              <select id="newRole">
+                <option value="viewer">Viewer</option>
+                <option value="editor">Editor</option>
+              </select>
+              <button class="primary">Create account</button>
+            </form>
+            <form class="panel" id="profile">
+              <h2>Create role</h2>
+              <p class="hint">Roles are reusable. To change permissions, create a new role and reassign members.</p>
+              <label for="roleName">Role name</label>
+              <input id="roleName" required pattern="[a-z][a-z0-9]{0,30}" maxlength="31">
+              <div class="hint">Start with a lowercase Latin letter. Use lowercase letters and digits only.</div>
+              <div id="permissions"></div>
+              <button class="primary">Create role</button>
+              <div id="definitions"></div>
+            </form>
+          </div>
+        </div>
+        <section class="panel" id="history" hidden>
+          <h2>Overview</h2>
+          <div id="stats"></div>
+          <h2>Recent activity</h2>
+          <p>Last 50 changes to records and access.</p>
+          <div id="events"></div>
+        </section>
+        <form id="security" class="panel narrow" hidden>
+          <h2>Change password</h2>
+          <label for="old">Current password</label>
+          <input id="old" type="password" required autocomplete="current-password">
+          <label for="replacement">New password</label>
+          <input id="replacement" type="password" minlength="15" required autocomplete="new-password">
+          <div class="hint">At least 15 characters.</div>
+          <label for="token">New authenticator code</label>
+          <input id="token" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code">
+          <button class="primary">Change password and sign out</button>
+        </form>
+      </div>
+      <p id="notice" role="status"></p>
+    </main>
+  </body>
+</html>

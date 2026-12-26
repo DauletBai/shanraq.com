@@ -1,166 +1,222 @@
 {{define "brand-pulse"}}
-<picture class="brand-pulse" aria-hidden="true">
-  <source media="(prefers-reduced-motion: reduce)" srcset="/assets/brand/readme-pulse-still.svg">
-  <img src="/assets/brand/readme-pulse.svg" width="1000" height="200" alt="">
-</picture>
+  <picture class="brand-pulse" aria-hidden="true">
+    <source media="(prefers-reduced-motion: reduce)" srcset="/assets/brand/readme-pulse-still.svg">
+    <img src="/assets/brand/readme-pulse.svg" width="1000" height="200" alt="">
+  </picture>
 {{end}}
 
 {{define "ecosystem"}}
-<div class="ecosystem">
-  <section class="hub-intro">
-    {{template "brand-pulse"}}
-    <h1>Shanraq<em>.</em></h1>
-    <p>Web applications in Go. Financial infrastructure in Rust.</p>
-  </section>
-  <section class="branches wrap" aria-label="Frameworks">
-    <a class="branch" href="/go">
-      <div class="branch-head">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="4" width="28" height="24" rx="4"/><path d="M2 11h28M7 7.5h.2M11 7.5h.2M12 16l-4 3.5 4 3.5M20 16l4 3.5-4 3.5M17 15l-2 9"/></svg>
-        <span>JetHTTP · {{goVersion}}</span>
-      </div>
-      <h2>Shanraq Go</h2>
-      <p>Build websites and JSON APIs with JetHTTP. Render storefronts with Jet Templates and connect them to PostgreSQL.</p>
-      <span class="more">Explore Go {{template "arrow"}}</span>
-    </a>
-    <a class="branch" href="/rust">
-      <div class="branch-head">
-        {{template "icon-bank"}}
-        <span>Prototype</span>
-      </div>
-      <h2>Shanraq Rust</h2>
-      <p>Explore a financial core for banking systems, with exact arithmetic, a double-entry ledger and journal recovery.</p>
-      <span class="more">Explore Rust {{template "arrow"}}</span>
-    </a>
-  </section>
-  <nav class="hub-links wrap" aria-label="Go resources">
-    <a href="/docs#start">Get started with Go {{template "arrow"}}</a>
-    <a href="/benchmarks">HTTP benchmarks {{template "arrow"}}</a>
-    <a href="/studio">Shanraq Studio {{template "arrow"}}</a>
-  </nav>
-</div>
+  <div class="ecosystem">
+    <section class="hub-intro">
+      {{template "brand-pulse"}}
+      <h1>Shanraq<em>.</em></h1>
+      <p>Web applications in Go. Financial infrastructure in Rust.</p>
+    </section>
+
+    <section class="branches wrap" aria-label="Frameworks">
+      <a class="branch" href="/go">
+        <div class="branch-head">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="2" y="4" width="28" height="24" rx="4"/>
+            <path d="M2 11h28M7 7.5h.2M11 7.5h.2M12 16l-4 3.5 4 3.5M20 16l4 3.5-4 3.5M17 15l-2 9"/>
+          </svg>
+          <span>JetHTTP · {{goVersion}}</span>
+        </div>
+        <h2>Shanraq Go</h2>
+        <p>
+          Build websites and JSON APIs with JetHTTP. Render storefronts with Jet Templates and connect them to
+          PostgreSQL.
+        </p>
+        <span class="more">Explore Go {{template "arrow"}}</span>
+      </a>
+      <a class="branch" href="/rust">
+        <div class="branch-head">
+          {{template "icon-bank"}}
+          <span>Prototype</span>
+        </div>
+        <h2>Shanraq Rust</h2>
+        <p>
+          Explore a financial core for banking systems, with exact arithmetic, a double-entry ledger and
+          journal recovery.
+        </p>
+        <span class="more">Explore Rust {{template "arrow"}}</span>
+      </a>
+    </section>
+    <nav class="hub-links wrap" aria-label="Go resources">
+      <a href="/docs#start">Get started with Go {{template "arrow"}}</a>
+      <a href="/benchmarks">HTTP benchmarks {{template "arrow"}}</a>
+      <a href="/studio">Shanraq Studio {{template "arrow"}}</a>
+    </nav>
+  </div>
 {{end}}
 
 {{define "step-controls"}}
-    <div class="step-controls" hidden>
-      <button type="button" class="btn primary" data-advance>Next</button>
-      <button type="button" class="btn" data-back>Back</button>
-      <span></span>
-    </div>
+  <div class="step-controls" hidden>
+    <button type="button" class="btn primary" data-advance>Next</button>
+    <button type="button" class="btn" data-back>Back</button>
+    <span></span>
+  </div>
 {{end}}
 
 {{define "settlement"}}
-<div class="rust-page wrap">
-  <div class="rust-intro">
-    {{template "brand-pulse"}}
-    <span><a href="/rust">Shanraq Rust</a> · <a href="/rust/cli#examples">Run examples</a></span>
-    <h1>Interbank settlement<em>.</em></h1>
-    <p>Follow a transfer, explore an RTGS queue and see how a standby copy restores a business day. All figures come from local Rust examples with fictional accounts.</p>
-  </div>
-  <section class="settlement" aria-labelledby="settlement-title">
-    <div class="settlement-head">
-      <h2 id="settlement-title">Real-time gross settlement</h2>
-      <a download href="/static/settlement.csv">Download CSV {{template "arrow"}}</a>
+  <div class="rust-page wrap">
+    <div class="rust-intro">
+      {{template "brand-pulse"}}
+      <span><a href="/rust">Shanraq Rust</a> · <a href="/rust/cli#examples">Run examples</a></span>
+      <h1>Interbank settlement<em>.</em></h1>
+      <p>
+        Follow a transfer, explore an RTGS queue and see how a standby copy restores a business day. All
+        figures come from local Rust examples with fictional accounts.
+      </p>
     </div>
-    <div aria-live="polite" aria-atomic="true">
-      {{range $i, $step := settlement}}
-      <article class="snapshot" data-next="{{if eq $i 0}}Settle PAY-001{{else if eq $i 1}}Replay PAY-001{{else if eq $i 2}}Try KZT 900.00{{else}}Start again{{end}}">
-        <div class="accounts">
-          <div>Bank A<strong>{{.BankA}}</strong></div>
-          {{template "arrow"}}
-          <div>Bank B<strong>{{.BankB}}</strong></div>
-        </div>
-        <div class="totals"><span>Total <b>{{.Total}}</b></span><span>Journal entries <b>{{.Postings}}</b></span></div>
-        <h3>{{.Event}}</h3>
-        <p>{{if eq $i 0}}Bank A will send KZT 250.00 to Bank B. Each instruction is processed individually.
-          {{else if eq $i 1}}The ledger debits Bank A and credits Bank B together. The combined balance stays constant.
-          {{else if eq $i 2}}The same payment ID and details return the original entry. Both balances stay unchanged.
-          {{else}}Bank A has only KZT 750.00. The transfer fails before either balance changes.{{end}}</p>
-      </article>
-      {{end}}
-    </div>
-    {{template "step-controls"}}
-  </section>
-  <section class="settlement" id="reservation" aria-labelledby="reservation-title">
-    <div class="settlement-head">
-      <h2 id="reservation-title">Reserve before settlement</h2>
-      <a download href="/static/lifecycle.csv">Download CSV {{template "arrow"}}</a>
-    </div>
-    <p>Bank A reserves KZT 250.00 for Bank B. Compare settlement and cancellation in this separate example.</p>
-    <fieldset class="decisions">
-      <legend>Payment status</legend>
-      {{range $i, $step := decisions}}
-      <input type="radio" id="choice-{{$i}}" name="decision" aria-controls="result-{{$i}}" {{if eq $i 0}}checked{{end}}>
-      <label for="choice-{{$i}}">{{.Status}}</label>
-      <div class="decision" id="result-{{$i}}">
-        <dl>
-          <div><dt>A · Booked</dt><dd>{{.BookedA}}</dd></div>
-          <div><dt>A · Reserved</dt><dd>{{.ReservedA}}</dd></div>
-          <div><dt>A · Available</dt><dd>{{.AvailableA}}</dd></div>
-          <div><dt>B · Booked</dt><dd>{{.BookedB}}</dd></div>
-        </dl>
-        <div class="totals"><span>Journal entries <b>{{.Postings}}</b></span></div>
-        <p>{{if eq $i 0}}Bank A can spend only the available balance. Bank B cannot spend the expected credit yet.
-          {{else if eq $i 1}}Bank B receives the funds. Bank A’s booked balance falls to match its available balance.
-          {{else}}Bank A can spend its full balance again. Bank B receives nothing and the journal stays empty.{{end}}</p>
+    <section class="settlement" aria-labelledby="settlement-title">
+      <div class="settlement-head">
+        <h2 id="settlement-title">Real-time gross settlement</h2>
+        <a download href="/static/settlement.csv">Download CSV {{template "arrow"}}</a>
       </div>
-      {{end}}
-    </fieldset>
-  </section>
-  <section class="settlement" id="rtgs" aria-labelledby="rtgs-title">
-    <div class="settlement-head">
-      <h2 id="rtgs-title">RTGS business day</h2>
-      <a download href="/static/rtgs.csv">Download CSV {{template "arrow"}}</a>
-    </div>
-    <div aria-live="polite" aria-atomic="true">
-      {{range businessDay}}
-      <article class="snapshot" data-next="{{.Next}}">
-        <div class="accounts">
-          <div>Bank A<strong>{{.BankA}}</strong></div>
-          <div>Bank B<strong>{{.BankB}}</strong></div>
-          <div>Bank C<strong>{{.BankC}}</strong></div>
-        </div>
-        <div class="totals">
-          <span>Queued <b>{{.Queued}}</b></span>
-          <span>Settled <b>{{.Settled}}</b></span>
-          <span>Expired <b>{{.Expired}}</b></span>
-        </div>
-        <h3>{{.Event}}</h3>
-        <p>{{.Explanation}}</p>
-      </article>
-      {{end}}
-    </div>
-    {{template "step-controls"}}
-  </section>
-  <section class="settlement" id="recovery" aria-labelledby="recovery-title">
-    <div class="settlement-head">
-      <h2 id="recovery-title">RTGS recovery drill</h2>
-      <a download href="/static/recovery.csv">Download CSV {{template "arrow"}}</a>
-    </div>
-    <div aria-live="polite" aria-atomic="true">
-      {{range recoverySteps}}
-      <article class="snapshot" data-next="{{.Next}}">
-        <div class="accounts">
-          <div>Bank A<strong>{{.BankA}}</strong></div>
-          {{template "arrow"}}
-          <div>Bank B<strong>{{.BankB}}</strong></div>
-        </div>
-        <div class="totals">
-          <span>Held <b>{{.Held}}</b></span>
-          <span>Queued <b>{{.Queued}}</b></span>
-          <span>Settled <b>{{.Settled}}</b></span>
-          <span>Commands <b>{{.Commands}}</b></span>
-        </div>
-        <h3>{{.Event}}</h3>
-        <p>{{.Explanation}}</p>
-      </article>
-      {{end}}
-    </div>
-    {{template "step-controls"}}
-  </section>
-  <section class="rust-scope">
-    <h2>What the prototype covers</h2>
-    <p>Amounts use integer minor units and carry a currency code. The ledger checks both sides before recording a transfer. Reusing a settled ID with different details returns a conflict.</p>
-    <p>The recovery drill uses two local files and a separate commit log. An operator starts failover. The other examples run in memory. This page replays recorded results and cannot move real money.</p>
-  </section>
-</div>
+      <div aria-live="polite" aria-atomic="true">
+        {{range $i, $step := settlement}}
+          <article
+            class="snapshot"
+            data-next="{{if eq $i 0}}Settle PAY-001{{else if eq $i 1}}Replay PAY-001{{else if eq $i 2}}Try KZT 900.00{{else}}Start again{{end}}"
+          >
+            <div class="accounts">
+              <div>Bank A<strong>{{.BankA}}</strong></div>
+              {{template "arrow"}}
+              <div>Bank B<strong>{{.BankB}}</strong></div>
+            </div>
+            <div class="totals">
+              <span>Total <b>{{.Total}}</b></span>
+              <span>Journal entries <b>{{.Postings}}</b></span>
+            </div>
+            <h3>{{.Event}}</h3>
+            <p>
+              {{if eq $i 0}}
+                Bank A will send KZT 250.00 to Bank B. Each instruction is processed individually.
+              {{else if eq $i 1}}
+                The ledger debits Bank A and credits Bank B together. The combined balance stays constant.
+              {{else if eq $i 2}}
+                The same payment ID and details return the original entry. Both balances stay unchanged.
+              {{else}}
+                Bank A has only KZT 750.00. The transfer fails before either balance changes.
+              {{end}}
+            </p>
+          </article>
+        {{end}}
+      </div>
+      {{template "step-controls"}}
+    </section>
+
+    <section class="settlement" id="reservation" aria-labelledby="reservation-title">
+      <div class="settlement-head">
+        <h2 id="reservation-title">Reserve before settlement</h2>
+        <a download href="/static/lifecycle.csv">Download CSV {{template "arrow"}}</a>
+      </div>
+      <p>Bank A reserves KZT 250.00 for Bank B. Compare settlement and cancellation in this separate example.</p>
+      <fieldset class="decisions">
+        <legend>Payment status</legend>
+        {{range $i, $step := decisions}}
+          <input type="radio" id="choice-{{$i}}" name="decision" aria-controls="result-{{$i}}" {{if eq $i 0}}checked{{end}}>
+          <label for="choice-{{$i}}">{{.Status}}</label>
+          <div class="decision" id="result-{{$i}}">
+            <dl>
+              <div>
+                <dt>A · Booked</dt>
+                <dd>{{.BookedA}}</dd>
+              </div>
+              <div>
+                <dt>A · Reserved</dt>
+                <dd>{{.ReservedA}}</dd>
+              </div>
+              <div>
+                <dt>A · Available</dt>
+                <dd>{{.AvailableA}}</dd>
+              </div>
+              <div>
+                <dt>B · Booked</dt>
+                <dd>{{.BookedB}}</dd>
+              </div>
+            </dl>
+            <div class="totals">
+              <span>Journal entries <b>{{.Postings}}</b></span>
+            </div>
+            <p>
+              {{if eq $i 0}}
+                Bank A can spend only the available balance. Bank B cannot spend the expected credit yet.
+              {{else if eq $i 1}}
+                Bank B receives the funds. Bank A’s booked balance falls to match its available balance.
+              {{else}}
+                Bank A can spend its full balance again. Bank B receives nothing and the journal stays empty.
+              {{end}}
+            </p>
+          </div>
+        {{end}}
+      </fieldset>
+    </section>
+
+    <section class="settlement" id="rtgs" aria-labelledby="rtgs-title">
+      <div class="settlement-head">
+        <h2 id="rtgs-title">RTGS business day</h2>
+        <a download href="/static/rtgs.csv">Download CSV {{template "arrow"}}</a>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        {{range businessDay}}
+          <article class="snapshot" data-next="{{.Next}}">
+            <div class="accounts">
+              <div>Bank A<strong>{{.BankA}}</strong></div>
+              <div>Bank B<strong>{{.BankB}}</strong></div>
+              <div>Bank C<strong>{{.BankC}}</strong></div>
+            </div>
+            <div class="totals">
+              <span>Queued <b>{{.Queued}}</b></span>
+              <span>Settled <b>{{.Settled}}</b></span>
+              <span>Expired <b>{{.Expired}}</b></span>
+            </div>
+            <h3>{{.Event}}</h3>
+            <p>{{.Explanation}}</p>
+          </article>
+        {{end}}
+      </div>
+      {{template "step-controls"}}
+    </section>
+
+    <section class="settlement" id="recovery" aria-labelledby="recovery-title">
+      <div class="settlement-head">
+        <h2 id="recovery-title">RTGS recovery drill</h2>
+        <a download href="/static/recovery.csv">Download CSV {{template "arrow"}}</a>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        {{range recoverySteps}}
+          <article class="snapshot" data-next="{{.Next}}">
+            <div class="accounts">
+              <div>Bank A<strong>{{.BankA}}</strong></div>
+              {{template "arrow"}}
+              <div>Bank B<strong>{{.BankB}}</strong></div>
+            </div>
+            <div class="totals">
+              <span>Held <b>{{.Held}}</b></span>
+              <span>Queued <b>{{.Queued}}</b></span>
+              <span>Settled <b>{{.Settled}}</b></span>
+              <span>Commands <b>{{.Commands}}</b></span>
+            </div>
+            <h3>{{.Event}}</h3>
+            <p>{{.Explanation}}</p>
+          </article>
+        {{end}}
+      </div>
+      {{template "step-controls"}}
+    </section>
+
+    <section class="rust-scope">
+      <h2>What the prototype covers</h2>
+      <p>
+        Amounts use integer minor units and carry a currency code. The ledger checks both sides before
+        recording a transfer. Reusing a settled ID with different details returns a conflict.
+      </p>
+      <p>
+        The recovery drill uses two local files and a separate commit log. An operator starts failover. The
+        other examples run in memory. This page replays recorded results and cannot move real money.
+      </p>
+    </section>
+  </div>
 {{end}}

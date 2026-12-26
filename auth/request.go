@@ -6,6 +6,7 @@ import (
 	"mime"
 	"strings"
 
+	"shanraq.com/jethttp"
 	"shanraq.com/jethttp/web"
 )
 
@@ -14,6 +15,10 @@ type subjectKey struct{}
 // Subject reports the username verified by the session middleware.
 func Subject(ctx context.Context) (string, bool) {
 	id, ok := ctx.Value(subjectKey{}).(string)
+	if !ok {
+		c, found := jethttp.CurrentClaims(ctx)
+		return c.Subject, found
+	}
 	return id, ok
 }
 

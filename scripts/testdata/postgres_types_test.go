@@ -9,7 +9,12 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	shnrq "shanraq.com"
 	"shanraq.com/postgres"
+	"shanraq.com/resource"
+	"shanraq.com/resource/types"
+	"shanraq.com/validation"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +38,27 @@ func TestExtended(t *testing.T) {
 	}
 	if row.Amount != in.Amount || row.Day != in.Day || row.Created != "2024-02-29T07:00:00Z" || row.Key != in.Key || row.Price != 123 || !slices.Equal(row.Words.Values(), in.Words.Values()) || !slices.Equal(row.Flags.Values(), in.Flags.Values()) || !slices.Equal(row.Counts.Values(), in.Counts.Values()) || row.Note == nil || *row.Note != "text" {
 		t.Fatal(row)
+	}
+	svc := Service(repo, func(_ context.Context, subject string, op resource.Operation, id int64) bool {
+		return subject == "editor" && op == resource.Replace && id == row.ID
+	}, validation.For("price", func(v Input) types.Money { return v.Price }, validation.Min(types.Money(1))))
+	replace := svc.Actions().Replace
+	for _, step := range []struct {
+		who, price string
+		status     int
+	}{{"viewer", "456", 403}, {"editor", "0", 422}, {"editor", "456", 200}, {"editor", "123", 200}} {
+		request := shnrq.Input{Subject: step.who, Param: []byte(strconv.FormatInt(row.ID, 10)), Body: []byte(strings.Replace(raw, `"price":123`, `"price":`+step.price, 1))}
+		if result := replace(ctx, request); result.Status != step.status {
+			t.Fatal(step, result.Status, string(result.Body))
+		}
+		actual, err := repo.Get(ctx, row.ID)
+		want := types.Money(123)
+		if step.status == 200 && step.price == "456" {
+			want = 456
+		}
+		if err != nil || actual.Price != want {
+			t.Fatal(step, actual.Price, err)
+		}
 	}
 	if err = repo.LinkLabels(ctx, row.ID, 1); err != nil {
 		t.Fatal(err)

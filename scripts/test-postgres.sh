@@ -263,6 +263,9 @@ if [[ ${SHANRAQ_TEST_BATCHES:-0} == 1 ]]; then
   export GOWORK=off
   go mod edit -require=github.com/jackc/pgx/v5@v5.13.0
   go test -mod=mod -count=1 -timeout=45s -v ./internal/products
+  shnrq admin products --postgres
+  cp "$root/scripts/testdata/postgres_admin_test.go" cmd/admin_products/
+  go test -mod=mod -count=1 -timeout=45s -v ./cmd/admin_products
 fi
 
 # Exercise generated types, relations and incremental DDL in the isolated cluster.
@@ -270,6 +273,7 @@ shnrq resource authors name:string
 shnrq resource tags name:string
 specs=(key:uuid day:date created:datetime amount:decimal price:money 'state:enum(draft,live)' details:jsonb 'words:string[]' 'counts:int64[]' 'flags:bool[]' 'author_id:ref(authors)' 'profile_id:one(authors)' 'labels:many(tags)')
 shnrq resource books "${specs[@]}"
+shnrq admin books
 shnrq migrate | sql
 sql -c "INSERT INTO authors(name) VALUES ('A'),('B'); INSERT INTO tags(name) VALUES ('T');"
 sql -f seeds/books.sql

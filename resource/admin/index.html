@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Shanraq Admin</title>
+    <link rel="icon" href="/mark.svg">
+    <link rel="stylesheet" href="/admin.css">
+    <script defer src="/admin.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <img src="/mark.svg" width="36" height="36" alt="">
+        <strong>Shanraq <span>Admin</span></strong>
+        <small>Local preview</small>
+        <button id="exit" hidden>Sign out</button>
+      </nav>
+    </header>
+
+    <main>
+      <form id="login" class="panel">
+        <h1>Open workspace</h1>
+        <p>Paste the owner or viewer key printed in your terminal. Keys and records expire when the server stops.</p>
+        <label for="key">Preview key</label>
+        <input type="password" id="key" required autocomplete="off" autofocus>
+        <button class="primary">Sign in</button>
+      </form>
+
+      <div id="workspace" hidden>
+        <div class="row">
+          <h1 id="title"></h1>
+          <small id="role"></small>
+        </div>
+        <p>Temporary data · This preview uses its own memory store. Restarting clears all records.</p>
+        <div class="grid">
+          <section class="panel" id="collection">
+            <div class="row">
+              <h2>Records</h2>
+              <button id="refresh">Refresh</button>
+            </div>
+            <div id="rows"></div>
+            <div class="row" id="pager">
+              <button id="back">Previous</button>
+              <span id="number"></span>
+              <button id="next">Next</button>
+            </div>
+          </section>
+          <form id="editor" class="panel">
+            <div class="row">
+              <h2 id="heading"></h2>
+              <button type="button" id="reset">New record</button>
+            </div>
+            <div id="fields"></div>
+            <div class="row">
+              <button class="primary" id="save">Create record</button>
+              <button type="button" id="remove">Delete</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <p id="notice" role="status"></p>
+    </main>
+  </body>
+</html>

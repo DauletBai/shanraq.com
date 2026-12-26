@@ -13,15 +13,28 @@ def score(data, server, level, rounds):
 
 
 def table(title, headers, rows, opened=False):
-    lines = ['  <details open>' if opened else '  <details>', f'    <summary>{title}</summary>',
-             f'    <div class="network-table" tabindex="0" role="region" aria-label="{title}">',
-             '    <table class="docker-grid"><thead><tr>' +
-             ''.join(f'<th scope="col">{h}</th>' for h in headers) + '</tr></thead><tbody>']
+    lines = [
+        '  <details open>' if opened else '  <details>',
+        f'    <summary>{title}</summary>',
+        f'    <div class="network-table" tabindex="0" role="region" aria-label="{title}">',
+        '      <table class="docker-grid">',
+        '        <thead>',
+        '          <tr>',
+        *(f'            <th scope="col">{h}</th>' for h in headers),
+        '          </tr>',
+        '        </thead>',
+        '        <tbody>',
+    ]
     for label, main, *values in rows:
-        assert len(values) == len(headers)-2
-        cells = ''.join(f'<td data-label="{h}">{x}</td>' for h,x in zip(headers[2:],values))
-        lines.append(f'      <tr><th scope="row">{label}</th><td><strong>{main}</strong></td>{cells}</tr>')
-    lines += ['    </tbody></table></div>', '  </details>']
+        assert len(values) == len(headers) - 2
+        lines.extend([
+            '          <tr>',
+            f'            <th scope="row">{label}</th>',
+            f'            <td><strong>{main}</strong></td>',
+            *(f'            <td data-label="{h}">{x}</td>' for h, x in zip(headers[2:], values)),
+            '          </tr>',
+        ])
+    lines.extend(['        </tbody>', '      </table>', '    </div>', '  </details>'])
     return '\n'.join(lines)
 
 

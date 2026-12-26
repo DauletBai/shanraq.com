@@ -13,7 +13,7 @@ func TestStudioPreviewThemes(t *testing.T) {
 	mux := new(web.Routes)
 	h := siteHandler(t.Context(), mux, true)
 	figure := regexp.MustCompile(`(?s)<figure class="studio-preview">(.*?)</figure>`)
-	link := regexp.MustCompile(`<a class="preview-(light|dark)" href="([^"]+)"><img src="([^"]+)"`)
+	link := regexp.MustCompile(`<a class="preview-(light|dark)" href="([^"]+)">\s*<img\s+src="([^"]+)"`)
 	for _, path := range []string{"/studio", "/studio/desktop", "/studio/admin"} {
 		w := web.NewResponse("test")
 		h(w, testRequest("GET", path, nil))
@@ -284,8 +284,10 @@ func TestEcosystemWalkthrough(t *testing.T) {
 	if len(panels) != len(expected) {
 		t.Fatal("missing recorded decision")
 	}
+	adjacentTerms := regexp.MustCompile(`</dt>\s*<dd>`)
 	for i, d := range expected {
 		panel, _, _ := strings.Cut(panels[i], "</p>")
+		panel = adjacentTerms.ReplaceAllString(panel, "</dt><dd>")
 		if !strings.Contains(panel, "Available</dt><dd>"+d.AvailableA+"</dd>") ||
 			!strings.Contains(panel, "B · Booked</dt><dd>"+d.BookedB+"</dd>") ||
 			!strings.Contains(panel, "Journal entries <b>"+d.Postings+"</b>") {
@@ -297,7 +299,7 @@ func TestEcosystemWalkthrough(t *testing.T) {
 		strings.Count(rust, `class="step-controls" hidden`) != 3 {
 		t.Fatal("missing RTGS walkthrough")
 	}
-	snapshots := regexp.MustCompile(`(?s)<article class="snapshot" data-next="[^"]+">(.*?)</article>`)
+	snapshots := regexp.MustCompile(`(?s)<article\s+class="snapshot"\s+data-next="[^"]+"\s*>(.*?)</article>`)
 	business, recovery, ok := strings.Cut(business, `id="recovery"`)
 	if !ok || !strings.Contains(recovery, `download href="/static/recovery.csv"`) {
 		t.Fatal("missing recovery drill")

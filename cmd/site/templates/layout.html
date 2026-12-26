@@ -1,280 +1,419 @@
-{{define "layout"}}<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>{{.Title}}</title>
-  {{$rust := eq .Section "rust" "rustdocs" "rustcli" "rustbenchmarks" "ruststudio" "ruststore" "settlement"}}
-  {{$guide := eq .Section "desktop" "admin"}}
-  {{$studio := or $guide (eq .Section "studio" "waitlist")}}
-  {{with metadata .Section}}
-  <link rel="canonical" href="https://shanraq.com{{.Path}}">
-  <meta name="description" content="{{.Description}}">
-  <meta property="og:title" content="{{$.Title}}">
-  <meta property="og:description" content="{{.Description}}">
-  <meta property="og:url" content="https://shanraq.com{{.Path}}">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Shanraq">
-  <meta property="og:image" content="https://shanraq.com{{.Card}}">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="{{if or $rust (eq $.Section "home")}}Shanraq · Go and Rust frameworks{{else}}Shanraq — A web framework built in pure Go.{{end}}">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://shanraq.com{{.Card}}">
-  <script type="application/ld+json">{{.Schema $.Title}}</script>
-  {{else}}<meta name="robots" content="noindex">{{end}}
-  <link rel="icon" href="/assets/brand/shanraq.svg">
-  <script src="/assets/theme.js"></script>
-  <link rel="stylesheet" href="/assets/theme.css">
-  <link rel="stylesheet" href="/static/site.css?v=community-7">
-  {{if eq .Section "home" "rust" "ruststudio" "ruststore" "settlement"}}<link rel="stylesheet" href="/static/ecosystem.css?v=finance-12">{{end}}
-  {{if eq .Section "settlement"}}<script defer src="/static/settlement.js?v=rtgs-1"></script>{{end}}
-  {{if eq .Section "benchmarks" "rustbenchmarks"}}<link rel="stylesheet" href="/static/benchmarks.css?v=rank-v7">{{end}}
-  {{if eq .Section "store"}}<link rel="stylesheet" href="/static/store.css">{{end}}
-  {{if or $studio (eq .Section "store")}}<link rel="stylesheet" href="/static/studio.css">{{end}}
-  <script defer src="/static/site.js?v=branches-5"></script>
-  {{if audienceEnabled}}<script defer src="/static/audience.js?v=2"></script>{{end}}
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="mast">
-  <div class="wrap bar">
-    <a class="brand" href="/" {{if eq .Section "home"}}aria-current="page"{{end}}><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a>
-    <nav aria-label="Main navigation" id="nav">
-      <a href="/go" {{if eq .Section "go"}}aria-current="page"{{end}}>Go</a>
-      <a href="/rust" {{if eq .Section "rust"}}aria-current="page"{{end}}>Rust</a>
-      {{range branchMenus}}
-      <details class="branch-nav" name="sections">
-        <summary>{{.Label}}</summary>
-        <div>
-          <a href="{{.GoURL}}" {{if eq $.Section .GoSection}}aria-current="page"{{else if or (and (eq .GoSection "studio") $studio) (and (eq .GoSection "examples") (eq $.Section "realtime"))}}aria-current="location"{{end}}>{{template "icon-examples"}}<span>Go<small>{{.GoHint}}</small></span></a>
-          <a href="{{.RustURL}}" {{if and .RustSection (eq $.Section .RustSection)}}aria-current="page"{{end}}>{{template "icon-bank"}}<span>Rust<small>{{.RustHint}}</small></span></a>
-        </div>
-      </details>
-      {{end}}
-    </nav>
-    <div class="utilities">
-      <button class="search" type="button" aria-label="Search documentation" aria-haspopup="dialog">{{template "search"}}<span>Search docs</span><kbd>⌘ K</kbd></button>
-      <a class="icon-button" href="https://github.com/DauletBai/{{if $rust}}shanraq-rust{{else}}shanraq.com{{end}}" aria-label="Shanraq{{if $rust}} Rust{{end}} on GitHub" title="GitHub">
-        <svg class="github" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.6.1.8-.25.8-.56V20.6c-3.26.71-3.95-1.39-3.95-1.39-.53-1.35-1.3-1.71-1.3-1.71-1.06-.73.08-.72.08-.72 1.18.08 1.8 1.21 1.8 1.21 1.05 1.8 2.75 1.28 3.42.98.11-.76.41-1.28.74-1.58-2.6-.29-5.34-1.3-5.34-5.78 0-1.28.46-2.33 1.21-3.15-.12-.3-.52-1.49.12-3.1 0 0 .98-.31 3.22 1.2A11 11 0 0 1 12 6.17c1 0 2 .13 2.92.39 2.24-1.52 3.22-1.2 3.22-1.2.64 1.61.24 2.8.12 3.1.75.82 1.21 1.87 1.21 3.15 0 4.5-2.74 5.48-5.35 5.77.42.37.8 1.08.8 2.17v3.29c0 .31.21.67.81.56A11.7 11.7 0 0 0 12 .6Z"/></svg>
-      </a>
-      <span class="rule"></span>
-      {{template "toggle.html"}}
-      <button class="icon-button menu" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-    </div>
-  </div>
-</header>
-<main id="main">
-  {{if eq .Section "home"}}{{template "ecosystem" .}}
-  {{else if eq .Section "go"}}{{template "home" .}}
-  {{else if eq .Section "rust"}}{{template "rust" .}}
-  {{else if eq .Section "rustdocs"}}{{template "rustdocs" .}}
-  {{else if eq .Section "rustbenchmarks"}}{{template "rustbenchmarks" .}}
-  {{else if eq .Section "ruststudio"}}{{template "ruststudio" .}}
-  {{else if eq .Section "ruststore"}}{{template "ruststore" .}}
-  {{else if eq .Section "rustcli"}}{{template "rustcli" .}}
-  {{else if eq .Section "settlement"}}{{template "settlement" .}}
-  {{else if eq .Section "docs"}}{{template "docs" .}}
-  {{else if eq .Section "examples"}}{{template "examples" .}}
-  {{else if eq .Section "benchmarks"}}{{template "benchmarks" .}}
-  {{else if eq .Section "store"}}{{template "store" .}}
-  {{else if eq .Section "studio"}}{{template "studio" .}}
-  {{else if eq .Section "waitlist"}}{{template "waitlist" .}}
-  {{else if $guide}}{{template "studio-guide" .}}
-  {{else if eq .Section "privacy"}}
-  <section class="examples">
-    <h1>Traffic preferences</h1>
-    {{if .Excluded}}
-    <p><strong>This browser is excluded.</strong> Views, demo visits and kit downloads from this browser stay out of audience reports for one year or until you clear cookies.</p>
-    <div class="actions"><a class="btn primary" href="/">Open website</a><a class="btn" href="/benchmarks">Benchmarks</a></div>
-    <form method="post" action="/privacy?include"><button class="more">Remove exclusion</button></form>
-    {{else}}
-    <p>Shanraq estimates the number of browsers using a random, shared counting bucket stored in a first-party cookie for seven days. We respect Do Not Track and Global Privacy Control.</p>
-    <form method="post" id="exclude" action="/privacy?exclude"><button class="btn primary">Exclude this browser</button></form>
-    {{end}}
-    <p>For visible pages we count browser families, operating systems, device types and approximate countries separately. A local IP lookup estimates the network country. We keep hourly counts for seven days and daily totals for up to 366 days. The traffic report stores no IP addresses or raw browser headers.</p>
-    <p><a href="https://db-ip.com/" rel="noreferrer">IP Geolocation by DB-IP</a> · Country Lite</p>
-    <p>The exclusion uses a first-party cookie. Set it in each browser you use for work. Service health totals still include all requests. Registration and GitHub are separate.</p>
-  </section>
-  {{else if eq .Section "missing"}}
-  <section class="examples">
-    <small>HTTP 404</small>
-    <h1>Page not found</h1>
-    <p>Check the address or find the topic in the documentation.</p>
-    <div class="actions"><a class="btn primary" href="/">Overview</a><a class="btn" href="/docs">Documentation</a></div>
-  </section>
-  {{else}}{{template "cli" .}}{{end}}
-</main>
-<section class="community" aria-labelledby="community-title">
-  <h2 id="community-title">Community &amp; sponsorship</h2>
-  <div class="community-grid">
-    <a href="https://astanahub.com/en/">
-      <span><img src="/static/community/astana-hub.png" width="567" height="383" loading="lazy" alt="Astana Hub"></span>
-      Startup community
-    </a>
-    <a href="https://www.gov.kz/org/maidd/?lang=en" aria-label="Kazakhstan’s Ministry of Artificial Intelligence and Digital Development on GOV.KZ">
-      <span><img class="gov-mark" src="/static/community/gov-kz.svg" width="270" height="87" loading="lazy" alt="GOV.KZ"></span>
-      Kazakhstan’s AI ministry
-    </a>
-    <a href="https://shanraq.org/">
-      <span class="org-mark"><img src="/static/community/shanraq-org.svg" width="36" height="36" loading="lazy" alt="">Shanraq.org</span>
-      Information support
-    </a>
-    <a class="sponsor" href="https://github.com/DauletBai/shanraq.com/issues/new?title=Shanraq%20sponsorship">
-      <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Become a sponsor</span>
-      Discuss on GitHub ↗
-    </a>
-  </div>
-</section>
-<footer class="site-footer">
-  <div class="wrap">
-    <nav aria-label="Footer">
-      {{if $rust}}
-      <div>
-        <h2>Shanraq Rust</h2>
-        <a href="/rust">{{template "icon-overview"}}Overview</a>
-        <a href="/rust/docs">{{template "icon-docs"}}Documentation</a>
-        <a href="/examples/settlement">{{template "icon-examples"}}Examples</a>
-        <a href="/rust/cli">{{template "icon-cli"}}CLI reference</a>
-        <a href="/rust/benchmarks">{{template "icon-performance"}}Benchmarks</a>
-      </div>
-      <div>
-        <h2>Financial core</h2>
-        <a href="/rust/cli#setup">{{template "icon-start"}}Getting started</a>
-        <a href="/rust/docs#ledger">{{template "icon-data"}}Money and ledger</a>
-        <a href="/rust/docs#day">{{template "icon-bank"}}RTGS day</a>
-        <a href="/rust/docs#messages">{{template "icon-api"}}ISO 20022</a>
-        <a href="/rust/cli#test">{{template "icon-validation"}}Workspace tests</a>
-      </div>
-      <div>
-        <h2>Resilience</h2>
-        <a href="/rust/docs#groups">{{template "icon-jobs"}}Group commit</a>
-        <a href="/rust/docs#restart">{{template "icon-storage"}}Recovery</a>
-        <a href="/rust/docs#failover">{{template "icon-observe"}}Automatic failover</a>
-        <a href="/rust/docs#consensus">{{template "icon-distributed"}}Consensus</a>
-        <a href="/rust/cli#quorum">{{template "icon-realtime"}}Consensus drill</a>
-      </div>
-      <div>
-        <h2>Ecosystem</h2>
-        <a href="/">{{template "icon-views"}}Shanraq</a>
-        <a href="/go">{{template "icon-http"}}Shanraq Go</a>
-        <a href="/rust/studio">{{template "icon-studio"}}Rust in Studio</a>
-        <a href="/rust/store">{{template "icon-production"}}Rust Store</a>
-        <a href="/rust#roadmap">{{template "icon-notifications"}}Rust roadmap</a>
-      </div>
+{{define "layout"}}
+  <!doctype html>
+  <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>{{.Title}}</title>
+      {{$rust := eq .Section "rust" "rustdocs" "rustcli" "rustbenchmarks" "ruststudio" "ruststore" "settlement"}}
+      {{$guide := eq .Section "desktop" "admin"}}
+      {{$studio := or $guide (eq .Section "studio" "waitlist")}}
+      {{with metadata .Section}}
+        <link rel="canonical" href="https://shanraq.com{{.Path}}">
+        <meta name="description" content="{{.Description}}">
+        <meta property="og:title" content="{{$.Title}}">
+        <meta property="og:description" content="{{.Description}}">
+        <meta property="og:url" content="https://shanraq.com{{.Path}}">
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="Shanraq">
+        <meta property="og:image" content="https://shanraq.com{{.Card}}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta property="og:image:alt" content="{{if or $rust (eq $.Section "home")}}Shanraq · Go and Rust frameworks{{else}}Shanraq — A web framework built in pure Go.{{end}}">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:image" content="https://shanraq.com{{.Card}}">
+        <script type="application/ld+json">{{.Schema $.Title}}</script>
       {{else}}
-      <div>
-        <h2>Framework</h2>
-        <a href="/">{{template "icon-overview"}}Overview</a>
-        <a href="/docs">{{template "icon-docs"}}Documentation</a>
-        <a href="/examples">{{template "icon-examples"}}Examples</a>
-        <a href="/cli">{{template "icon-cli"}}CLI reference</a>
-        <a href="/studio">{{template "icon-studio"}}Shanraq Studio</a>
-      </div>
-      <div>
-        <h2>Development</h2>
-        <a href="/docs#start">{{template "icon-start"}}Getting started</a>
-        <a href="/docs#http">{{template "icon-http"}}JetHTTP actions</a>
-        <a href="/docs#api">{{template "icon-api"}}Versioned APIs</a>
-        <a href="/docs#views">{{template "icon-views"}}Jet Templates</a>
-        <a href="/docs#data">{{template "icon-data"}}PostgreSQL</a>
-      </div>
-      <div>
-        <h2>Services</h2>
-        <a href="/docs#auth">{{template "icon-auth"}}Authentication</a>
-        <a href="/docs#jobs">{{template "icon-jobs"}}Background jobs</a>
-        <a href="/docs#notifications">{{template "icon-notifications"}}Notifications</a>
-        <a href="/docs#storage">{{template "icon-storage"}}File storage</a>
-        <a href="/docs#cache">{{template "icon-cache"}}Caching</a>
-      </div>
-      <div>
-        <h2>Operations</h2>
-        <a href="/docs#security">{{template "icon-security"}}Security</a>
-        <a href="/docs#distributed">{{template "icon-distributed"}}Distributed systems</a>
-        <a href="/docs#observe">{{template "icon-observe"}}Observability</a>
-        <a href="/docs#performance">{{template "icon-performance"}}Performance</a>
-        <a href="/docs#production">{{template "icon-production"}}Deployment</a>
-      </div>
+        <meta name="robots" content="noindex">
       {{end}}
-    </nav>
-    <p>Shanraq.com — Go &amp; Rust</p>
-    {{if audienceEnabled}}<a class="preferences" href="/privacy">Traffic preferences</a>{{end}}
-  </div>
-</footer>
-<dialog aria-label="Search documentation">
-  <form method="dialog">{{template "search"}}<input type="search" autofocus placeholder="Search documentation…" aria-label="Search documentation"><button>Esc</button></form>
-  <div class="results">
-    <a href="/go">Shanraq Go <span>Web framework · APIs · applications</span></a>
-    <a href="/rust">Shanraq Rust <span>Financial core · ledger · roadmap</span></a>
-    <a href="/rust/docs">Rust documentation <span>Ledger · RTGS · durable group commit · recovery</span></a>
-    <a href="/rust/docs#consensus">Distributed settlement <span>Rust · RTGS · consensus · quorum</span></a>
-    <a href="/rust/docs#engine">Unified payments <span>Rust · JSON · ISO 20022 · receipts</span></a>
-    <a href="/rust/docs#snapshots">Leader snapshots <span>Rust · RTGS · recovery · quorum</span></a>
-    <a href="/rust/docs#io">Consensus I/O <span>Rust · paced delivery · grouped recovery · latency</span></a>
-    <a href="/rust/docs#pipeline">Pipelined consensus <span>Rust · adaptive batching · RTGS</span></a>
-    <a href="/rust/docs#parallel">Parallel replication <span>Rust · RTGS · batch · consensus</span></a>
-    <a href="/rust/docs#replication">Replica recovery <span>Rust · cluster · catch-up · replication</span></a>
-    <a href="/rust/docs#failover">Automatic failover <span>Rust · leader election · mutual TLS · mTLS</span></a>
-    <a href="/rust/cli">Rust CLI <span>Cargo · examples · tests</span></a>
-    <a href="/rust/studio">Rust in Studio <span>Planned integration · local workflow</span></a>
-    <a href="/rust/store">Rust Store <span>Free core · MIT license · source</span></a>
-    <a href="/rust/benchmarks#cross">Rust HTTP comparison <span>Shanraq Native · Shanraq Hyper · Laravel Rust · Actix Web · Axum · Hyper</span></a>
-    <a href="/rust/benchmarks">Rust benchmarks <span>XLIII · JSON receipts · synthetic payments</span></a>
-    <a href="/examples/settlement">Interbank settlement <span>Rust · RTGS simulation</span></a>
-    <a href="/docs#start">Getting started <span>Install · Go · shnrq new</span></a>
-    <a href="/docs#api">Versioned APIs <span>Route prefixes · resources · input</span></a>
-    <a href="/docs#distributed">Distributed systems <span>PostgreSQL · outbox · event IDs · retries</span></a>
-    <a href="/docs#http">Routing and actions <span>HTTP · JSON · middleware</span></a>
-    <a href="/docs#security">HTTP security <span>TLS proxy · limits · hosts · headers</span></a>
-    <a href="/docs#validation">Validation <span>Input · required fields · lengths · ranges</span></a>
-    <a href="/docs#views">Jet Templates <span>jettmpl · HTML · layouts · partials</span></a>
-    <a href="/docs#websocket">WebSocket <span>jethttp/ws · real-time feeds · snapshots</span></a>
-    <a href="/docs#queries">Typed queries <span>PostgreSQL · relationships · filtering · pagination · N+1</span></a>
-    <a href="/cli#evolve">Schema migrations <span>shnrq evolve · nullable · UUID · decimal · JSONB</span></a>
-    <a href="/cli#openapi">OpenAPI export <span>shnrq openapi · JSON · generated CRUD</span></a>
-    <a href="/docs#data">PostgreSQL <span>Resources · migrations · seeds · CRUD · connection pools</span></a>
-    <a href="/docs#auth">Authentication <span>Bearer tokens · permissions · ownership</span></a>
-    <a href="/docs#jobs">Background jobs <span>Queues · scheduler · retries</span></a>
-    <a href="/docs#production">Production readiness <span>Configuration · deployment · readiness</span></a>
-    <a href="/benchmarks">HTTP benchmarks <span>JetHTTP · Linux · Fiber · Goravel · Laravel Go · CRUD · PostgreSQL · throughput · latency · allocations</span></a>
-    <a href="/docs#jethttp">JetHTTP <span>Book API · JSON CRUD · BatchReads · PostgreSQL</span></a>
-    <a href="/docs#performance">Performance <span>Throughput · latency · concurrency · Docker · benchmarks</span></a>
-    <a href="/docs#observe">Observability <span>Monitor · middleware · website metrics</span></a>
-    <a href="/docs#ratelimit">Rate limits <span>Quotas · users · concurrency limits</span></a>
-    <a href="/docs#cache">Caching <span>PublicJSON · resource scope · expiration</span></a>
-    <a href="/docs#storage">File storage <span>Uploads · local files · temporary links</span></a>
-    <a href="/docs#notifications">Notifications <span>Email · inbox · languages</span></a>
-    <a href="/cli">CLI reference <span>doctor · routes · check · new · page · html · resource · json · notification · wire · migrate · seed</span></a>
-    <a href="/cli#version">CLI version <span>release · revision · build · platform</span></a>
-    <a href="/docs#cluster">Cluster monitoring <span>readiness · replicas · connection pools · errors</span></a>
-    <a href="/examples">Examples <span>Code · routing · templates</span></a>
-    <a href="/examples/catalog">Tea menu <span>Catalog · KZT · HTML</span></a>
-    <a href="/store">Shanraq Store <span>Software · Books · Go · DMK Press</span></a>
-    <a href="/studio">Shanraq Studio <span>Commercial package · preview</span></a>
-    <a href="/studio/desktop">Studio Desktop guide <span>Setup · builder · blueprints · code generation</span></a>
-    <a href="/studio#fulfillment">Order fulfillment <span>Studio · marketplace · inventory · logistics · PostgreSQL transactions</span></a>
-    <a href="/studio/desktop#ai">Optional AI assistance <span>Studio · OpenAI · Anthropic</span></a>
-    <a href="/studio/desktop#review">Studio project updates <span>Patches · quality checks · performance</span></a>
-    <a href="/studio/desktop#handover">Client handover <span>Studio · delivery · maintenance</span></a>
-    <a href="/studio/admin">Shanraq Admin guide <span>Setup · PostgreSQL · owner</span></a>
-    <a href="/studio/admin#access">Admin access <span>Employees · roles · permissions</span></a>
-    <a href="/studio/admin#records">Admin data management <span>Filters · bulk edits · trash · import · export</span></a>
-    <a href="/studio/admin#analytics">Admin dashboard <span>Analytics · reports · CSV</span></a>
-    <a href="/studio/admin#builder">Admin visual builder <span>Pages · widgets · drafts</span></a>
-    <a href="/studio/admin#workflows">Admin workflows <span>Automation · approvals</span></a>
-    <a href="/studio/admin#notifications">Admin notifications <span>Tasks · reminders</span></a>
-    <a href="/studio/admin#media">Admin files &amp; media <span>Attachments · sharing</span></a>
-    <a href="/studio/admin#backup">Admin backup &amp; recovery <span>PostgreSQL · restore</span></a>
-    <a href="/studio/admin#health">Admin system health <span>Monitoring · diagnostics</span></a>
-    <a href="/studio/waitlist">Studio waitlist <span>Early access · registration</span></a>
-    <a href="/studio#licensing">Studio Developer <span>Licensing · support</span></a>
-    <p hidden>No matches. Try “routing” or “templates”.</p>
-  </div>
-</dialog>
-</body>
-</html>{{end}}
+      <link rel="icon" href="/assets/brand/shanraq.svg">
+      <script src="/assets/theme.js"></script>
+      <link rel="stylesheet" href="/assets/theme.css">
+      <link rel="stylesheet" href="/static/site.css?v=community-7">
+      {{if eq .Section "home" "rust" "ruststudio" "ruststore" "settlement"}}
+        <link rel="stylesheet" href="/static/ecosystem.css?v=finance-12">
+      {{end}}
+      {{if eq .Section "settlement"}}
+        <script defer src="/static/settlement.js?v=rtgs-1"></script>
+      {{end}}
+      {{if eq .Section "benchmarks" "rustbenchmarks"}}
+        <link rel="stylesheet" href="/static/benchmarks.css?v=rank-v7">
+      {{end}}
+      {{if eq .Section "store"}}
+        <link rel="stylesheet" href="/static/store.css">
+      {{end}}
+      {{if or $studio (eq .Section "store")}}
+        <link rel="stylesheet" href="/static/studio.css">
+      {{end}}
+      <script defer src="/static/site.js?v=branches-5"></script>
+      {{if audienceEnabled}}
+        <script defer src="/static/audience.js?v=2"></script>
+      {{end}}
+    </head>
+    <body>
+      <a class="skip" href="#main">Skip to content</a>
+      <header class="mast">
+        <div class="wrap bar">
+          <a class="brand" href="/" {{if eq .Section "home"}}aria-current="page"{{end}}>
+            <img class="mark-red" src="/assets/brand/shanraq.svg" alt="">
+            <img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">
+            Shanraq
+          </a>
+          <nav aria-label="Main navigation" id="nav">
+            <a href="/go" {{if eq .Section "go"}}aria-current="page"{{end}}>Go</a>
+            <a href="/rust" {{if eq .Section "rust"}}aria-current="page"{{end}}>Rust</a>
+            {{range branchMenus}}
+              <details class="branch-nav" name="sections">
+                <summary>{{.Label}}</summary>
+                <div>
+                  <a
+                    href="{{.GoURL}}" {{if eq $.Section .GoSection}}aria-current="page"
+                    {{else if or (and (eq .GoSection "studio") $studio)
+                                 (and (eq .GoSection "examples") (eq $.Section "realtime"))}}
+                      aria-current="location"
+                    {{end}}
+                  >
+                    {{template "icon-examples"}}
+                    <span>Go<small>{{.GoHint}}</small></span>
+                  </a>
+                  <a href="{{.RustURL}}" {{if and .RustSection (eq $.Section .RustSection)}}aria-current="page"{{end}}>
+                    {{template "icon-bank"}}
+                    <span>Rust<small>{{.RustHint}}</small></span>
+                  </a>
+                </div>
+              </details>
+            {{end}}
+          </nav>
+          <div class="utilities">
+            <button class="search" type="button" aria-label="Search documentation" aria-haspopup="dialog">
+              {{template "search"}}
+              <span>Search docs</span>
+              <kbd>⌘ K</kbd>
+            </button>
+            <a
+              class="icon-button"
+              href="https://github.com/DauletBai/{{if $rust}}shanraq-rust{{else}}shanraq.com{{end}}"
+              aria-label="Shanraq{{if $rust}} Rust{{end}} on GitHub"
+              title="GitHub"
+            >
+              <svg class="github" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.6.1.8-.25.8-.56V20.6c-3.26.71-3.95-1.39-3.95-1.39-.53-1.35-1.3-1.71-1.3-1.71-1.06-.73.08-.72.08-.72 1.18.08 1.8 1.21 1.8 1.21 1.05 1.8 2.75 1.28 3.42.98.11-.76.41-1.28.74-1.58-2.6-.29-5.34-1.3-5.34-5.78 0-1.28.46-2.33 1.21-3.15-.12-.3-.52-1.49.12-3.1 0 0 .98-.31 3.22 1.2A11 11 0 0 1 12 6.17c1 0 2 .13 2.92.39 2.24-1.52 3.22-1.2 3.22-1.2.64 1.61.24 2.8.12 3.1.75.82 1.21 1.87 1.21 3.15 0 4.5-2.74 5.48-5.35 5.77.42.37.8 1.08.8 2.17v3.29c0 .31.21.67.81.56A11.7 11.7 0 0 0 12 .6Z"/>
+              </svg>
+            </a>
+            <span class="rule"></span>
+            {{template "toggle.html"}}
+            <button class="icon-button menu" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 6h18M3 12h18M3 18h18"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
 
-{{define "search"}}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>{{end}}
-{{define "arrow"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>{{end}}
+      <main id="main">
+        {{if eq .Section "home"}}
+          {{template "ecosystem" .}}
+        {{else if eq .Section "go"}}
+          {{template "home" .}}
+        {{else if eq .Section "rust"}}
+          {{template "rust" .}}
+        {{else if eq .Section "rustdocs"}}
+          {{template "rustdocs" .}}
+        {{else if eq .Section "rustbenchmarks"}}
+          {{template "rustbenchmarks" .}}
+        {{else if eq .Section "ruststudio"}}
+          {{template "ruststudio" .}}
+        {{else if eq .Section "ruststore"}}
+          {{template "ruststore" .}}
+        {{else if eq .Section "rustcli"}}
+          {{template "rustcli" .}}
+        {{else if eq .Section "settlement"}}
+          {{template "settlement" .}}
+        {{else if eq .Section "docs"}}
+          {{template "docs" .}}
+        {{else if eq .Section "examples"}}
+          {{template "examples" .}}
+        {{else if eq .Section "benchmarks"}}
+          {{template "benchmarks" .}}
+        {{else if eq .Section "store"}}
+          {{template "store" .}}
+        {{else if eq .Section "studio"}}
+          {{template "studio" .}}
+        {{else if eq .Section "waitlist"}}
+          {{template "waitlist" .}}
+        {{else if $guide}}
+          {{template "studio-guide" .}}
+        {{else if eq .Section "privacy"}}
+          <section class="examples">
+            <h1>Traffic preferences</h1>
+            {{if .Excluded}}
+              <p>
+                <strong>This browser is excluded.</strong> Views, demo visits and kit downloads from this
+                browser stay out of audience reports for one year or until you clear cookies.
+              </p>
+              <div class="actions">
+                <a class="btn primary" href="/">Open website</a>
+                <a class="btn" href="/benchmarks">Benchmarks</a>
+              </div>
+              <form method="post" action="/privacy?include">
+                <button class="more">Remove exclusion</button>
+              </form>
+            {{else}}
+              <p>
+                Shanraq estimates the number of browsers using a random, shared counting bucket stored in a
+                first-party cookie for seven days. We respect Do Not Track and Global Privacy Control.
+              </p>
+              <form method="post" id="exclude" action="/privacy?exclude">
+                <button class="btn primary">Exclude this browser</button>
+              </form>
+            {{end}}
+            <p>
+              For visible pages we count browser families, operating systems, device types and approximate
+              countries separately. A local IP lookup estimates the network country. We keep hourly counts for
+              seven days and daily totals for up to 366 days. The traffic report stores no IP addresses or raw
+              browser headers.
+            </p>
+            <p><a href="https://db-ip.com/" rel="noreferrer">IP Geolocation by DB-IP</a> · Country Lite</p>
+            <p>
+              The exclusion uses a first-party cookie. Set it in each browser you use for work. Service health
+              totals still include all requests. Registration and GitHub are separate.
+            </p>
+          </section>
+        {{else if eq .Section "missing"}}
+          <section class="examples">
+            <small>HTTP 404</small>
+            <h1>Page not found</h1>
+            <p>Check the address or find the topic in the documentation.</p>
+            <div class="actions">
+              <a class="btn primary" href="/">Overview</a>
+              <a class="btn" href="/docs">Documentation</a>
+            </div>
+          </section>
+        {{else}}
+          {{template "cli" .}}
+        {{end}}
+      </main>
+      <section class="community" aria-labelledby="community-title">
+        <h2 id="community-title">Community &amp; sponsorship</h2>
+        <div class="community-grid">
+          <a href="https://astanahub.com/en/">
+            <span><img src="/static/community/astana-hub.png" width="567" height="383" loading="lazy" alt="Astana Hub"></span>
+            Startup community
+          </a>
+          <a
+            href="https://www.gov.kz/org/maidd/?lang=en"
+            aria-label="Kazakhstan’s Ministry of Artificial Intelligence and Digital Development on GOV.KZ"
+          >
+            <span><img class="gov-mark" src="/static/community/gov-kz.svg" width="270" height="87" loading="lazy" alt="GOV.KZ"></span>
+            Kazakhstan’s AI ministry
+          </a>
+          <a href="https://shanraq.org/">
+            <span class="org-mark"><img src="/static/community/shanraq-org.svg" width="36" height="36" loading="lazy" alt="">Shanraq.org</span>
+            Information support
+          </a>
+          <a class="sponsor" href="https://github.com/DauletBai/shanraq.com/issues/new?title=Shanraq%20sponsorship">
+            <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Become a sponsor</span>
+            Discuss on GitHub ↗
+          </a>
+        </div>
+      </section>
 
-{{define "copy"}}<button class="copy" type="button" aria-label="Copy code"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15.5 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg><span aria-live="polite">Copy</span></button>{{end}}
+      <footer class="site-footer">
+        <div class="wrap">
+          <nav aria-label="Footer">
+            {{if $rust}}
+              <div>
+                <h2>Shanraq Rust</h2>
+                <a href="/rust">{{template "icon-overview"}}Overview</a>
+                <a href="/rust/docs">{{template "icon-docs"}}Documentation</a>
+                <a href="/examples/settlement">{{template "icon-examples"}}Examples</a>
+                <a href="/rust/cli">{{template "icon-cli"}}CLI reference</a>
+                <a href="/rust/benchmarks">{{template "icon-performance"}}Benchmarks</a>
+              </div>
+              <div>
+                <h2>Financial core</h2>
+                <a href="/rust/cli#setup">{{template "icon-start"}}Getting started</a>
+                <a href="/rust/docs#ledger">{{template "icon-data"}}Money and ledger</a>
+                <a href="/rust/docs#day">{{template "icon-bank"}}RTGS day</a>
+                <a href="/rust/docs#messages">{{template "icon-api"}}ISO 20022</a>
+                <a href="/rust/cli#test">{{template "icon-validation"}}Workspace tests</a>
+              </div>
+              <div>
+                <h2>Resilience</h2>
+                <a href="/rust/docs#groups">{{template "icon-jobs"}}Group commit</a>
+                <a href="/rust/docs#restart">{{template "icon-storage"}}Recovery</a>
+                <a href="/rust/docs#failover">{{template "icon-observe"}}Automatic failover</a>
+                <a href="/rust/docs#consensus">{{template "icon-distributed"}}Consensus</a>
+                <a href="/rust/cli#quorum">{{template "icon-realtime"}}Consensus drill</a>
+              </div>
+              <div>
+                <h2>Ecosystem</h2>
+                <a href="/">{{template "icon-views"}}Shanraq</a>
+                <a href="/go">{{template "icon-http"}}Shanraq Go</a>
+                <a href="/rust/studio">{{template "icon-studio"}}Rust in Studio</a>
+                <a href="/rust/store">{{template "icon-production"}}Rust Store</a>
+                <a href="/rust#roadmap">{{template "icon-notifications"}}Rust roadmap</a>
+              </div>
+            {{else}}
+              <div>
+                <h2>Framework</h2>
+                <a href="/">{{template "icon-overview"}}Overview</a>
+                <a href="/docs">{{template "icon-docs"}}Documentation</a>
+                <a href="/examples">{{template "icon-examples"}}Examples</a>
+                <a href="/cli">{{template "icon-cli"}}CLI reference</a>
+                <a href="/studio">{{template "icon-studio"}}Shanraq Studio</a>
+              </div>
+              <div>
+                <h2>Development</h2>
+                <a href="/docs#start">{{template "icon-start"}}Getting started</a>
+                <a href="/docs#http">{{template "icon-http"}}JetHTTP actions</a>
+                <a href="/docs#api">{{template "icon-api"}}Versioned APIs</a>
+                <a href="/docs#views">{{template "icon-views"}}Jet Templates</a>
+                <a href="/docs#data">{{template "icon-data"}}PostgreSQL</a>
+              </div>
+              <div>
+                <h2>Services</h2>
+                <a href="/docs#auth">{{template "icon-auth"}}Authentication</a>
+                <a href="/docs#jobs">{{template "icon-jobs"}}Background jobs</a>
+                <a href="/docs#notifications">{{template "icon-notifications"}}Notifications</a>
+                <a href="/docs#storage">{{template "icon-storage"}}File storage</a>
+                <a href="/docs#cache">{{template "icon-cache"}}Caching</a>
+              </div>
+              <div>
+                <h2>Operations</h2>
+                <a href="/docs#security">{{template "icon-security"}}Security</a>
+                <a href="/docs#distributed">{{template "icon-distributed"}}Distributed systems</a>
+                <a href="/docs#observe">{{template "icon-observe"}}Observability</a>
+                <a href="/docs#performance">{{template "icon-performance"}}Performance</a>
+                <a href="/docs#production">{{template "icon-production"}}Deployment</a>
+              </div>
+            {{end}}
+          </nav>
+          <p>Shanraq.com — Go &amp; Rust</p>
+          {{if audienceEnabled}}<a class="preferences" href="/privacy">Traffic preferences</a>{{end}}
+        </div>
+      </footer>
+
+      <dialog aria-label="Search documentation">
+        <form method="dialog">
+          {{template "search"}}
+          <input type="search" autofocus placeholder="Search documentation…" aria-label="Search documentation">
+          <button>Esc</button>
+        </form>
+        <div class="results">
+          <a href="/go">Shanraq Go <span>Web framework · APIs · applications</span></a>
+          <a href="/rust">Shanraq Rust <span>Financial core · ledger · roadmap</span></a>
+          <a href="/rust/docs">Rust documentation <span>Ledger · RTGS · durable group commit · recovery</span></a>
+          <a href="/rust/docs#consensus">Distributed settlement <span>Rust · RTGS · consensus · quorum</span></a>
+          <a href="/rust/docs#engine">Unified payments <span>Rust · JSON · ISO 20022 · receipts</span></a>
+          <a href="/rust/docs#snapshots">Leader snapshots <span>Rust · RTGS · recovery · quorum</span></a>
+          <a href="/rust/docs#io">Consensus I/O <span>Rust · paced delivery · grouped recovery · latency</span></a>
+          <a href="/rust/docs#pipeline">Pipelined consensus <span>Rust · adaptive batching · RTGS</span></a>
+          <a href="/rust/docs#parallel">Parallel replication <span>Rust · RTGS · batch · consensus</span></a>
+          <a href="/rust/docs#replication">Replica recovery <span>Rust · cluster · catch-up · replication</span></a>
+          <a href="/rust/docs#failover">Automatic failover <span>Rust · leader election · mutual TLS · mTLS</span></a>
+          <a href="/rust/cli">Rust CLI <span>Cargo · examples · tests</span></a>
+          <a href="/rust/studio">Rust in Studio <span>Planned integration · local workflow</span></a>
+          <a href="/rust/store">Rust Store <span>Free core · MIT license · source</span></a>
+          <a href="/rust/benchmarks#cross">
+            Rust HTTP comparison
+            <span>Shanraq Native · Shanraq Hyper · Laravel Rust · Actix Web · Axum · Hyper</span>
+          </a>
+          <a href="/rust/benchmarks">Rust benchmarks <span>XLIII · JSON receipts · synthetic payments</span></a>
+          <a href="/examples/settlement">Interbank settlement <span>Rust · RTGS simulation</span></a>
+          <a href="/docs#start">Getting started <span>Install · Go · shnrq new</span></a>
+          <a href="/docs#api">Versioned APIs <span>Route prefixes · resources · input</span></a>
+          <a href="/docs#distributed">Distributed systems <span>PostgreSQL · outbox · event IDs · retries</span></a>
+          <a href="/docs#http">Routing and actions <span>HTTP · JSON · middleware</span></a>
+          <a href="/docs#security">HTTP security <span>TLS proxy · limits · hosts · headers</span></a>
+          <a href="/docs#validation">Validation <span>Input · required fields · lengths · ranges</span></a>
+          <a href="/docs#views">Jet Templates <span>jettmpl · HTML · layouts · partials</span></a>
+          <a href="/docs#websocket">WebSocket <span>jethttp/ws · real-time feeds · snapshots</span></a>
+          <a href="/docs#queries">
+            Typed queries <span>PostgreSQL · relationships · filtering · pagination · N+1</span>
+          </a>
+          <a href="/cli#evolve">Schema migrations <span>shnrq evolve · nullable · UUID · decimal · JSONB</span></a>
+          <a href="/cli#openapi">OpenAPI export <span>shnrq openapi · JSON · generated CRUD</span></a>
+          <a href="/docs#data">PostgreSQL <span>Resources · migrations · seeds · CRUD · connection pools</span></a>
+          <a href="/docs#auth">Authentication <span>Bearer tokens · permissions · ownership</span></a>
+          <a href="/docs#jobs">Background jobs <span>Queues · scheduler · retries</span></a>
+          <a href="/docs#production">Production readiness <span>Configuration · deployment · readiness</span></a>
+          <a href="/benchmarks">
+            HTTP benchmarks
+            <span>JetHTTP · Linux · Fiber · Goravel · Laravel Go · CRUD · PostgreSQL · throughput · latency · allocations</span>
+          </a>
+          <a href="/docs#jethttp">JetHTTP <span>Book API · JSON CRUD · BatchReads · PostgreSQL</span></a>
+          <a href="/docs#performance">
+            Performance <span>Throughput · latency · concurrency · Docker · benchmarks</span>
+          </a>
+          <a href="/docs#observe">Observability <span>Monitor · middleware · website metrics</span></a>
+          <a href="/docs#ratelimit">Rate limits <span>Quotas · users · concurrency limits</span></a>
+          <a href="/docs#cache">Caching <span>PublicJSON · resource scope · expiration</span></a>
+          <a href="/docs#storage">File storage <span>Uploads · local files · temporary links</span></a>
+          <a href="/docs#notifications">Notifications <span>Email · inbox · languages</span></a>
+          <a href="/cli">
+            CLI reference
+            <span>doctor · routes · check · new · page · html · resource · json · notification · wire · migrate · seed</span>
+          </a>
+          <a href="/cli#version">CLI version <span>release · revision · build · platform</span></a>
+          <a href="/docs#cluster">Cluster monitoring <span>readiness · replicas · connection pools · errors</span></a>
+          <a href="/examples">Examples <span>Code · routing · templates</span></a>
+          <a href="/examples/catalog">Tea menu <span>Catalog · KZT · HTML</span></a>
+          <a href="/store">Shanraq Store <span>Software · Books · Go · DMK Press</span></a>
+          <a href="/studio">Shanraq Studio <span>Commercial package · preview</span></a>
+          <a href="/studio/desktop">
+            Studio Desktop guide <span>Setup · builder · blueprints · code generation</span>
+          </a>
+          <a href="/studio#fulfillment">
+            Order fulfillment
+            <span>Studio · marketplace · inventory · logistics · PostgreSQL transactions</span>
+          </a>
+          <a href="/studio/desktop#ai">Optional AI assistance <span>Studio · OpenAI · Anthropic</span></a>
+          <a href="/studio/desktop#review">
+            Studio project updates <span>Patches · quality checks · performance</span>
+          </a>
+          <a href="/studio/desktop#handover">Client handover <span>Studio · delivery · maintenance</span></a>
+          <a href="/studio/admin">Shanraq Admin guide <span>Setup · PostgreSQL · owner</span></a>
+          <a href="/studio/admin#access">Admin access <span>Employees · roles · permissions</span></a>
+          <a href="/studio/admin#records">
+            Admin data management <span>Filters · bulk edits · trash · import · export</span>
+          </a>
+          <a href="/studio/admin#analytics">Admin dashboard <span>Analytics · reports · CSV</span></a>
+          <a href="/studio/admin#builder">Admin visual builder <span>Pages · widgets · drafts</span></a>
+          <a href="/studio/admin#workflows">Admin workflows <span>Automation · approvals</span></a>
+          <a href="/studio/admin#notifications">Admin notifications <span>Tasks · reminders</span></a>
+          <a href="/studio/admin#media">Admin files &amp; media <span>Attachments · sharing</span></a>
+          <a href="/studio/admin#backup">Admin backup &amp; recovery <span>PostgreSQL · restore</span></a>
+          <a href="/studio/admin#health">Admin system health <span>Monitoring · diagnostics</span></a>
+          <a href="/studio/waitlist">Studio waitlist <span>Early access · registration</span></a>
+          <a href="/studio#licensing">Studio Developer <span>Licensing · support</span></a>
+          <p hidden>No matches. Try “routing” or “templates”.</p>
+        </div>
+      </dialog>
+    </body>
+  </html>
+{{end}}
+
+{{define "search"}}
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="10.5" cy="10.5" r="7"/>
+    <path d="m16 16 5 5"/>
+  </svg>
+{{end}}
+
+{{define "arrow"}}
+  <svg aria-hidden="true" viewBox="0 0 24 24">
+    <path d="M4 12h16m-6-6 6 6-6 6"/>
+  </svg>
+{{end}}
+
+{{define "copy"}}
+  <button class="copy" type="button" aria-label="Copy code">
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="12" height="13" rx="2"/>
+      <path d="M15.5 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/>
+    </svg>
+    <span aria-live="polite">Copy</span>
+  </button>
+{{end}}

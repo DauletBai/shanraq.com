@@ -44,8 +44,7 @@ waiting for another connection while holding one.
 
 ## Typed queries and relations
 
-Use the [development CLI example](cli.md#typed-resources-and-migrations) on
-main after RC5. Import the generated packages under `example.org/library/internal`.
+Use the [RC6 CLI example](cli.md#typed-resources-and-migrations). Import the generated packages under `example.org/library/internal`.
 In a function that returns an error, use the request context and the application pool.
 
 ```go
@@ -221,8 +220,7 @@ refusal. HTTP overload returns 503 with `Retry-After: 1`. Canceled requests skip
 JetHTTP releases the slot as soon as the action returns, before sending
 the response.
 
-To adjust admission under sustained pressure in development builds after
-RC5, use [adaptive protection](jethttp.md#adaptive-overload-protection)
+To adjust admission under sustained pressure, use [adaptive protection](jethttp.md#adaptive-overload-protection)
 outside the gate with `reads.Middleware(gate.Middleware(reports))`.
 Keep the adaptive maximum within the gate budget. A gate refusal is a
 downstream 503 for the limiter. A refusal by the limiter never reaches
@@ -239,7 +237,7 @@ request deadline to bound query execution. The callback runs synchronously.
 The gate releases its slot on return or panic.
 
 ```go
-// Development builds after RC5, with a database/sql pool.
+// RC6 with a database/sql pool.
 err := gate.Transaction(ctx, db, func(tx *sql.Tx) error {
     return storeReport(ctx, tx, report)
 })
@@ -265,7 +263,7 @@ waiting out of the pool even when total latency stays high.
 
 ## Load a set of records
 
-The batch methods below require a matching local CLI and module. When
+The batch methods below require a matching CLI and module. When
 testing from source, use `shnrq new -local /path/to/shanraq.com` with
 the new application directory and module path. RC5 predates these methods.
 
