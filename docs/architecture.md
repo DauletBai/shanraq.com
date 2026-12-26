@@ -18,7 +18,7 @@ on `web.Routes`. The compiled handler receives the capture in `r.Param`.
 The [catalog](../examples/catalog/menu/menu.go) exposes one set of teas
 as JSON at `/api/menu` and as pre-rendered HTML at `/examples/catalog`.
 [Jet Templates](template-engines.md) compiles that list at startup. Complex
-site layouts with scripts and SVG still use Go’s contextual HTML renderer.
+site layouts and named partials use `jettmpl/layout`.
 
 ## Stream updates
 

@@ -3,9 +3,9 @@ package main
 import (
 	"crypto/rand"
 	"encoding/binary"
-	"html/template"
 	"math"
 	"math/bits"
+	template "shanraq.com/jettmpl/layout"
 	"strconv"
 	"strings"
 	"time"

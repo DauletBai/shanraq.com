@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"fmt"
-	"html/template"
 	"io"
 	"io/fs"
 	"path"
+	template "shanraq.com/jettmpl/layout"
 	"strings"
 	"unicode/utf8"
 )

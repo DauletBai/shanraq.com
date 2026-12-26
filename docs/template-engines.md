@@ -14,8 +14,8 @@ Do not interpolate URLs, attributes, scripts, styles or raw markup as text.
   Start a new `cmd/perf` report. Files with the old `JetHTTP/template`
   case cannot be resumed or used as a baseline for the new renderer.
 - `cache/jet_test.go` uses a two-byte HTML response to test JSON cache isolation.
-- `jettmpl/tmpl.go` uses a fixed text escape table. The standard renderer
-  remains a test oracle and an indirect dependency through the response API.
+- `jettmpl/tmpl.go` uses a fixed text escape table. The layout engine
+  shares the same URL policy.
 
 ## Native links and layouts
 
@@ -203,44 +203,45 @@ and leave the response body untouched.
 
 `mail.ParseNative[T](files, "en")` uses the same native HTML grammar for
 every locale. A single unsupported HTML translation fails startup. The
-subject and plain text still use `text/template`. Existing `mail.Parse`
-callers retain the full Go HTML grammar. Native parsing never silently
-switches engines.
+subject and plain text use `jettmpl/source`. Use `mail.Parse` for named HTML
+layouts and partials. Each render owns the returned strings.
 
-Each render shares one temporary buffer across subject, text and HTML.
-The returned strings belong to the message and survive later renders.
-The pool clears returned buffers and drops buffers larger than 4 KiB.
+## Named layouts
 
-## Existing Go template APIs
+Use `shanraq.com/jettmpl/layout` for site pages, mail and `view.Parse`.
+Register helpers before parsing. Load only application-owned templates.
+Parse at startup and check execution errors before sending a response.
 
-| Source | Why it uses Go's `html/template` |
-| --- | --- |
-| `mail/template.go` | `mail.Parse` preserves arbitrary Go template actions and data types for existing translations. |
-| `view/view.go` | Named layouts, page-specific clones, partials and template functions. |
-| `shanraq.go`, `jethttp/html.go`, `internal/jethttp/tcp/html.go` | Typed `HTML` and `WebPage` entry points. Keep the HTML template type and discard partial output on failure. |
-| `jethttp/web/assets.go` | `Render` executes a named template. `Page` and `DirectPage` pre-render at registration. |
-| `cmd/site/main.go` | Embedded layouts and template functions. |
-| `cmd/site/audience.go`, `cmd/site/checkout.go`, `cmd/site/waitlist.go` | The privacy, checkout and waitlist handlers use the shared site layout. |
-| `cmd/site/highlight.go` | Syntax highlighting escapes source text before adding trusted markup. |
+```go
+page, err := layout.New("welcome").Parse("<h1>Hello, {{.Name}}</h1>")
+if err != nil {
+    return err
+}
+return page.Execute(w, struct{ Name string }{name})
+```
+
+Values in text and supported quoted attributes are escaped. Supply a
+complete URL for links. Unsupported schemes render as `#ZgotmplZ`.
+Only use `layout.HTML` for trusted markup, such as already escaped and
+highlighted source code. Keep scripts, CSS and event handlers static.
+JSON-LD accepts one data value inside `<script type="application/ld+json">`.
+Dynamic attribute names, unquoted values and unsupported contexts fail
+before the page is written.
+
+## Source generation
+
+Use `shanraq.com/jettmpl/source` for plain text and generated Go files.
+It provides no HTML escaping. The source and layout packages share a
+Jet Templates evaluator. They use `text/template/parse` for syntax only.
+They support field access, helpers, pipelines, named templates, `if`,
+`with` and `range` over arrays, slices and string-keyed maps. Missing
+fields and helper errors stop execution. Test representative data for
+each branch when migrating older templates.
 
 ## Verification
 
-- `jettmpl/tmpl_test.go` and `examples/reactive/{main,shop}_test.go` compare
-  output with a separate implementation. `scripts/perf/templates/compare_test.go.txt`
-  keeps the standard renderer in the comparison module.
-- `cmd/site/highlight_test.go`, `jethttp/integration_test.go` and
-  `jethttp/web/{direct_test,render_test,response_bench_test}.go` exercise
-  the typed APIs, including pre-rendered responses.
-- `mail/message_test.go` checks text, attributes, URL filtering and missing data.
-- `internal/jethttp/tcp/html_buffer_test.go` and `view/buffer_test.go` check
-  buffer ownership, clearing, size boundaries and pipelined GET and HEAD.
-
-To review direct imports including internal and external tests, run
-
 ```sh
-go list -tags=shanraq_perf -f '{{.ImportPath}} {{.Imports}} {{.TestImports}} {{.XTestImports}}' ./... | grep -F html/template
+go test ./jettmpl/... ./view ./mail ./jethttp/... ./cmd/site ./internal/scaffold
 ```
 
-Before migrating a call site, check error behavior, escaping and output size.
-For performance comparisons, keep pre-rendered pages separate from pages
-rendered on each request.
+The external comparison in `scripts/perf/templates` runs separately.

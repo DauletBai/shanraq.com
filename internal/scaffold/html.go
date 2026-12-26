@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"text/template"
+
 	syntax "text/template/parse"
 	"unicode/utf8"
 
@@ -105,16 +105,16 @@ type htmlGenerator struct {
 // Only lower a small subset of the Go template syntax. No user expression
 // is ever emitted as Go code. Each branch must close its own tags.
 func generateBlocks(name, typ, src string) ([]byte, error) {
-	root, err := template.New(name).Parse(src)
+	root, err := syntax.Parse(name, src, "", "")
 	if err != nil {
 		return nil, err
 	}
 	shape := &pageShape{Name: typ, Fields: map[string]string{}}
 	g := htmlGenerator{Name: name, Bindings: make(map[string]bool), Shapes: []*pageShape{shape}, trees: map[string]*syntax.ListNode{}, total: len(src)}
-	for _, t := range root.Templates() {
-		g.trees[t.Name()] = t.Tree.Root
+	for key, t := range root {
+		g.trees[key] = t.Root
 	}
-	if err = g.emit(root.Tree.Root, shape, 0); err != nil {
+	if err = g.emit(root[name].Root, shape, 0); err != nil {
 		return nil, err
 	}
 	if g.slots == 0 {
@@ -140,15 +140,15 @@ func (g *htmlGenerator) include(name string) (*syntax.ListNode, error) {
 	if g.total > jethttp.MaxBody {
 		return nil, errors.New("combined sources exceed 64 KiB")
 	}
-	t, err := template.New(name).Parse(src)
+	t, err := syntax.Parse(name, src, "", "")
 	if err != nil {
 		return nil, err
 	}
-	if len(t.Templates()) != 1 {
+	if len(t) != 1 {
 		return nil, errors.New("put definitions in the entry page")
 	}
-	g.trees[name] = t.Tree.Root
-	return t.Tree.Root, nil
+	g.trees[name] = t[name].Root
+	return t[name].Root, nil
 }
 
 func argument(pipe *syntax.PipeNode) syntax.Node {

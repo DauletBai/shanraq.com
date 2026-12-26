@@ -5,7 +5,7 @@ package shanraq
 
 import (
 	"context"
-	"html/template"
+	template "shanraq.com/jettmpl/layout"
 
 	"shanraq.com/jethttp"
 	"shanraq.com/resource/store"

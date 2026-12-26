@@ -1,13 +1,13 @@
 package web
 
 import (
-	"html/template"
+	template "shanraq.com/jettmpl/layout"
 	"strings"
 	"testing"
 )
 
 func TestRender(t *testing.T) {
-	page := template.Must(template.New("layout").Option("missingkey=error").Parse(`private prefix {{.Name}}`))
+	page := template.Must(template.New("layout").Parse(`private prefix {{.Name}}`))
 	for _, value := range []any{map[string]string{}, map[string]string{"Name": strings.Repeat("x", 4<<20)}, map[string]string{"Name": "\xff"}} {
 		w := NewResponse("test")
 		w.Header().Set("Cache-Control", "public")

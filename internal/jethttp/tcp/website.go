@@ -98,7 +98,9 @@ func parseWebsite(b []byte, maxBody int, socket bool) (*WebRequest, int, bool) {
 		return nil, 0, true
 	}
 	path, query, _ := strings.Cut(target, "?")
-	if !jethttp.LiteralPath(path) {
+	// Browser directory indexes may end in one slash. Keep the original
+	// path for dispatch and reject empty, dot and encoded segments.
+	if !jethttp.LiteralPath(path) && (socket || len(path) < 3 || !strings.HasSuffix(path, "/") || !jethttp.LiteralPath(path[:len(path)-1])) {
 		return nil, 0, true
 	}
 	for i := range query {

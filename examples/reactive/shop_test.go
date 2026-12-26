@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"embed"
-	"html/template"
+	template "shanraq.com/jettmpl/layout"
 	"strings"
 	"sync"
 	"testing"

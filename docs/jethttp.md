@@ -236,7 +236,7 @@ shutdown. Use a separately managed worker context for background tasks.
 ## Bounded HTML
 
 A read action can return `jethttp.HTML(page, data)` using a trusted
-`html/template` parsed at startup. The server sends escaped HTML with
+`shanraq.com/jettmpl/layout` parsed at startup. The server sends escaped HTML with
 status 200 for GET and the same headers without a body for HEAD.
 The content policy blocks scripts, styles, external resources, embedding
 and form submissions. Template errors, invalid UTF-8, pages over 64 KiB
@@ -248,14 +248,14 @@ Use this for small, read-only documents behind the same proxy contract.
 `view.Parse` compiles embedded templates, `view.Handler` loads typed data
 and `PublicPages` registers public slugs as GET routes. Dynamic handlers
 remember only a bounded allocation hint for each route. The loader and
-`html/template` still run on every request.
+`shanraq.com/jettmpl/layout` still run on every request.
 
 Use `set.PreRender("home", data)` to produce an action at startup when every
 reader should get the same HTML. Check the returned error before listening.
 This is explicit in the generated web starter. Never pre-render private
 content, per-request tokens or expiring links. Each response owns its bytes.
 Keep templates and functions under application control, pass untrusted text
-as ordinary data and let `html/template` escape it for its context.
+as ordinary data and let `shanraq.com/jettmpl/layout` escape it for its context.
 
 For the website profile, `web.Page` builds a public page at startup and
 `web.Render(w, status, pages, "layout", data)` buffers a dynamic page.
@@ -310,8 +310,8 @@ Use up to 64 occurrences of `{{.Field}}`. Names start with an uppercase ASCII
 letter and contain up to 63 ASCII letters and digits. The generator reserves
 `Reply`, `Live`, `ReplyInto` and `LiveInto`. Use balanced lowercase tags such as `main`, `h1`, `p` and
 `strong` without attributes. The [allowlist](../internal/jetmarkup/markup.go) excludes
-scripts, styles, SVG and links. Use `html/template` for template functions,
-full Go layouts or contexts outside the native grammar. See [choosing a renderer](template-engines.md)
+scripts, styles, SVG and links. Use `shanraq.com/jettmpl/layout` for template functions,
+named layouts and partials. Keep scripts and CSS static. See [choosing a renderer](template-engines.md)
 for the existing call sites and migration checks.
 
 ### Reusing response memory

@@ -280,12 +280,12 @@ func bookPage() (shnrq.Action, error) {
         </p>
         <h3>Starter layouts and pre-rendering</h3>
         <p>
-          The starter and the documentation layout use contextual escaping for complex markup. The native
-          compiler accepts a narrower HTML grammar.
+          Jet Templates provides shared layouts and helpers for the starter and this site. The typed
+          compiler supports a smaller set of HTML elements.
           <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/template-engines.md">Compare template engines</a>.
         </p>
         <p>
-          Parse trusted layouts at startup with <code>html/template</code>. Use <code>shnrq.HTML</code> inside
+          Parse trusted layouts at startup with <code>shanraq.com/jettmpl/layout</code>. Use <code>shnrq.HTML</code> inside
           a dynamic action. To create a page in a web project, run <code>shnrq page about</code>.
         </p>
         <pre>{{template "go" `func about(ctx context.Context, in shnrq.Input) shnrq.Reply {

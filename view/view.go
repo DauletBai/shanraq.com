@@ -6,9 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html/template"
 	"io/fs"
 	"regexp"
+	template "shanraq.com/jettmpl/layout"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -24,7 +24,7 @@ type Set struct{ pages map[string]*template.Template }
 // Parse reads layouts/<layout>.html, partials/**/*.html and pages/**/*.html.
 // A page's body becomes "content". Page-local definitions override layout blocks.
 func Parse(files fs.FS, layout string, funcs template.FuncMap) (*Set, error) {
-	base := template.New("root").Option("missingkey=error").Funcs(funcs)
+	base := template.New("root").Funcs(funcs)
 	parse := func(t *template.Template, name, path string) error {
 		body, err := fs.ReadFile(files, path)
 		if err != nil {
@@ -63,7 +63,6 @@ func Parse(files fs.FS, layout string, funcs template.FuncMap) (*Set, error) {
 		if err != nil {
 			return err
 		}
-		page.Option("missingkey=error")
 		if err = parse(page, "content", path); err != nil {
 			return err
 		}

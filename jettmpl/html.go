@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"strings"
+	"shanraq.com/internal/jetescape"
 	"unicode/utf8"
 
 	shnrq "shanraq.com"
@@ -137,67 +137,15 @@ func htmlReply(body []byte, err error) shnrq.Reply {
 	return tcp.TextPage(body, false)
 }
 
-// A link is the entire quoted attribute, never a URL suffix or query component.
-// Do not accept network-path references, backslashes or hidden control bytes.
-func allowedLink(s string) bool {
-	if strings.TrimSpace(s) != s || strings.HasPrefix(s, "//") {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < ' ' || s[i] == 127 || s[i] == '\\' {
-			return false
-		}
-	}
-	// A leading slash already precedes any possible scheme delimiter.
-	if strings.HasPrefix(s, "/") {
-		return true
-	}
-	scheme, rest, found := strings.Cut(s, ":")
-	if !found || strings.Contains(scheme, "/") {
-		return true
-	}
-	if strings.EqualFold(scheme, "mailto") {
-		return rest != ""
-	}
-	if !strings.EqualFold(scheme, "https") && !strings.EqualFold(scheme, "http") {
-		return false
-	}
-	host, ok := strings.CutPrefix(rest, "//")
-	return ok && host != "" && !strings.ContainsAny(host[:1], "/?# ")
-}
-
-// Preserve URL separators, then HTML-escape the quoted attribute. A percent
-// is preserved only as the first byte of an existing percent escape.
-var linkEscape = func() [256]string {
-	const hex = "0123456789abcdef"
-	var table [256]string
-	for i := range table {
-		if strings.IndexByte("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-._~!#$&*+,/:;=?@[]", byte(i)) >= 0 {
-			table[i] = textEscape[i]
-		} else {
-			table[i] = string([]byte{'%', hex[i>>4], hex[i&15]})
-		}
-	}
-	return table
-}()
-
-func isHex(c byte) bool {
-	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
-}
-
-func percentEncoded(s string, i int) bool {
-	return s[i] == '%' && i+2 < len(s) && isHex(s[i+1]) && isHex(s[i+2])
-}
-
 // A root-relative ASCII URL can be checked and sized in one pass.
 // Negative entries require the full policy, UTF-8 or percent handling.
 var pathGrowth = func() [256]int8 {
 	var growth [256]int8
-	for c, replacement := range linkEscape {
+	for c := range textEscape {
 		if c < ' ' || c >= 127 || c == '\\' || c == '%' {
 			growth[c] = -1
-		} else if replacement != "" {
-			growth[c] = int8(len(replacement) - 1)
+		} else if jetescape.Growth(byte(c)) > 0 {
+			growth[c] = int8(jetescape.Growth(byte(c)))
 		}
 	}
 	return growth
@@ -227,27 +175,8 @@ func measureSlot(s string, link bool) (string, int) {
 	if !allowedLink(s) {
 		s = "#ZgotmplZ"
 	}
-	return s, linkLen(s)
+	return s, jetescape.Length(s)
 }
 
-func linkLen(s string) int {
-	n := len(s)
-	for i := 0; i < len(s); i++ {
-		if r := linkEscape[s[i]]; r != "" && !percentEncoded(s, i) {
-			n += len(r) - 1
-		}
-	}
-	return n
-}
-
-func appendLink(out []byte, s string) []byte {
-	start := 0
-	for i := 0; i < len(s); i++ {
-		if r := linkEscape[s[i]]; r != "" && !percentEncoded(s, i) {
-			out = append(out, s[start:i]...)
-			out = append(out, r...)
-			start = i + 1
-		}
-	}
-	return append(out, s[start:]...)
-}
+func allowedLink(s string) bool              { return jetescape.Allowed(s) }
+func appendLink(out []byte, s string) []byte { return jetescape.Append(out, s) }

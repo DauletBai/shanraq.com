@@ -3,11 +3,11 @@ package mail
 import (
 	"bytes"
 	"fmt"
-	"html/template"
 	"io/fs"
+	template "shanraq.com/jettmpl/layout"
+	text "shanraq.com/jettmpl/source"
 	"strings"
 	"sync"
-	text "text/template"
 
 	"shanraq.com/jettmpl"
 )
@@ -47,12 +47,12 @@ func normalize(lang string) string {
 }
 
 // Parse reads matching LANG.txt and LANG.html files from the root.
-// HTML messages use html/template for contextual escaping in links,
+// HTML messages use jettmpl/layout for contextual escaping in links,
 // attributes and text. Only load templates from a trusted source.
 // Each text template defines "subject" and uses its remaining text as the body.
 func Parse[T any](files fs.FS, fallback string) (*Templates[T], error) {
 	return parse[T](files, fallback, func(name, source string) (renderHTML[T], error) {
-		page, err := template.New(name).Option("missingkey=error").Parse(source)
+		page, err := template.New(name).Parse(source)
 		if err != nil {
 			return nil, err
 		}
@@ -107,7 +107,7 @@ func parse[T any](files fs.FS, fallback string, compile func(string, string) (re
 			if pair.plain != nil {
 				return nil, fmt.Errorf("mail: duplicate locale %s", lang)
 			}
-			pair.plain, err = text.New(name).Option("missingkey=error").Parse(string(src))
+			pair.plain, err = text.New(name).Parse(string(src))
 		} else {
 			if pair.html != nil {
 				return nil, fmt.Errorf("mail: duplicate locale %s", lang)

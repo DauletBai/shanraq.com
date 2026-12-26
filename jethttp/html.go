@@ -1,7 +1,7 @@
 package jethttp
 
 import (
-	"html/template"
+	template "shanraq.com/jettmpl/layout"
 
 	"shanraq.com/internal/jethttp/tcp"
 )

@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"mime"
 	"net"
 	"net/mail"
@@ -17,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	template "shanraq.com/jettmpl/layout"
 	"strings"
 	"time"
 

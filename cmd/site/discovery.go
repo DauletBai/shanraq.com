@@ -46,7 +46,7 @@ func (p pageMetadata) Card() string {
 	return "/static/shanraq-card.png"
 }
 
-// Schema uses only publisher-controlled metadata. html/template encodes it as JSON.
+// Schema uses only publisher-controlled metadata. Jet Templates encodes the JSON-LD value.
 func (p pageMetadata) Schema(title string) map[string]any {
 	site := map[string]any{"@type": "WebSite", "@id": origin + "/#site", "name": "Shanraq", "url": origin + "/"}
 	page := map[string]any{

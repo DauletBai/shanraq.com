@@ -13,11 +13,11 @@
   },
   "/docs": {
     "date": "2026-12-26",
-    "sha256": "9d727d6b74a397b613c3b6bcd04341e94796b12f8191147fbb5e9c17414033e2"
+    "sha256": "1db3b96b19f40d1d2235ee22da21c085cc47fb4b41eda1f8b6e7fb362d550156"
   },
   "/examples": {
     "date": "2026-12-26",
-    "sha256": "0c6d9dc3ae08689b6cac8a6230407288aab8b8a41409fec7d2229859e7ed7bae"
+    "sha256": "231d63034d9bbc82ff8523930cdc929a02298666ba8855cbbb84cb1a0c9d3507"
   },
   "/examples/catalog": {
     "date": "2026-12-26",
@@ -29,7 +29,7 @@
   },
   "/go": {
     "date": "2026-12-26",
-    "sha256": "10c00137e009e76242cfeec6f88fe9765c4f364b9d930e0f3efbc8fa034d7e05"
+    "sha256": "86f7eb33feb465a50501f01274c8e4b7e2a29c556dcd034a621010b5230bbbfb"
   },
   "/rust": {
     "date": "2026-12-26",

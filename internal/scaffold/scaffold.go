@@ -14,10 +14,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	template "shanraq.com/jettmpl/source"
 	"slices"
 	"strconv"
 	"strings"
-	"text/template"
 
 	"shanraq.com/assets"
 

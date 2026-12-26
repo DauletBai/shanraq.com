@@ -2,7 +2,7 @@ package jettmpl_test
 
 import (
 	"bytes"
-	"html/template"
+	template "shanraq.com/jettmpl/layout"
 	"slices"
 	"strings"
 	"sync"

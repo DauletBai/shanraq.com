@@ -3,8 +3,8 @@ package main
 import (
 	"go/scanner"
 	"go/token"
-	"html/template"
 	"regexp"
+	template "shanraq.com/jettmpl/layout"
 	"strings"
 )
 

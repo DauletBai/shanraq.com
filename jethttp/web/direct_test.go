@@ -2,8 +2,8 @@ package web
 
 import (
 	"bytes"
-	"html/template"
 	"net/textproto"
+	template "shanraq.com/jettmpl/layout"
 	"strings"
 	"testing"
 )

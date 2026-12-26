@@ -1,9 +1,9 @@
 package tcp
 
 import (
-	"html/template"
 	"io"
 	"math/bits"
+	template "shanraq.com/jettmpl/layout"
 	"sync/atomic"
 
 	"shanraq.com/internal/jethttp"

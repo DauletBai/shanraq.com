@@ -1,9 +1,9 @@
 package web
 
 import (
-	"html/template"
 	"io"
 	"net"
+	template "shanraq.com/jettmpl/layout"
 	"strings"
 	"testing"
 

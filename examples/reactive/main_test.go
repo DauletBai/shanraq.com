@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
-	"html/template"
 	"net"
+	template "shanraq.com/jettmpl/layout"
 	"testing"
 
 	shnrq "shanraq.com"

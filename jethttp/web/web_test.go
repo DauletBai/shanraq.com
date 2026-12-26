@@ -13,6 +13,13 @@ import (
 
 func TestWebsiteTransport(t *testing.T) {
 	routes := new(Routes)
+	routes.Missing = func(w *Response, r *Request) {
+		if r.URL.Path == "/admin/" {
+			w.WriteHeader(204)
+			return
+		}
+		Error(w, "missing", 404)
+	}
 	routes.Handle("GET /asset", Asset("text/plain", []byte("asset")))
 	routes.Handle("GET /stream", func(w *Response, r *Request) {
 		if _, err := w.Stream(strings.NewReader("content"), 7); err != nil {
@@ -65,6 +72,11 @@ func TestWebsiteTransport(t *testing.T) {
 	}
 	const prefix = " HTTP/1.1\r\nHost: site.test\r\n"
 	const closeConn = "Connection: close\r\n\r\n"
+	for path, code := range map[string]string{"/admin/": "204", "//": "400", "/admin//": "400", "/../": "400", "/a/%2f/": "400"} {
+		if got := exchange("GET " + path + prefix + closeConn); !strings.HasPrefix(got, "HTTP/1.1 "+code+" ") {
+			t.Errorf("%s: %s", path, got)
+		}
+	}
 	reply := exchange("HEAD /asset" + prefix + "\r\nPOST /save/42" + prefix + "Content-Length: 3\r\n\r\nabcGET /stream" + prefix + closeConn)
 	for _, match := range []string{"Content-Length: 5\r\n\r\nHTTP/1.1 201", "savedHTTP/1.1 200", "Content-Length: 7\r\n\r\ncontent"} {
 		if !strings.Contains(reply, match) {

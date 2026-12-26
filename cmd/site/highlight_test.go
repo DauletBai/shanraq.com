@@ -2,8 +2,8 @@ package main
 
 import (
 	"html"
-	"html/template"
 	"regexp"
+	template "shanraq.com/jettmpl/layout"
 	"strings"
 	"testing"
 
