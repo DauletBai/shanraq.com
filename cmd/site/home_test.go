@@ -198,8 +198,9 @@ func TestStorePreview(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	for _, part := range []string{
-		`href="/store" aria-current="page"`, "Go от первой строки до интернет-магазина", "DMK Press",
+		`href="/store" aria-current="page"`, "Go: от первой строки до интернет-магазина", "DMK Press",
 		`href="/static/go-book-cover.jpg"`, `src="/static/go-book-cover.jpg"`, "978-5-93700-544-1",
+		`href="https://www.dmkpress.com/catalog/computer/programming/978-5-93700-544-1/"`, "Order at DMK Press", "Print or PDF",
 		"/studio/waitlist", "/studio/admin", "/go/studio", "/docs#start", "admin-dashboard-dark.jpg",
 	} {
 		if !strings.Contains(w.Body.String(), part) {

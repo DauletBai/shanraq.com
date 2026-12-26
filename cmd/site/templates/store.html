@@ -1,91 +1,154 @@
 {{define "store"}}
-{{if .Checkout}}{{template "checkout" .Checkout}}{{else}}
-<div class="wrap store">
-  <div class="store-head">
-    <div><h1>Shanraq Store<em>.</em></h1><p>Start with the free framework, try Studio Desktop in the sandbox or explore the upcoming Go book.</p></div>
-    <nav aria-label="Store sections"><a href="#software">Software ↓</a><a href="#books">Books ↓</a></nav>
-  </div>
-  {{if .Message}}<p role="alert" class="store-notice">{{.Message}}</p>{{end}}
-  <section aria-labelledby="software">
-    <h2 id="software">Software</h2>
-    {{range .Software}}
-    <div class="store-feature{{if ne .SKU "studio-developer"}} simple{{end}}">
-      <div>
-        <span class="availability">{{if eq .SKU "studio-developer"}}Developer edition · {{end}}{{template "availability" .}}</span>
-        <h3>{{.Title}}</h3>
-        <p>{{.Description}}</p>
-        {{template "store-action" .}}
-        {{if eq .SKU "studio-developer"}}
-        <div class="store-guides"><a href="/studio/desktop">Desktop guide</a><a href="/studio/admin">Admin guide</a><a href="/studio#licensing">Licensing</a></div>
-        {{end}}
+  {{if .Checkout}}
+    {{template "checkout" .Checkout}}
+  {{else}}
+    <div class="wrap store">
+      <div class="store-head">
+        <div>
+          <h1>Shanraq Store<em>.</em></h1>
+          <p>Start with the free framework, try Studio Desktop in the sandbox or order the Go book from DMK Press.</p>
+        </div>
+        <nav aria-label="Store sections">
+          <a href="#software">Software ↓</a>
+          <a href="#books">Books ↓</a>
+        </nav>
       </div>
-      {{if eq .SKU "studio-developer"}}{{template "studio-dashboard-image" .}}{{end}}
-    </div>
-    {{end}}
-    <div class="store-free">
-      <span>{{template "icon-overview"}} <strong>Shanraq Go</strong> · Free under MIT</span>
-      <a class="more" href="/docs#start">Get started {{template "arrow"}}</a>
-    </div>
-    <div class="store-free">
-      <span>{{template "icon-bank"}} <strong>Shanraq Rust</strong> · Free core under MIT</span>
-      <a class="more" href="/rust/store">Explore the core {{template "arrow"}}</a>
-    </div>
-  </section>
-  <section aria-labelledby="books">
-    <h2 id="books">Books</h2>
-    {{range .Books}}
-    <div class="store-book{{if ne .SKU "go-dmk"}} simple{{end}}">
-      {{if eq .SKU "go-dmk"}}
-      <a class="store-cover" href="/static/go-book-cover.jpg" target="_blank" rel="noopener">
-        <img src="/static/go-book-cover.jpg" alt="Go book cover by Д. А. Баймурзин" width="3000" height="2068" loading="lazy" decoding="async">
-        View full cover ↗
-      </a>
+      {{if .Message}}
+        <p role="alert" class="store-notice">{{.Message}}</p>
       {{end}}
-      <div>
-        <span class="availability">{{template "availability" .}}{{if eq .SKU "go-dmk"}} · DMK Press{{end}}</span>
-        <h3 {{if eq .SKU "go-dmk"}}lang="ru"{{end}}>{{.Title}}</h3>
-        {{if eq .SKU "go-dmk"}}<p><span lang="ru">Баймурзин Д. А.</span> · Russian · ISBN 978-5-93700-544-1</p>{{end}}
-        <p>{{.Description}}</p>
-        {{if and (eq .SKU "go-dmk") (eq .State "soon")}}<span class="store-info">The publisher’s ordering link will appear here after release.</span>{{end}}
-        {{template "store-action" .}}
-      </div>
+      <section aria-labelledby="software">
+        <h2 id="software">Software</h2>
+        {{range .Software}}
+          <div class="store-feature{{if ne .SKU "studio-developer"}} simple{{end}}">
+            <div>
+              <span class="availability">
+                {{if eq .SKU "studio-developer"}}Developer edition · {{end}}{{template "availability" .}}
+              </span>
+              <h3>{{.Title}}</h3>
+              <p>{{.Description}}</p>
+              {{template "store-action" .}}
+              {{if eq .SKU "studio-developer"}}
+                <div class="store-guides">
+                  <a href="/studio/desktop">Desktop guide</a>
+                  <a href="/studio/admin">Admin guide</a>
+                  <a href="/studio#licensing">Licensing</a>
+                </div>
+              {{end}}
+            </div>
+            {{if eq .SKU "studio-developer"}}
+              {{template "studio-dashboard-image" .}}
+            {{end}}
+          </div>
+        {{end}}
+        <div class="store-free">
+          <span>{{template "icon-overview"}} <strong>Shanraq Go</strong> · Free under MIT</span>
+          <a class="more" href="/docs#start">Get started {{template "arrow"}}</a>
+        </div>
+        <div class="store-free">
+          <span>{{template "icon-bank"}} <strong>Shanraq Rust</strong> · Free core under MIT</span>
+          <a class="more" href="/rust/store">Explore the core {{template "arrow"}}</a>
+        </div>
+      </section>
+
+      <section aria-labelledby="books">
+        <h2 id="books">Books</h2>
+        {{range .Books}}
+          <div class="store-book{{if ne .SKU "go-dmk"}} simple{{end}}">
+            {{if eq .SKU "go-dmk"}}
+              <a class="store-cover" href="/static/go-book-cover.jpg" target="_blank" rel="noopener">
+                <img
+                  src="/static/go-book-cover.jpg"
+                  alt="Go book cover by Д. А. Баймурзин"
+                  width="3000"
+                  height="2068"
+                  loading="lazy"
+                  decoding="async"
+                >
+                View full cover ↗
+              </a>
+            {{end}}
+            <div>
+              <span class="availability">{{template "availability" .}}{{if eq .SKU "go-dmk"}} · DMK Press{{end}}</span>
+              <h3 {{if eq .SKU "go-dmk"}}lang="ru"{{end}}>{{.Title}}</h3>
+              {{if eq .SKU "go-dmk"}}
+                <p><span lang="ru">Баймурзин Д. А.</span> · Russian<br>ISBN 978-5-93700-544-1</p>
+              {{end}}
+              <p>{{.Description}}</p>
+              {{template "store-action" .}}
+            </div>
+          </div>
+        {{end}}
+        <div class="store-free">
+          <span><strong>Shanraq guides</strong> · Project-based books in development</span>
+          <a class="more" href="/examples">Explore examples {{template "arrow"}}</a>
+        </div>
+      </section>
     </div>
-    {{end}}
-    <div class="store-free">
-      <span><strong>Shanraq guides</strong> · Project-based books in development</span>
-      <a class="more" href="/examples">Explore examples {{template "arrow"}}</a>
-    </div>
-  </section>
-</div>
+  {{end}}
 {{end}}
 
+{{define "availability"}}
+  {{if eq .State "soon"}}
+    Forthcoming
+  {{else if eq .State "waitlist"}}
+    Waitlist
+  {{else if eq .State "external"}}
+    {{if eq .SKU "go-dmk"}}Publisher{{else}}External store{{end}}
+  {{else}}
+    Available to order
+  {{end}}
 {{end}}
-
-{{define "availability"}}{{if eq .State "soon"}}Forthcoming{{else if eq .State "waitlist"}}Waitlist{{else if eq .State "external"}}External store{{else}}Available to order{{end}}{{end}}
 
 {{define "store-action"}}
   {{if eq .State "available"}}
-    <div class="store-links">{{range .Prices}}<strong>{{.Label}}</strong>{{end}}</div>
-    {{if .Through}}<p>Includes Studio builds released through {{.Through}}.</p>{{end}}
+    <div class="store-links">
+      {{range .Prices}}<strong>{{.Label}}</strong>{{end}}
+    </div>
+    {{if .Through}}
+      <p>Includes Studio builds released through {{.Through}}.</p>
+    {{end}}
     <details class="store-order">
       <summary>Start checkout</summary>
       <form method="post" action="/store">
         <input type="hidden" name="offer" value="{{.Offer}}">
         <input type="hidden" name="token" value="{{.Token}}">
-        <label>Email address<input type="email" name="email" autocomplete="email" required maxlength="254"></label>
-        <fieldset><legend>Choose a currency</legend>
-          {{range $i, $price := .Prices}}<label><input type="radio" name="currency" value="{{$price.Currency}}" {{if not $i}}checked{{end}} required> {{$price.Label}}</label>{{end}}
+        <label>
+          Email address
+          <input type="email" name="email" autocomplete="email" required maxlength="254">
+        </label>
+        <fieldset>
+          <legend>Choose a currency</legend>
+          {{range $i, $price := .Prices}}
+            <label>
+              <input type="radio" name="currency" value="{{$price.Currency}}" {{if not $i}}checked{{end}} required>
+              {{$price.Label}}
+            </label>
+          {{end}}
         </fieldset>
-        <label><input type="checkbox" name="consent" value="yes" required> I agree to email contact about this order.</label>
+        <label>
+          <input type="checkbox" name="consent" value="yes" required>
+          I agree to email contact about this order.
+        </label>
         <span>Review your order before you confirm. No payment is taken on this page.</span>
         <button type="submit" class="btn primary">Review order {{template "arrow"}}</button>
       </form>
     </details>
   {{else if eq .State "external"}}
-    <a class="more" rel="noopener noreferrer" href="{{.Link}}">{{if eq .SKU "go-dmk"}}Order from the publisher{{else}}Visit store{{end}} ↗</a>
+    {{if eq .SKU "go-dmk"}}
+      <div class="store-links">
+        <a class="btn primary" href="{{.Link}}">Order at DMK Press ↗</a>
+        <span class="store-info">Print or PDF</span>
+      </div>
+    {{else}}
+      <a class="more" rel="noopener noreferrer" href="{{.Link}}">Visit store ↗</a>
+    {{end}}
   {{end}}
-  {{if eq .SKU "studio-developer"}}<div class="store-links">
-    {{if eq .State "waitlist"}}<a class="btn primary" href="/studio/waitlist">Join the waitlist {{template "arrow"}}</a>{{end}}
-    <a class="more" href="/go/studio">Try the demo ↗</a>
-  </div>{{end}}
+  {{if eq .SKU "studio-developer"}}
+    <div class="store-links">
+      {{if eq .State "waitlist"}}
+        <a class="btn primary" href="/studio/waitlist">Join the waitlist {{template "arrow"}}</a>
+      {{end}}
+      <a class="more" href="/go/studio">Try the demo ↗</a>
+    </div>
+  {{end}}
 {{end}}

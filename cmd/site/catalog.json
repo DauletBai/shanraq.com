@@ -11,9 +11,10 @@
     {
       "SKU": "go-dmk",
       "Kind": "book",
-      "Title": "Go от первой строки до интернет-магазина",
-      "Description": "Build a digital bookstore in Go, one chapter at a time. Start with a catalog, add accounts and orders, then simulate payments and deliver e-books. Exercises cover testing, performance and recovery.",
-      "State": "soon"
+      "Title": "Go: от первой строки до интернет-магазина",
+      "Description": "Turn your first Go program into a digital bookstore. Build a catalog, register readers and process orders. Then simulate a payment and deliver the e-book. Short experiments let you test each step as you go.",
+      "State": "external",
+      "Link": "https://www.dmkpress.com/catalog/computer/programming/978-5-93700-544-1/"
     }
   ]
 }

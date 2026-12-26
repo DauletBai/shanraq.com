@@ -31,7 +31,7 @@ var publicPages = map[string]*pageMetadata{
 	"studio":         {"/studio", "Preview Shanraq Studio Desktop, optional AI assistance and Shanraq Admin. Try a SaaS workspace in the browser sandbox."},
 	"desktop":        {"/studio/desktop", "Generate a marketplace, manage a SaaS subscription, rehearse a deployment and prepare a client handover with Shanraq Studio Desktop."},
 	"admin":          {"/studio/admin", "Explore Shanraq Admin through a marketplace example. Manage sellers, test approvals, publish a team page and plan recovery."},
-	"store":          {"/store", "Browse the free Shanraq Go framework, commercial Studio Desktop with Shanraq Admin and the forthcoming Go bookstore tutorial."},
+	"store":          {"/store", "Browse the free Shanraq Go framework, commercial Studio Desktop with Shanraq Admin and the practical Go book from DMK Press."},
 	"waitlist":       {waitPath, "Join the free Shanraq Studio Desktop waitlist for launch pricing and supported platforms. Try the sandbox before signing up."},
 }
 
