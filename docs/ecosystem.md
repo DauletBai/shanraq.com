@@ -28,7 +28,7 @@ go run ./cmd/site
 | [Rust benchmarks](http://127.0.0.1:8080/rust/benchmarks) | HTTP adapters and synthetic payments at 128 warm connections | Local experiments |
 | [Rust CLI](http://127.0.0.1:8080/rust/cli) | Build and run examples with Cargo | Local commands |
 
-Documentation, Examples, CLI, Benchmarks, Studio and Store each offer Go and Rust destinations. Rust Studio is planned. The store links to the free MIT core.
+Documentation, Examples, CLI, Benchmarks, Studio and Store each offer Go and Rust destinations. The Studio Sandbox runs online with temporary sample data. Studio Desktop runs a local Go service and uses the developer’s browser as its interface. It can bundle Shanraq Admin with the application on the client’s server. Rust project generation is planned. The store links to the free MIT core.
 
 ## Engineering priorities
 

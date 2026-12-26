@@ -10,11 +10,14 @@ import (
 )
 
 type stage struct {
-	Level     int       `json:"level"`
-	Assigned  string    `json:"assigned,omitempty"`
-	Due       time.Time `json:"due"`
-	Escalated bool      `json:"escalated,omitempty"`
-	Reviewer  string    `json:"reviewer,omitempty"`
+	Level       int        `json:"level"`
+	Assigned    string     `json:"assigned,omitempty"`
+	Due         time.Time  `json:"due"`
+	Active      string     `json:"active,omitempty"`
+	Reserved    bool       `json:"reserved,omitempty"`
+	BackupUntil *time.Time `json:"backupUntil,omitempty"`
+	Escalated   bool       `json:"escalated,omitempty"`
+	Reviewer    string     `json:"reviewer,omitempty"`
 }
 
 type event struct {
@@ -37,9 +40,15 @@ type event struct {
 func (p *Panel) inbox(w *web.Response, r *web.Request) {
 	ctx := r.Context()
 	i, _ := auth.Current(ctx)
-	const columns = `id,record_id,kind,origin,destination,actor,outcome,coalesce(reviewer,''),coalesce(decided_at,created_at) AS stamp,coalesce(source::text,''),
- (SELECT coalesce(json_agg(json_build_object('level',r.level,'assigned',r.assigned,'due',r.due_at,
- 'escalated',coalesce(r.decided_at,statement_timestamp())>=r.due_at,'reviewer',r.reviewer) ORDER BY r.level),'[]')
+	backups := p.flow.usesBackup()
+	active := currentReviewer(backups)
+	extra := ""
+	if backups {
+		extra = `,'backupUntil',CASE WHEN r.backup IS NOT NULL AND r.assigned<>'' THEN r.backup_until END`
+	}
+	columns := `id,record_id,kind,origin,destination,actor,outcome,coalesce(reviewer,''),coalesce(decided_at,created_at) AS stamp,coalesce(source::text,''),
+ (SELECT coalesce(json_agg(json_build_object('level',r.level,'assigned',r.assigned,'active',CASE WHEN r.reviewer IS NULL THEN ` + active + ` END,'due',r.due_at,
+ 'escalated',coalesce(r.decided_at,statement_timestamp())>=r.due_at,'reviewer',r.reviewer` + extra + `) ORDER BY r.level),'[]')
  FROM shanraq_admin.reviews r WHERE r.event_id=events.id)`
 	var rows *sql.Rows
 	var err error
@@ -56,10 +65,11 @@ func (p *Panel) inbox(w *web.Response, r *web.Request) {
 		rows, err = p.db.QueryContext(ctx, `SELECT `+columns+` FROM shanraq_admin.events
   WHERE model=$1 AND record_id=$2 AND ($3 OR actor=$4 OR outcome='waiting') ORDER BY id DESC LIMIT 20`, p.name, id, i.Can("team"), i.Username)
 	} else {
-		const base = `SELECT ` + columns + ` FROM shanraq_admin.events WHERE model=$1 AND ($2 OR actor=$3) AND `
+		base := `SELECT ` + columns + ` FROM shanraq_admin.events WHERE model=$1 AND ($2 OR actor=$3) AND `
 		rows, err = p.db.QueryContext(ctx, `(`+base+`outcome='waiting' ORDER BY (actor=$3),
    EXISTS(SELECT FROM shanraq_admin.reviews r WHERE r.event_id=events.id AND
-    (r.reviewer=$3 OR (r.reviewer IS NULL AND r.assigned NOT IN ('',$3) AND r.due_at>statement_timestamp()))),
+    (r.reviewer=$3 OR (r.reviewer IS NULL AND (`+active+`) NOT IN ('',$3)))),
+   (SELECT due_at FROM shanraq_admin.reviews WHERE event_id=events.id AND reviewer IS NULL) NULLS LAST,
    id LIMIT 20)
   UNION ALL (`+base+`outcome<>'waiting' AND reviewer IS NOT NULL ORDER BY decided_at DESC,id DESC LIMIT 20)`, p.name, i.Can("team"), i.Username)
 	}
@@ -78,10 +88,12 @@ func (p *Panel) inbox(w *web.Response, r *web.Request) {
 		}
 		e.Eligible = i.Can("team") && e.Actor != i.Username && e.Outcome == "waiting"
 		for j, step := range e.Stages {
-			if step.Reviewer == i.Username || (step.Reviewer == "" && !step.Escalated && step.Assigned != "" && step.Assigned != i.Username) {
+			if step.Reviewer == i.Username || (step.Reviewer == "" && step.Active != "" && step.Active != i.Username) {
 				e.Eligible = false
 			}
+			e.Stages[j].Reserved = step.Active != ""
 			if !i.Can("team") && e.Actor != i.Username {
+				e.Stages[j].Active = ""
 				e.Stages[j].Assigned = ""
 				e.Stages[j].Reviewer = ""
 			}

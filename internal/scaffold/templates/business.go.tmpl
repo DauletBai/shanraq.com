@@ -1,0 +1,100 @@
+// Business form and approval settings. Review before the first bootstrap.
+package desk
+
+import (
+ "context"
+ "database/sql"
+ {{if .Text}}"unicode/utf8"{{end}}
+
+ model {{printf "%q" .Path}}
+ shnrq "shanraq.com"
+ "shanraq.com/resource"
+ "shanraq.com/resource/admin"
+ "shanraq.com/validation"
+)
+
+var formRules []validation.Field[model.Input]
+var workflow *admin.Workflow
+
+// Panel binds the generated form to the application's shared database.
+func Panel(db *sql.DB,key []byte)(*admin.Panel,error){
+ panel,err:=admin.NewPanel(
+ db,key,{{printf "%q" .Name}},fields,
+ func(tx *sql.Tx,allow resource.Policy)shnrq.Resource{
+ return model.Service(model.Postgres{DB:tx},allow,formRules...).Actions()
+ },
+ func(ctx context.Context,tx *sql.Tx,ids []int64)([]model.Model,error){
+ return (model.Postgres{DB:tx}).GetMany(ctx,ids)
+ },
+ )
+ if err!=nil{return nil,err}
+ if err=panel.Workspace("",relations);err!=nil{return nil,err}
+ if workflow!=nil{
+ if err=panel.Workflow(*workflow);err!=nil{return nil,err}
+ }
+ return panel,nil
+}
+
+func init() {
+	labels := map[string]string{
+		{{- range .Fields}}
+			{{- if .Label}}
+				{{printf "%q" .Name}}: {{printf "%q" .Label}},
+			{{- end}}
+		{{- end}}
+	}
+	for i := range fields {
+		fields[i].Label = labels[fields[i].Name]
+	}
+	for i := range relations {
+		relations[i].Label = labels[relations[i].Name]
+	}
+	{{- if .Bounds}}
+	formRules = append(formRules, func(errors map[string]string, in model.Input) {
+		{{- range .Bounds}}
+			{{if .Nullable}}if in.{{.Go}} != nil{{end}} {
+				v := {{if .Text}}int64(utf8.RuneCountInString({{if .Nullable}}*{{end}}in.{{.Go}})){{else}}int64({{if .Nullable}}*{{end}}in.{{.Go}}){{end}}
+				{{- if .Min}}
+					if v < {{.Min}} {
+						errors["{{.Name}}"] = "minimum_{{.Min}}"
+					}
+				{{- end}}
+				{{- if .Max}}
+					if v > {{.Max}} {
+						errors["{{.Name}}"] = "maximum_{{.Max}}"
+					}
+				{{- end}}
+			}
+		{{- end}}
+	})
+	{{- end}}
+	{{- with .Workflow}}
+	workflow = &admin.Workflow{
+		Field: {{printf "%q" .Field}},
+		Initial: {{printf "%q" .Initial}},
+		Notify: {{.Notify}},
+		Rules: []admin.Transition{
+			{{- range .Rules}}
+				{
+					From: {{printf "%q" .From}}, To: {{printf "%q" .To}}, Approval: {{.Approval}},
+					{{- if .Reviews}}
+						Reviews: []admin.Review{
+							{{- range .Reviews}}
+								{
+									Owner: {{printf "%q" .Owner}}, Minutes: {{.Minutes}},
+									{{- if .Backup}}
+										Backup: {{printf "%q" .Backup}}, BackupMinutes: {{.BackupMinutes}},
+									{{- end}}
+									{{- if .Field}}
+										Field: {{printf "%q" .Field}}, AtLeast: {{.AtLeast}},
+									{{- end}}
+								},
+							{{- end}}
+						},
+					{{- end}}
+				},
+			{{- end}}
+		},
+	}
+	{{- end}}
+}

@@ -4,15 +4,17 @@
       <b>On this page</b>
       {{if eq .Section "desktop"}}
         <a href="#start">Local setup</a>
-        <a href="#project">Build a marketplace</a>
+        <a href="#business">Business builder</a>
+        <a href="#project">Marketplace starter</a>
         <a href="#run">Run the project</a>
-        <a href="#saas">SaaS provider panel</a>
+        <a href="#saas">Online SaaS demo</a>
         <a href="#cloud">Shanraq Cloud pilot</a>
         <a href="#ai">Optional AI</a>
         <a href="#review">Review changes</a>
         <a href="#handover">Client handover</a>
       {{else}}
         <a href="#setup">Open Admin</a>
+        <a href="#workspace">Business workspace</a>
         <a href="#access">Employee access</a>
         <a href="#records">Manage records</a>
         <a href="#workflows">Test an approval</a>
@@ -46,13 +48,15 @@
 {{define "desktop-guide"}}
   <h1>Studio Desktop</h1>
   <p>
-    A client needs a way to register sellers and manage a product catalog. Follow the project from the first
-    brief to a working Go application. The <a href="/studio/admin">Admin guide</a> picks up where the client’s
-    team starts using it.
+    Studio Desktop runs on your computer. Use it to generate a Go project, inspect changes and export
+    the source. Both Desktop builders run a local JetHTTP server and generate JetHTTP apps.
+    The starter builder walkthrough uses a marketplace. The <a href="/studio/admin">Admin guide</a>
+    covers the panel your client uses after handover.
   </p>
   <p class="guide-note">
     <strong>Before you start.</strong> You can read the whole walkthrough without a license. Running the steps
-    requires the separate Studio package. The free <a href="/cli">framework CLI</a> can generate individual
+    requires the private Studio Desktop preview. The <a href="/go/studio">online demo</a>
+    uses sample data and cannot generate project files. The free <a href="/cli">framework CLI</a> can generate individual
     resources, pages and tests on its own.
   </p>
 
@@ -61,7 +65,7 @@
     <p>
       The preview has been tested on macOS with Apple silicon and Go 1.27.5. Keep the package together with its
       signed <code>license.json</code>. Open <strong>Studio.command</strong> or run these commands from the
-      Studio folder.
+      Studio Desktop folder.
     </p>
     <pre><code>./shnrq studio -doctor
 ./shnrq studio</code></pre>
@@ -71,17 +75,50 @@
       private details before sharing it.
     </p>
     <p>
-      A local service opens the workspace in your browser. Keep the launch link private. The terminal and
+      Studio Desktop starts a local Go service and opens its interface in your browser.
+      Your projects are stored on this computer. Keep the launch link private. The terminal and
       browser share one active project. Switching projects clears pending reviews. Stop the service with
       <kbd>Ctrl+C</kbd>.
     </p>
   </section>
 
+  <section id="business">
+    <h2>Business builder · Private preview</h2>
+    <p>
+      This separate Studio Desktop build turns a JSON blueprint into a new JetHTTP application.
+      It has its own visual editor. It cannot patch existing projects. For the starter builder,
+      continue to the <a href="#project">marketplace starter</a>.
+    </p>
+    <ol>
+      <li>
+        Start with customers and orders. Choose the field types, link each order to a customer
+        and set limits on amounts or text length.
+      </li>
+      <li>
+        In <strong>Approvals</strong>, set the review order and deadlines. Choose
+        <strong>Test this route</strong>. In the sample, 9,999 cents needs one review.
+        At 10,000 cents the director must also approve. Test values do not change the blueprint.
+      </li>
+      <li>
+        Select <strong>Validate</strong>, then <strong>Export JSON</strong> to keep the plan.
+        Unsaved drafts live only in the current tab. Use <strong>Import</strong> to resume.
+      </li>
+      <li>
+        Choose <strong>Generate app</strong> with a new project name. Read <code>BUSINESS.md</code>
+        in the generated app before applying <code>review.sql</code> to a fresh PostgreSQL database.
+      </li>
+    </ol>
+    <p>
+      The <a href="/cli#compose">free CLI</a> can generate the same workspace from a blueprint.
+      The <a href="/studio/admin#workspace">workspace guide</a> covers sign-in and approvals.
+    </p>
+  </section>
+
   <section id="project">
-    <h2>Build a marketplace</h2>
+    <h2>Marketplace starter</h2>
     <p>
       Choose <strong>New project</strong> and open <strong>Marketplace</strong> in Builder. The build target
-      determines how much business logic Studio generates.
+      determines how much business logic Studio Desktop generates.
     </p>
     <ul>
       <li>
@@ -143,9 +180,9 @@ go vet ./...</code></pre>
   </section>
 
   <section id="saas">
-    <h2>Manage a SaaS workspace</h2>
+    <h2>Explore the online SaaS demo</h2>
     <p>
-      Open the <a href="/go/studio">Studio demo</a>, select <strong>Try live demo</strong> and choose
+      This optional walkthrough runs online. Open the <a href="/go/studio">Studio Sandbox</a>, select <strong>Try live demo</strong> and choose
       <strong>SaaS</strong>. Each sample company has its own seats, subscription and resource allocation.
     </p>
     <ol>
@@ -212,7 +249,7 @@ go vet ./...</code></pre>
     </p>
     <p>
       Use manual planning when the blueprint covers the brief. When you want help mapping a request to
-      available options, configure one supported model in your local environment before starting Studio.
+      available options, configure one supported model in your local environment before starting Studio Desktop.
     </p>
     <ul>
       <li><strong>OpenAI</strong> uses <code>OPENAI_API_KEY</code> and <code>STUDIO_OPENAI_MODEL</code>.</li>
@@ -234,19 +271,19 @@ go vet ./...</code></pre>
     <p>
       Check that the proposal links returns to orders. Recording a return does not issue a refund. Review the
       remaining integration work before approving a build. To disconnect a model, remove its environment
-      settings and restart Studio.
+      settings and restart Studio Desktop.
     </p>
   </section>
 
   <section id="review">
     <h2>Review changes to an existing project</h2>
     <p>
-      Commit your current work. Choose a saved application under <strong>Projects</strong> or start Studio from
+      Commit your current work. Choose a saved application under <strong>Projects</strong> or start Studio Desktop from
       the package directory with a path to a trusted application.
     </p>
     <pre><code>./shnrq studio -project /path/to/app</code></pre>
     <p>
-      Studio inspects the project and shows the tools that apply. For a supported record resource, review a
+      Studio Desktop inspects the project and shows the tools that apply. For a supported record resource, review a
       field validation patch. Check the diff and its tests. Discard the preview if the rule conflicts with your
       application.
     </p>

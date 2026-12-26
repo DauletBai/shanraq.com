@@ -5,6 +5,8 @@ function translate(text) {
   return words.get(text) || text;
 }
 function panelError(status,problem,path) {
+  if (problem.error==='invalid_assignment') return Error(t('Check the manager, reporting chain and expiry time.'));
+  if (problem.error==='section_denied') return Error(t('No access to this section. Ask the owner for access.'));
   if (problem.error==='duplicate_customer') return Error(t('This customer name is already taken.'));
   if (model?.workflow?.customerField && path.startsWith('/records')) {
     if (status===409 && problem.error==='conflict') return Error(t('Check for a duplicate reference or an unknown customer ID.'));
@@ -69,7 +71,15 @@ async function openWorkspace() {
     el('confirmPassword').focus();
     return;
   }
-  model=await request('/model');
+  try {
+    model=await request('/model');
+  } catch (error) {
+    if ([400,403].includes(error.status) && new URLSearchParams(location.search).has('model')) {
+      location.replace('/');
+      return;
+    }
+    throw error;
+  }
   document.querySelector('[data-page=jobs]').hidden=!model.jobs;
   el('title').textContent=t(label(model.name));
   el('company').textContent=model.workspace;
@@ -87,7 +97,9 @@ async function openWorkspace() {
     document.querySelector('[data-page=customers]').hidden=false;
     el('customerForm').hidden=!model.permissions.includes('team');
   }
-  setupReports();
+  if (model.suite) setupSuite();
+  if (model.suite?.restricted) document.querySelector('[data-page=reports]').hidden=true;
+  else setupReports();
   buildFields();
   el('workspace').hidden=false;
   await refresh();
@@ -102,6 +114,13 @@ function memberRow(m) {
   const row=document.createElement('form'), user=document.createElement('b'), badge=document.createElement('small');
   row.className='row';
   user.textContent=m.username;
+  if (model.suite && m.role!=='owner') {
+    const details=document.createElement('div');
+    details.className='hint staff-caption';
+    details.textContent=[m.department, m.manager && '↑ '+m.manager,
+      t(m.limited?'Selected sections only':'Full role across all sections')].filter(Boolean).join(' · ');
+    user.append(details);
+  }
   badge.textContent=m.disabled?t('Disabled'):m.mfa?'MFA':t('Setup pending');
   row.append(user,badge);
   if (m.role==='owner') {
@@ -117,6 +136,13 @@ function memberRow(m) {
   save.textContent=t('Save');
   status.textContent=t(m.disabled?'Enable':'Disable');
   row.append(role,save,status);
+  if (model.suite) {
+    const access=document.createElement('button');
+    access.type='button';
+    access.textContent=t('Access');
+    access.onclick=()=>run(()=>editAccess(m.username));
+    row.append(access);
+  }
   row.onsubmit=e=>{
     e.preventDefault();
     const toggle=e.submitter===status;
@@ -131,6 +157,7 @@ function memberRow(m) {
 }
 let after='';
 async function members(more=false) {
+  el('access').hidden=true;
   if (!more) await profiles();
   const data=await request('/team?after='+encodeURIComponent(more?after:''));
   if (!more) el('members').replaceChildren();
@@ -149,13 +176,15 @@ async function activity() {
   }
   const events=await request('/audit');
   el('events').replaceChildren();
-  const actions={customer_create:'Customer created',customer_rename:'Customer renamed',request:'Approval requested',move:'Status changed',approve:'Approved',reject:'Rejected',restore:'Restored',profile:'Create role',links:'Related records',POST:'Record created',PUT:'Changes saved',DELETE:'Record deleted',owner:'Owner',invite:'Create account',role:'Role',enable:'Enable',disable:'Disable'};
+  const actions={restrict:'Access limited',unrestrict:'Role access restored',revoke:'Access revoked',delegate:'Temporary access granted',customer_create:'Customer created',customer_rename:'Customer renamed',request:'Approval requested',move:'Status changed',approve:'Approved',reject:'Rejected',restore:'Restored',profile:'Create role',links:'Related records',POST:'Record created',PUT:'Changes saved',DELETE:'Record deleted',owner:'Owner',invite:'Create account',role:'Role',enable:'Enable',disable:'Disable'};
+  const teamEvents = new Set(['restrict','unrestrict','revoke','delegate','owner','invite','role','enable','disable','profile']);
   for (const event of events) {
     const row=document.createElement('div');
     row.className='row';
     const [verb,role]=event.Action.split('.');
     const action=t(actions[verb] || verb)+(role?' · '+t(label(role)):'');
-    for (const text of [new Date(event.At).toLocaleString(language),event.Actor,action,event.Target]) {
+    const section = teamEvents.has(verb) ? t('Team') : t(label(event.Model));
+    for (const text of [new Date(event.At).toLocaleString(language),event.Actor,...(model.suite?[section]:[]),action,event.Target]) {
       const col=document.createElement(row.childElementCount?'span':'time');
       col.textContent=text;
       row.append(col);
@@ -214,7 +243,7 @@ function init() {
     location.reload();
   });
   bind('invite',async()=>{
-    await send('/team',{username:input('newUser'),password:input('newPassword'),role:input('newRole')});
+    await send('/team',{username:input('newUser'),password:input('newPassword'),role:input('newRole'),fullRole:model.suite?el('fullRole').checked:undefined});
     el('invite').reset();
     await members();
     notice(t('Account created'));
@@ -222,6 +251,7 @@ function init() {
   el('more').onclick=()=>run(()=>members(true));
   el('filter').onchange=()=>{el('equals').disabled=!input('filter');};
   bind('filters',async()=>{
+    if (model.suite) history.replaceState(null, '', sectionLink(model.name).href);
     query=new URLSearchParams({q:input('search'),field:input('filter'),value:input('filter')?input('equals'):'',sort:input('sort'),dir:input('direction')});
     cursors=['0'];
     await refresh();
@@ -235,6 +265,7 @@ function init() {
     if (id==='inbox') await loadInbox();
     if (id==='reports') await runReport();
     if (id==='team') await members();
+    if (id==='overview') await overview();
     if (id==='history') await activity();
     showPage(id);
   });
@@ -278,12 +309,15 @@ const translations=`
 Check for a duplicate reference or an unknown customer ID.|Тапсырыс нөмірі қайталануы немесе клиент ID қате болуы мүмкін.|Проверьте, не занят ли номер заказа и существует ли клиент с таким ID.
 Use an uppercase reference and positive amounts. Check the weight.|Нөмірді бас әріппен жазыңыз. Сома мен салмақ оң болуы керек.|Проверьте номер заказа, сумму и вес. Используйте заглавные буквы и положительные значения.
 Orders|Тапсырыстар|Заказы
+Contacts|Байланыстар|Контакты
+Company id|Компания ID|ID компании
 Reference|Тапсырыс нөмірі|Номер заказа
 Customer id|Клиент ID|ID клиента
 Status|Күйі|Статус
 Placed at|Тапсырыс уақыты|Дата заказа
 Usd cents|АҚШ центі|Центы США
 Weight kg|Салмақ, кг|Вес, кг
+Draft|Жоба|Черновик
 Paid|Төленді|Оплачен
 Pending|Күтуде|Ожидает
 Shipped|Жіберілді|Отправлен
@@ -333,6 +367,11 @@ Job already queued or changed. Refresh the list.|Тапсырма кезекте
 No matching jobs.|Тапсырма табылмады.|Задач с таким статусом нет.
 Job queued.|Тапсырма кезекке қосылды.|Задача добавлена в очередь.
 Approval rules|Мақұлдау ережелері|Правила согласования
+Backup reviewer|Қосалқы келісуші|Заместитель
+Assigned reviewer|Тағайындалған келісуші|Назначенный согласующий
+Backup deadline|Алмастыру мерзімі|Срок замещения
+Ready for your decision|Сіздің шешіміңізді күтуде|Ждут вашего решения
+Show all requests|Барлық өтінімдерді көрсету|Показать все заявки
 Review step|Мақұлдау кезеңі|Этап согласования
 Due|Мерзімі|Срок
 Overdue · any eligible owner|Мерзімі өтті · өкілетті иелерге ашық|Срок истёк · доступно другим владельцам
@@ -343,7 +382,7 @@ min|мин|мин
 Approvals|Мақұлдау|Согласования
 Workflow|Жұмыс барысы|Ход работы
 Awaiting approval|Мақұлдауды күтуде|Ожидают решения
-Up to 20 open requests, yours last. A different owner must decide.|20 өтінімге дейін көрсетіледі. Сіздің өтінімдеріңіз соңында. Шешімді басқа иесі қабылдайды.|До 20 заявок, ваши идут последними. Решение принимает другой владелец.
+Showing up to 20 open requests. Your own requests appear last and need another owner’s decision.|20 өтінімге дейін көрсетіледі. Сіздің өтінімдеріңіз соңында. Шешімді басқа иесі қабылдайды.|До 20 заявок, ваши идут последними. Решение принимает другой владелец.
 Recent decisions|Соңғы шешімдер|Последние решения
 Last 20 decisions. Refresh to check for updates.|Соңғы 20 шешім. Жаңалықтарды көру үшін тізімді жаңартыңыз.|Показаны последние 20 решений. Обновите список, чтобы увидеть новые.
 No open requests.|Ашық өтінімдер жоқ.|Нет открытых заявок.
@@ -450,6 +489,33 @@ Create and edit|Қосу және өзгерту|Создание и измен�
 Delete records|Жазбаларды жою|Удаление записей
 See activity|Әрекеттерді көру|Просмотр журнала
 Choose at least one permission.|Кемінде бір рұқсатты таңдаңыз.|Выберите хотя бы одно право.
+Workspace overview|Жұмыс кеңістігіне шолу|Общая сводка
+Access|Қолжетімділік|Доступ
+Department|Бөлімше|Подразделение
+Manager username|Басшының логині|Логин руководителя
+Use an active teammate’s username. Managers do not inherit permissions.|Белсенді қызметкердің логинін енгізіңіз. Басшыға құқықтар автоматты түрде берілмейді.|Укажите логин активного сотрудника. Руководитель не наследует права.
+Access level|Қолжетімділік деңгейі|Уровень доступа
+Selected sections only|Тек таңдалған бөлімдер|Только выбранные разделы
+Full role across all sections|Барлық бөлімде рөлдің толық құқықтары|Все права роли во всех разделах
+Leave all sections closed to block records. Restricted accounts cannot use reports, exports or workflows.|Жазбаларды жабу үшін барлық бөлімді өшіріңіз. Шектеулі режимде есептер, экспорт және жұмыс процестері қолжетімсіз.|Чтобы закрыть доступ к записям, снимите все отметки разделов. В ограниченном режиме недоступны отчёты, экспорт и рабочие процессы.
+Edit requires a writing role, all fields and all records in a section without links or workflows.|Өңдеу үшін жазу құқығы, барлық өріс пен жазба қажет. Бөлімде байланыстар мен жұмыс процестері болмауы керек.|Для редактирования нужны права на запись и доступ ко всем полям и записям раздела без связей и рабочих процессов.
+Save access|Рұқсатты сақтау|Сохранить доступ
+Restore full role access?|Рөлдің толық құқықтарын қалпына келтіру керек пе?|Вернуть все права роли?
+Record IDs|Жазба ID-лері|ID записей
+Up to 100 IDs separated by commas. Leave blank for all records.|Үтір арқылы 100 ID-ге дейін. Барлық жазба үшін бос қалдырыңыз.|До 100 ID через запятую. Пустое поле открывает все записи.
+Access until (UTC)|Рұқсат мерзімі (UTC)|Доступ до (UTC)
+Optional. Choose a time within 90 days. Access then closes automatically.|Міндетті емес. 90 күн ішінде уақытты таңдаңыз. Содан кейін рұқсат тоқтайды.|Необязательно. Срок до 90 дней. Затем доступ закроется автоматически.
+Select at least one field.|Кемінде бір өрісті таңдаңыз.|Выберите хотя бы одно поле.
+Check record IDs and remove duplicates.|ID-лерді тексеріп, қайталанатындарын жойыңыз.|Проверьте ID записей и удалите дубликаты.
+Check the expiry time in UTC.|Уақытты UTC бойынша тексеріңіз.|Проверьте срок доступа по UTC.
+Check the manager, reporting chain and expiry time.|Басшыны, бағыныстылықты және мерзімді тексеріңіз.|Проверьте руководителя, иерархию и срок доступа.
+No access to this section. Ask the owner for access.|Бөлім жабық. Иесінен рұқсат сұраңыз.|Раздел закрыт. Обратитесь за доступом к владельцу.
+New accounts start with no sections. Choose Access to assign permissions.|Жаңа тіркелгіде бөлімдер жабық. Рұқсаттарды «Қолжетімділік» арқылы беріңіз.|Изначально все разделы закрыты. Назначьте права через «Доступ».
+Access limited|Рұқсат шектелді|Доступ ограничен
+Role access restored|Рөл құқықтары қайтарылды|Права роли восстановлены
+Access revoked|Рұқсат қайтарылды|Доступ отозван
+Temporary access granted|Уақытша рұқсат берілді|Выдан временный доступ
+Current record counts and changes over the last 24 hours.|Қазіргі жазбалар саны және соңғы 24 сағаттағы өзгерістер.|Количество записей сейчас и изменения за последние сутки.
 Overview|Шолу|Сводка
 Total records|Барлық жазба|Всего записей
 Created · 24 h|Қосылды · 24 сағ|Создано за сутки
@@ -544,7 +610,7 @@ function showLinks(row) {
     const field=document.createElement('textarea'), save=document.createElement('button');
     field.id='link-'+f.name;
     text.htmlFor=field.id;
-    text.textContent=t(label(f.name))+' · '+f.target;
+    text.textContent=(f.label || t(label(f.name)))+' · '+f.target;
     save.textContent=t('Save links');
     save.hidden=!model.permissions.includes('write');
     field.disabled=save.disabled=true;
@@ -616,7 +682,7 @@ function initTools() {
     });
   };
   el('download').onclick=()=>run(async()=>{
-    const res=await fetch(recordPath(cursors.length-1).replace('/records','/export'),{redirect:'error'});
+    const res=await fetch(recordPath(cursors.length-1).replace('/records','/export'),{headers:modelHeaders(),redirect:'error'});
     if (!res.ok) throw panelError(res.status,{},'/export');
     const link=document.createElement('a');
     link.href=URL.createObjectURL(await res.blob());
@@ -781,12 +847,14 @@ function eventLine(parent,item) {
     path.className='reviewPath';
     for (const step of item.stages) {
       const point=document.createElement('li');
-      point.textContent=t('Review step')+' '+step.level+' · '+(step.reviewer || step.assigned || t('Any eligible owner'));
+      point.textContent=t('Review step')+' '+step.level+' · '+(step.reviewer || step.active || t(step.reserved?'Assigned reviewer':'Any eligible owner'));
       if (step.reviewer) point.textContent+=item.outcome==='rejected' && step===item.stages.at(-1)?' ✕':' ✓';
       else if (item.outcome==='waiting') {
         point.className='active';
         const deadline=document.createElement('div');
-        deadline.textContent=(step.escalated?t('Overdue · any eligible owner'):t('Due'))+' · '+new Date(step.due).toLocaleString(language);
+        const backup=step.escalated && step.reserved;
+        const caption=backup?'Backup deadline':step.escalated?'Overdue · any eligible owner':'Due';
+        deadline.textContent=t(caption)+' · '+new Date(backup?step.backupUntil:step.due).toLocaleString(language);
         point.append(deadline);
       }
       path.append(point);
@@ -839,6 +907,7 @@ function drawRules() {
           : t(label(step.field))+' ≥ '+BigInt(raw).toLocaleString(language);
         title+=' · '+condition;
       }
+      if (step.backup) title+=' → '+t('Backup reviewer')+' · '+step.backup+' · '+step.backupMinutes+' '+t('min');
       node(title);
     }
     node(t(label(rule.to)));
@@ -864,6 +933,16 @@ async function loadInbox() {
   }
   el('requests').replaceChildren();
   el('decisions').replaceChildren();
+  const mine=el('myReviews');
+  const ready=items.filter(item=>item.eligible).length;
+  mine.hidden=!ready;
+  const filter=onlyMine=>{
+    mine.setAttribute('aria-pressed',String(onlyMine));
+    mine.textContent=onlyMine?t('Show all requests'):t('Ready for your decision')+' · '+ready;
+    for (const row of el('requests').children) row.hidden=onlyMine && !row.hasAttribute('data-ready');
+  };
+  mine.onclick=()=>filter(mine.getAttribute('aria-pressed')!=='true');
+  filter(false);
   if (!waiting) el('requests').textContent=t('No open requests.');
   const seen=new Set(unread.map(item=>item.id));
   const hasHistory=items.some(item=>item.outcome!=='waiting' && !seen.has(item.id));
@@ -874,6 +953,7 @@ async function loadInbox() {
     const open=item.outcome==='waiting';
     const box=eventLine(el(open?'requests':'decisions'),item);
     if (!open || !item.eligible) continue;
+    box.dataset.ready='';
     inspectEvent(box,item,false,actions=>{
       for (const action of ['approve','reject']) {
         const title=t(label(action));
@@ -1021,4 +1101,184 @@ async function loadCustomers(pages=customerPages) {
     }
     list.append(box);
   }
+}
+
+// A navigation starts a fresh page so a stale editor cannot submit into a
+// different model. Only the shared HTTP-only session survives the switch.
+function modelHeaders() {
+  const name = model ? (model.suite && model.name) : new URLSearchParams(location.search).get('model');
+  return name ? {'X-Shanraq-Model': name} : {};
+}
+
+function sectionLink(name, field, id) {
+  const link = document.createElement('a');
+  const params = new URLSearchParams({model: name});
+  if (field) {
+    params.set('field', field);
+    params.set('value', id);
+  }
+  link.href = '/?' + params;
+  link.textContent = t(label(name)) + (field === 'id' ? ' #' + id : '');
+  return link;
+}
+
+function setupSuite() {
+  document.querySelector('main').classList.add('suite');
+  el('sections').hidden = el('scope').hidden = el('fullChoice').hidden = false;
+  el('baseRoles').hidden = true;
+  el('project').textContent = label(model.suite.name.replaceAll('-', ' '));
+  document.title = t(label(model.name)) + ' · ' + el('project').textContent;
+  for (const name of model.suite.models) {
+    const link = sectionLink(name);
+    if (model.name === name) link.setAttribute('aria-current', 'page');
+    el('models').append(link);
+  }
+  const params = new URLSearchParams(location.search);
+  const field = params.get('field'), id = params.get('value');
+  if ((field === 'id' || model.fields.some(f => f.name === field && f.target)) && /^[1-9]\d{0,18}$/.test(id)) {
+    el('filter').closest('details').open = true;
+    el('filter').value = field;
+    el('equals').disabled = false;
+    el('equals').value = id;
+    query = new URLSearchParams({field, value: id});
+  }
+  document.querySelector('[data-page=overview]').hidden = !model.permissions.includes('audit');
+  el('refreshOverview').onclick = () => run(overview);
+}
+
+function relatedRecords(row) {
+  const box = el('related');
+  box.replaceChildren();
+  box.hidden = true;
+  if (!row) return;
+  const links = [];
+  for (const f of model.fields) {
+    if (!f.target) continue;
+    const id = value(f, row[f.name]);
+    if (id) links.push(sectionLink(f.target, 'id', id));
+  }
+  for (const ref of model.suite.incoming) {
+    const link = sectionLink(ref.model, ref.field, row.id);
+    link.textContent += ' · ' + t(label(ref.field));
+    links.push(link);
+  }
+  if (!links.length) return;
+  const heading = document.createElement('b');
+  heading.textContent = t('Related records');
+  box.append(heading, ...links);
+  box.hidden = false;
+}
+
+async function overview() {
+  const counts = await request('/overview');
+  const totals = el('totals');
+  totals.replaceChildren();
+  const format = new Intl.NumberFormat(document.documentElement.lang);
+  for (const name of model.suite.models) {
+    const line = document.createElement('div');
+    line.append(sectionLink(name));
+    for (const [key, title] of [['total','Total records'], ['created','Created · 24 h'],
+      ['updated','Edited · 24 h'], ['removed','Deleted · 24 h']]) {
+      const cell = document.createElement('div'), count = document.createElement('b');
+      count.textContent = format.format(counts[name][key]);
+      cell.append(t(title), count);
+      line.append(cell);
+    }
+    totals.append(line);
+  }
+}
+
+function choice(parent, caption, checked) {
+  const box = document.createElement('input'), label = document.createElement('label');
+  box.type = 'checkbox';
+  box.checked = checked;
+  label.className = 'choice';
+  label.append(box, caption);
+  parent.append(label);
+  return box;
+}
+
+function staffSection(section, grant) {
+  const card = document.createElement('section'), body = document.createElement('fieldset');
+  const title = t(label(section.model));
+  card.dataset.model = section.model;
+  const enabled = choice(card, title, !!grant);
+  body.setAttribute('aria-label', title);
+  const fields = document.createElement('div');
+  fields.className = 'field-options';
+  const options = section.fields.map(f => choice(fields, f.label || t(label(f.name)), !!grant?.fields.includes(f.name)));
+  body.append(fields);
+  const entry = (caption, type, hint) => {
+    const group = document.createElement('label'), control = document.createElement('input');
+    control.type = type;
+    const help = document.createElement('div');
+    help.className = 'hint';
+    help.textContent = t(hint);
+    group.append(t(caption), control, help);
+    body.append(group);
+    return control;
+  };
+  const ids = entry('Record IDs', 'text', 'Up to 100 IDs separated by commas. Leave blank for all records.');
+  ids.value = grant?.ids.join(', ') || '';
+  const until = entry('Access until (UTC)', 'datetime-local', 'Optional. Choose a time within 90 days. Access then closes automatically.');
+  until.step = 1;
+  if (grant?.until) {
+    until.value = new Date(grant.until).toISOString().slice(0,19);
+    if (Date.parse(grant.until) <= Date.now()) enabled.checked = false;
+  }
+  const edit = choice(body, t('Create and edit'), !!grant?.edit);
+  const update = () => {
+    body.hidden = !enabled.checked;
+    body.disabled = !enabled.checked || input('accessMode') === 'full';
+    edit.disabled = !section.editable || !!ids.value.trim() || options.some(box => !box.checked);
+    if (edit.disabled) edit.checked = false;
+    options[0].setCustomValidity(options.some(box => box.checked) ? '' : t('Select at least one field.'));
+  };
+  card.append(body);
+  card.oninput = update;
+  update();
+  el('grants').append(card);
+  return {update, read() {
+    if (!enabled.checked) return [];
+    const values = ids.value.trim() ? ids.value.split(',').map(id => id.trim()) : [];
+    if (values.length > 100 || new Set(values).size !== values.length ||
+        values.some(id => !/^[1-9]\d{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n)) {
+      throw Error(title + ' · ' + t('Check record IDs and remove duplicates.'));
+    }
+    const expires = until.value && new Date(until.value + 'Z');
+    if (expires && (expires <= Date.now() || expires > Date.now() + 90*86400000)) {
+      throw Error(title + ' · ' + t('Check the expiry time in UTC.'));
+    }
+    return [{model: section.model, fields: section.fields.filter((_, i) => options[i].checked).map(f => f.name),
+      ids: values, edit: edit.checked, until: expires ? expires.toISOString() : null}];
+  }};
+}
+
+async function editAccess(username) {
+  const {member, sections} = await request('/access?user=' + encodeURIComponent(username));
+  el('staffName').textContent = t('Access') + ' · ' + username;
+  el('department').value = member.department;
+  el('manager').value = member.manager;
+  el('accessMode').value = member.policy.fullRole ? 'full' : 'limited';
+  el('grants').replaceChildren();
+  const readers = sections.map(section => staffSection(section,
+    member.policy.sections.find(g => g.model === section.model)));
+  el('accessMode').onchange = () => {
+    const full = input('accessMode') === 'full';
+    el('limits').hidden = full;
+    for (const section of readers) section.update();
+  };
+  el('accessMode').onchange();
+  el('access').hidden = false;
+  el('access').scrollIntoView({block:'start'});
+  el('closeAccess').onclick = () => { el('access').hidden = true; };
+  bind('access', async () => {
+    const fullRole = input('accessMode') === 'full';
+    if (fullRole && !member.policy.fullRole && !confirm(t('Restore full role access?'))) return;
+    const policy = {fullRole, sections: fullRole ? [] : readers.flatMap(section => section.read())};
+    await send('/access', {...member, department:input('department').trim(), manager:input('manager').trim(), policy}, 'PUT');
+    el('access').hidden = true;
+    await members();
+    notice(t('Changes saved'));
+  });
 }

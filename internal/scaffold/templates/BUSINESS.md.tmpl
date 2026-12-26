@@ -1,0 +1,48 @@
+# {{.Name}}
+
+One private workspace manages {{range $i,$m := .Models}}{{if $i}}, {{end}}`{{$m.Name}}`{{end}}.
+Keep blueprint.json and generate future revisions in a fresh folder. Review each
+`internal/<model>/desk/business.go` before bootstrap.
+
+1. Run `go mod tidy`, `go test ./...` and `go build -o workspace ./cmd/workspace`.
+2. Review review.sql and apply it once to a fresh, dedicated PostgreSQL database
+   with `psql -X -v ON_ERROR_STOP=1 -f review.sql` using your migration account.
+3. Set ADMIN_DATABASE_URL and ADMIN_SECURITY_KEY (32 random bytes in hex).
+   Supply a trusted localhost TLS certificate and key via ADMIN_CERT and ADMIN_KEY.
+   Keep the database and security key stable across restarts.
+4. Pipe a fresh password of at least 15 characters from a secret manager to
+   `./workspace -bootstrap ownername`. Repeat for each additional owner required
+   by the approval rules. Names in rules grant no privileges.
+5. Start `./workspace` and open https://localhost:18444/. Enroll an authenticator.
+   In Team, create staff accounts with the minimum permissions required.
+   New members start with no sections unless you explicitly choose full role.
+   Choose Access to set a department, manager and permitted sections. Managers
+   do not inherit permissions. Check individual fields and optionally enter up
+   to 100 IDs. A blank ID list permits every present and future row. A visible
+   reference field reveals the referenced ID. Use a UTC expiry within 90 days
+   for temporary access. Remove the section for immediate revocation on the next
+   request. Full role clears all restrictions and deadlines. Only full roles
+   can use reporting, transfers, workflow and audit within their role grants.
+   Restricted editing requires a writing role and all fields and rows in a
+   section without links or workflows. Activity combines the latest 50 changes.
+   On an existing suite, back up the database and run `./workspace -install-access`
+   once. Existing members keep their role access until explicitly restricted.
+   Changing the project name or set of models changes the role
+   scope. Plan an explicit account migration before changing either.
+6. Create referenced records first. Select a saved record to follow related
+   records in either direction. Save edits before switching sections. Workspace
+   overview requires audit access and counts current rows and logged POST, PUT
+   and DELETE actions over 24 hours. Imports and approvals have separate events.
+
+## Approval deadlines
+
+Provision each named owner and backup separately. The requester and previous
+reviewers cannot decide again. When the primary deadline expires, a configured
+backup gets a timed window before the step opens to any eligible owner. A
+conflicting primary opens the step immediately. A conflicting backup loses
+its window. Refresh Approvals to see current assignments and in-app notices.
+Time limits never approve records automatically or send deadline emails.
+
+cloud.plan.json is a review checklist. Configure secrets, private networking,
+certificates, persistence and backups before rollout. Keep the development API
+isolated from business data. It bypasses workspace approvals.

@@ -6,7 +6,7 @@
       <div class="store-head">
         <div>
           <h1>Shanraq Store<em>.</em></h1>
-          <p>Start with the free framework, try Studio Desktop in the sandbox or order the Go book from DMK Press.</p>
+          <p>Start with the free framework, try the online Studio demo or order the Go book from DMK Press.</p>
         </div>
         <nav aria-label="Store sections">
           <a href="#software">Software ↓</a>
@@ -36,7 +36,7 @@
               {{end}}
             </div>
             {{if eq .SKU "studio-developer"}}
-              {{template "studio-dashboard-image" .}}
+              {{template "studio-builder-image" .}}
             {{end}}
           </div>
         {{end}}
@@ -148,7 +148,7 @@
       {{if eq .State "waitlist"}}
         <a class="btn primary" href="/studio/waitlist">Join the waitlist {{template "arrow"}}</a>
       {{end}}
-      <a class="more" href="/go/studio">Try the demo ↗</a>
+      <a class="more" href="/go/studio">Try the online demo ↗</a>
     </div>
   {{end}}
 {{end}}

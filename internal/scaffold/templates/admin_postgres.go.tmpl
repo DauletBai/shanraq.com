@@ -21,10 +21,12 @@ import (
 	"shanraq.com/jethttp/web"
 	"shanraq.com/resource"
 	"shanraq.com/resource/admin"
+	"shanraq.com/validation"
 )
 
 // Set workflow in this package before starting a new workspace.
 var workflow *admin.Workflow
+var formRules []validation.Field[model.Input]
 
 // Register trusted, idempotent handlers before starting the panel or worker.
 var tasks []admin.Task
@@ -71,7 +73,7 @@ func main() {
 		panel, err := admin.NewPanel(
 			db, key, {{printf "%q" .Alias}}, fields,
 			func(tx *sql.Tx, allow resource.Policy) shnrq.Resource {
-				return model.Service(model.Postgres{DB: tx}, allow).Actions()
+				return model.Service(model.Postgres{DB: tx}, allow, formRules...).Actions()
 			},
 			func(ctx context.Context, tx *sql.Tx, ids []int64) ([]model.Model, error) {
 				return (model.Postgres{DB: tx}).GetMany(ctx, ids)

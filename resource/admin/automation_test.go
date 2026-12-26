@@ -29,9 +29,29 @@ func TestReviewRules(t *testing.T) {
 			t.Fatal("accepted invalid review", rule)
 		}
 	}
+	for _, backup := range []Review{
+		{Owner: "manager", Minutes: 30, BackupMinutes: 15},
+		{Owner: "manager", Minutes: 30, Backup: "deputy"},
+		{Owner: "manager", Minutes: 30, Backup: "deputy", BackupMinutes: 43201},
+		{Owner: "manager", Minutes: 30, Backup: "manager", BackupMinutes: 1},
+		{Owner: "manager", Minutes: 30, Backup: "director", BackupMinutes: 1},
+		{Owner: "manager", Minutes: 30, Backup: "bad name", BackupMinutes: 1},
+	} {
+		if configure(move.Require(backup, second)) == nil {
+			t.Fatal("accepted invalid backup", backup)
+		}
+	}
+	if err := configure(move.Require(first, second)); err != nil || p.flow.usesBackup() {
+		t.Fatal("legacy rule changed", err)
+	}
+	first.Backup, first.BackupMinutes = "deputy", 15
 	rule := move.Require(first, second)
 	if err := configure(rule); err != nil {
 		t.Fatal(err)
+	}
+	rule.Reviews[0].Backup = ""
+	if !p.flow.usesBackup() {
+		t.Fatal("lost backup on copy")
 	}
 	rule.Reviews[1].AtLeast = 1
 	saved := p.flow.Rules[0]

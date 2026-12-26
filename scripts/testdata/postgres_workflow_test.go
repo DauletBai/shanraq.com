@@ -53,7 +53,14 @@ func TestOrderWorkflow(t *testing.T) {
 	if err := panel.Tasks(tasks...); err != nil {
 		t.Fatal(err)
 	}
-	if err := panel.Workflow(*workflow); err != nil {
+	// Exercise a named fallback on the conditional second level.
+	spec := *workflow
+	spec.Rules = append([]admin.Transition(nil), spec.Rules...)
+	pay := spec.Rules[0]
+	spec.Rules[0] = pay.Require(pay.Reviews...)
+	secondStep := &spec.Rules[0].Reviews[1]
+	secondStep.Backup, secondStep.BackupMinutes = "backup", 15
+	if err := panel.Workflow(spec); err != nil {
 		t.Fatal(err)
 	}
 	const password = "a long test passphrase"
@@ -382,7 +389,7 @@ func TestOrderWorkflow(t *testing.T) {
 	if err := second.Tasks(tasks...); err != nil {
 		t.Fatal(err)
 	}
-	if err := second.Workflow(*workflow); err != nil {
+	if err := second.Workflow(spec); err != nil {
 		t.Fatal(err)
 	}
 	if err := second.Bootstrap(ctx, "seller", password); err != nil {
@@ -451,7 +458,12 @@ func TestOrderWorkflow(t *testing.T) {
 	request("POST", flow, decision, 403)
 	cookie = seller
 	request("POST", flow, decision, 403)
+	cookie = director
+	request("POST", flow, decision, 403)
 	cookie = backup
+	if got := request("GET", "/workflow", "", 200).Body.String(); !strings.Contains(got, `"active":"backup"`) || !strings.Contains(got, `"backupUntil"`) {
+		t.Fatal("missing handoff", got)
+	}
 	if !strings.Contains(request("GET", flow, "", 200).Body.String(), `"escalated":true`) {
 		t.Fatal("deadline")
 	}

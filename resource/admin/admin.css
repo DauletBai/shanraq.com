@@ -237,3 +237,48 @@ summary { cursor: pointer; color: var(--accent); font-weight: 600 }
   .reviewPath li + li::before { content: '↓'; left: 12px; top: -21px }
   #mapRows .reviewPath + .reviewPath { border-top: 1px solid var(--line); padding-top: 12px }
 }
+
+.suite { display: grid; gap: 24px; grid-template-columns: minmax(185px, 18%) minmax(0, 1fr); align-items: start }
+.suite #workspace { min-width: 0 }
+#sections { padding: 16px; position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow: auto }
+#project { padding: 6px 10px 16px; font-size: 18px }
+#models { display: grid; gap: 5px }
+.suite a { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; text-underline-offset: 4px }
+#models a { color: var(--ink); text-decoration: none; padding: 10px; border-radius: 9px }
+#models a:hover, #models a[aria-current] { background: var(--wash); color: var(--accent) }
+#related { display: flex; gap: 8px 14px; flex-wrap: wrap; margin-top: 16px; font-size: 14px }
+#totals > div { display: grid; grid-template-columns: 1.3fr repeat(4,1fr); gap: 12px; align-items: center;
+  padding: 18px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+#totals > div > div { color: var(--muted); font-size: 14px }
+#totals b { display: block; font-size: 22px; color: var(--ink) }
+@media (max-width: 1150px) {
+  .suite { grid-template-columns: minmax(0,1fr); gap: 18px }
+  #sections { position: static; max-height: none; padding: 10px }
+  #models { display: flex; flex-wrap: wrap }
+  #project { padding-bottom: 8px }
+}
+@media (max-width: 800px) {
+  #totals > div { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #totals a { grid-column: 1/-1 }
+}
+
+#team:has(#access:not([hidden])) > :not(#access) { display: none }
+#access { grid-column: 1 / -1; scroll-margin: 18px }
+.staff-info, #grants {
+  display: grid;
+  gap: 0 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+}
+#grants { gap: 12px; align-items: start; margin: 18px 0 }
+#grants section { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 15px }
+#grants section:has(> label input:checked) { border-color: var(--accent) }
+#grants fieldset { border: 0; padding: 0; margin: 0; min-width: 0 }
+#grants .hint { font-weight: 400 }
+#grants input:not([type=checkbox]) { margin-top: 6px; min-width: 0 }
+#grants .choice, #invite .choice { display: flex; gap: 10px; align-items: center; margin: 0; min-height: 34px }
+#invite .choice, #grants fieldset > .choice { margin-top: 12px }
+#grants input[type=checkbox], #invite input[type=checkbox] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent) }
+.field-options { border-top: 1px solid var(--line); margin-top: 9px; padding-top: 10px }
+.field-options .choice, #grants .choice:has(:disabled) { color: var(--muted); font-weight: 400 }
+#access .primary { margin-top: 18px }
+.staff-caption { font-weight: 400 }

@@ -20,6 +20,7 @@ import (
 
 // Field describes a writable column. Join tables are managed separately.
 type Field struct {
+	Label    string   `json:"label,omitempty"`
 	Name     string   `json:"name"`
 	Kind     string   `json:"kind"`
 	Nullable bool     `json:"nullable,omitempty"`

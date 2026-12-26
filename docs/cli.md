@@ -1,12 +1,71 @@
 # Shanraq CLI
 
-Install with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.7`. Add your Go binary
+Install with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.8`. Add your Go binary
 directory to PATH and verify the version with `shnrq version -json`.
 A module installation pins that same release in new projects.
 
 For offline development, run `go build -o bin/shnrq ./cmd/shnrq` in the
 framework checkout, put its bin directory first on PATH and run `shnrq new`
 from that checkout. Keep the source tree in place for local replacements.
+
+## Compose a business application
+
+Use the RC8 CLI and module together. From the framework checkout,
+check the [sample sales desk](../examples/orders/blueprint.json) and create a new module.
+
+```sh
+go build -o bin/shnrq ./cmd/shnrq
+bin/shnrq compose -check examples/orders/blueprint.json
+bin/shnrq compose -local . examples/orders/blueprint.json ../sales-desk
+cd ../sales-desk
+go mod tidy
+go test ./...
+go build ./...
+```
+
+Use a UTF-8 JSON file up to 128 KiB. Version 1 accepts a project name
+(start with a lowercase letter, then lowercase letters, digits or hyphens, 48 characters
+total) and 1–12 models. Each model has a lowercase snake_case name and 1–128 fields.
+Use the resource types below. Omit `id`. Reference a model by name with `ref(customers)`,
+`one(customers)` or `many(tags)`. The generator orders migrations by dependency and
+rejects cycles and unknown targets. Many-to-many links use a separate editor.
+
+An optional `label` names a form control. The generated admin service enforces inclusive
+`min` and `max` strings for int64, money in minor units and text length in Unicode code
+points. Omit a limit to leave that end open. Null values on optional fields skip limits.
+Keep large integers as canonical decimal strings.
+
+Each model without a join table can define a workflow on a required enum. Specify the
+initial state and a directed set of rules. Set `approval` explicitly on every rule.
+Use `false` for a direct change, `true` for another owner, or `true` and ordered `reviews`
+for named owners. Optionally pair `backup` with `backupMinutes` on a review.
+The sample gives the manager 30 minutes, then the deputy 15 minutes before
+other eligible owners can act. It requires a second review at 10,000 cents. Owner
+names do not grant permissions. Bootstrap the accounts separately.
+
+Read BUSINESS.md in the generated module before use. Review the SQL before applying it
+to a fresh database. Build `./cmd/workspace` for a single private HTTPS application with
+one PostgreSQL pool, sign-in and MFA enrollment. The sidebar opens each model. Follow
+foreign keys in either direction from a saved record. Audit users can open Workspace
+overview for counts and logged edits across models. Activity lists the latest 50 changes across the workspace with their section and actor.
+
+In Team, new staff start with no sections. Owners choose Access beside a member to
+set a department, a manager and an explicit list of sections, fields and record IDs.
+Managers do not inherit access. A blank ID list allows all rows, including future
+rows. An optional UTC deadline closes the section after at most 90 days. Clear
+the section to revoke it sooner. Role permissions remain an upper bound. Full role
+restores the original workspace-wide behavior. Restricted accounts cannot export,
+import, view aggregate reports, look up related data, use approval actions or see
+the audit log. Partial views are read-only. To upgrade an existing suite, back up
+the database and run `./workspace -install-access` before starting the new build.
+Existing accounts keep their role access until an owner restricts them.
+
+Use a dedicated database. Changing the project name or model set requires an explicit
+account migration. Standalone panel accounts do not acquire workspace roles. The starter
+development API bypasses those policies and must stay isolated from business data.
+The cloud plan lists a private service and secret names for operator review. Generation
+does not apply SQL or provision infrastructure. Keep blueprint.json and regenerate in
+a new directory to compare revisions.
 
 ## JetHTTP API starter
 
@@ -61,7 +120,7 @@ Use matching CLI and module versions. Batch operations require `postgres.BatchID
 Choose an unused destination directory. Quote field arguments with shell metacharacters.
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.7
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.8
 shnrq new library example.org/library --template api
 cd library
 shnrq resource authors name:string
@@ -123,7 +182,7 @@ generating the command. Both modes use the same directory and preserve existing
 files. Follow the [PostgreSQL setup](application.md#run-a-postgresql-panel)
 for migrations, owner setup and HTTPS. To host the same model for several
 companies, configure [separate workspaces](application.md#separate-company-workspaces)
-with a database per company. To try model-driven reports in the RC7
+with a database per company. To try model-driven reports in the RC8
 checkout, build the [order desk example](../examples/orders/README.md).
 For a disposable PostgreSQL panel, use `bash examples/orders/demo.sh` from
 the checkout. For manual setup with your own database and certificate, run the [order approvals variant](../examples/orders/README.md#try-order-approvals)

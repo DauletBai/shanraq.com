@@ -1,0 +1,110 @@
+// Private HTTPS workspace. Configure each model in its desk package.
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"database/sql"
+	"encoding/hex"
+	"flag"
+	"io"
+	"log"
+	"os"
+	"strings"
+	"time"
+
+	{{- range $i, $model := .Models}}
+	desk{{$i}} "example.com/{{$.Name}}/internal/{{$model.Name}}/desk"
+	{{- end}}
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"shanraq.com/jethttp/web"
+	"shanraq.com/resource/admin"
+)
+
+func main() {
+	owner := flag.String("bootstrap", "", "create an owner from a password on standard input and exit")
+	upgrade := flag.Bool("install-access", false, "add staff policies to an existing workspace and exit")
+	flag.Parse()
+	if flag.NArg() != 0 || (*upgrade && *owner != "") {
+		log.Fatal("Unexpected argument")
+	}
+	dsn := os.Getenv("ADMIN_DATABASE_URL")
+	key, err := hex.DecodeString(os.Getenv("ADMIN_SECURITY_KEY"))
+	if err != nil || len(key) != 32 || dsn == "" {
+		log.Fatal("Set ADMIN_DATABASE_URL and ADMIN_SECURITY_KEY (32 random bytes in hex)")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		log.Fatal("Invalid admin database configuration")
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(8)
+
+	var panels []*admin.Panel
+	for _, bind := range []func(*sql.DB, []byte) (*admin.Panel, error){
+		{{- range $i, $model := .Models}}
+		desk{{$i}}.Panel,
+		{{- end}}
+	} {
+		panel, err := bind(db, key)
+		if err != nil {
+			log.Fatal(err)
+		}
+		panels = append(panels, panel)
+	}
+	suite, err := admin.NewSuite({{printf "%q" .Name}}, panels...)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if *upgrade {
+		if err := suite.InstallAccess(ctx); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if *owner != "" {
+		if info, e := os.Stdin.Stat(); e != nil || info.Mode()&os.ModeCharDevice != 0 {
+			log.Fatal("Pipe a password from your secret manager")
+		}
+		raw, e := io.ReadAll(io.LimitReader(os.Stdin, 4099))
+		if e != nil || len(raw) > 4098 {
+			log.Fatal("Cannot read password")
+		}
+		if e = suite.Bootstrap(ctx, *owner, strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")); e != nil {
+			log.Fatal(e)
+		}
+		log.Print("Owner created. Sign in to enroll your authenticator.")
+		return
+	}
+
+	h, err := suite.ServeWorkspace(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	cancel()
+	hosts, h, err := admin.WorkspaceHosts(map[string]web.Handler{"": h})
+	if err != nil {
+		log.Fatal(err)
+	}
+	cert, err := tls.LoadX509KeyPair(os.Getenv("ADMIN_CERT"), os.Getenv("ADMIN_KEY"))
+	if err != nil {
+		log.Fatal("Check ADMIN_CERT and ADMIN_KEY")
+	}
+	server, err := web.New(hosts, 64<<10, h)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ln, err := tls.Listen("tcp4", "127.0.0.1:18444", &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion: tls.VersionTLS12,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, host := range hosts {
+		log.Print("Shanraq Admin https://", host, "/")
+	}
+	log.Fatal(server.Serve(ln))
+}

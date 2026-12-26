@@ -1,15 +1,15 @@
 {{define "studio"}}
   <section class="wrap studio-intro" aria-labelledby="studio">
     <div>
-      <div class="version"><i></i> Commercial package <span></span> Interactive demo</div>
+      <div class="version"><i></i> Online demo <span></span> Sample data</div>
       <h1 id="studio">Shanraq <em>Studio</em></h1>
       <p class="lede">
-        Build Go applications on your own computer. Generate editable code, review changes and deliver a
-        branded admin panel that runs on your client’s server.
+        Try eight app templates in the Studio Sandbox. Customize a screen, approve a seller or follow
+        an order from checkout to delivery. Your changes last only for this demo session.
       </p>
       <div class="actions">
-        <a class="btn primary" href="/go/studio">Try live demo {{template "arrow"}}</a>
-        <a class="btn" href="/studio/waitlist">Join the waitlist</a>
+        <a class="btn primary" href="/go/studio">Open Studio demo {{template "arrow"}}</a>
+        <a class="btn" href="#desktop">Explore Desktop</a>
       </div>
       <div class="studio-guides">
         <a class="more" href="#licensing">Licensing &amp; support {{template "arrow"}}</a>
@@ -17,30 +17,50 @@
         <a class="more" href="/studio/admin">Admin guide {{template "arrow"}}</a>
       </div>
     </div>
-    {{template "studio-dashboard-image"}}
+    <figure class="studio-preview">
+      <a class="preview-light" href="/static/studio/studio-sandbox.jpg">
+        <img
+          src="/static/studio/studio-sandbox.jpg"
+          width="1220"
+          height="880"
+          alt="Enlarge the Studio Sandbox template picker with eight sample apps"
+        >
+      </a>
+      <a class="preview-dark" href="/static/studio/studio-sandbox-dark.jpg">
+        <img
+          src="/static/studio/studio-sandbox-dark.jpg"
+          width="1220"
+          height="880"
+          alt="Enlarge the Studio Sandbox template picker in dark mode"
+        >
+      </a>
+      <figcaption>Studio Sandbox · Online demo with sample data</figcaption>
+    </figure>
   </section>
 
   <div class="quickstart">
     <section class="wrap features studio-desktop" aria-labelledby="desktop">
       <div class="section-head">
         <h2 id="desktop">Studio Desktop<em>.</em></h2>
-        <a class="more" href="/studio/desktop">Build a marketplace {{template "arrow"}}</a>
+        <a class="more" href="/studio/desktop">Read the Desktop guide {{template "arrow"}}</a>
       </div>
       <p class="studio-summary">
-        Open the workspace in your browser. A local Go service runs the builder and keeps your projects on your
-        computer. You can work without an AI account.
+        Developers run Studio Desktop on their own computer to generate editable Go projects.
+        JetHTTP serves the local interface in your browser and powers the Go apps both builders generate.
+        Project files stay on disk.
+        You can build without an AI account.
       </p>
       <div class="studio-workspace">
         {{template "studio-builder-image"}}
         <div class="studio-steps">
-          <h3>Choose a starting point</h3>
+          <h3>Starter builder · Choose a template</h3>
           <p>
             Start with bookings, sales CRM, warehouse inventory, logistics, a marketplace, invoice
             reconciliation or SaaS workspaces. Choose a record starter or a workflow with business rules.
           </p>
-          <h3>Review what Studio will generate</h3>
+          <h3>Review the project plan</h3>
           <p>
-            A marketplace starter includes sellers, products and orders. Add returns and review the plan before
+            The <a href="/studio/desktop#project">marketplace starter</a> includes sellers, products and orders. Add returns and review the plan before
             writing files. Your team implements checkout and payouts.
           </p>
           <h3>Keep the source</h3>
@@ -50,17 +70,20 @@
           </p>
         </div>
       </div>
-      <article class="studio-example" id="saas">
-        <h3>Run a SaaS workspace</h3>
+      <div class="studio-guides">
+        <a class="more" href="/studio/waitlist">Join the Desktop waitlist {{template "arrow"}}</a>
+        <a class="more" href="/studio/desktop#handover">Client handover {{template "arrow"}}</a>
+      </div>
+      <article class="studio-example" id="business">
+        <h3>Business builder · Private preview</h3>
         <p>
-          In the sandbox, hosting and billing use sample data. Give a team more seats, issue a sample invoice
-          and reserve CPU, memory and storage. Then deploy an update and test what happens when a new release
-          fails its health check.
+          In a separate Desktop build, design forms, link customers to orders and test approval paths
+          before generating a JetHTTP workspace. Choose a backup reviewer and see when each person can act.
+          The online demo uses fixed examples.
         </p>
         <p>
-          <a href="/studio/desktop#saas">Follow the provider walkthrough →</a> or
-          <a href="/go/studio">open the live demo</a> and choose <strong>SaaS → Provider</strong>. The demo
-          uses sample data and simulates hosting and payments.
+          <a href="/studio/desktop#business">Explore the visual builder →</a>
+          or <a href="/cli#compose">generate the sales workspace with the free CLI →</a>
         </p>
       </article>
       <details class="studio-example" id="fulfillment">
@@ -84,7 +107,7 @@
             model or API key.
           </p>
           <p>
-            Describe the extra work you need. Studio uses the project structure to help plan changes. Choose a
+            Describe the extra work you need. Studio Desktop uses the project structure to help plan changes. Choose a
             supported OpenAI or Anthropic model with your own API key.
           </p>
           <p>
@@ -107,18 +130,32 @@
     </section>
   </div>
 
-  <section class="wrap features" aria-labelledby="admin">
+  <section class="wrap features studio-desktop" aria-labelledby="admin">
     <div class="section-head">
       <h2 id="admin">Shanraq Admin<em>.</em></h2>
       <a class="more" href="/go/admin">Try Admin demo {{template "arrow"}}</a>
     </div>
+    <div class="studio-workspace">
+      {{template "studio-dashboard-image"}}
+      <div class="studio-steps">
+        <h3>For your client’s team</h3>
+        <p>
+          Staff sign in at <code>/admin/</code> on the client’s server to manage records, review requests
+          and track activity. They do not need Studio Desktop.
+        </p>
+        <h3>For the developer</h3>
+        <p>
+          Include the optional panel when generating a project in Studio Desktop. Customize the branding
+          and deliver the panel’s source, tests and setup guide with the application.
+        </p>
+        <div class="studio-guides">
+          <a class="more" href="/studio/admin">Read the Admin guide {{template "arrow"}}</a>
+        </div>
+      </div>
+    </div>
     <p class="studio-summary">
-      Include Admin when you generate a new project. Pick the brand and accent color. The panel’s source, tests
-      and setup guide stay with the application. Your client can use it without installing Studio.
-    </p>
-    <p class="studio-summary">
-      The tools below are available in new PostgreSQL record projects. Add your Go database driver, run
-      migrations and set up the first owner. The in-memory demo resets on restart.
+      This dashboard comes with PostgreSQL record projects in the Desktop starter builder.
+      The online Admin demo uses temporary sample records.
     </p>
     <div class="capabilities">
       <article>
@@ -203,14 +240,22 @@
       updates and verify backups. Providers can monitor capacity and pause new launches. Hosted accounts are
       not available yet.
     </p>
+    <article class="studio-example" id="saas">
+      <h3>Try the SaaS simulation</h3>
+      <p>
+        In the <a href="/go/studio">Studio Sandbox</a>, choose <strong>SaaS → Provider</strong>.
+        Issue a sample invoice or test a failed deployment. Hosting and payments are simulated.
+        <a href="/studio/desktop#saas">Follow the walkthrough →</a>
+      </p>
+    </article>
   </section>
 
   <section class="wrap features studio-terms" aria-labelledby="licensing">
     <h2 id="licensing">Licensing &amp; support<em>.</em></h2>
     <p class="studio-summary">
-      The free browser demo lets you customize eight templates and try workflows with sample data. Sessions
-      last up to 30 minutes and expire after 10 minutes of inactivity. Code generation and export are exclusive
-      to Desktop. Pricing and final commercial terms are pending.
+      The free Studio Sandbox uses temporary data and cannot export projects. Sessions last up to 30 minutes
+      and expire after 10 minutes of inactivity. Studio Desktop is in private preview.
+      Pricing and commercial terms are pending.
     </p>
     <div class="capabilities">
       <article>
@@ -222,7 +267,7 @@
         <a class="more" href="/docs#start">Get started {{template "arrow"}}</a>
       </article>
       <article>
-        <h3>Studio Developer</h3>
+        <h3>Studio Desktop · Developer edition</h3>
         <p>
           The planned license covers paid client work. You keep Studio and its license. Your client receives
           the application. Eligible builds continue to run after update coverage ends.
@@ -232,7 +277,7 @@
       <article>
         <h3>Client support</h3>
         <p>
-          Shanraq supports purchasers with reproducible defects in Studio and its tools. Your team handles
+          We plan to support developers who report reproducible defects in Studio Desktop. Your team handles
           localization, hosting, data, updates, incidents and support for your clients.
         </p>
       </article>
@@ -270,7 +315,7 @@
         loading="lazy"
         width="843"
         height="614"
-        alt="Enlarge the Studio builder with options for stock, shipment and return records"
+        alt="Enlarge the Studio Desktop builder with options for stock, shipment and return records"
       >
     </a>
     <a class="preview-dark" href="/static/studio/desktop-builder-dark.jpg">
@@ -279,9 +324,9 @@
         loading="lazy"
         width="843"
         height="614"
-        alt="Enlarge the Studio builder with options for stock, shipment and return records"
+        alt="Enlarge the Studio Desktop builder with options for stock, shipment and return records"
       >
     </a>
-    <figcaption>Studio Builder · Configuring a marketplace</figcaption>
+    <figcaption>Studio Desktop · Local project builder</figcaption>
   </figure>
 {{end}}

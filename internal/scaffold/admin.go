@@ -26,6 +26,11 @@ func generateAdmin(name, entry string) error {
 			return fmt.Errorf("expected directory %s", d)
 		}
 	}
+	if _, err := os.Lstat(filepath.Join(dir, "desk", "fields_gen.go")); err == nil {
+		return errors.New("model already belongs to a generated workspace")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	s, err := manifest(dir, name)
 	if err != nil {
 		return err
@@ -90,6 +95,20 @@ func generateAdmin(name, entry string) error {
 // A preview is optional. Include its generated fields in the same rollback
 // boundary as the model, without touching the developer's main.go.
 func adminFieldsPath(name string) (string, error) {
+	desk := filepath.Join("internal", name, "desk")
+	if st, err := os.Lstat(desk); err == nil {
+		if !st.IsDir() {
+			return "", errors.New("expected desk directory")
+		}
+		fields := filepath.Join(desk, "fields_gen.go")
+		if _, err := os.Lstat(fields); err == nil {
+			return fields, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
 	dir := adminDir(name)
 	for _, d := range []string{"cmd", dir} {
 		st, err := os.Lstat(d)

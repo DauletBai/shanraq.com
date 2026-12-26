@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "project": "{{.Name}}",
+  "mode": "review-only",
+  "database": "postgresql",
+  "migration": "review.sql",
+  "services": [
+    {
+      "target": "./cmd/workspace",
+      "visibility": "private",
+      "listener": "127.0.0.1:18444",
+      "requiredSecrets": ["ADMIN_DATABASE_URL", "ADMIN_SECURITY_KEY", "ADMIN_CERT", "ADMIN_KEY"]
+    }
+  ]
+}

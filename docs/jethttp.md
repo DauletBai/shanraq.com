@@ -11,11 +11,11 @@ authorization and failure handling have been reviewed for your application.
 
 ## Run the book API
 
-Use Go 1.27.5 or later with the [RC7 module](https://pkg.go.dev/shanraq.com@v0.1.0-rc.7/jethttp).
+Use Go 1.27.5 or later with the [RC8 module](https://pkg.go.dev/shanraq.com@v0.1.0-rc.8/jethttp).
 From the repository root, run `go run ./examples/jethttp` to start the
 [book API](../examples/jethttp/main.go). To follow along outside the
 repository, save the code below in a separate Go module and run
-`go get shanraq.com@v0.1.0-rc.7`,
+`go get shanraq.com@v0.1.0-rc.8`,
 `go mod tidy` and `go run .`. The example intentionally serves public
 book metadata to local callers without authentication.
 

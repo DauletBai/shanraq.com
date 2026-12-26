@@ -143,6 +143,8 @@ func Evolve(name string, specs []string) error {
 		path := filepath.Join(dir, file)
 		if file == "admin_fields.go" {
 			path = admin
+			old.Desk = filepath.Base(filepath.Dir(path)) == "desk"
+			next.Desk = old.Desk
 		}
 		st, err := os.Lstat(path)
 		if err != nil || !st.Mode().IsRegular() {

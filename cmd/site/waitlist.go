@@ -158,7 +158,7 @@ func (l *waitlist) handler(pages *template.Template) web.Handler {
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Cache-Control", "private, no-store")
 		render := func(code int, state, msg string) {
-			web.Render(w, code, pages, "layout", waitPage{"waitlist", "Early access · Shanraq Studio", state, msg})
+			web.Render(w, code, pages, "layout", waitPage{"waitlist", "Studio Desktop waitlist · Shanraq", state, msg})
 		}
 		cookieName := "studio-interest"
 		if l.production {

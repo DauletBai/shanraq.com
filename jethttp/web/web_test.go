@@ -139,3 +139,47 @@ func TestPermanentRedirectOnWire(t *testing.T) {
 		t.Fatal(wire.String())
 	}
 }
+
+func TestBrowserListenerOptions(t *testing.T) {
+	for _, timeout := range []time.Duration{0, 4 * time.Minute, -time.Second} {
+		opts := Options{Hosts: []string{"studio.test"}, MaxConnections: 2, RequestTimeout: timeout}
+		srv, err := NewWithOptions(opts, func(w *Response, r *Request) {
+			deadline, ok := r.Context().Deadline()
+			want := timeout
+			if want == 0 {
+				want = 30 * time.Second
+			}
+			if left := time.Until(deadline); !ok || left > want || left < want-time.Second {
+				t.Errorf("remaining time %s, expected %s", left, want)
+			}
+			Error(w, "Unavailable", 502)
+		})
+		if timeout < 0 {
+			if err == nil {
+				t.Fatal("accepted a negative timeout")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ln.Close()
+		go srv.Serve(ln)
+		defer srv.Close()
+		c, err := net.DialTimeout("tcp", ln.Addr().String(), time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.SetDeadline(time.Now().Add(3 * time.Second))
+		io.WriteString(c, "GET / HTTP/1.1\r\nHost: studio.test\r\nConnection: close\r\n\r\n")
+		raw, err := io.ReadAll(c)
+		c.Close()
+		if err != nil || !bytes.HasPrefix(raw, []byte("HTTP/1.1 502 Bad Gateway\r\n")) {
+			t.Fatalf("%v: %q", err, raw)
+		}
+	}
+}

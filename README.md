@@ -34,7 +34,7 @@ without third-party Go modules.
 
 [Website](https://shanraq.com/go) · [CLI](docs/cli.md) · [Architecture](docs/architecture.md) · [Benchmarks](docs/benchmarks/README.md) · [MIT](LICENSE)
 
-The RC7 CLI supports [typed PostgreSQL resources and schema migrations](docs/cli.md#typed-resources-and-migrations).
+The RC8 CLI supports [typed PostgreSQL resources and schema migrations](docs/cli.md#typed-resources-and-migrations).
 Use generated Go methods to [filter queries and load related rows](docs/postgres.md#typed-queries-and-relations). Export development endpoints with [shnrq openapi](docs/cli.md#export-openapi).
 
 The CLI generates [protected CRUD services and a local admin preview](docs/application.md).
@@ -44,19 +44,25 @@ custom roles, authenticator sign-in, JSON import and export, and an activity log
 Use typed field rules and operation-specific permissions with a memory or PostgreSQL store.
 For shared applications, [route each tenant to its own service and audit operations](docs/application.md#isolate-tenant-data).
 
-In the RC7 checkout, try [Order Desk](examples/orders/README.md).
+[Compose a business workspace](docs/cli.md#compose-a-business-application)
+from a [JSON blueprint](examples/orders/blueprint.json) with `shnrq compose`.
+Connect multiple models to one PostgreSQL pool, manage team access and
+set approval deadlines with backup reviewers. The CLI works independently
+of the [Studio Desktop visual builder](https://shanraq.com/studio/desktop#business).
+
+In the RC8 checkout, try [Order Desk](examples/orders/README.md).
 Run `bash examples/orders/demo.sh` for a local PostgreSQL panel with
 customers, reports, [multi-level approvals](docs/application.md#automate-approvals), deadlines and queued webhooks.
 
 ## Start with JetHTTP
 
-Use Go 1.27.5 or later. [RC7](https://pkg.go.dev/shanraq.com@v0.1.0-rc.7)
-adds business workflows to the generated PostgreSQL panel. Read the
-[migration notes](docs/releases/v0.1.0-rc.7.md) before upgrading from RC6.
+Use Go 1.27.5 or later. [RC8](https://pkg.go.dev/shanraq.com@v0.1.0-rc.8)
+adds multi-model workspaces and timed backup reviews. Read the
+[migration notes](docs/releases/v0.1.0-rc.8.md) before upgrading from RC7.
 For the CLI, put `$(go env GOPATH)/bin` or your configured `GOBIN` on PATH.
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.7
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.8
 shnrq new library example.org/library
 cd library
 shnrq page about
@@ -114,7 +120,7 @@ See [authentication](docs/auth.md), [rate limits](docs/ratelimit.md),
 This source tree changes the handler API. Register actions explicitly.
 Move browser sessions to [web routes](docs/auth.md#browser-sessions).
 For real-time text feeds, try the experimental [JetHTTP WebSocket listener](docs/websocket.md)
-and the [local Studio example](examples/websocket/). Existing socket integrations
+and the [local WebSocket example](examples/websocket/). Existing socket integrations
 need a new channel authorizer and a dedicated proxy route. Object storage still
 requires a separate migration. Keep an existing release pinned until you have verified those paths.
 

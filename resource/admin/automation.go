@@ -17,12 +17,16 @@ import (
 )
 
 // Review is one independent approval. A nonempty Field gates this level
-// on an inclusive integer threshold (minor units for money).
+// on an inclusive integer threshold (minor units for money). Optional Backup
+// gets an exclusive window after the deadline, before the level opens to all
+// remaining eligible owners.
 type Review struct {
-	Owner   string `json:"owner"`
-	Minutes int    `json:"minutes"`
-	Field   string `json:"field,omitempty"`
-	AtLeast int64  `json:"atLeast,omitempty,string"`
+	Owner         string `json:"owner"`
+	Minutes       int    `json:"minutes"`
+	Backup        string `json:"backup,omitempty"`
+	BackupMinutes int    `json:"backupMinutes,omitempty"`
+	Field         string `json:"field,omitempty"`
+	AtLeast       int64  `json:"atLeast,omitempty,string"`
 }
 
 // Require adds ordered levels to an approval transition.
@@ -44,6 +48,12 @@ func (p *Panel) validateReviews(t Transition) error {
 			return errors.New("admin: use distinct owner names and deadlines of 1 to 43200 minutes")
 		}
 		seen[r.Owner] = true
+		if r.Backup != "" || r.BackupMinutes != 0 {
+			if !ownerName.MatchString(r.Backup) || seen[r.Backup] || r.BackupMinutes < 1 || r.BackupMinutes > 43200 {
+				return errors.New("admin: use a distinct backup owner and a backup window of 1 to 43200 minutes")
+			}
+			seen[r.Backup] = true
+		}
 		if r.Field == "" && r.AtLeast == 0 {
 			continue
 		}
@@ -89,12 +99,46 @@ CREATE TABLE IF NOT EXISTS shanraq_admin.reviews (
 CREATE UNIQUE INDEX IF NOT EXISTS active_review ON shanraq_admin.reviews(event_id) WHERE reviewer IS NULL;
 `
 
+// Only workflows with backup routing require the extra columns. Unchanged
+// installations keep working without DDL privileges or a new bootstrap.
+const backupDDL = `ALTER TABLE shanraq_admin.reviews
+ ADD COLUMN IF NOT EXISTS backup text,
+ ADD COLUMN IF NOT EXISTS backup_until timestamptz`
+
+func hasBackup(levels []Review) bool {
+	return slices.ContainsFunc(levels, func(r Review) bool { return r.Backup != "" })
+}
+
+func (w *Workflow) usesBackup() bool {
+	return slices.ContainsFunc(w.Rules, func(rule Transition) bool { return hasBackup(rule.Reviews) })
+}
+
+// Use one PostgreSQL statement time for queue order, authorization and the
+// recorded decision. An empty assignment opens the level immediately.
+func currentReviewer(backups bool) string {
+	if !backups {
+		return `CASE WHEN r.due_at>statement_timestamp() THEN r.assigned ELSE '' END`
+	}
+	return `CASE WHEN r.assigned='' OR r.due_at>statement_timestamp() THEN r.assigned
+ WHEN r.backup_until>statement_timestamp() THEN coalesce(r.backup,'') ELSE '' END`
+}
+
 // If the intended owner submitted the request or already covered an earlier
 // escalation, open the stage to the remaining independent owners immediately.
 func assign(ctx context.Context, tx *sql.Tx, id int64, actor string, level int, r Review) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO shanraq_admin.reviews(event_id,level,assigned,due_at)
- VALUES($1,$2,CASE WHEN $3::text=$4 OR EXISTS(SELECT FROM shanraq_admin.reviews WHERE event_id=$1 AND reviewer=$3)
- THEN '' ELSE $3 END,clock_timestamp()+$5::int * interval '1 minute')`, id, level, r.Owner, actor, r.Minutes)
+	const primary = `CASE WHEN $3::text=$4 OR EXISTS(SELECT FROM shanraq_admin.reviews WHERE event_id=$1 AND reviewer=$3)
+ THEN '' ELSE $3 END`
+	const due = `statement_timestamp()+$5::int * interval '1 minute'`
+	args := []any{id, level, r.Owner, actor, r.Minutes}
+	columns, values := "", ""
+	if r.Backup != "" {
+		columns = ",backup,backup_until"
+		values = `,CASE WHEN $6::text=$4 OR EXISTS(SELECT FROM shanraq_admin.reviews WHERE event_id=$1 AND reviewer=$6)
+ THEN NULL ELSE $6 END,` + due + `+$7::int * interval '1 minute'`
+		args = append(args, r.Backup, r.BackupMinutes)
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO shanraq_admin.reviews(event_id,level,assigned,due_at`+columns+`)
+ VALUES($1,$2,`+primary+`,`+due+values+`)`, args...)
 	return err
 }
 
@@ -110,9 +154,10 @@ func (t Transition) review(ctx context.Context, tx *sql.Tx, id int64, actor, use
 	}
 	var n int
 	var eligible bool
-	err = tx.QueryRowContext(ctx, `SELECT level,(assigned='' OR assigned=$2 OR due_at<=clock_timestamp())
+	var decided time.Time
+	err = tx.QueryRowContext(ctx, `SELECT level,statement_timestamp(),(`+currentReviewer(hasBackup(levels))+`) IN ('',$2)
  AND NOT EXISTS(SELECT FROM shanraq_admin.reviews WHERE event_id=$1 AND reviewer=$2)
- FROM shanraq_admin.reviews WHERE event_id=$1 AND reviewer IS NULL FOR UPDATE`, id, user).Scan(&n, &eligible)
+ FROM shanraq_admin.reviews r WHERE event_id=$1 AND reviewer IS NULL FOR UPDATE`, id, user).Scan(&n, &decided, &eligible)
 	if err != nil {
 		return false, err
 	}
@@ -122,8 +167,8 @@ func (t Transition) review(ctx context.Context, tx *sql.Tx, id int64, actor, use
 	if n < 1 || n > len(levels) {
 		return false, errFlow
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE shanraq_admin.reviews SET reviewer=$1,decided_at=clock_timestamp()
- WHERE event_id=$2 AND level=$3`, user, id, n); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE shanraq_admin.reviews SET reviewer=$1,decided_at=$4
+ WHERE event_id=$2 AND level=$3`, user, id, n, decided); err != nil {
 		return false, err
 	}
 	if approve && n < len(levels) {

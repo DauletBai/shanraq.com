@@ -35,8 +35,9 @@
         describes the tagged release.
       </p>
       <p>
-        For a local model editor, <a href="/cli#resource-admin">generate a panel with shnrq</a>.
-        For the commercial package, see the <a href="/studio/desktop">Studio Desktop guide</a> and the
+        To connect multiple models, <a href="/cli#compose">generate a business workspace</a>.
+        For a single model, <a href="/cli#resource-admin">generate a panel with shnrq</a>.
+        For the local builder and its optional client panel, see the <a href="/studio/desktop">Studio Desktop guide</a> and the
         <a href="/studio/admin">Shanraq Admin guide</a>.
       </p>
       <section id="jethttp">
@@ -484,6 +485,7 @@ APP_ENV=production HTTP_ALLOWED_HOSTS=app.example.com bin/server -check</code></
       <a href="#resource">resource</a>
       <a href="#evolve">evolve</a>
       <a href="#resource-admin">admin</a>
+      <a href="#compose">compose</a>
       <a href="#openapi">openapi</a>
       <a href="#json">json</a>
       <a href="#notification">notification</a>
@@ -637,7 +639,7 @@ go run ./cmd/admin_books</code></pre>
         </p>
         <p>
           <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/application.md#run-a-postgresql-panel">Set up PostgreSQL and team access</a>
-          · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/resource/admin">Admin API</a>
+          · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/resource/admin">Go model editor API</a>
         </p>
         <h3 id="order-desk">Order Desk</h3>
         <p>
@@ -654,6 +656,29 @@ go run ./cmd/admin_books</code></pre>
         <p>
           <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/examples/orders/README.md">Run Order Desk</a>
           · <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/application.md#automate-approvals">Configure approval rules</a>
+        </p>
+      </section>
+
+      <section id="compose">
+        <h2>compose</h2>
+        <p>
+          Generate one JetHTTP workspace for related PostgreSQL models. From the {{goVersion}} checkout
+          with the matching CLI installed, validate the sales blueprint and create a new directory.
+        </p>
+        <pre><code>shnrq compose -check examples/orders/blueprint.json
+shnrq compose examples/orders/blueprint.json ../sales-desk
+cd ../sales-desk
+go mod tidy
+go test ./...
+go build -o workspace ./cmd/workspace</code></pre>
+        <p>
+          Read <code>BUSINESS.md</code> and review <code>review.sql</code> before setting up a dedicated
+          database. Generation does not apply SQL or deploy the application. Keep the development API
+          isolated from business data. Use the workspace for role and approval checks.
+        </p>
+        <p>
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/cli.md#compose-a-business-application">Blueprint reference</a>
+          · <a href="/studio/admin#workspace">Access and approvals</a>
         </p>
       </section>
 
@@ -708,7 +733,7 @@ go test ./...</code></pre>
 
 {{define "examples"}}
   <div class="examples">
-    <h1>Live examples</h1>
+    <h1>Examples and demos</h1>
     <p class="lede">
       Read the {{template "go-readme"}}, try the book API locally, open the <a href="#tea-house">storefront</a>
       or explore the <a href="#rust-examples">Rust walkthrough</a>.

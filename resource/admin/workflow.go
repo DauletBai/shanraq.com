@@ -39,6 +39,16 @@ type Transition struct {
 	Approval bool     `json:"approval"`
 }
 
+// CheckWorkflow validates an offline model using the same checks as a panel
+// without registered tasks. It does not contact PostgreSQL.
+func CheckWorkflow(fields, links []Field, w Workflow) error {
+	p := &Panel{fields: fields}
+	if err := p.Workspace("", links); err != nil {
+		return err
+	}
+	return p.Workflow(w)
+}
+
 // Workflow binds the model to a validated, private copy of the transition graph.
 func (p *Panel) Workflow(w Workflow) error {
 	var options []string
@@ -121,6 +131,11 @@ func (p *Panel) installFlow(ctx context.Context, tx *sql.Tx) error {
 	}
 	if _, err := tx.ExecContext(ctx, flowDDL+reviewDDL); err != nil {
 		return err
+	}
+	if p.flow.usesBackup() {
+		if _, err := tx.ExecContext(ctx, backupDDL); err != nil {
+			return err
+		}
 	}
 	if p.flow.Notify {
 		if _, err := tx.ExecContext(ctx, `ALTER TABLE shanraq_admin.events ADD COLUMN IF NOT EXISTS seen_at timestamptz;

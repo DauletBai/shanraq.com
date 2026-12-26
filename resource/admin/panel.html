@@ -56,6 +56,10 @@
           <button id="continue">Continue</button>
         </div>
       </section>
+      <aside id="sections" class="panel" hidden>
+        <h2 id="project"></h2>
+        <div id="models"></div>
+      </aside>
       <div id="workspace" hidden>
         <div class="row identity">
           <h1 id="title"></h1>
@@ -68,10 +72,19 @@
           <button data-page="inbox" hidden>Approvals</button>
           <button data-page="jobs" hidden>Jobs</button>
           <button data-page="reports">Reports</button>
+          <button data-page="overview" hidden>Workspace overview</button>
           <button data-page="team" hidden>Team</button>
           <button data-page="history" hidden>Activity</button>
           <button data-page="security">Security</button>
         </div>
+        <section id="overview" class="panel" hidden>
+          <div class="row">
+            <h2>Workspace overview</h2>
+            <button id="refreshOverview">Refresh</button>
+          </div>
+          <p>Current record counts and changes over the last 24 hours.</p>
+          <div id="totals"></div>
+        </section>
         <div id="data" class="grid">
           <section class="panel" id="collection">
             <div class="row">
@@ -134,6 +147,7 @@
                 <h2 id="heading"></h2>
                 <button type="button" id="reset">New record</button>
               </div>
+              <div id="related" hidden></div>
               <div id="fields"></div>
               <div class="row">
                 <button class="primary" id="save">Create record</button>
@@ -191,7 +205,8 @@
               <h2>Awaiting approval</h2>
               <button id="reloadInbox">Refresh</button>
             </div>
-            <p class="hint">Up to 20 open requests, yours last. A different owner must decide.</p>
+            <p class="hint">Showing up to 20 open requests. Your own requests appear last and need another owner’s decision.</p>
+            <button id="myReviews" aria-pressed="false" hidden></button>
             <div id="requests"></div>
           </section>
           <section class="panel">
@@ -261,9 +276,38 @@
           </section>
         </div>
         <div id="team" class="grid" hidden>
+          <form id="access" class="panel" hidden>
+            <div class="row">
+              <h2 id="staffName"></h2>
+              <button type="button" id="closeAccess">Cancel</button>
+            </div>
+            <div class="staff-info">
+              <div>
+                <label for="department">Department</label>
+                <input id="department" maxlength="80" autocomplete="off">
+              </div>
+              <div>
+                <label for="manager">Manager username</label>
+                <input id="manager" autocomplete="off" maxlength="64">
+              </div>
+            </div>
+            <p class="hint">Use an active teammate’s username. Managers do not inherit permissions.</p>
+            <label for="accessMode">Access level</label>
+            <select id="accessMode">
+              <option value="limited">Selected sections only</option>
+              <option value="full">Full role across all sections</option>
+            </select>
+            <div id="limits">
+              <p class="hint">Leave all sections closed to block records. Restricted accounts cannot use reports, exports or workflows.</p>
+              <div id="grants"></div>
+              <p class="hint">Edit requires a writing role, all fields and all records in a section without links or workflows.</p>
+            </div>
+            <button class="primary">Save access</button>
+          </form>
           <section class="panel">
             <h2>Team</h2>
-            <p>All roles can read. Editors can create and edit. Only owners manage access.</p>
+            <p id="scope" hidden>New accounts start with no sections. Choose Access to assign permissions.</p>
+            <p id="baseRoles">All roles can read. Editors can create and edit. Only owners manage access.</p>
             <div id="members"></div>
             <button id="more">Show more</button>
           </section>
@@ -281,6 +325,10 @@
                 <option value="viewer">Viewer</option>
                 <option value="editor">Editor</option>
               </select>
+              <label class="choice" id="fullChoice" hidden>
+                <input id="fullRole" type="checkbox">
+                <span>Full role across all sections</span>
+              </label>
               <button class="primary">Create account</button>
             </form>
             <form class="panel" id="profile">

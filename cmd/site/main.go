@@ -91,10 +91,10 @@ type branchMenu struct{ Label, GoURL, GoHint, RustURL, RustHint, GoSection, Rust
 
 var branchMenus = []branchMenu{
 	{"Documentation", "/docs", "Web framework", "/rust/docs", "Financial core", "docs", "rustdocs"},
-	{"Examples", "/examples", "Live HTTP examples", "/examples/settlement", "Interbank settlement", "examples", "settlement"},
+	{"Examples", "/examples", "Go examples and demos", "/examples/settlement", "Interbank settlement", "examples", "settlement"},
 	{"CLI", "/cli", "shnrq commands", "/rust/cli", "Cargo commands", "cli", "rustcli"},
 	{"Benchmarks", "/benchmarks", "HTTP performance", "/rust/benchmarks", "HTTP and payments", "benchmarks", "rustbenchmarks"},
-	{"Studio", "/studio", "Desktop and Admin", "/rust/studio", "Integration planned", "studio", "ruststudio"},
+	{"Studio", "/studio", "Online demo, Desktop and Admin", "/rust/studio", "Integration planned", "studio", "ruststudio"},
 	{"Store", "/store", "Software and books", "/rust/store", "Free core · MIT", "store", "ruststore"},
 }
 
@@ -166,7 +166,7 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 		{"/rust", "rust", "Shanraq Rust · Double-entry ledger and RTGS prototype"},
 		{"/rust/docs", "rustdocs", "Rust ledger, payment recovery and RTGS guide · Shanraq"},
 		{"/rust/benchmarks", "rustbenchmarks", "HTTP and payment benchmarks · Shanraq Rust"},
-		{"/rust/studio", "ruststudio", "Studio integration · Shanraq Rust"},
+		{"/rust/studio", "ruststudio", "Planned Studio integration · Shanraq Rust"},
 		{"/rust/store", "ruststore", "Open core and license · Shanraq Rust"},
 		{"/rust/cli", "rustcli", "Cargo command reference · Shanraq Rust"},
 		{"/examples/settlement", "settlement", "RTGS simulation with three banks · Shanraq Rust"},
@@ -174,7 +174,7 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 		{"/examples", "examples", "Examples · Shanraq"},
 		{"/cli", "cli", "CLI reference · Shanraq"},
 		{"/benchmarks", "benchmarks", "Go HTTP benchmarks · JetHTTP, Fiber and fasthttp"},
-		{"/studio", "studio", "Shanraq Studio · Desktop tools and Shanraq Admin"},
+		{"/studio", "studio", "Shanraq Studio · Online demo, Studio Desktop and Shanraq Admin"},
 		{"/studio/desktop", "desktop", "Studio Desktop guide · Shanraq Studio"},
 		{"/studio/admin", "admin", "Shanraq Admin guide · Shanraq Studio"},
 	} {

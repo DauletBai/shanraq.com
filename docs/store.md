@@ -2,7 +2,7 @@
 
 Start the website with `go run ./cmd/site` and open
 [Store](http://127.0.0.1:8080/store). The built-in catalog lists
-Studio Developer and links to [DMK Press](https://www.dmkpress.com/catalog/computer/programming/978-5-93700-544-1/)
+Studio Desktop (Developer edition) and links to [DMK Press](https://www.dmkpress.com/catalog/computer/programming/978-5-93700-544-1/)
 for print and PDF orders. The framework
 remains free. The [Studio waitlist](studio-waitlist.md) has its own
 configuration. The publisher handles book pricing, availability and checkout.

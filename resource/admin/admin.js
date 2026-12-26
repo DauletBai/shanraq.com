@@ -30,6 +30,7 @@ async function run(task) {
 }
 async function request(path, method = 'GET', body, revision) {
   const headers = persistent ? {'X-Shanraq-Request':'1'} : {Authorization: 'Bearer '+key};
+  if (persistent && !path.startsWith('/auth/')) Object.assign(headers, modelHeaders());
   if (revision) headers['If-Match']=JSON.stringify(revision);
   if (body) {
     if (new Blob([body]).size > 65536) throw Error(t('Reduce the record size to 64 KiB or less.'));
@@ -38,7 +39,7 @@ async function request(path, method = 'GET', body, revision) {
   const response = await fetch(path,{headers,method,body,credentials:persistent?'same-origin':'omit',redirect:'error'});
   if (!response.ok) {
     const problem = await response.json().catch(()=>({}));
-    if (persistent) throw panelError(response.status,problem,path);
+    if (persistent) throw Object.assign(panelError(response.status,problem,path), {status: response.status});
     if (problem.fields) throw Error(Object.entries(problem.fields).map(([k,v])=>label(k)+' — '+v.replaceAll('_',' ')).join(' · '));
     throw Error(({400:'Check the field types and formats.',401:'Check your preview key in the terminal.',403:'Your role cannot perform this action.',404:'Record no longer available. Refresh the list.',409:'A record conflicts with these values.'})[response.status] || 'Request failed. Refresh and try again.');
   }
@@ -57,7 +58,7 @@ function buildFields() {
     if (f.kind==='date') node.type = 'date';
     const title = document.createElement('label');
     title.htmlFor = node.id;
-    title.textContent = t(label(f.name))+(f.nullable?' '+t('(optional)'):'');
+    title.textContent = (f.label || t(label(f.name)))+(f.nullable?' '+t('(optional)'):'');
     el('fields').append(title,node);
     if (persistent && f.target) suggest(node,f.name);
     const hint = f.name===model.workflow?.reference ? 'Use a unique ID. You cannot change it after saving.'
@@ -93,7 +94,7 @@ function body() {
         if (['int64','ref','one','money'].includes(f.kind) && !/^-?(0|[1-9][0-9]*)$/.test(raw)) throw Error();
       } catch {
         node.focus();
-        throw Error(t('Check the value')+' · '+label(f.name)+'. '+t(hints[f.kind] || 'Enter a positive record ID.'));
+        throw Error(t('Check the value')+' · '+(f.label || label(f.name))+'. '+t(hints[f.kind] || 'Enter a positive record ID.'));
       }
     }
     return JSON.stringify(f.name)+':'+raw;
@@ -116,6 +117,7 @@ function edit(row) {
     node.value = value(f,row?.[f.name]);
     node.disabled=readOnly;
   }
+  if (persistent && model.suite) relatedRecords(row);
   if (persistent && model.workflow) configureWorkflow(row,readOnly);
   for (const button of el('rows').querySelectorAll('button')) button.setAttribute('aria-current',String(button.dataset.id===selected));
 }

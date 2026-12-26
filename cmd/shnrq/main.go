@@ -21,6 +21,8 @@ const usage = `Shanraq.com — Web Framework
   shnrq version [-json]  Print the CLI version, revision and build platform
   shnrq new [-local /path/to/shanraq.com] DIR MODULE
   shnrq new [-local PATH] DIR [MODULE] --template web|api
+  shnrq compose -check BLUEPRINT.json            Validate a business application plan
+  shnrq compose [-local PATH] BLUEPRINT.json DIR  Create a PostgreSQL application
   shnrq doctor     Diagnose module, configuration, wiring and startup
   shnrq routes     List registered HTTP patterns without listening
   shnrq check      Run doctor, formatting checks, go vet and tests
@@ -58,6 +60,8 @@ func run(args []string) error {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return dev.Run(ctx, args[0])
+	case "compose":
+		return compose(args[1:])
 	case "new":
 		fs := flag.NewFlagSet("new", flag.ContinueOnError)
 		local := fs.String("local", "", "framework checkout")

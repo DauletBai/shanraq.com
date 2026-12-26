@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -35,23 +36,23 @@ func (pr profile) valid() bool {
 }
 
 func (p *Panel) roleName(role string, perms []string) string {
-	if role == p.name+".custom" {
+	if role == p.scope()+".custom" {
 		for _, g := range perms {
 			if name, ok := strings.CutPrefix(g, "profile."); ok {
 				return name
 			}
 		}
 	}
-	return strings.TrimPrefix(role, p.name+".")
+	return strings.TrimPrefix(role, p.scope()+".")
 }
 
 func (p *Panel) resolve(ctx context.Context, tx *sql.Tx, name string) (auth.Access, error) {
 	if name == "editor" || name == "viewer" {
-		return auth.Access{Roles: []string{p.name + "." + name}}, nil
+		return auth.Access{Roles: []string{p.scope() + "." + name}}, nil
 	}
 	var raw []byte
 	pr := profile{Name: name}
-	err := tx.QueryRowContext(ctx, "SELECT grants FROM shanraq_admin.profiles WHERE model=$1 AND name=$2", p.name, name).Scan(&raw)
+	err := tx.QueryRowContext(ctx, "SELECT grants FROM shanraq_admin.profiles WHERE model=$1 AND name=$2", p.scope(), name).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return auth.Access{}, auth.ErrAccess
 	}
@@ -61,11 +62,11 @@ func (p *Panel) resolve(ctx context.Context, tx *sql.Tx, name string) (auth.Acce
 	if json.Unmarshal(raw, &pr.Grants) != nil || !pr.valid() {
 		return auth.Access{}, auth.ErrAccess
 	}
-	return auth.Access{Roles: []string{p.name + ".custom"}, Permissions: append(pr.Grants, "profile."+name)}, nil
+	return auth.Access{Roles: []string{p.scope() + ".custom"}, Permissions: append(pr.Grants, "profile."+name)}, nil
 }
 
 func (p *Panel) profiles(w *web.Response, r *web.Request) {
-	rows, err := p.db.QueryContext(r.Context(), "SELECT name,grants FROM shanraq_admin.profiles WHERE model=$1 ORDER BY name", p.name)
+	rows, err := p.db.QueryContext(r.Context(), "SELECT name,grants FROM shanraq_admin.profiles WHERE model=$1 ORDER BY name", p.scope())
 	if err != nil {
 		failure(w)
 		return
@@ -98,7 +99,7 @@ func (p *Panel) addProfile(w *web.Response, r *web.Request) {
 	ctx := r.Context()
 	actor, _ := auth.Subject(ctx)
 	err := postgres.Transaction(ctx, p.db, func(tx *sql.Tx) error {
-		result, err := tx.ExecContext(ctx, "INSERT INTO shanraq_admin.profiles(model,name,grants) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", p.name, pr.Name, string(raw))
+		result, err := tx.ExecContext(ctx, "INSERT INTO shanraq_admin.profiles(model,name,grants) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", p.scope(), pr.Name, string(raw))
 		if err != nil {
 			return err
 		}
@@ -120,12 +121,18 @@ func (p *Panel) addProfile(w *web.Response, r *web.Request) {
 	w.WriteHeader(204)
 }
 
-func (p *Panel) stats(w *web.Response, r *web.Request) {
-	var total, created, updated, removed int64
-	err := p.db.QueryRowContext(r.Context(), `SELECT (SELECT count(*) FROM "`+p.name+`"),
+// Only accepts table names validated by NewPanel. Audit keys are bound values.
+func statsQuery(name string, param int) string {
+	return fmt.Sprintf(`SELECT $%[1]d::text, (SELECT count(*) FROM "%[2]s"),
  count(*) FILTER (WHERE action='POST'), count(*) FILTER (WHERE action='PUT'),
  count(*) FILTER (WHERE action='DELETE') FROM shanraq_admin.audit
- WHERE model=$1 AND occurred_at>=now()-interval '24 hours'`, p.name).Scan(&total, &created, &updated, &removed)
+ WHERE model=$%[1]d AND occurred_at>=now()-interval '24 hours'`, param, name)
+}
+
+func (p *Panel) stats(w *web.Response, r *web.Request) {
+	var total, created, updated, removed int64
+	var name string
+	err := p.db.QueryRowContext(r.Context(), statsQuery(p.name, 1), p.name).Scan(&name, &total, &created, &updated, &removed)
 	if err != nil {
 		failure(w)
 		return

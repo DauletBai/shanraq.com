@@ -31,6 +31,8 @@ var identifier = regexp.MustCompile("^[a-z][a-z0-9_]{0,62}$")
 
 // Panel manages all rows in one generated collection, in a single workspace database.
 type Panel struct {
+	suite     *Suite
+	grant     *sectionGrant
 	db        *sql.DB
 	key       []byte
 	name      string
@@ -52,7 +54,7 @@ func cloneFields(fields []Field) []Field {
 }
 
 // NewPanel binds the generated service and batch reader to the same transactions.
-// The metadata must be trusted. Read access covers every field and referenced ID.
+// The metadata must be trusted. Standalone panels use whole-model grants.
 func NewPanel[T any](db *sql.DB, key []byte, name string, fields []Field, actions func(*sql.Tx, resource.Policy) shnrq.Resource, load func(context.Context, *sql.Tx, []int64) ([]T, error)) (*Panel, error) {
 	if db == nil || len(key) != 32 || !identifier.MatchString(name) || len(fields) == 0 || actions == nil || load == nil {
 		return nil, errors.New("admin: invalid panel configuration")
@@ -119,53 +121,61 @@ func (p *Panel) handler() (web.Handler, error) {
 	routes.Handle("GET /panel.js", asset("text/javascript", panelJS))
 	routes.Handle("GET /mark.svg", asset("image/svg+xml", logo))
 	s.Register(&routes)
-	routes.Handle("GET /model", s.RequireMFA("read")(func(w *web.Response, r *web.Request) {
+	require := func(kind routeAccess, permissions ...string) func(web.Handler) web.Handler {
+		return func(h web.Handler) web.Handler { return s.RequireMFA(permissions...)(p.enforce(kind, h)) }
+	}
+	routes.Handle("GET /model", require(describe, "read")(func(w *web.Response, r *web.Request) {
 		i, _ := auth.Current(r.Context())
 		if len(i.Roles) != 1 {
 			web.Error(w, "Invalid role", 403)
 			return
 		}
 		web.JSON(w, 200, map[string]any{
-			"name": p.name, "fields": p.fields, "role": p.roleName(i.Roles[0], i.Permissions), "workspace": p.workspace, "links": p.links,
+			"suite": p.metadata(), "name": p.name, "fields": p.fields, "role": p.roleName(i.Roles[0], i.Permissions), "workspace": p.workspace, "links": p.links,
 			"jobs": len(p.tasks) > 0 && i.Can("team"), "workflow": p.visibleFlow(i.Can("team")), "username": i.Username, "permissions": i.Permissions,
 		})
 	}))
-	routes.Handle("GET /records", s.RequireMFA("read")(p.list))
+	routes.Handle("GET /records", require(browse, "read")(p.list))
 	if len(p.tasks) > 0 {
-		routes.Handle("GET /jobs", s.RequireMFA("team")(p.jobs))
-		routes.Handle("POST /jobs", s.RequireMFA("team", "write")(p.manageJob))
+		routes.Handle("GET /jobs", require(roleOnly, "team")(p.jobs))
+		routes.Handle("POST /jobs", require(roleOnly, "team", "write")(p.manageJob))
 	}
 	if p.flow != nil {
 		if p.flow.CustomerField != "" {
-			routes.Handle("GET /customers", s.RequireMFA("read")(p.customers))
-			routes.Handle("POST /customers", s.RequireMFA("team", "write")(p.saveCustomer))
-			routes.Handle("PUT /customers/{id}", s.RequireMFA("team", "write")(p.saveCustomer))
+			routes.Handle("GET /customers", require(roleOnly, "read")(p.customers))
+			routes.Handle("POST /customers", require(roleOnly, "team", "write")(p.saveCustomer))
+			routes.Handle("PUT /customers/{id}", require(roleOnly, "team", "write")(p.saveCustomer))
 		}
 		if p.flow.Notify {
-			routes.Handle("GET /notices", s.RequireMFA("write")(p.inbox))
-			routes.Handle("POST /notices/{id}", s.RequireMFA("write")(p.acknowledge))
+			routes.Handle("GET /notices", require(roleOnly, "write")(p.inbox))
+			routes.Handle("POST /notices/{id}", require(roleOnly, "write")(p.acknowledge))
 		}
-		routes.Handle("GET /workflow", s.RequireMFA("write")(p.inbox))
-		routes.Handle("GET /workflow/{id}", s.RequireMFA("write")(p.inbox))
-		routes.Handle("GET /snapshot/{id}", s.RequireMFA("team", "write")(p.previewEvent))
-		routes.Handle("POST /workflow/{id}", s.RequireMFA("write")(p.advance))
+		routes.Handle("GET /workflow", require(roleOnly, "write")(p.inbox))
+		routes.Handle("GET /workflow/{id}", require(roleOnly, "write")(p.inbox))
+		routes.Handle("GET /snapshot/{id}", require(roleOnly, "team", "write")(p.previewEvent))
+		routes.Handle("POST /workflow/{id}", require(roleOnly, "write")(p.advance))
 	}
-	routes.Handle("GET /report", s.RequireMFA("read")(p.report))
-	routes.Handle("GET /references/{id}", s.RequireMFA("read")(p.references))
-	routes.Handle("POST /records", s.RequireMFA("write")(p.write))
-	routes.Handle("PUT /records/{id}", s.RequireMFA("write")(p.write))
-	routes.Handle("DELETE /records/{id}", s.RequireMFA("delete")(p.write))
-	routes.Handle("GET /team", s.RequireMFA("team")(p.team))
-	routes.Handle("POST /team", s.RequireMFA("team")(p.change))
-	routes.Handle("PUT /team", s.RequireMFA("team")(p.change))
-	routes.Handle("GET /audit", s.RequireMFA("audit")(p.audit))
-	routes.Handle("GET /profiles", s.RequireMFA("team")(p.profiles))
-	routes.Handle("POST /profiles", s.RequireMFA("team")(p.addProfile))
-	routes.Handle("GET /stats", s.RequireMFA("audit")(p.stats))
-	routes.Handle("GET /links/{id}", s.RequireMFA("read")(p.relations))
-	routes.Handle("PUT /links/{id}", s.RequireMFA("write")(p.relations))
-	routes.Handle("POST /import", s.RequireMFA("import", "write")(p.importRows))
-	routes.Handle("GET /export", s.RequireMFA("export")(p.exportRows))
+	routes.Handle("GET /report", require(roleOnly, "read")(p.report))
+	routes.Handle("GET /references/{id}", require(roleOnly, "read")(p.references))
+	routes.Handle("POST /records", require(modify, "write")(p.write))
+	routes.Handle("PUT /records/{id}", require(modify, "write")(p.write))
+	routes.Handle("DELETE /records/{id}", require(roleOnly, "delete")(p.write))
+	routes.Handle("GET /team", require(roleOnly, "team")(p.team))
+	routes.Handle("POST /team", require(roleOnly, "team")(p.change))
+	routes.Handle("PUT /team", require(roleOnly, "team")(p.change))
+	routes.Handle("GET /audit", require(roleOnly, "audit")(p.audit))
+	routes.Handle("GET /profiles", require(roleOnly, "team")(p.profiles))
+	routes.Handle("POST /profiles", require(roleOnly, "team")(p.addProfile))
+	if p.suite != nil {
+		routes.Handle("GET /access", require(roleOnly, "team")(p.getAccess))
+		routes.Handle("PUT /access", require(roleOnly, "team")(p.saveAccess))
+		routes.Handle("GET /overview", require(roleOnly, "audit")(p.suite.overview))
+	}
+	routes.Handle("GET /stats", require(roleOnly, "audit")(p.stats))
+	routes.Handle("GET /links/{id}", require(roleOnly, "read")(p.relations))
+	routes.Handle("PUT /links/{id}", require(roleOnly, "write")(p.relations))
+	routes.Handle("POST /import", require(roleOnly, "import", "write")(p.importRows))
+	routes.Handle("GET /export", require(roleOnly, "export")(p.exportRows))
 	h := routes.Compile()
 	return func(w *web.Response, r *web.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -273,6 +283,10 @@ func (p *Panel) hasColumn(name string) bool {
 // selection keeps the report, browser and page export on identical predicates.
 func (p *Panel) selection(q url.Values, args []any) (string, []any, bool) {
 	sqlText := ` FROM "` + p.name + `" WHERE true`
+	if p.grant != nil && len(p.grant.IDs) > 0 {
+		args = append(args, "{"+strings.Join(p.grant.IDs, ",")+"}")
+		sqlText += " AND id=ANY($" + strconv.Itoa(len(args)) + "::bigint[])"
+	}
 	if field := q.Get("field"); field != "" {
 		if !p.hasColumn(field) {
 			return "", nil, false

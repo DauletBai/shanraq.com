@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "name": "sales-desk",
+  "models": [
+    {
+      "name": "orders",
+      "fields": [
+        {"name": "reference", "type": "string", "label": "Order number", "max": "64"},
+        {"name": "customer_id", "type": "ref(customers)", "label": "Customer ID"},
+        {"name": "usd_cents", "type": "money", "label": "Amount in US cents", "min": "1"},
+        {"name": "status", "type": "enum(draft,paid,shipped,cancelled)"}
+      ],
+      "workflow": {
+        "field": "status",
+        "initial": "draft",
+        "notify": true,
+        "rules": [
+          {
+            "from": "draft", "to": "paid", "approval": true,
+            "reviews": [
+              {"owner": "manager", "minutes": 30, "backup": "deputy", "backupMinutes": 15},
+              {"owner": "director", "minutes": 60, "field": "usd_cents", "atLeast": "10000"}
+            ]
+          },
+          {"from": "paid", "to": "shipped", "approval": false},
+          {"from": "draft", "to": "cancelled", "approval": true}
+        ]
+      }
+    },
+    {
+      "name": "customers",
+      "fields": [
+        {"name": "name", "type": "string", "label": "Company name"},
+        {"name": "email", "type": "string?"}
+      ]
+    }
+  ]
+}

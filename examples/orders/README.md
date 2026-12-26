@@ -6,7 +6,7 @@ one currency. No payment processor or customer data is required.
 
 ## Start a disposable order desk
 
-From the RC7 checkout on macOS or Linux, put Go 1.27.5 or later,
+From the RC8 checkout on macOS or Linux, put Go 1.27.5 or later,
 Make, Bash, OpenSSL 3 and the PostgreSQL tools (`initdb`, `pg_ctl`, `psql`)
 on your PATH. Run as a regular user. The first build may download pgx.
 

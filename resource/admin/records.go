@@ -127,6 +127,10 @@ func (p *Panel) sendPage(w *web.Response, b []byte, versions []string, export bo
 		failure(w)
 		return
 	}
+	if p.grant != nil && export {
+		web.Error(w, "Restricted access", 403)
+		return
+	}
 	if export {
 		rows = rows[:min(len(rows), 10)]
 		for _, row := range rows {
@@ -150,7 +154,9 @@ func (p *Panel) sendPage(w *web.Response, b []byte, versions []string, export bo
 	for i, row := range rows {
 		item := map[string]string{"_version": versions[i]}
 		for k, v := range row {
-			item[k] = string(v)
+			if p.grant == nil || p.hasColumn(k) {
+				item[k] = string(v)
+			}
 		}
 		out[i] = item
 	}

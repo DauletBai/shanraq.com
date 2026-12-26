@@ -40,7 +40,7 @@ CREATE TABLE shanraq_admin.audit (
 CREATE INDEX audit_recent ON shanraq_admin.audit(model,id DESC);`
 
 func (p *Panel) sessions(db postgres.DBTX, role string) (*auth.Sessions, error) {
-	prefix := p.name + "."
+	prefix := p.scope() + "."
 	opts := auth.SessionOptions{SecurityKey: p.key, IdleTimeout: 15 * time.Minute, Roles: map[string][]string{
 		prefix + "owner":  {"read", "write", "delete", "team", "audit", "import", "export"},
 		prefix + "custom": {"read"},
@@ -56,6 +56,10 @@ func (p *Panel) sessions(db postgres.DBTX, role string) (*auth.Sessions, error) 
 // Bootstrap installs the isolated account schema once and creates a new
 // owner. Never upgrades, resets or reassigns an existing username.
 func (p *Panel) Bootstrap(ctx context.Context, user, password string) error {
+	return p.bootstrap(ctx, user, password, []*Panel{p})
+}
+
+func (p *Panel) bootstrap(ctx context.Context, user, password string, panels []*Panel) error {
 	return postgres.Transaction(ctx, p.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(813090310)"); err != nil {
 			return err
@@ -75,11 +79,18 @@ func (p *Panel) Bootstrap(ctx context.Context, user, password string) error {
 				return err
 			}
 		}
-		if err := p.installFlow(ctx, tx); err != nil {
-			return err
+		if p.suite != nil {
+			if err := p.suite.installAccess(ctx, tx); err != nil {
+				return err
+			}
 		}
-		if err := p.verify(ctx, tx); err != nil {
-			return err
+		for _, panel := range panels {
+			if err := panel.installFlow(ctx, tx); err != nil {
+				return err
+			}
+			if err := panel.verify(ctx, tx); err != nil {
+				return err
+			}
 		}
 		s, err := p.sessions(tx, "owner")
 		if err != nil {
@@ -97,15 +108,23 @@ func (p *Panel) log(ctx context.Context, tx *sql.Tx, actor, action, target strin
 }
 
 type member struct {
-	Username string `json:"username"`
-	Role     string `json:"role"`
-	Disabled bool   `json:"disabled"`
-	MFA      bool   `json:"mfa"`
+	Username   string `json:"username"`
+	Role       string `json:"role"`
+	Disabled   bool   `json:"disabled"`
+	MFA        bool   `json:"mfa"`
+	Department string `json:"department,omitempty"`
+	Manager    string `json:"manager,omitempty"`
+	Limited    bool   `json:"limited,omitempty"`
 }
 
 func (p *Panel) team(w *web.Response, r *web.Request) {
-	rows, err := p.db.QueryContext(r.Context(), `SELECT username,roles->>0,disabled,totp_key<>'',permissions FROM shanraq_admin.accounts
- WHERE split_part(roles->>0,'.',1)=$1 AND username>$2 ORDER BY username LIMIT 21`, p.name, r.URL.Query().Get("after"))
+	columns, join := ",'','',false", ""
+	if p.suite != nil {
+		columns = `,coalesce(s.department,''),coalesce(s.manager,''),coalesce(s.policy->>'fullRole','false')='false'`
+		join = ` LEFT JOIN shanraq_admin.staff s ON a.username=s.username AND s.scope=$1`
+	}
+	rows, err := p.db.QueryContext(r.Context(), `SELECT a.username,roles->>0,disabled,totp_key<>'',permissions`+columns+` FROM shanraq_admin.accounts a`+join+`
+ WHERE split_part(roles->>0,'.',1)=$1 AND a.username>$2 ORDER BY a.username LIMIT 21`, p.scope(), r.URL.Query().Get("after"))
 	if err != nil {
 		failure(w)
 		return
@@ -116,7 +135,7 @@ func (p *Panel) team(w *web.Response, r *web.Request) {
 		var m member
 		var grants []byte
 		var perms []string
-		if rows.Scan(&m.Username, &m.Role, &m.Disabled, &m.MFA, &grants) != nil || json.Unmarshal(grants, &perms) != nil {
+		if rows.Scan(&m.Username, &m.Role, &m.Disabled, &m.MFA, &grants, &m.Department, &m.Manager, &m.Limited) != nil || json.Unmarshal(grants, &perms) != nil {
 			failure(w)
 			return
 		}
@@ -136,11 +155,12 @@ func (p *Panel) change(w *web.Response, r *web.Request) {
 		Role     string `json:"role"`
 		Password string `json:"password"`
 		Disabled *bool  `json:"disabled"`
+		FullRole *bool  `json:"fullRole"`
 	}
 	actor, _ := auth.Subject(r.Context())
 	create := r.Method == "POST"
 	if json.Unmarshal(r.Body, &in, json.RejectUnknownMembers(true)) != nil || in.Username == "" || in.Username != strings.ToLower(strings.TrimSpace(in.Username)) || actor == in.Username ||
-		!slug.MatchString(in.Role) || (create && (in.Disabled != nil || in.Password == "")) || (!create && (in.Disabled == nil || in.Password != "")) {
+		!slug.MatchString(in.Role) || (in.FullRole != nil && (!create || p.suite == nil)) || (create && (in.Disabled != nil || in.Password == "")) || (!create && (in.Disabled == nil || in.Password != "")) {
 		web.Error(w, "Invalid account change", 400)
 		return
 	}
@@ -150,7 +170,7 @@ func (p *Panel) change(w *web.Response, r *web.Request) {
 		if err != nil {
 			return err
 		}
-		s, err := p.sessions(tx, strings.TrimPrefix(access.Roles[0], p.name+"."))
+		s, err := p.sessions(tx, strings.TrimPrefix(access.Roles[0], p.scope()+"."))
 		if err != nil {
 			return err
 		}
@@ -158,6 +178,12 @@ func (p *Panel) change(w *web.Response, r *web.Request) {
 		if create {
 			if err = s.CreateUser(ctx, in.Username, in.Password); err != nil {
 				return err
+			}
+			if p.suite != nil {
+				if _, err = tx.ExecContext(ctx, `INSERT INTO shanraq_admin.staff(scope,username,department,manager,policy)
+ VALUES($1,$2,'','',jsonb_build_object('fullRole',$3::boolean,'sections','[]'::jsonb))`, p.scope(), in.Username, in.FullRole != nil && *in.FullRole); err != nil {
+					return err
+				}
 			}
 			if len(access.Permissions) > 0 {
 				if err = s.SetAccess(ctx, in.Username, access); err != nil {
@@ -173,7 +199,7 @@ func (p *Panel) change(w *web.Response, r *web.Request) {
     WHERE username=$1 AND jsonb_array_length(roles)=1 FOR UPDATE`, in.Username).Scan(&role, &disabled, &raw); err != nil {
 				return err
 			}
-			if role != p.name+".editor" && role != p.name+".viewer" && role != p.name+".custom" {
+			if role != p.scope()+".editor" && role != p.scope()+".viewer" && role != p.scope()+".custom" {
 				return auth.ErrAccess
 			}
 			if err = json.Unmarshal(raw, &perms); err != nil {
@@ -217,20 +243,27 @@ func (p *Panel) change(w *web.Response, r *web.Request) {
 	}
 }
 func (p *Panel) audit(w *web.Response, r *web.Request) {
-	rows, err := p.db.QueryContext(r.Context(), `SELECT occurred_at,actor,action,target FROM shanraq_admin.audit WHERE model=$1 ORDER BY id DESC LIMIT 50`, p.name)
+	names := []string{p.name}
+	if p.suite != nil {
+		names = nil
+		for _, panel := range p.suite.panels {
+			names = append(names, panel.name)
+		}
+	}
+	rows, err := p.db.QueryContext(r.Context(), `SELECT occurred_at,model,actor,action,target FROM shanraq_admin.audit WHERE model=ANY($1::text[]) ORDER BY id DESC LIMIT 50`, names)
 	if err != nil {
 		failure(w)
 		return
 	}
 	defer rows.Close()
 	type event struct {
-		At                    time.Time
-		Actor, Action, Target string
+		At                           time.Time
+		Model, Actor, Action, Target string
 	}
 	out := []event{}
 	for rows.Next() {
 		var e event
-		if rows.Scan(&e.At, &e.Actor, &e.Action, &e.Target) != nil {
+		if rows.Scan(&e.At, &e.Model, &e.Actor, &e.Action, &e.Target) != nil {
 			failure(w)
 			return
 		}

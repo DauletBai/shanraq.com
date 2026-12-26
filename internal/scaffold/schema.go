@@ -18,6 +18,7 @@ type field struct {
 	Options                                        []string
 }
 type schema struct {
+	Desk                                            bool `json:"-"`
 	Name, Columns, Params, Updates, Example, Values string
 	Fields, Links                                   []field
 	Typed, Extended, HasEnum                        bool

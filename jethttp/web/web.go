@@ -16,6 +16,7 @@ import (
 	"shanraq.com/internal/jethttp/tcp"
 	"slices"
 	"strings"
+	"time"
 )
 
 type Request = tcp.WebRequest
@@ -23,10 +24,25 @@ type Handler func(*Response, *Request)
 type Server = tcp.Server
 
 func New(hosts []string, maxBody int, handle Handler) (*Server, error) {
+	return NewWithOptions(Options{Hosts: hosts, MaxBody: maxBody}, handle)
+}
+
+// Options bounds a browser listener. RequestTimeout covers handler execution
+// and writing the response. Zero keeps the default 30 seconds. Use a dedicated
+// loopback listener for long operations such as local builds.
+type Options struct {
+	Hosts          []string
+	MaxBody        int
+	MaxConnections int
+	RequestTimeout time.Duration
+}
+
+// NewWithOptions validates listener limits before serving.
+func NewWithOptions(o Options, handle Handler) (*Server, error) {
 	if handle == nil {
 		return nil, errors.New("jethttp: missing website handler")
 	}
-	return tcp.NewWebsite(tcp.WebOptions{Hosts: hosts, MaxBody: maxBody, Dispatch: func(out io.Writer, r *Request, close bool) error {
+	return tcp.NewWebsite(tcp.WebOptions{Hosts: o.Hosts, MaxBody: o.MaxBody, MaxConnections: o.MaxConnections, RequestTimeout: o.RequestTimeout, Dispatch: func(out io.Writer, r *Request, close bool) error {
 		w := NewResponse(r.ID)
 		w.out = out
 		w.head = r.Method == "HEAD"

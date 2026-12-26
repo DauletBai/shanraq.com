@@ -5,7 +5,7 @@
       "SKU": "studio-developer",
       "Kind": "software",
       "Title": "Studio Desktop",
-      "Description": "Start with a working Go project, review generated changes and build a client dashboard with Shanraq Admin. Your projects stay on your computer.",
+      "Description": "Generate editable Go projects on your computer, review changes and export the source. Include Shanraq Admin if your client needs a staff panel.",
       "State": "waitlist"
     },
     {

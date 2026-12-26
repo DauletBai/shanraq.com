@@ -201,7 +201,7 @@ func TestStorePreview(t *testing.T) {
 		`href="/store" aria-current="page"`, "Go: от первой строки до интернет-магазина", "DMK Press",
 		`href="/static/go-book-cover.jpg"`, `src="/static/go-book-cover.jpg"`, "978-5-93700-544-1",
 		`href="https://www.dmkpress.com/catalog/computer/programming/978-5-93700-544-1/"`, "Order at DMK Press", "Print or PDF",
-		"/studio/waitlist", "/studio/admin", "/go/studio", "/docs#start", "admin-dashboard-dark.jpg",
+		"/studio/waitlist", "/studio/admin", "/go/studio", "/docs#start", "desktop-builder-dark.jpg",
 	} {
 		if !strings.Contains(w.Body.String(), part) {
 			t.Error(part)
@@ -394,6 +394,31 @@ func TestDistinctBranchDestinations(t *testing.T) {
 			}
 			if strings.Contains(body, `href="/rust#benchmarks`) || strings.Contains(body, `href="/rust#group-commit`) {
 				t.Errorf("stale financial link on %s", path)
+			}
+		}
+	}
+}
+
+func TestStudioProductBoundaries(t *testing.T) {
+	h := siteHandler(t.Context(), new(web.Routes), true)
+	for _, tc := range []struct {
+		path, start, end, image, destination string
+	}{
+		{"/studio", `id="studio"`, "</section>", "studio-sandbox", "/go/studio"},
+		{"/studio", `id="desktop"`, "</section>", "desktop-builder", "/studio/desktop"},
+		{"/studio", `id="admin"`, "</section>", "admin-dashboard", "/go/admin"},
+		{"/store", `id="software"`, "</section>", "desktop-builder", "/studio/waitlist"},
+	} {
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", tc.path, nil))
+		_, rest, ok := strings.Cut(w.Body.String(), tc.start)
+		part, _, closed := strings.Cut(rest, tc.end)
+		if w.Code != 200 || !ok || !closed || !strings.Contains(part, `href="`+tc.destination+`"`) {
+			t.Errorf("%s %s: expected link to %s", tc.path, tc.start, tc.destination)
+		}
+		for _, suffix := range []string{".jpg", "-dark.jpg"} {
+			if !strings.Contains(part, `src="/static/studio/`+tc.image+suffix+`"`) {
+				t.Errorf("%s %s: expected preview %s%s", tc.path, tc.start, tc.image, suffix)
 			}
 		}
 	}

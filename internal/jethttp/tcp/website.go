@@ -44,12 +44,16 @@ type WebOptions struct {
 	Hosts          []string
 	MaxBody        int
 	MaxConnections int
+	RequestTimeout time.Duration
 	Socket         func(net.Conn, *WebRequest)
 	Dispatch       func(io.Writer, *WebRequest, bool) error
 }
 
 func NewWebsite(o WebOptions) (*Server, error) {
-	if o.MaxConnections < 0 || (o.Dispatch == nil) == (o.Socket == nil) || len(o.Hosts) == 0 || o.MaxBody < 0 || o.MaxBody > 32<<20 {
+	if o.RequestTimeout == 0 {
+		o.RequestTimeout = 30 * time.Second
+	}
+	if o.RequestTimeout < 0 || o.MaxConnections < 0 || (o.Dispatch == nil) == (o.Socket == nil) || len(o.Hosts) == 0 || o.MaxBody < 0 || o.MaxBody > 32<<20 {
 		return nil, errors.New("jethttp: invalid website options")
 	}
 	for _, h := range o.Hosts {
@@ -228,7 +232,7 @@ func (s *Server) serveWeb(ctx context.Context, c net.Conn, state *connection) {
 		req.RemoteAddr = c.RemoteAddr().String()
 		req.ID = ids.next()
 		closeAfter = closeAfter || count == 1000
-		if c.SetWriteDeadline(time.Now().Add(30*time.Second)) != nil {
+		if c.SetWriteDeadline(time.Now().Add(o.RequestTimeout)) != nil {
 			return
 		}
 		if err := o.dispatch(ctx, c, req, closeAfter); err != nil || closeAfter {
@@ -242,7 +246,7 @@ func (s *Server) serveWeb(ctx context.Context, c net.Conn, state *connection) {
 	}
 }
 func (o *WebOptions) dispatch(ctx context.Context, c net.Conn, r *WebRequest, closeAfter bool) error {
-	scope, cancel := WithRequest(ctx, r.ID, 30*time.Second)
+	scope, cancel := WithRequest(ctx, r.ID, o.RequestTimeout)
 	defer cancel()
 	r.ctx = scope
 	return o.Dispatch(c, r, closeAfter)

@@ -1,13 +1,14 @@
 {{define "admin-guide"}}
   <h1>Shanraq Admin</h1>
   <p>
-    This guide covers the commercial Studio panel. For the standalone Go model editor included in the
+    Shanraq Admin is an optional staff panel that Studio Desktop can include in a Go application.
+    Your team uses it on your own server. For the standalone model editor in the
     open source CLI, see <a href="/cli#resource-admin">shnrq admin</a>.
   </p>
   <p class="guide-note">
-    <a href="/go/admin">Try the interactive Admin demo</a> with 24 sample records across eight projects.
+    <a href="/go/admin">Try the interactive Admin demo</a> with sample records.
     Approve a seller, assign a task and check the dashboard and inbox. The demo shares your temporary Studio
-    session. The setup instructions below apply to the full product.
+    Sandbox session. The setup instructions below apply to the full product.
   </p>
   <p>
     Imagine a marketplace where employees register sellers and an owner reviews activation requests. This
@@ -48,6 +49,27 @@
       Before delivery, rehearse a <a href="/docs#production">deployment and rollback</a> with staging data. You
       can replace the mark in <code>admin/mark.svg</code> and update <code>admin/brand.json</code>. Rebuild the
       application to apply those changes.
+    </p>
+  </section>
+
+  <section id="workspace">
+    <h2>Business workspace</h2>
+    <p>
+      Projects created with <a href="/cli#compose">shnrq compose</a> or the
+      <a href="/studio/desktop#business">Business builder preview</a> run a separate workspace.
+      Start <code>cmd/workspace</code> as directed in <code>BUSINESS.md</code>. It shares one
+      PostgreSQL pool and sign-in across models. The classic panel instructions on this page
+      apply only to projects with the optional <code>/admin/</code> panel.
+    </p>
+    <p>
+      Enroll an authenticator and open <strong>Team → Access</strong> to grant specific sections,
+      fields and record IDs. New staff start without section access. Review activity across models
+      and follow related records. Choose English, Kazakh or Russian in the workspace.
+    </p>
+    <p>
+      In the sales example, the manager has 30 minutes to decide. The deputy then has 15 minutes
+      before the step opens to any eligible owner. Refresh Approvals to see who can act.
+      No request approves itself. The requester and earlier reviewers cannot decide the next step.
     </p>
   </section>
 
