@@ -3,17 +3,25 @@ package main
 import (
 	"testing"
 
-	"shanraq.com/config"
 	shnrq "shanraq.com"
+	"shanraq.com/config"
 )
 
 func TestAPI(t *testing.T) {
-	routes,err:=endpoints(t.Context(),nil,false)
- if err!=nil{t.Fatal(err)}
- prod,err:=endpoints(t.Context(),nil,true)
- if err!=nil{t.Fatal(err)}
- for _,r:=range prod{if r.Method!="GET"{t.Fatalf("unexpected production route %s %s",r.Method,r.Path)}}
- if _, err := shnrq.New(shnrq.Config{Host: "127.0.0.1", AllowAnonymous: true}, routes); err != nil {
+	routes, err := endpoints(t.Context(), nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prod, err := endpoints(t.Context(), nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range prod {
+		if r.Method != "GET" {
+			t.Fatalf("unexpected production route %s %s", r.Method, r.Path)
+		}
+	}
+	if _, err := shnrq.New(shnrq.Config{Host: "127.0.0.1", AllowAnonymous: true}, routes); err != nil {
 		t.Fatal(err)
 	}
 	if err := validate(config.HTTP{Addr: "127.0.0.1:0"}); err != nil {

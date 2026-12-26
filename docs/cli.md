@@ -1,6 +1,6 @@
 # Shanraq CLI
 
-Install with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.6`. Add your Go binary
+Install with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.7`. Add your Go binary
 directory to PATH and verify the version with `shnrq version -json`.
 A module installation pins that same release in new projects.
 
@@ -61,7 +61,7 @@ Use matching CLI and module versions. Batch operations require `postgres.BatchID
 Choose an unused destination directory. Quote field arguments with shell metacharacters.
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.6
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.7
 shnrq new library example.org/library --template api
 cd library
 shnrq resource authors name:string
@@ -123,7 +123,11 @@ generating the command. Both modes use the same directory and preserve existing
 files. Follow the [PostgreSQL setup](application.md#run-a-postgresql-panel)
 for migrations, owner setup and HTTPS. To host the same model for several
 companies, configure [separate workspaces](application.md#separate-company-workspaces)
-with a database per company.
+with a database per company. To try model-driven reports in the RC7
+checkout, build the [order desk example](../examples/orders/README.md).
+For a disposable PostgreSQL panel, use `bash examples/orders/demo.sh` from
+the checkout. For manual setup with your own database and certificate, run the [order approvals variant](../examples/orders/README.md#try-order-approvals)
+in a separate directory. Its `--workflow` flag belongs to the example script.
 
 Read [the service and admin guide](application.md) to add field validation,
 bind role permissions and [isolate tenant data](application.md#isolate-tenant-data).

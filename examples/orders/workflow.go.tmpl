@@ -1,0 +1,87 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/url"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"shanraq.com/queue"
+	"shanraq.com/resource/admin"
+)
+
+func pendingOrders(ctx context.Context, db *sql.DB, job queue.Delivery) error {
+	var count int64
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM orders WHERE status='pending'").Scan(&count); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Pending orders", "job", job.ID, "count", count)
+	return nil
+}
+
+// orderWebhook is a local simulation unless the worker is explicitly configured.
+// Only an operator can choose the HTTPS destination. Never follow redirects.
+func orderWebhook(ctx context.Context, _ *sql.DB, job queue.Delivery) error {
+	var change admin.Change
+	if json.Unmarshal(job.Payload, &change) != nil || change.Model != "orders" || change.Event == "" {
+		return errors.New("invalid order notification")
+	}
+	endpoint, file := os.Getenv("ORDER_WEBHOOK_URL"), os.Getenv("ORDER_WEBHOOK_KEY_FILE")
+	if endpoint == "" && file == "" {
+		slog.InfoContext(ctx, "Simulated order notification", "event", change.Event)
+		return nil
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.RawQuery != "" || file == "" {
+		return errors.New("check order webhook URL and key file")
+	}
+	key, err := os.ReadFile(file)
+	if err != nil {
+		return errors.New("cannot read order webhook key")
+	}
+	stamp, sig, err := admin.SignWebhook(key, job.Payload, time.Now())
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "curl", "-q", "--silent", "--globoff", "--proto", "=https", "--max-time", "5", "--output", os.DevNull, "--write-out", "%{http_code}",
+		"-H", "Content-Type: application/json", "-H", "X-Shanraq-Timestamp: "+stamp,
+		"-H", "X-Shanraq-Signature: "+sig, "-H", "Idempotency-Key: orders-"+change.Event,
+		"--data-binary", "@-", "--url", endpoint)
+	cmd.Env = []string{}
+	cmd.Stdin = bytes.NewReader(job.Payload)
+	code, err := cmd.Output()
+	if err != nil || len(code) != 3 || !strings.HasPrefix(string(code), "2") {
+		return errors.New("order webhook delivery failed")
+	}
+	return nil
+}
+
+func init() {
+	tasks = []admin.Task{
+		{Name: "order_webhook", Handle: orderWebhook},
+		{Name: "pending_orders", Every: time.Hour, Handle: pendingOrders},
+	}
+	workflow = &admin.Workflow{
+		Field:         "status",
+		CustomerField: "customer_id",
+		Reference:     "reference",
+		Notify:        true,
+		OnApplied:     "order_webhook",
+		Initial:       "pending",
+		Rules: []admin.Transition{
+			admin.Transition{From: "pending", To: "paid"}.Require(
+				admin.Review{Owner: "manager", Minutes: 30},
+				admin.Review{Owner: "director", Minutes: 60, Field: "usd_cents", AtLeast: 10000},
+			),
+			{From: "pending", To: "cancelled", Approval: true},
+			{From: "paid", To: "shipped"},
+		},
+	}
+}

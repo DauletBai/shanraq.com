@@ -5,6 +5,15 @@ function translate(text) {
   return words.get(text) || text;
 }
 function panelError(status,problem,path) {
+  if (problem.error==='duplicate_customer') return Error(t('This customer name is already taken.'));
+  if (model?.workflow?.customerField && path.startsWith('/records')) {
+    if (status===409 && problem.error==='conflict') return Error(t('Check for a duplicate reference or an unknown customer ID.'));
+    if (status===422 && !problem.fields) return Error(t('Use an uppercase reference and positive amounts. Check the weight.'));
+  }
+  if (problem.error==='validation_failed' && !problem.fields) return Error(t('Check the record values and constraints.'));
+  if (problem.error==='job_conflict') return Error(t('Job already queued or changed. Refresh the list.'));
+  if (problem.error==='workflow_conflict') return Error(t('This action is blocked. Refresh and check the status and open requests.'));
+  if (problem.error==='owner_required') return Error(t('A different owner must decide.'));
   if (problem.row) return Error(t('Import cancelled. Check row')+' '+problem.row);
   if (status===412) return Error(t('Someone changed this record. Copy your edits, then refresh.'));
   if (status===413) return Error(t('Too much data for this operation. Narrow the selection.'));
@@ -39,6 +48,11 @@ function suggest(node,field) {
     if (q && !/^[1-9][0-9]{0,18}$/.test(q)) return;
     timer=setTimeout(async()=>{
       try {
+        if (field===model.workflow?.customerField) {
+          const customers=await request('/customers?q='+q);
+          if (node.value===q) list.replaceChildren(...customers.slice(0,20).map(c=>new Option(c.name,c.id)));
+          return;
+        }
         const ids=await request('/references/'+field+'?q='+q);
         if (node.value===q) list.replaceChildren(...ids.map(id=>new Option(id,id)));
       } catch (e) { notice(e.message,true); }
@@ -56,7 +70,8 @@ async function openWorkspace() {
     return;
   }
   model=await request('/model');
-  el('title').textContent=label(model.name);
+  document.querySelector('[data-page=jobs]').hidden=!model.jobs;
+  el('title').textContent=t(label(model.name));
   el('company').textContent=model.workspace;
   el('company').hidden=!model.workspace;
   el('download').hidden=!model.permissions.includes('export');
@@ -66,11 +81,21 @@ async function openWorkspace() {
   document.querySelector('[data-page=team]').hidden=!model.permissions.includes('team');
   document.querySelector('[data-page=history]').hidden=!model.permissions.includes('audit');
   for (const f of ['id',...model.fields.map(f=>f.name)]) {
-    for (const id of ['filter','sort']) el(id).add(new Option(label(f),f));
+    for (const id of ['filter','sort']) el(id).add(new Option(t(label(f)),f));
   }
+  if (model.workflow?.customerField) {
+    document.querySelector('[data-page=customers]').hidden=false;
+    el('customerForm').hidden=!model.permissions.includes('team');
+  }
+  setupReports();
   buildFields();
   el('workspace').hidden=false;
   await refresh();
+  if (model.workflow && model.permissions.includes('write')) {
+    document.querySelector('[data-page=inbox]').hidden=false;
+    el('reloadInbox').onclick=()=>run(loadInbox);
+    await loadInbox();
+  }
 }
 const input = id => el(id).value;
 function memberRow(m) {
@@ -124,7 +149,7 @@ async function activity() {
   }
   const events=await request('/audit');
   el('events').replaceChildren();
-  const actions={profile:'Create role',links:'Related records',POST:'Record created',PUT:'Changes saved',DELETE:'Record deleted',owner:'Owner',invite:'Create account',role:'Role',enable:'Enable',disable:'Disable'};
+  const actions={customer_create:'Customer created',customer_rename:'Customer renamed',request:'Approval requested',move:'Status changed',approve:'Approved',reject:'Rejected',restore:'Restored',profile:'Create role',links:'Related records',POST:'Record created',PUT:'Changes saved',DELETE:'Record deleted',owner:'Owner',invite:'Create account',role:'Role',enable:'Enable',disable:'Disable'};
   for (const event of events) {
     const row=document.createElement('div');
     row.className='row';
@@ -144,6 +169,11 @@ function bind(id,task) {
 function init() {
   localize();
   initTools();
+  initCustomers();
+  el('reloadJobs').onclick=()=>run(loadJobs);
+  el('jobState').onchange=()=>run(loadJobs);
+  bind('addJob',queueJob);
+  el('addJob').oninput=()=>{submissionKey=null;};
   let ticket, recovery=false;
   el('recover').onclick=()=>{
     recovery=!recovery;
@@ -200,12 +230,13 @@ function init() {
   const tabs=document.querySelectorAll('[data-page]');
   for (const tab of tabs) tab.onclick=()=>run(async()=>{
     const id=tab.dataset.page;
+    if (id==='customers') await loadCustomers();
+    if (id==='jobs') await loadJobs();
+    if (id==='inbox') await loadInbox();
+    if (id==='reports') await runReport();
     if (id==='team') await members();
     if (id==='history') await activity();
-    for (const other of tabs) {
-      other.setAttribute('aria-current',String(tab===other));
-      el(other.dataset.page).hidden=tab!==other;
-    }
+    showPage(id);
   });
   // Restore a valid secure session without storing credentials in JavaScript.
   run(async()=>{
@@ -236,7 +267,7 @@ function localize() {
     const [en,kk,ru]=line.split('|');
     words.set(en,lang==='kk'?kk:ru);
   }
-  for (const node of document.querySelectorAll('label, h1, h2, button, span, option, p, summary, .hint')) {
+  for (const node of document.querySelectorAll('label, h1, h2, button, span, option, p, summary, th, .hint')) {
     if (!node.childElementCount) node.textContent=t(node.textContent);
   }
   for (const attr of ['placeholder','aria-label']) {
@@ -244,6 +275,96 @@ function localize() {
   }
 }
 const translations=`
+Check for a duplicate reference or an unknown customer ID.|Тапсырыс нөмірі қайталануы немесе клиент ID қате болуы мүмкін.|Проверьте, не занят ли номер заказа и существует ли клиент с таким ID.
+Use an uppercase reference and positive amounts. Check the weight.|Нөмірді бас әріппен жазыңыз. Сома мен салмақ оң болуы керек.|Проверьте номер заказа, сумму и вес. Используйте заглавные буквы и положительные значения.
+Orders|Тапсырыстар|Заказы
+Reference|Тапсырыс нөмірі|Номер заказа
+Customer id|Клиент ID|ID клиента
+Status|Күйі|Статус
+Placed at|Тапсырыс уақыты|Дата заказа
+Usd cents|АҚШ центі|Центы США
+Weight kg|Салмақ, кг|Вес, кг
+Paid|Төленді|Оплачен
+Pending|Күтуде|Ожидает
+Shipped|Жіберілді|Отправлен
+Cancelled|Бас тартылды|Отменён
+Customer created|Клиент қосылды|Клиент добавлен
+Customer renamed|Клиент атауы өзгертілді|Имя клиента изменено
+Choose an ID from Customers.|Клиенттер бөлімінен ID таңдаңыз.|Выберите ID в разделе «Клиенты».
+Use a unique ID. You cannot change it after saving.|Бірегей нөмірді қолданыңыз. Сақтағаннан кейін оны өзгертуге болмайды.|Укажите уникальный номер. После сохранения изменить его нельзя.
+Cancel|Бас тарту|Отмена
+Customers|Клиенттер|Клиенты
+Customer name or ID|Клиенттің аты немесе ID|Имя или ID клиента
+New customer|Жаңа клиент|Новый клиент
+Customer name|Клиенттің аты|Имя клиента
+Use a unique display name, up to 100 characters. Renaming keeps the same ID.|100 таңбаға дейінгі бірегей атауды енгізіңіз. Атауды өзгерткенде ID сақталады.|Укажите уникальное имя до 100 символов. При переименовании ID сохранится.
+No customers found.|Клиенттер табылмады.|Клиенты не найдены.
+Show orders|Тапсырыстарды көру|Показать заказы
+Rename|Атауын өзгерту|Переименовать
+Customer saved|Клиент сақталды|Клиент сохранён
+This customer name is already taken.|Бұл атау қолданыста.|Клиент с таким именем уже есть.
+Check the record values and constraints.|Мәндер мен шектеулерді тексеріңіз.|Проверьте значения и ограничения полей.
+Unread decisions|Оқылмаған шешімдер|Непрочитанные решения
+Mark as read|Оқылды деп белгілеу|Отметить прочитанным
+Discard unsaved changes?|Сақталмаған өзгерістер жойылсын ба?|Отменить несохранённые изменения?
+Jobs|Тапсырмалар|Задачи
+Job history|Тапсырмалар тарихы|История задач
+Show up to 30 recent jobs|Соңғы 30 тапсырманы көрсету|Показать до 30 последних задач
+All states|Барлық күйлер|Все статусы
+Queued|Кезекте|В очереди
+Running|Орындалуда|Выполняется
+Completed|Аяқталды|Завершено
+Failed|Қате|Ошибка
+One-time job|Бір реттік тапсырма|Разовый запуск
+Task|Тапсырма|Задача
+Delay in minutes|Кідіріс (минут)|Задержка в минутах
+Use 0 for the next worker poll or delay up to 30 days. Recurring schedules stay unchanged.|Келесі тексерісте іске қосу үшін 0 енгізіңіз. Ең ұзақ кідіріс 30 күн. Кесте өзгермейді.|Укажите 0 для запуска при следующей проверке очереди. Максимум 30 дней. Расписание не изменится.
+Queue job|Кезекке қосу|Добавить в очередь
+Jobs wait until a worker is online. Refresh to see progress.|Тапсырмалар орындаушы қосылғанша күтеді. Күйін көру үшін тізімді жаңартыңыз.|Для запуска нужен работающий обработчик. Обновите список, чтобы увидеть результат.
+Pending orders|Күтілудегі тапсырыстар|Ожидающие заказы
+Manual only|Тек қолмен|Только вручную
+Interval (minutes)|Аралық (минут)|Интервал в минутах
+Attempts|Әрекеттер|Попытки
+Available from|Орындалу уақыты|Доступна с
+Lease until|Орындалу мерзімі|Зарезервирована до
+Finished|Аяқталу уақыты|Завершена
+Retry once|Бір рет қайталау|Повторить один раз
+Job already queued or changed. Refresh the list.|Тапсырма кезекте немесе өзгерген. Тізімді жаңартыңыз.|Задача уже в очереди или изменилась. Обновите список.
+No matching jobs.|Тапсырма табылмады.|Задач с таким статусом нет.
+Job queued.|Тапсырма кезекке қосылды.|Задача добавлена в очередь.
+Approval rules|Мақұлдау ережелері|Правила согласования
+Review step|Мақұлдау кезеңі|Этап согласования
+Due|Мерзімі|Срок
+Overdue · any eligible owner|Мерзімі өтті · өкілетті иелерге ашық|Срок истёк · доступно другим владельцам
+Any eligible owner|Өкілетті иелердің бірі|Любой доступный владелец
+Direct transition|Тікелей өту|Без согласования
+Order webhook|Тапсырыс вебхугы|Вебхук заказа
+min|мин|мин
+Approvals|Мақұлдау|Согласования
+Workflow|Жұмыс барысы|Ход работы
+Awaiting approval|Мақұлдауды күтуде|Ожидают решения
+Up to 20 open requests, yours last. A different owner must decide.|20 өтінімге дейін көрсетіледі. Сіздің өтінімдеріңіз соңында. Шешімді басқа иесі қабылдайды.|До 20 заявок, ваши идут последними. Решение принимает другой владелец.
+Recent decisions|Соңғы шешімдер|Последние решения
+Last 20 decisions. Refresh to check for updates.|Соңғы 20 шешім. Жаңалықтарды көру үшін тізімді жаңартыңыз.|Показаны последние 20 решений. Обновите список, чтобы увидеть новые.
+No open requests.|Ашық өтінімдер жоқ.|Нет открытых заявок.
+No decisions yet.|Шешімдер әлі жоқ.|Решений пока нет.
+Approval requested|Мақұлдауға жіберілді|Отправлено на согласование
+Status changed|Күйі өзгертілді|Статус изменён
+Approved|Мақұлданды|Одобрено
+Rejected|Қабылданбады|Отклонено
+Restored|Қалпына келтірілді|Восстановлено
+Review|Тексеру|Рассмотреть
+Approve|Мақұлдау|Одобрить
+Reject|Қабылдамау|Отклонить
+Restore|Қалпына келтіру|Восстановить
+Previous values|Алдыңғы мәндер|Предыдущие значения
+Request approval|Мақұлдауға жіберу|Запросить согласование
+Change status|Күйді өзгерту|Изменить статус
+A different owner must decide.|Шешімді басқа иесі қабылдайды.|Решение принимает другой владелец.
+This action is blocked. Refresh and check the status and open requests.|Әрекет бұғатталған. Тізімді жаңартып, күй мен өтінімдерді тексеріңіз.|Действие недоступно. Обновите список, проверьте статус и открытые заявки.
+Save your changes before continuing.|Алдымен өзгерістерді сақтаңыз.|Сначала сохраните изменения.
+No further transitions.|Басқа ауысулар жоқ.|Это конечный статус.
+Choose the next status.|Келесі күйді таңдаңыз.|Выберите следующий статус.
 Language|Тіл|Язык
 Theme|Тақырып|Тема
 Sign in|Кіру|Войти
@@ -263,6 +384,26 @@ Verify|Растау|Подтвердить
 Save your recovery code privately. Sign in again with the next authenticator code.|Қалпына келтіру кодын қауіпсіз жерде сақтаңыз. Келесі кодпен қайта кіріңіз.|Сохраните резервный код в надёжном месте. Войдите снова со следующим кодом из приложения.
 Continue|Жалғастыру|Продолжить
 Records|Жазбалар|Записи
+Reports|Есептер|Отчёты
+Report settings|Есеп параметрлері|Настройки отчёта
+Reports include all pages. Change filters in Records.|Есепке барлық беттер кіреді. Сүзгілерді «Жазбалар» бөлімінде өзгертіңіз.|В отчёт входят все страницы. Фильтры можно изменить в разделе «Записи».
+All records|Барлық жазбалар|Все записи
+Group by|Топтау өрісі|Группировать по
+No grouping|Топтаусыз|Без группировки
+Month|Ай|Месяц
+Sum of|Қосынды өрісі|Суммировать
+Sum|Қосынды|Сумма
+Count only|Тек саны|Только количество
+Run report|Есеп құру|Сформировать отчёт
+Summary|Қорытынды|Итоги
+With a value|Мәні бар|С заполненным полем
+Money uses minor units. Only add amounts in the same currency.|Сомалар ең кіші ақша бірлігімен көрсетіледі. Тек бір валютадағы сомаларды қосыңыз.|Суммы указаны в минимальных денежных единицах. Складывайте суммы только в одной валюте.
+Yes|Иә|Да
+No|Жоқ|Нет
+The bars show the share of records in each group.|Жолақтар әр топтағы жазбалардың үлесін көрсетеді.|Полосы показывают долю записей в каждой группе.
+Only the 20 most recent months are shown. Totals include all months.|Соңғы 20 ай ғана көрсетілген. Қорытындыға барлық айлар кіреді.|Показаны последние 20 месяцев. Итоги учитывают все месяцы.
+Only the 20 largest groups are shown. Totals include all groups.|Ең үлкен 20 топ қана көрсетілген. Қорытындыға барлық топтар кіреді.|Показаны 20 крупнейших групп. Итоги учитывают все группы.
+Run the report to see the results.|Нәтижені көру үшін есеп құрыңыз.|Сформируйте отчёт, чтобы увидеть результаты.
 Team|Команда|Команда
 Activity|Әрекеттер|Журнал
 Security|Қауіпсіздік|Безопасность
@@ -403,7 +544,7 @@ function showLinks(row) {
     const field=document.createElement('textarea'), save=document.createElement('button');
     field.id='link-'+f.name;
     text.htmlFor=field.id;
-    text.textContent=label(f.name)+' · '+f.target;
+    text.textContent=t(label(f.name))+' · '+f.target;
     save.textContent=t('Save links');
     save.hidden=!model.permissions.includes('write');
     field.disabled=save.disabled=true;
@@ -483,4 +624,401 @@ function initTools() {
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),10000);
   });
+}
+
+function setupReports() {
+  const group=el('reportGroup'), sum=el('reportSum');
+  for (const f of model.fields) {
+    const title=t(label(f.name));
+    if (['enum','bool'].includes(f.kind)) group.add(new Option(title,f.name));
+    if (['date','datetime'].includes(f.kind)) {
+      group.add(new Option(title+' · '+t('Month')+(f.kind==='datetime'?' (UTC)':''),f.name));
+    }
+    if (['int64','money','decimal'].includes(f.kind)) sum.add(new Option(title,f.name));
+  }
+  for (const select of [group,sum]) {
+    select.disabled=select.length===1;
+    if (select===group && !select.disabled) select.selectedIndex=1;
+  }
+  el('reportOptions').onchange=resetReport;
+  bind('reportOptions',runReport);
+}
+
+function resetReport() {
+  el('reportUnit').hidden=!model.fields.some(f=>f.name===input('reportSum') && f.kind==='money');
+  el('reportTotals').replaceChildren();
+  el('reportRows').replaceChildren();
+  el('breakdown').hidden=true;
+  el('reportNote').textContent=t('Run the report to see the results.');
+}
+
+async function runReport() {
+  resetReport();
+  const group=input('reportGroup'), sum=input('reportSum');
+  const params=new URLSearchParams({group,sum});
+  for (const key of ['field','value','q']) if (query.has(key)) params.set(key,query.get(key));
+  const filters=[];
+  if (params.get('q')) filters.push('“'+params.get('q')+'”');
+  if (params.get('field')) filters.push(t(label(params.get('field')))+' = “'+params.get('value')+'”');
+  el('reportScope').textContent=filters.join(' · ') || t('All records');
+  const {total,groups,truncated}=await request('/report?'+params);
+  const count=n=>BigInt(n).toLocaleString(document.documentElement.lang);
+  const amount=n=>n===null?'—':n.includes('.')?n:count(n);
+  const card=(title,value)=>{
+    const box=document.createElement('div'), number=document.createElement('b');
+    number.textContent=value;
+    box.append(title,number);
+    el('reportTotals').append(box);
+  };
+  card(t('Total records'),count(total.records));
+  if (sum) {
+    card(t('With a value'),count(total.values));
+    card(t('Sum')+' · '+t(label(sum)),amount(total.sum));
+  }
+  const note=el('reportNote');
+  note.textContent=total.records==='0'?t(filters.length?'No matches. Clear the filters and try again.':'No records yet.'):'';
+  if (!groups.length) return;
+  const kind=model.fields.find(f=>f.name===group).kind;
+  el('groupTitle').textContent=el('reportGroup').selectedOptions[0].text;
+  el('sumTitle').hidden=!sum;
+  el('sumTitle').textContent=sum?t(label(sum)):'';
+  for (const row of groups) {
+    const tr=el('reportRows').insertRow(), name=document.createElement('th');
+    name.scope='row';
+    name.textContent=row.group===null?t('No value'):kind==='bool'?t(row.group==='true'?'Yes':'No'):row.group;
+    const bar=document.createElement('progress');
+    bar.setAttribute('aria-hidden','true');
+    bar.max=Number(total.records);
+    bar.value=Number(row.records);
+    name.append(bar);
+    tr.append(name);
+    tr.insertCell().textContent=count(row.records);
+    if (sum) tr.insertCell().textContent=amount(row.sum);
+  }
+  el('breakdown').hidden=false;
+  note.textContent=t('The bars show the share of records in each group.');
+  if (truncated) note.textContent+=' '+t(['date','datetime'].includes(kind)?
+    'Only the 20 most recent months are shown. Totals include all months.':
+    'Only the 20 largest groups are shown. Totals include all groups.');
+}
+
+// Use the saved version, never a half-edited form, to request a transition.
+let dirtyRecord=false;
+function configureWorkflow(row,readOnly) {
+  dirtyRecord=false;
+  el('editor').oninput=()=>{dirtyRecord=true;};
+  const flow=model.workflow, field=controls.get(flow.field);
+  if (!row) field.value=flow.initial;
+  field.disabled=true;
+  if (flow.reference && row) controls.get(flow.reference).disabled=true;
+  el('remove').hidden=true;
+  el('process').hidden=true;
+  if (!readOnly && row && field.value!==flow.initial) freezeRecord();
+}
+function freezeRecord() {
+  for (const node of controls.values()) node.disabled=true;
+  el('save').hidden=true;
+  el('heading').textContent=t('Record')+' #'+selected;
+}
+function flowButton(parent,text,task) {
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=text;
+  button.onclick=()=>run(task);
+  parent.append(button);
+  return button;
+}
+function displayWorkflow(row,history) {
+  const flow=model.workflow, current=controls.get(flow.field).value;
+  const saved=Array.from(controls.values(),node=>node.value);
+  const waiting=history.some(e=>e.outcome==='waiting');
+  if (waiting) freezeRecord();
+  el('process').hidden=false;
+  el('timeline').replaceChildren();
+  el('steps').replaceChildren();
+  const rules=flow.rules.filter(rule=>rule.from===current);
+  el('flowHint').textContent=t(waiting?'A different owner must decide.':rules.length?'Choose the next status.':'No further transitions.');
+  const commit=async(cmd,title,result)=>{
+    if (Array.from(controls.values()).some((node,index)=>node.value!==saved[index])) {
+      throw Error(t('Save your changes before continuing.'));
+    }
+    if (!confirm(title+' · #'+row.id+'?')) return;
+    await request('/workflow/'+row.id,'POST',JSON.stringify(cmd),row._version);
+    await refresh();
+    await loadInbox();
+    notice(t(result));
+  };
+  if (!waiting) for (const rule of rules) {
+    const text=t(rule.approval?'Request approval':'Change status')+' → '+t(label(rule.to));
+    flowButton(el('steps'),text,()=>commit({action:'move',to:rule.to},text,rule.approval?'Approval requested':'Status changed'));
+  }
+  for (const item of history) {
+    const container=eventLine(el('timeline'),item);
+    if (waiting || current!==flow.initial || item.kind==='move' || !model.permissions.includes('team')) continue;
+    inspectEvent(container,item,true,actions=>{
+      flowButton(actions,t('Restore'),()=>commit({action:'restore',event:item.id},t('Restore')+' · '+dateOf(item),'Restored'));
+    });
+  }
+}
+const dateOf=item=>new Date(item.when).toLocaleString(language);
+function eventLine(parent,item) {
+  const box=document.createElement('article'), top=document.createElement('div');
+  box.className='flowEvent';
+  top.className='row';
+  const main=document.createElement('strong'), meta=document.createElement('div');
+  main.textContent='#'+item.record+' · '+(item.kind==='move' ? t(label(item.from))+' → '+t(label(item.to)) : t(item.kind==='edit'?'Changes saved':'Restored'));
+  meta.className='hint';
+  meta.textContent=[item.actor,item.reviewer,dateOf(item)].filter(Boolean).join(' · ');
+  top.append(main);
+  if (item.kind==='move') {
+    const status=document.createElement('span');
+    status.textContent=t(item.outcome==='waiting'?'Awaiting approval':item.outcome==='rejected'?'Rejected':item.reviewer?'Approved':'Status changed');
+    top.append(status);
+  }
+  box.append(top,meta);
+  if (item.stages?.length) {
+    const path=document.createElement('ol');
+    path.className='reviewPath';
+    for (const step of item.stages) {
+      const point=document.createElement('li');
+      point.textContent=t('Review step')+' '+step.level+' · '+(step.reviewer || step.assigned || t('Any eligible owner'));
+      if (step.reviewer) point.textContent+=item.outcome==='rejected' && step===item.stages.at(-1)?' ✕':' ✓';
+      else if (item.outcome==='waiting') {
+        point.className='active';
+        const deadline=document.createElement('div');
+        deadline.textContent=(step.escalated?t('Overdue · any eligible owner'):t('Due'))+' · '+new Date(step.due).toLocaleString(language);
+        point.append(deadline);
+      }
+      path.append(point);
+    }
+    box.append(path);
+  }
+  parent.append(box);
+  return box;
+}
+function inspectEvent(box,item,restore,addActions) {
+  const button=flowButton(box,t(restore?'Previous values':'Review'),async()=>{
+    const result=await request('/snapshot/'+item.id);
+    const data=document.createElement('dl'), actions=document.createElement('div');
+    // Preserve exact large integer literals in the review.
+    for (const field of model.fields) {
+      const term=document.createElement('dt'), detail=document.createElement('dd');
+      term.textContent=t(label(field.name));
+      detail.textContent=value(field,result[field.name]) || '—';
+      const pair=document.createElement('div');
+      pair.append(term,detail);
+      data.append(pair);
+    }
+    actions.className='row';
+    addActions(actions);
+    button.replaceWith(data,actions);
+    data.tabIndex=-1;
+    data.focus({preventScroll:true});
+  });
+}
+function drawRules() {
+  el('processMap').hidden=!model.permissions.includes('team');
+  const rows=el('mapRows');
+  rows.replaceChildren();
+  for (const rule of model.workflow.rules) {
+    const path=document.createElement('ol');
+    path.className='reviewPath';
+    const node=text=>{
+      const point=document.createElement('li');
+      point.textContent=text;
+      path.append(point);
+    };
+    node(t(label(rule.from)));
+    if (!rule.reviews?.length) node(t(rule.approval?'Any eligible owner':'Direct transition'));
+    for (const step of rule.reviews || []) {
+      let title=step.owner+' · '+step.minutes+' '+t('min');
+      if (step.field) {
+        const raw=step.atLeast || '0';
+        const condition=step.field==='usd_cents' && Number.isSafeInteger(Number(raw))
+          ? '≥ '+(Number(raw)/100).toLocaleString(language,{style:'currency',currency:'USD'})
+          : t(label(step.field))+' ≥ '+BigInt(raw).toLocaleString(language);
+        title+=' · '+condition;
+      }
+      node(title);
+    }
+    node(t(label(rule.to)));
+    rows.append(path);
+  }
+}
+
+async function loadInbox() {
+  drawRules();
+  const items=await request('/workflow');
+  const waiting=items.filter(item=>item.outcome==='waiting').length;
+  const unread=model.workflow.notify ? await request('/notices') : [];
+  const count=waiting+unread.length;
+  document.querySelector('[data-page=inbox]').textContent=t('Approvals')+(count?' · '+count+(waiting===20 || unread.length===20?'+':''):'');
+  el('unread').hidden=!unread.length;
+  el('notices').replaceChildren();
+  for (const item of unread) {
+    const box=eventLine(el('notices'),item);
+    flowButton(box,t('Mark as read'),async()=>{
+      await send('/notices/'+item.id,{});
+      await loadInbox();
+    });
+  }
+  el('requests').replaceChildren();
+  el('decisions').replaceChildren();
+  if (!waiting) el('requests').textContent=t('No open requests.');
+  const seen=new Set(unread.map(item=>item.id));
+  const hasHistory=items.some(item=>item.outcome!=='waiting' && !seen.has(item.id));
+  el('decisions').parentElement.hidden=!hasHistory && unread.length>0;
+  if (!hasHistory) el('decisions').textContent=t('No decisions yet.');
+  for (const item of items) {
+    if (seen.has(item.id)) continue;
+    const open=item.outcome==='waiting';
+    const box=eventLine(el(open?'requests':'decisions'),item);
+    if (!open || !item.eligible) continue;
+    inspectEvent(box,item,false,actions=>{
+      for (const action of ['approve','reject']) {
+        const title=t(label(action));
+        const button=flowButton(actions,title,async()=>{
+          if (!confirm(title+' #'+item.record+' · '+t(label(item.from))+' → '+t(label(item.to))+'?')) return;
+          await send('/workflow/'+item.record,{action,event:item.id});
+          await loadInbox();
+          if (!dirtyRecord) await refresh();
+          notice(t(action==='approve'?'Approved':'Rejected'));
+        });
+        if (action==='approve') button.className='primary';
+      }
+    });
+  }
+}
+
+// Reuse the submission ID if the server accepted a job but its reply was lost.
+let submissionKey;
+async function queueJob() {
+  submissionKey??=crypto.randomUUID();
+  await send('/jobs',{action:'enqueue',task:input('jobTask'),minutes:Number(input('jobDelay')),key:submissionKey});
+  submissionKey=null;
+  el('jobDelay').value='0';
+  el('jobState').value='';
+  await loadJobs();
+  notice(t('Job queued.'));
+}
+
+async function loadJobs() {
+  const {tasks,jobs}=await request('/jobs?state='+input('jobState'));
+  const menu=el('jobTask'), previous=menu.value, rows=el('jobRows');
+  menu.replaceChildren();
+  for (const task of tasks) menu.add(new Option(t(label(task.name)),task.name));
+  if (tasks.some(task=>task.name===previous)) menu.value=previous;
+  el('addJob').hidden=!tasks.length;
+  menu.onchange=()=>{
+    if (!tasks.length) return;
+    const task=tasks[menu.selectedIndex];
+    const schedule=task.minutes?t('Interval (minutes)')+' · '+task.minutes:t('Manual only');
+    el('jobSchedule').textContent=schedule+'   /   '+t('Attempts')+' · '+task.maxAttempts;
+  };
+  menu.onchange();
+  rows.replaceChildren();
+  if (!jobs.length) rows.textContent=t('No matching jobs.');
+  const states={ready:'Queued',running:'Running',done:'Completed',failed:'Failed'};
+  for (const job of jobs) {
+    const item=document.createElement('article'), row=document.createElement('div');
+    const name=document.createElement('b'), badge=document.createElement('span'), detail=document.createElement('p');
+    item.className='flowEvent';
+    row.className='row';
+    name.textContent=t(label(job.task))+' #'+job.id;
+    badge.textContent=t(states[job.state]);
+    detail.className='hint';
+    const when=job.finished?'Finished':job.state==='running'?'Lease until':'Available from';
+    const time=new Date(job.finished||job.available).toLocaleString(document.documentElement.lang);
+    detail.textContent=t(when)+' '+time+' · '+t('Attempts')+' '+job.attempts+'/'+job.maxAttempts;
+    row.append(name,badge);
+    item.append(row,detail);
+    if (job.state==='failed' && job.attempts<100) {
+      flowButton(item,t('Retry once'),async()=>{
+        await send('/jobs',{action:'retry',task:job.task,id:job.id,attempt:job.attempts});
+        el('jobState').value='';
+        await loadJobs();
+        notice(t('Job queued.'));
+      });
+    }
+    rows.append(item);
+  }
+}
+
+function showPage(id) {
+  for (const tab of document.querySelectorAll('[data-page]')) {
+    const current=id===tab.dataset.page;
+    tab.setAttribute('aria-current',String(current));
+    el(tab.dataset.page).hidden=!current;
+  }
+}
+
+let editingCustomer, customerQuery='', customerPages=[''];
+function initCustomers() {
+  bind('customerSearch',async()=>{
+    customerQuery=input('customerQuery').trim();
+    await loadCustomers(['']);
+  });
+  el('customerBack').onclick=()=>run(()=>loadCustomers(customerPages.slice(0,-1)));
+  el('customerForm').onreset=()=>{
+    editingCustomer=null;
+    el('customerHeading').textContent=t('New customer');
+    el('cancelRename').hidden=true;
+  };
+  bind('customerForm',async()=>{
+    const name=input('customerName').trim();
+    const body=JSON.stringify({name});
+    if (editingCustomer) {
+      await request('/customers/'+editingCustomer.id,'PUT',body,editingCustomer.version);
+    } else {
+      await request('/customers','POST',body);
+    }
+    el('customerForm').reset();
+    customerQuery=el('customerQuery').value=name;
+    await loadCustomers(['']);
+    notice(t('Customer saved'));
+  });
+}
+
+async function loadCustomers(pages=customerPages) {
+  const params=new URLSearchParams({q:customerQuery,after:pages.at(-1)});
+  const rows=await request('/customers?'+params);
+  customerPages=pages;
+  const list=el('customerList');
+  list.replaceChildren();
+  if (!rows.length) list.textContent=t('No customers found.');
+  el('customerPager').hidden=pages.length===1 && rows.length<=20;
+  el('customerBack').disabled=pages.length===1;
+  el('customerNext').disabled=rows.length<=20;
+  el('customerNext').onclick=()=>run(()=>loadCustomers([...pages,rows[19].id]));
+  for (const c of rows.slice(0,20)) {
+    const box=document.createElement('article');
+    box.className='row flowEvent';
+    const name=document.createElement('strong');
+    name.textContent='#'+c.id+' · '+c.name;
+    box.append(name);
+    flowButton(box,t('Show orders')+' · '+c.records,async()=>{
+      if (dirtyRecord && !confirm(t('Discard unsaved changes?'))) return;
+      const field=model.workflow.customerField;
+      el('filter').value=field;
+      el('equals').disabled=false;
+      el('equals').value=c.id;
+      el('search').value='';
+      el('filters').querySelector('details').open=true;
+      query=new URLSearchParams({field,value:c.id,sort:input('sort'),dir:input('direction')});
+      cursors=['0'];
+      await refresh();
+      controls.get(field).value=c.id;
+      showPage('data');
+    });
+    if (model.permissions.includes('team')) {
+      flowButton(box,t('Rename'),async()=>{
+        editingCustomer=c;
+        el('customerName').value=c.name;
+        el('customerHeading').textContent=t('Rename')+' #'+c.id;
+        el('cancelRename').hidden=false;
+        el('customerForm').scrollIntoView({block:'nearest'});
+      });
+    }
+    list.append(box);
+  }
 }

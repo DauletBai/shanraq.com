@@ -13,7 +13,10 @@ cleanup() {
 }
 trap cleanup EXIT
 initdb -U "$PGUSER" -A trust --no-locale -E UTF8 -D "$work/db" > "$work/init.log"
-pg_ctl -D "$work/db" -l "$work/server.log" -o "-c listen_addresses='' -k $work -p $PGPORT" -w start
+start_cluster() {
+  pg_ctl -D "$work/db" -l "$work/server.log" -o "-c listen_addresses='' -k $work -p $PGPORT" -w start
+}
+start_cluster
 sql() { psql -X -qAt -v ON_ERROR_STOP=1 "$@"; }
 shnrq() { "$root/bin/shnrq" "$@"; }
 shnrq new -local "$root" "$work/app" example.com/integration --template api
@@ -266,6 +269,24 @@ if [[ ${SHANRAQ_TEST_BATCHES:-0} == 1 ]]; then
   shnrq admin products --postgres
   cp "$root/scripts/testdata/postgres_admin_test.go" cmd/admin_products/
   go test -mod=mod -count=1 -timeout=45s -v ./cmd/admin_products
+  bash "$root/examples/orders/generate.sh" "$work/desk" --workflow
+  (
+    cd "$work/desk"
+    sql -f review.sql
+    sql -c "CREATE DATABASE other_desk"
+    sql -d other_desk -f review.sql
+    sql -d other_desk -f "$root/postgres/migrations/000000_runtime.up.sql"
+    cp "$root/scripts/testdata/postgres_workflow_test.go" cmd/admin_orders/
+    go test -mod=mod -count=1 -timeout=45s -v ./cmd/admin_orders
+    # Force WAL recovery in this script's own disposable cluster only.
+    pg_ctl -D "$work/db" -m immediate -w stop
+    start_cluster
+    [[ $(sql -c "SELECT status FROM orders WHERE reference='X'") == shipped ]]
+    [[ $(sql -d other_desk -c "SELECT status FROM orders WHERE reference='X'") == pending ]]
+    [[ $(sql -c "SELECT count(*) FROM shanraq_admin.events WHERE model='orders' AND reviewer IS NOT NULL AND seen_at IS NULL AND actor='clerk'") == 1 ]]
+    [[ $(sql -c "SELECT count(*) FROM shanraq_admin.events WHERE model='orders' AND reviewer IS NOT NULL AND seen_at IS NOT NULL AND actor='seller'") == 1 ]]
+    echo 'Order desk crash recovery, decision receipts and company isolation checks passed.'
+  )
 fi
 
 # Exercise generated types, relations and incremental DDL in the isolated cluster.

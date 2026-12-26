@@ -15,6 +15,9 @@ var slug = regexp.MustCompile("^[a-z][a-z0-9]{0,30}$")
 // Workspace binds a panel to a dedicated tenant database and generated links.
 // Configure it before bootstrap or serving. The empty name is single-company mode.
 func (p *Panel) Workspace(name string, links []Field) error {
+	if p.flow != nil && len(links) > 0 {
+		return errors.New("admin: workflows cannot manage join tables")
+	}
 	if name != "" && !slug.MatchString(name) {
 		return errors.New("invalid workspace name")
 	}
@@ -43,14 +46,22 @@ CREATE TABLE IF NOT EXISTS shanraq_admin.profiles (
  PRIMARY KEY(model,name)
 );`
 
-func (p *Panel) verify(ctx context.Context, db interface {
+type rowReader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}) error {
+}
+
+func (p *Panel) verify(ctx context.Context, db rowReader) error {
 	var name string
 	if err := db.QueryRowContext(ctx, "SELECT name FROM shanraq_admin.workspace WHERE singleton").Scan(&name); err != nil || name != p.workspace {
 		return errors.New("admin: database workspace mismatch or setup incomplete")
 	}
-	return nil
+	if len(p.tasks) > 0 {
+		var ready bool
+		if err := db.QueryRowContext(ctx, "SELECT to_regclass('shanraq.jobs') IS NOT NULL").Scan(&ready); err != nil || !ready {
+			return errors.New("admin: apply the PostgreSQL runtime migration before enabling tasks")
+		}
+	}
+	return p.verifyFlow(ctx, db)
 }
 
 // Upgrade adds workspace metadata to an existing single-company panel.
@@ -70,6 +81,9 @@ func (p *Panel) Upgrade(ctx context.Context) error {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO shanraq_admin.workspace(name) VALUES ('') ON CONFLICT DO NOTHING"); err != nil {
+		return err
+	}
+	if err = p.installFlow(ctx, tx); err != nil {
 		return err
 	}
 	if err = p.verify(ctx, tx); err != nil {

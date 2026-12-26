@@ -1,18 +1,22 @@
 package {{.}}
 
 import (
- "strings"
- "testing"
+	"strings"
+	"testing"
 )
 
 func TestRender(t *testing.T) {
- templates,err:=Templates()
- if err!=nil{t.Fatal(err)}
- for _,lang:=range []string{"en","kk","ru","en-GB"} {
- content,err:=templates.Render(lang,Data{Name:"Avery",Detail:"Tea & coffee"})
- if err!=nil{t.Fatal(err)}
- if !strings.Contains(content.Text,"Tea & coffee") || !strings.Contains(content.HTML,"Tea &amp; coffee"){
- t.Fatalf("check rendering for %s",lang)
- }
- }
+	templates, err := Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "kk", "ru", "en-GB"} {
+		content, err := templates.Render(lang, Data{Name: "Avery", Detail: "Tea & coffee"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(content.Text, "Tea & coffee") || !strings.Contains(content.HTML, "Tea &amp; coffee") {
+			t.Fatalf("check rendering for %s", lang)
+		}
+	}
 }

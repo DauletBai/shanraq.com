@@ -33,7 +33,12 @@ func TestPostgresAdmin(t *testing.T) {
 	defer db.Close()
 	key := make([]byte, 32)
 	rand.Read(key)
-	panel, err := admin.NewPanel(db, key, "products", fields,
+	// Extra nullable columns exercise reporting without changing the generated CRUD contract.
+	if _, err := db.ExecContext(ctx, "ALTER TABLE products ADD COLUMN placed_at timestamptz, ADD COLUMN weight numeric"); err != nil {
+		t.Fatal(err)
+	}
+	columns := append(fields, admin.Field{Name: "placed_at", Kind: "datetime", Nullable: true}, admin.Field{Name: "weight", Kind: "decimal", Nullable: true})
+	panel, err := admin.NewPanel(db, key, "products", columns,
 		func(tx *sql.Tx, allow resource.Policy) shnrq.Resource {
 			return model.Service(model.Postgres{DB: tx}, allow).Actions()
 		},
@@ -110,6 +115,7 @@ func TestPostgresAdmin(t *testing.T) {
 	request("POST", "/auth/login", `{"username":"reader","password":"a long test passphrase"}`, 204)
 	request("GET", "/auth/security", "", 200)
 	request("GET", "/records", "", 403)
+	request("GET", "/report", "", 403)
 	request("GET", "/team", "", 403)
 	request("GET", "/audit", "", 403)
 	if _, err := db.ExecContext(ctx, "ALTER TABLE shanraq_admin.audit ADD CONSTRAINT reject_next CHECK (target='reader')"); err != nil {
@@ -208,6 +214,53 @@ func TestPostgresAdmin(t *testing.T) {
 	request("POST", "/auth/mfa/confirm", fmt.Sprintf(`{"ticket":%q,"code":%q}`, setup["ticket"], code(step)), 200)
 	request("POST", "/auth/login", fmt.Sprintf(`{"username":"junior","password":%q,"code":%q}`, password, code(step+1)), 204)
 	request("GET", "/export", "", 200)
+	request("GET", "/report?group=name", "", 400)
+	request("GET", "/report?sum=active", "", 400)
+	if _, err := db.ExecContext(ctx, "INSERT INTO products(name,price_tiyn,active) SELECT 'Report check',9007199254740993,i<=11 FROM generate_series(1,13) i"); err != nil {
+		t.Fatal(err)
+	}
+	type aggregate struct {
+		Group           *string
+		Records, Values string
+		Sum             *string
+	}
+	var report struct {
+		Total     aggregate
+		Groups    []aggregate
+		Truncated bool
+	}
+	w = request("GET", "/report?group=active&sum=price_tiyn&q=CHECK&field=name&value=Report+check", "", 200)
+	if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil || report.Total.Records != "13" ||
+		report.Total.Values != "13" || report.Total.Sum == nil || *report.Total.Sum != "117093590311632909" ||
+		report.Truncated || len(report.Groups) != 2 || report.Groups[0].Group == nil || *report.Groups[0].Group != "true" ||
+		report.Groups[0].Records != "11" || report.Groups[1].Records != "2" {
+		t.Fatal("unexpected filtered report", err, w.Body.String())
+	}
+	w = request("GET", "/report?q=nomatchesforthetest&sum=price_tiyn", "", 200)
+	if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil || report.Total.Records != "0" ||
+		report.Total.Sum != nil || len(report.Groups) != 0 {
+		t.Fatal("unexpected empty report", err, w.Body.String())
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO products(name,price_tiyn,active,placed_at,weight)
+		VALUES ('Calendar',1,true,NULL,NULL),('Calendar',1,true,'2026-02-01 01:00+05',0.000000000000000001),('Calendar',1,true,'2026-01-15 12:00+00',-0.000000000000000001)`); err != nil {
+		t.Fatal(err)
+	}
+	w = request("GET", "/report?group=placed_at&sum=weight&field=name&value=Calendar", "", 200)
+	if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil || len(report.Groups) != 2 ||
+		report.Total.Records != "3" || report.Total.Values != "2" || report.Total.Sum == nil || *report.Total.Sum != "0.000000000000000000" ||
+		report.Groups[0].Group == nil || *report.Groups[0].Group != "2026-01" || report.Groups[0].Records != "2" ||
+		report.Groups[1].Group != nil || report.Groups[1].Sum != nil || report.Groups[1].Records != "1" {
+		t.Fatal("unexpected calendar report", err, w.Body.String())
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO products(name,price_tiyn,active,placed_at)
+		SELECT 'Timeline',1,true,'2024-01-15 00:00+00'::timestamptz+i*interval '1 month' FROM generate_series(0,21) i`); err != nil {
+		t.Fatal(err)
+	}
+	w = request("GET", "/report?group=placed_at&q=Timeline", "", 200)
+	if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil || !report.Truncated || len(report.Groups) != 20 ||
+		report.Total.Records != "22" || report.Groups[0].Group == nil || *report.Groups[0].Group != "2025-10" {
+		t.Fatal("unexpected limited report", err, w.Body.String())
+	}
 	for _, path := range []string{"/team", "/profiles", "/stats", "/audit"} {
 		request("GET", path, "", 403)
 	}
@@ -221,6 +274,7 @@ func TestPostgresAdmin(t *testing.T) {
 	request("PUT", "/team", `{"username":"junior","role":"viewer","disabled":false}`, 204)
 	cookie = juniorCookie
 	request("GET", "/export", "", 401)
+	request("GET", "/report", "", 401)
 	cookie = ownerCookie
 	w = request("GET", "/records?field=name&value=Audit+check", "", 200)
 	if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil || len(rows) != 2 {

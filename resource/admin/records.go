@@ -18,6 +18,11 @@ import (
 
 var errStale = errors.New("admin: outdated version")
 
+func matchesVersion(r *web.Request, version string) bool {
+	vals := r.Header.Values("If-Match")
+	return len(vals) == 1 && vals[0] == strconv.Quote(version)
+}
+
 // The list and row version are read in the same repeatable-read snapshot.
 // Hold the row lock through the write and its audit entry.
 func (p *Panel) lock(tx *sql.Tx, r *web.Request) error {
@@ -30,7 +35,7 @@ func (p *Panel) lock(tx *sql.Tx, r *web.Request) error {
 	if err != nil {
 		return err
 	}
-	if vals := r.Header.Values("If-Match"); len(vals) != 1 || vals[0] != strconv.Quote(version) {
+	if !matchesVersion(r, version) {
 		return errStale
 	}
 	return nil
@@ -38,6 +43,10 @@ func (p *Panel) lock(tx *sql.Tx, r *web.Request) error {
 
 func writeError(w *web.Response, err error) {
 	switch {
+	case errors.Is(err, errFlow):
+		web.JSON(w, 409, map[string]string{"error": "workflow_conflict"})
+	case errors.Is(err, errReviewer):
+		web.JSON(w, 403, map[string]string{"error": "owner_required"})
 	case errors.Is(err, errStale):
 		web.Error(w, "Refresh before updating this record", 412)
 	case errors.Is(err, sql.ErrNoRows):
@@ -59,6 +68,14 @@ func (p *Panel) create(ctx context.Context, tx *sql.Tx, actor string, input shnr
 	}
 	if json.Unmarshal(reply.Body, &row) != nil || row.ID <= 0 {
 		return reply, errors.New("missing ID")
+	}
+	if p.flow != nil {
+		if err := p.checkInitial(ctx, tx, row.ID); err != nil {
+			if errors.Is(err, errFlow) {
+				return shnrq.Reply{}, errRejected
+			}
+			return shnrq.Reply{}, err
+		}
 	}
 	return reply, p.log(ctx, tx, actor, "POST", strconv.FormatInt(row.ID, 10))
 }

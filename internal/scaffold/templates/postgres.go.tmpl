@@ -1,242 +1,351 @@
 package {{.Name}}
 
 import (
- "context"
- "database/sql"
- "errors"
- "strconv"
- "strings"
- {{if .Typed}}"shanraq.com/resource/types"{{end}}
- "shanraq.com/postgres"
- resource "shanraq.com/resource/store"
+	"context"
+	"database/sql"
+	"errors"
+	"strconv"
+	"strings"
+	{{if .Typed}}"shanraq.com/resource/types"{{end}}
+	"shanraq.com/postgres"
+	resource "shanraq.com/resource/store"
 )
 
 // Postgres uses an application-provided database/sql pool or transaction.
-type Postgres struct{DB postgres.DBTX}
-var _ resource.Store[Model,Input]=Postgres{}
+type Postgres struct{ DB postgres.DBTX }
 
-func scan(row interface{Scan(...any)error})(Model,error){
- var m Model
- err:=row.Scan(&m.ID{{range .Fields}}, &m.Input.{{.Go}}{{end}})
- if errors.Is(err,sql.ErrNoRows) {err=resource.ErrNotFound}
- return m,err
+var _ resource.Store[Model, Input] = Postgres{}
+
+func scan(row interface{ Scan(...any) error }) (Model, error) {
+	var m Model
+	err := row.Scan(&m.ID{{range .Fields}}, &m.Input.{{.Go}}{{end}})
+	if errors.Is(err, sql.ErrNoRows) {
+		err = resource.ErrNotFound
+	}
+	return m, err
 }
 
 const columns = `"id"{{range .Fields}}, {{if .Array}}to_json("{{.Name}}")::text{{else}}"{{.Name}}"{{end}}{{end}}`
-const listSQL = "SELECT "+columns+` FROM "{{.Name}}" WHERE "id" > $1 ORDER BY "id" LIMIT $2`
+const listSQL = "SELECT " + columns + ` FROM "{{.Name}}" WHERE "id" > $1 ORDER BY "id" LIMIT $2`
 
-func (s Postgres) List(ctx context.Context,after int64,limit int)([]Model,error){
- return s.selectRows(ctx,listSQL,limit,after,limit)
+func (s Postgres) List(ctx context.Context, after int64, limit int) ([]Model, error) {
+	return s.selectRows(ctx, listSQL, limit, after, limit)
 }
 
-func (s Postgres) selectRows(ctx context.Context,query string,limit int,args ...any)([]Model,error){
- rows,err:=s.DB.QueryContext(ctx,query,args...)
- if err!=nil{return nil,err}
- defer rows.Close()
- // Bound the initial allocation even when called outside HTTP.
- result:=make([]Model,0,min(max(limit,0),resource.MaxPageSize+1))
- var m Model
- dest:=[]any{&m.ID{{range .Fields}}, &m.Input.{{.Go}}{{end}}}
- for rows.Next(){
- if err:=rows.Scan(dest...);err!=nil{return nil,err}
- result=append(result,m)
- m=Model{}
- }
- if err:=rows.Err();err!=nil{return nil,err}
- return result,nil
+func (s Postgres) selectRows(ctx context.Context, query string, limit int, args ...any) ([]Model, error) {
+	rows, err := s.DB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	// Bound the initial allocation even when called outside HTTP.
+	result := make([]Model, 0, min(max(limit, 0), resource.MaxPageSize+1))
+	var m Model
+	dest := []any{&m.ID{{range .Fields}}, &m.Input.{{.Go}}{{end}}}
+	for rows.Next() {
+		if err := rows.Scan(dest...); err != nil {
+			return nil, err
+		}
+		result = append(result, m)
+		m = Model{}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // Page reads at most one extra row to detect another page without COUNT.
 // Pass next as after for the next call. A zero next means the end.
-func (s Postgres) Page(ctx context.Context,after int64,limit int)(items []Model,next int64,err error){
- if after<0 || limit<1 || limit>resource.MaxPageSize{return nil,0,errors.New("invalid page cursor or limit")}
- items,err=s.List(ctx,after,limit+1)
- if err!=nil || len(items)<=limit{return items,0,err}
- next=items[limit-1].ID
- items[limit]=Model{}
- return items[:limit:limit],next,nil
+func (s Postgres) Page(ctx context.Context, after int64, limit int) (items []Model, next int64, err error) {
+	if after < 0 || limit < 1 || limit > resource.MaxPageSize {
+		return nil, 0, errors.New("invalid page cursor or limit")
+	}
+	items, err = s.List(ctx, after, limit+1)
+	if err != nil || len(items) <= limit {
+		return items, 0, err
+	}
+	next = items[limit-1].ID
+	items[limit] = Model{}
+	return items[:limit:limit], next, nil
 }
 
-func (s Postgres) Get(ctx context.Context,id int64)(Model,error){
- return scan(s.DB.QueryRowContext(ctx,"SELECT "+columns+` FROM "{{.Name}}" WHERE "id" = $1`,id))
+func (s Postgres) Get(ctx context.Context, id int64) (Model, error) {
+	return scan(s.DB.QueryRowContext(ctx, "SELECT "+columns+` FROM "{{.Name}}" WHERE "id" = $1`, id))
 }
-func (s Postgres) Create(ctx context.Context,in Input)(Model,error){
- return scan(s.DB.QueryRowContext(ctx,`INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES ({{.Params}}) RETURNING `+columns{{range .Fields}},in.{{.Go}}{{end}}))
+func (s Postgres) Create(ctx context.Context, in Input) (Model, error) {
+	return scan(s.DB.QueryRowContext(ctx, `INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES ({{.Params}}) RETURNING `+columns{{range .Fields}}, in.{{.Go}}{{end}}))
 }
 
-func (s Postgres) Update(ctx context.Context,id int64,in Input)(Model,error){
- return scan(s.DB.QueryRowContext(ctx,`UPDATE "{{.Name}}" SET {{.Updates}} WHERE "id" = ${{.IDParam}} RETURNING `+columns{{range .Fields}},in.{{.Go}}{{end}},id))
+func (s Postgres) Update(ctx context.Context, id int64, in Input) (Model, error) {
+	return scan(s.DB.QueryRowContext(ctx, `UPDATE "{{.Name}}" SET {{.Updates}} WHERE "id" = ${{.IDParam}} RETURNING `+columns{{range .Fields}}, in.{{.Go}}{{end}}, id))
 }
-func (s Postgres) Delete(ctx context.Context,id int64)error{
- result,err:=s.DB.ExecContext(ctx,`DELETE FROM "{{.Name}}" WHERE "id" = $1`,id)
- if err!=nil {return err}
- n,err:=result.RowsAffected()
- if err==nil&&n==0{return resource.ErrNotFound}
- return err
+func (s Postgres) Delete(ctx context.Context, id int64) error {
+	result, err := s.DB.ExecContext(ctx, `DELETE FROM "{{.Name}}" WHERE "id" = $1`, id)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n == 0 {
+		return resource.ErrNotFound
+	}
+	return err
 }
 
 // GetMany returns existing rows in caller order, including repeated IDs.
-func (s Postgres) GetMany(ctx context.Context,ids []int64)([]Model,error){
- if len(ids)==0{return []Model{},ctx.Err()}
- keys,err:=postgres.BatchIDs(ids)
- if err!=nil{return nil,err}
- const query = `SELECT t."id"{{range .Fields}},{{if .Array}}to_json(t."{{.Name}}")::text{{else}}t."{{.Name}}"{{end}}{{end}} FROM "{{.Name}}" AS t JOIN unnest($1::text::bigint[]) WITH ORDINALITY AS wanted(key,pos) ON t.id=wanted.key ORDER BY wanted.pos`
- return s.selectRows(ctx,query,len(ids),keys)
+func (s Postgres) GetMany(ctx context.Context, ids []int64) ([]Model, error) {
+	if len(ids) == 0 {
+		return []Model{}, ctx.Err()
+	}
+	keys, err := postgres.BatchIDs(ids)
+	if err != nil {
+		return nil, err
+	}
+	const query = `SELECT t."id"{{range .Fields}},{{if .Array}}to_json(t."{{.Name}}")::text{{else}}t."{{.Name}}"{{end}}{{end}} FROM "{{.Name}}" AS t JOIN unnest($1::text::bigint[]) WITH ORDINALITY AS wanted(key,pos) ON t.id=wanted.key ORDER BY wanted.pos`
+	return s.selectRows(ctx, query, len(ids), keys)
 }
 
 // InsertBatch binds validated inputs in row-major order.
-func (s Postgres) InsertBatch(ctx context.Context,input []Input)(int64,error){
- if len(input)==0{return 0,ctx.Err()}
- const width={{len .Fields}}
- values,err:=postgres.BatchValues(len(input),width)
- if err!=nil{return 0,err}
- args:=make([]any,0,len(input)*width)
- for _,v:=range input {args=append(args{{range .Fields}},v.{{.Go}}{{end}})}
- return s.affected(ctx,`INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES `+values,args...)
+func (s Postgres) InsertBatch(ctx context.Context, input []Input) (int64, error) {
+	if len(input) == 0 {
+		return 0, ctx.Err()
+	}
+	const width = {{len .Fields}}
+	values, err := postgres.BatchValues(len(input), width)
+	if err != nil {
+		return 0, err
+	}
+	args := make([]any, 0, len(input)*width)
+	for _, v := range input {
+		args = append(args{{range .Fields}}, v.{{.Go}}{{end}})
+	}
+	return s.affected(ctx, `INSERT INTO "{{.Name}}" ({{.Columns}}) VALUES `+values, args...)
 }
 
 // UpdateMany replaces the fields of all matching IDs with the same validated input.
-func (s Postgres) UpdateMany(ctx context.Context,ids []int64,in Input)(int64,error){
- if len(ids)==0{return 0,ctx.Err()}
- keys,err:=postgres.BatchIDs(ids)
- if err!=nil{return 0,err}
- return s.affected(ctx,`UPDATE "{{.Name}}" SET {{.Updates}} WHERE id=ANY(${{.IDParam}}::text::bigint[])`{{range .Fields}},in.{{.Go}}{{end}},keys)
+func (s Postgres) UpdateMany(ctx context.Context, ids []int64, in Input) (int64, error) {
+	if len(ids) == 0 {
+		return 0, ctx.Err()
+	}
+	keys, err := postgres.BatchIDs(ids)
+	if err != nil {
+		return 0, err
+	}
+	return s.affected(ctx, `UPDATE "{{.Name}}" SET {{.Updates}} WHERE id=ANY(${{.IDParam}}::text::bigint[])`{{range .Fields}}, in.{{.Go}}{{end}}, keys)
 }
 
 // DeleteMany removes matching rows once per distinct ID.
-func (s Postgres) DeleteMany(ctx context.Context,ids []int64)(int64,error){
- if len(ids)==0{return 0,ctx.Err()}
- keys,err:=postgres.BatchIDs(ids)
- if err!=nil{return 0,err}
- return s.affected(ctx,`DELETE FROM "{{.Name}}" WHERE id=ANY($1::text::bigint[])`,keys)
+func (s Postgres) DeleteMany(ctx context.Context, ids []int64) (int64, error) {
+	if len(ids) == 0 {
+		return 0, ctx.Err()
+	}
+	keys, err := postgres.BatchIDs(ids)
+	if err != nil {
+		return 0, err
+	}
+	return s.affected(ctx, `DELETE FROM "{{.Name}}" WHERE id=ANY($1::text::bigint[])`, keys)
 }
 
-func (s Postgres) affected(ctx context.Context,q string,args ...any)(int64,error){
- result,err:=s.DB.ExecContext(ctx,q,args...)
- if err!=nil{return 0,err}
- return result.RowsAffected()
+func (s Postgres) affected(ctx context.Context, q string, args ...any) (int64, error) {
+	result, err := s.DB.ExecContext(ctx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 {{range .Links}}
-func(s Postgres) Link{{.Go}}(ctx context.Context,owner,target int64)error{
- _,err:=s.DB.ExecContext(ctx,`INSERT INTO "{{.Table}}" (owner_id,target_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,owner,target)
- return err
+func (s Postgres) Link{{.Go}}(ctx context.Context, owner, target int64) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO "{{.Table}}" (owner_id,target_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, owner, target)
+	return err
 }
-func(s Postgres) Unlink{{.Go}}(ctx context.Context,owner,target int64)error{
- _,err:=s.DB.ExecContext(ctx,`DELETE FROM "{{.Table}}" WHERE owner_id=$1 AND target_id=$2`,owner,target)
- return err
+func (s Postgres) Unlink{{.Go}}(ctx context.Context, owner, target int64) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM "{{.Table}}" WHERE owner_id=$1 AND target_id=$2`, owner, target)
+	return err
 }
-func(s Postgres) {{.Go}}IDs(ctx context.Context,owner,after int64,limit int)([]int64,error){
- if after<0||limit<1||limit>resource.MaxPageSize{return nil,errors.New("invalid page")}
- rows,err:=s.DB.QueryContext(ctx,`SELECT target_id FROM "{{.Table}}" WHERE owner_id=$1 AND target_id>$2 ORDER BY target_id LIMIT $3`,owner,after,limit)
- if err!=nil{return nil,err}
- defer rows.Close()
- ids:=make([]int64,0,limit)
- for rows.Next(){var id int64;if err:=rows.Scan(&id);err!=nil{return nil,err};ids=append(ids,id)}
- return ids,rows.Err()
+func (s Postgres) {{.Go}}IDs(ctx context.Context, owner, after int64, limit int) ([]int64, error) {
+	if after < 0 || limit < 1 || limit > resource.MaxPageSize {
+		return nil, errors.New("invalid page")
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT target_id FROM "{{.Table}}" WHERE owner_id=$1 AND target_id>$2 ORDER BY target_id LIMIT $3`, owner, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := make([]int64, 0, limit)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
+
 {{end}}
 {{range .Fields}}{{if .Target}}
-func(s Postgres) ListBy{{.Go}}(ctx context.Context,target,after int64,limit int)([]Model,error){
- if after<0||limit<1||limit>resource.MaxPageSize{return nil,errors.New("invalid page")}
- return s.selectRows(ctx,`SELECT `+columns+` FROM "{{$.Name}}" WHERE "{{.Name}}"=$1 AND id>$2 ORDER BY id LIMIT $3`,limit,target,after,limit)
+func (s Postgres) ListBy{{.Go}}(ctx context.Context, target, after int64, limit int) ([]Model, error) {
+	if after < 0 || limit < 1 || limit > resource.MaxPageSize {
+		return nil, errors.New("invalid page")
+	}
+	return s.selectRows(ctx, `SELECT `+columns+` FROM "{{$.Name}}" WHERE "{{.Name}}"=$1 AND id>$2 ORDER BY id LIMIT $3`, limit, target, after, limit)
 }
+
 {{end}}{{end}}
 
 // ShanraqID identifies rows returned by relation loaders.
-func(m Model) ShanraqID() int64{return m.ID}
+func (m Model) ShanraqID() int64 { return m.ID }
 
 // Query is a reusable, value-based SELECT. Only generated methods choose identifiers.
-type Query struct{
- repo Postgres
- filters []predicate
- order string
+type Query struct {
+	repo    Postgres
+	filters []predicate
+	order   string
 }
-type predicate struct{field string;value any}
-func(s Postgres) Query()Query{return Query{repo:s}}
-func(q Query) where(field string,v any)Query{
- q.filters=append(q.filters[:len(q.filters):len(q.filters)],predicate{field,v})
- return q
+type predicate struct {
+	field string
+	value any
 }
-func(q Query) orderBy(field string,desc bool)Query{
- q.order=field
- if desc{q.order+=" DESC"}
- return q
+
+func (s Postgres) Query() Query { return Query{repo: s} }
+func (q Query) where(field string, v any) Query {
+	q.filters = append(q.filters[:len(q.filters):len(q.filters)], predicate{field, v})
+	return q
 }
-func(q Query) OrderByID(desc bool)Query{return q.orderBy("id",desc)}
+func (q Query) orderBy(field string, desc bool) Query {
+	q.order = field
+	if desc {
+		q.order += " DESC"
+	}
+	return q
+}
+func (q Query) OrderByID(desc bool) Query { return q.orderBy("id", desc) }
+
 {{range .Fields}}
-func(q Query) Where{{.Go}}(v {{.Base}})Query{return q.where(`"{{.Name}}" = `,v)}
-{{if .Nullable}}func(q Query) IsNull{{.Go}}()Query{return q.where(`"{{.Name}}" IS NULL`,nil)}{{end}}
-func(q Query) OrderBy{{.Go}}(desc bool)Query{return q.orderBy(`"{{.Name}}"`,desc)}
+func (q Query) Where{{.Go}}(v {{.Base}}) Query { return q.where(`"{{.Name}}" = `, v) }
+{{if .Nullable -}}
+func (q Query) IsNull{{.Go}}() Query { return q.where(`"{{.Name}}" IS NULL`, nil) }
+{{- end}}
+func (q Query) OrderBy{{.Go}}(desc bool) Query { return q.orderBy(`"{{.Name}}"`, desc) }
+
 {{end}}
 
 // Fetch uses a stable ID tie-breaker. For deep ID scans use Postgres.Page.
-func(q Query) Fetch(ctx context.Context,limit,offset int)([]Model,error){
- if limit<1||limit>resource.MaxPageSize||offset<0||len(q.filters)>128{return nil,errors.New("invalid query bounds")}
- var query strings.Builder
- query.WriteString("SELECT "+columns+` FROM "{{.Name}}"`)
- args:=make([]any,0,len(q.filters)+2)
- for i,p:=range q.filters{
- if i==0{query.WriteString(" WHERE ")}else{query.WriteString(" AND ")}
- query.WriteString(p.field)
- if p.value!=nil{args=append(args,p.value);query.WriteString("$"+strconv.Itoa(len(args)))}
- }
- query.WriteString(" ORDER BY ")
- if q.order==""{query.WriteString("id")}else{
- query.WriteString(q.order)
- if q.order!="id"&&q.order!="id DESC"{query.WriteString(", id")}
- }
- query.WriteString(" LIMIT $"+strconv.Itoa(len(args)+1)+" OFFSET $"+strconv.Itoa(len(args)+2))
- return q.repo.selectRows(ctx,query.String(),limit,append(args,limit,offset)...)
+func (q Query) Fetch(ctx context.Context, limit, offset int) ([]Model, error) {
+	if limit < 1 || limit > resource.MaxPageSize || offset < 0 || len(q.filters) > 128 {
+		return nil, errors.New("invalid query bounds")
+	}
+	var query strings.Builder
+	query.WriteString("SELECT " + columns + ` FROM "{{.Name}}"`)
+	args := make([]any, 0, len(q.filters)+2)
+	for i, p := range q.filters {
+		if i == 0 {
+			query.WriteString(" WHERE ")
+		} else {
+			query.WriteString(" AND ")
+		}
+		query.WriteString(p.field)
+		if p.value != nil {
+			args = append(args, p.value)
+			query.WriteString("$" + strconv.Itoa(len(args)))
+		}
+	}
+	query.WriteString(" ORDER BY ")
+	if q.order == "" {
+		query.WriteString("id")
+	} else {
+		query.WriteString(q.order)
+		if q.order != "id" && q.order != "id DESC" {
+			query.WriteString(", id")
+		}
+	}
+	query.WriteString(" LIMIT $" + strconv.Itoa(len(args)+1) + " OFFSET $" + strconv.Itoa(len(args)+2))
+	return q.repo.selectRows(ctx, query.String(), limit, append(args, limit, offset)...)
 }
 
 {{range .Fields}}{{if .Target}}
 // Load{{.Go}} loads the referenced {{.Target}} rows for an entire page.
-func Load{{.Go}}[T interface{ShanraqID() int64}](ctx context.Context,rows []Model, fetch func(context.Context,[]int64)([]T,error))(map[int64]T,error){
- if len(rows)>postgres.MaxBatchRows{return nil,errors.New("too many owners")}
- ids:=make([]int64,0,len(rows))
- for _,row:=range rows{
- {{if .Nullable}}if row.Input.{{.Go}}!=nil{ids=append(ids,*row.Input.{{.Go}})}{{else}}ids=append(ids,row.Input.{{.Go}}){{end}}
- }
- return postgres.LoadRelated(ctx,ids,fetch)
+func Load{{.Go}}[T interface{ ShanraqID() int64 }](ctx context.Context, rows []Model, fetch func(context.Context, []int64) ([]T, error)) (map[int64]T, error) {
+	if len(rows) > postgres.MaxBatchRows {
+		return nil, errors.New("too many owners")
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		{{if .Nullable -}}
+		if row.Input.{{.Go}} != nil {
+			ids = append(ids, *row.Input.{{.Go}})
+		}
+		{{- else -}}
+		ids = append(ids, row.Input.{{.Go}})
+		{{- end}}
+	}
+	return postgres.LoadRelated(ctx, ids, fetch)
 }
 
 // GroupBy{{.Go}} loads the reverse relation. Fail on overflow instead of silently truncating.
-func(s Postgres) GroupBy{{.Go}}(ctx context.Context,ids []int64)(map[int64][]Model,error){
- keys,err:=postgres.BatchIDs(ids)
- if err!=nil{return nil,err}
- grouped:=make(map[int64][]Model)
- if len(ids)==0{return grouped,ctx.Err()}
- rows,err:=s.selectRows(ctx,`SELECT `+columns+` FROM "{{$.Name}}" WHERE "{{.Name}}"=ANY($1::text::bigint[]) ORDER BY "{{.Name}}",id LIMIT $2`,postgres.MaxBatchRows,keys,postgres.MaxBatchRows+1)
- if err!=nil{return nil,err}
- if len(rows)>postgres.MaxBatchRows{return nil,errors.New("too many related rows")}
- for _,row:=range rows{
- id:={{if .Nullable}}*{{end}}row.Input.{{.Go}}
- grouped[id]=append(grouped[id],row)
- }
- return grouped,nil
+func (s Postgres) GroupBy{{.Go}}(ctx context.Context, ids []int64) (map[int64][]Model, error) {
+	keys, err := postgres.BatchIDs(ids)
+	if err != nil {
+		return nil, err
+	}
+	grouped := make(map[int64][]Model)
+	if len(ids) == 0 {
+		return grouped, ctx.Err()
+	}
+	rows, err := s.selectRows(ctx, `SELECT `+columns+` FROM "{{$.Name}}" WHERE "{{.Name}}"=ANY($1::text::bigint[]) ORDER BY "{{.Name}}",id LIMIT $2`, postgres.MaxBatchRows, keys, postgres.MaxBatchRows+1)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) > postgres.MaxBatchRows {
+		return nil, errors.New("too many related rows")
+	}
+	for _, row := range rows {
+		id := {{if .Nullable}}*{{end}}row.Input.{{.Go}}
+		grouped[id] = append(grouped[id], row)
+	}
+	return grouped, nil
 }
+
 {{end}}{{end}}
 {{range .Links}}
 // Load{{.Go}} reads links once, then fetches the distinct {{.Target}} rows once.
-func Load{{.Go}}[T interface{ShanraqID() int64}](ctx context.Context,s Postgres,owners []int64,fetch func(context.Context,[]int64)([]T,error))(map[int64][]T,error){
- keys,err:=postgres.BatchIDs(owners)
- if err!=nil{return nil,err}
- out:=make(map[int64][]T)
- if len(owners)==0{return out,ctx.Err()}
- rows,err:=s.DB.QueryContext(ctx,`SELECT owner_id,target_id FROM "{{.Table}}" WHERE owner_id=ANY($1::text::bigint[]) ORDER BY owner_id,target_id LIMIT $2`,keys,postgres.MaxBatchRows+1)
- if err!=nil{return nil,err}
- defer rows.Close()
- var sources,targets []int64
- for rows.Next(){
- var owner,target int64
- if err:=rows.Scan(&owner,&target);err!=nil{return nil,err}
- sources=append(sources,owner);targets=append(targets,target)
- }
- if err:=rows.Err();err!=nil{return nil,err}
- values,err:=postgres.LoadRelated(ctx,targets,fetch)
- if err!=nil{return nil,err}
- for i,id:=range targets{if v,ok:=values[id];ok{out[sources[i]]=append(out[sources[i]],v)}}
- return out,nil
+func Load{{.Go}}[T interface{ ShanraqID() int64 }](ctx context.Context, s Postgres, owners []int64, fetch func(context.Context, []int64) ([]T, error)) (map[int64][]T, error) {
+	keys, err := postgres.BatchIDs(owners)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64][]T)
+	if len(owners) == 0 {
+		return out, ctx.Err()
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT owner_id,target_id FROM "{{.Table}}" WHERE owner_id=ANY($1::text::bigint[]) ORDER BY owner_id,target_id LIMIT $2`, keys, postgres.MaxBatchRows+1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var sources, targets []int64
+	for rows.Next() {
+		var owner, target int64
+		if err := rows.Scan(&owner, &target); err != nil {
+			return nil, err
+		}
+		sources = append(sources, owner)
+		targets = append(targets, target)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	values, err := postgres.LoadRelated(ctx, targets, fetch)
+	if err != nil {
+		return nil, err
+	}
+	for i, id := range targets {
+		if v, ok := values[id]; ok {
+			out[sources[i]] = append(out[sources[i]], v)
+		}
+	}
+	return out, nil
 }
+
 {{end}}

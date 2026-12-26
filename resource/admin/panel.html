@@ -64,6 +64,10 @@
         </div>
         <div class="row tabs">
           <button data-page="data" aria-current="true">Records</button>
+          <button data-page="customers" hidden>Customers</button>
+          <button data-page="inbox" hidden>Approvals</button>
+          <button data-page="jobs" hidden>Jobs</button>
+          <button data-page="reports">Reports</button>
           <button data-page="team" hidden>Team</button>
           <button data-page="history" hidden>Activity</button>
           <button data-page="security">Security</button>
@@ -136,12 +140,125 @@
                 <button type="button" id="remove">Delete</button>
               </div>
             </form>
+            <section class="panel" id="process" hidden>
+              <h2>Workflow</h2>
+              <p id="flowHint"></p>
+              <div id="steps"></div>
+              <div id="timeline"></div>
+            </section>
             <section class="panel" id="links" hidden>
               <h2>Related records</h2>
               <p class="hint">Save links separately. Enter up to 100 IDs separated by commas. Clear the field to remove all links.</p>
               <div id="linkForms"></div>
             </section>
           </div>
+        </div>
+        <div id="customers" class="stack" hidden>
+          <section class="panel">
+            <h2>Customers</h2>
+            <form id="customerSearch" class="row">
+              <input id="customerQuery" type="search" maxlength="100" placeholder="Customer name or ID" aria-label="Customer name or ID">
+              <button>Search</button>
+            </form>
+            <div id="customerList"></div>
+            <div class="row" id="customerPager" hidden>
+              <button id="customerBack">Previous</button>
+              <button id="customerNext">Next</button>
+            </div>
+          </section>
+          <form id="customerForm" class="panel" hidden>
+            <h2 id="customerHeading">New customer</h2>
+            <label for="customerName">Customer name</label>
+            <input id="customerName" required maxlength="100" autocomplete="off">
+            <p class="hint">Use a unique display name, up to 100 characters. Renaming keeps the same ID.</p>
+            <div class="row">
+              <button class="primary">Save</button>
+              <button type="reset" id="cancelRename" hidden>Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="inbox" class="stack" hidden>
+          <details class="panel" id="processMap">
+            <summary>Approval rules</summary>
+            <div id="mapRows"></div>
+          </details>
+          <section class="panel" id="unread" hidden>
+            <h2>Unread decisions</h2>
+            <div id="notices"></div>
+          </section>
+          <section class="panel">
+            <div class="row">
+              <h2>Awaiting approval</h2>
+              <button id="reloadInbox">Refresh</button>
+            </div>
+            <p class="hint">Up to 20 open requests, yours last. A different owner must decide.</p>
+            <div id="requests"></div>
+          </section>
+          <section class="panel">
+            <h2>Recent decisions</h2>
+            <p class="hint">Last 20 decisions. Refresh to check for updates.</p>
+            <div id="decisions"></div>
+          </section>
+        </div>
+        <div id="jobs" class="grid" hidden>
+          <section class="panel">
+            <div class="row">
+              <h2>Job history</h2>
+              <button id="reloadJobs">Refresh</button>
+            </div>
+            <label for="jobState">Show up to 30 recent jobs</label>
+            <select id="jobState">
+              <option value="">All states</option>
+              <option value="ready">Queued</option>
+              <option value="running">Running</option>
+              <option value="done">Completed</option>
+              <option value="failed">Failed</option>
+            </select>
+            <div id="jobRows" aria-live="polite"></div>
+          </section>
+          <form class="panel" id="addJob">
+            <h2>One-time job</h2>
+            <label for="jobTask">Task</label>
+            <select id="jobTask" required aria-describedby="jobSchedule"></select>
+            <p id="jobSchedule" class="hint"></p>
+            <label for="jobDelay">Delay in minutes</label>
+            <input id="jobDelay" type="number" min="0" max="43200" step="1" required value="0" aria-describedby="jobHelp">
+            <p id="jobHelp" class="hint">Use 0 for the next worker poll or delay up to 30 days. Recurring schedules stay unchanged.</p>
+            <button class="primary">Queue job</button>
+            <p class="hint">Jobs wait until a worker is online. Refresh to see progress.</p>
+          </form>
+        </div>
+        <div id="reports" hidden>
+          <form class="panel" id="reportOptions">
+            <h2>Report settings</h2>
+            <p class="hint">Reports include all pages. Change filters in Records.</p>
+            <div id="reportScope"></div>
+            <label for="reportGroup">Group by</label>
+            <select id="reportGroup">
+              <option value="">No grouping</option>
+            </select>
+            <label for="reportSum">Sum of</label>
+            <select id="reportSum">
+              <option value="">Count only</option>
+            </select>
+            <p class="hint" id="reportUnit" hidden>Money uses minor units. Only add amounts in the same currency.</p>
+            <button class="primary">Run report</button>
+          </form>
+          <section class="panel" aria-live="polite">
+            <h2>Summary</h2>
+            <div id="reportTotals"></div>
+            <table id="breakdown" hidden>
+              <thead>
+                <tr>
+                  <th scope="col" id="groupTitle"></th>
+                  <th scope="col">Records</th>
+                  <th scope="col" id="sumTitle"></th>
+                </tr>
+              </thead>
+              <tbody id="reportRows"></tbody>
+            </table>
+            <p class="hint" id="reportNote"></p>
+          </section>
         </div>
         <div id="team" class="grid" hidden>
           <section class="panel">

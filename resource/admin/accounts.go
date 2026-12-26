@@ -75,6 +75,9 @@ func (p *Panel) Bootstrap(ctx context.Context, user, password string) error {
 				return err
 			}
 		}
+		if err := p.installFlow(ctx, tx); err != nil {
+			return err
+		}
 		if err := p.verify(ctx, tx); err != nil {
 			return err
 		}

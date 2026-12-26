@@ -35,7 +35,7 @@ var publicPages = map[string]*pageMetadata{
 	"waitlist":       {waitPath, "Join the free Shanraq Studio Desktop waitlist for launch pricing and supported platforms. Try the sandbox before signing up."},
 }
 
-const goVersion = "v0.1.0-rc.6"
+const goVersion = "v0.1.0-rc.7"
 
 const origin = "https://shanraq.com"
 
@@ -141,7 +141,7 @@ Shanraq Rust is a financial infrastructure prototype with payment reservations, 
 - [Go source](https://github.com/DauletBai/shanraq.com): Check the selected tag before using an API from main.
 - [Releases](https://github.com/DauletBai/shanraq.com/releases): Match the CLI and framework versions.
 - [JetHTTP](https://shanraq.com/docs#jethttp) serves JSON CRUD, HTML and embedded assets. The site runs the JetHTTP web profile. Use the same release for the CLI and framework.
-- [Typed queries](https://shanraq.com/docs#queries) and [OpenAPI export](https://shanraq.com/cli#openapi) use the RC6 CLI. See [Shanraq Admin](https://shanraq.com/cli#resource-admin) for protected records.
+- [Typed queries](https://shanraq.com/docs#queries) and [OpenAPI export](https://shanraq.com/cli#openapi) use the RC7 CLI. See [Shanraq Admin](https://shanraq.com/cli#resource-admin) for protected records.
 - [Jet Templates](https://shanraq.com/docs#views) render typed HTML. The [tea menu](https://shanraq.com/examples/catalog) uses the native compiler.
 - [WebSocket](https://shanraq.com/docs#websocket) provides experimental text feeds on a separate listener.
 - [JetHTTP benchmarks](https://shanraq.com/benchmarks#jethttp) show ten of the twelve measured configurations in memory and with PostgreSQL in separate tables.

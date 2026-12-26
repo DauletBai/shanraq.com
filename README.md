@@ -4,10 +4,25 @@
     <img src="assets/brand/readme-pulse.svg" width="100%" alt="Red Shanraq logo with a heartbeat moving from left to right">
   </picture>
 </p>
-<p align="center"><strong>Shanraq.com — Web Framework</strong></p>
+
+<h1 align="center">Shanraq.com — Web Framework</h1>
 
 <p align="center">
-  <a href="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml"><img src="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml/badge.svg?branch=main" alt="Shanraq CI on main"></a>
+  <a href="https://github.com/DauletBai/shanraq.com/releases">
+    <img src="https://img.shields.io/github/v/tag/DauletBai/shanraq.com?include_prereleases&amp;sort=semver&amp;label=release" alt="Latest release tag, including release candidates">
+  </a>
+  <a href="https://go.dev/dl/">
+    <img src="https://img.shields.io/github/go-mod/go-version/DauletBai/shanraq.com" alt="Required Go version">
+  </a>
+  <a href="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml">
+    <img src="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml/badge.svg?branch=main" alt="Shanraq CI on main">
+  </a>
+  <a href="https://pkg.go.dev/shanraq.com">
+    <img src="https://pkg.go.dev/badge/shanraq.com.svg" alt="Go reference for Shanraq">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-MIT-2f855a" alt="MIT license">
+  </a>
 </p>
 
 Shanraq Go builds JSON APIs and server-rendered websites on **[JetHTTP](docs/jethttp.md)**.
@@ -19,7 +34,7 @@ without third-party Go modules.
 
 [Website](https://shanraq.com/go) · [CLI](docs/cli.md) · [Architecture](docs/architecture.md) · [Benchmarks](docs/benchmarks/README.md) · [MIT](LICENSE)
 
-The RC6 CLI supports [typed PostgreSQL resources and schema migrations](docs/cli.md#typed-resources-and-migrations).
+The RC7 CLI supports [typed PostgreSQL resources and schema migrations](docs/cli.md#typed-resources-and-migrations).
 Use generated Go methods to [filter queries and load related rows](docs/postgres.md#typed-queries-and-relations). Export development endpoints with [shnrq openapi](docs/cli.md#export-openapi).
 
 The CLI generates [protected CRUD services and a local admin preview](docs/application.md).
@@ -29,15 +44,19 @@ custom roles, authenticator sign-in, JSON import and export, and an activity log
 Use typed field rules and operation-specific permissions with a memory or PostgreSQL store.
 For shared applications, [route each tenant to its own service and audit operations](docs/application.md#isolate-tenant-data).
 
+In the RC7 checkout, try [Order Desk](examples/orders/README.md).
+Run `bash examples/orders/demo.sh` for a local PostgreSQL panel with
+customers, reports, [multi-level approvals](docs/application.md#automate-approvals), deadlines and queued webhooks.
+
 ## Start with JetHTTP
 
-Use Go 1.27.5 or later. [RC6](https://pkg.go.dev/shanraq.com@v0.1.0-rc.6)
-adds protected services and a generated admin panel. Read the
-[migration notes](docs/releases/v0.1.0-rc.6.md) before upgrading from RC5.
+Use Go 1.27.5 or later. [RC7](https://pkg.go.dev/shanraq.com@v0.1.0-rc.7)
+adds business workflows to the generated PostgreSQL panel. Read the
+[migration notes](docs/releases/v0.1.0-rc.7.md) before upgrading from RC6.
 For the CLI, put `$(go env GOPATH)/bin` or your configured `GOBIN` on PATH.
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.6
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.7
 shnrq new library example.org/library
 cd library
 shnrq page about

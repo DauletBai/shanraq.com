@@ -302,7 +302,13 @@ dialog button {
 .hero::before {
   top: 68px;
   height: 540px;
-  background: url(waves.svg) center/100% 100% no-repeat;
+  background: url(waves-still.svg) center/100% 100% no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero::before {
+    background-image: url(waves.svg?v=spin-1)
+  }
 }
 
 [data-theme=dark] .hero::before {

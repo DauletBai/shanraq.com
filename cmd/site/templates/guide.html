@@ -639,6 +639,22 @@ go run ./cmd/admin_books</code></pre>
           <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/application.md#run-a-postgresql-panel">Set up PostgreSQL and team access</a>
           · <a href="https://pkg.go.dev/shanraq.com@{{goVersion}}/resource/admin">Admin API</a>
         </p>
+        <h3 id="order-desk">Order Desk</h3>
+        <p>
+          Try a complete order workflow with fictional customers. From the framework checkout,
+          run the demo on macOS or Linux with Go, Make, Bash, OpenSSL 3 and PostgreSQL tools.
+        </p>
+        <pre><code>bash examples/orders/demo.sh</code></pre>
+        <p>
+          Import the two sample orders. One needs a manager’s approval. The $125 order also
+          needs a director’s approval. Follow each step in <strong>Approvals</strong>,
+          check deadlines and compare totals in <strong>Reports</strong>.
+          The demo simulates webhooks and removes its temporary database when stopped.
+        </p>
+        <p>
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/examples/orders/README.md">Run Order Desk</a>
+          · <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/application.md#automate-approvals">Configure approval rules</a>
+        </p>
       </section>
 
       <section id="openapi">

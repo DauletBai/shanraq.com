@@ -2,31 +2,32 @@
 package main
 
 import (
- shnrq "shanraq.com"
- "shanraq.com/jettmpl"
+	shnrq "shanraq.com"
+	"shanraq.com/jettmpl"
 )
 
 type {{.Type}} struct {
- {{range .Fields}}{{.}} string
- {{end}}
+	{{- range .Fields}}
+		{{.}} string
+	{{- end}}
 }
 
 var {{.Name}}HTML = jettmpl.MustCompile({{printf "%q" .Source}})
 
 func (p {{.Type}}) Reply() shnrq.Reply {
- return {{.Name}}HTML.Reply({{range .Fields}}p.{{.}},{{end}})
+	return {{.Name}}HTML.Reply({{range .Fields}}p.{{.}}, {{end}})
 }
 
 func (p {{.Type}}) Live() shnrq.Reply {
- return {{.Name}}HTML.Live({{range .Fields}}p.{{.}},{{end}})
+	return {{.Name}}HTML.Live({{range .Fields}}p.{{.}}, {{end}})
 }
 
 // ReplyInto borrows dst until the response is consumed.
 func (p {{.Type}}) ReplyInto(dst []byte) shnrq.Reply {
- return {{.Name}}HTML.ReplyInto(dst,{{range .Fields}}p.{{.}},{{end}})
+	return {{.Name}}HTML.ReplyInto(dst, {{range .Fields}}p.{{.}}, {{end}})
 }
 
 // LiveInto borrows dst until the response is consumed.
 func (p {{.Type}}) LiveInto(dst []byte) shnrq.Reply {
- return {{.Name}}HTML.LiveInto(dst,{{range .Fields}}p.{{.}},{{end}})
+	return {{.Name}}HTML.LiveInto(dst, {{range .Fields}}p.{{.}}, {{end}})
 }

@@ -3,20 +3,23 @@
 package main
 
 import (
- "database/sql"
+	"database/sql"
 
- shnrq "shanraq.com"
- {{range .Deps}}{{.Alias}} {{printf "%q" .Path}}
- {{end}}
+	shnrq "shanraq.com"
+	{{- range .Deps}}
+		{{.Alias}} {{printf "%q" .Path}}
+	{{- end}}
 )
 
 func resources(db *sql.DB) []shnrq.Endpoint {
- var routes []shnrq.Endpoint
- {{range .Deps}}if db==nil {
- routes=append(routes,{{.Alias}}.Routes({{.Alias}}.NewMemory())...)
- }else{
- routes=append(routes,{{.Alias}}.Routes({{.Alias}}.Postgres{DB:db})...)
- }
- {{end}}
- return routes
+	var routes []shnrq.Endpoint
+	{{- range .Deps}}
+		if db == nil {
+			routes = append(routes, {{.Alias}}.Routes({{.Alias}}.NewMemory())...)
+		} else {
+			routes = append(routes, {{.Alias}}.Routes({{.Alias}}.Postgres{DB: db})...)
+		}
+	{{- end}}
+
+	return routes
 }

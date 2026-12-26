@@ -4,48 +4,64 @@
 package {{.Name}}
 
 import (
- {{if .Extended}}json "encoding/json/v2"
- {{if .Typed}}"shanraq.com/resource/types"{{end}}
- {{else}} {{if or .Strings .HasEnum}}"encoding/json/jsontext"{{end}}
- "strconv"{{end}}
+	{{- if .Extended}}
+	json "encoding/json/v2"
+	{{if .Typed}}"shanraq.com/resource/types"{{end}}
+	{{- else}}
+	{{if or .Strings .HasEnum}}"encoding/json/jsontext"{{end}}
+	"strconv"
+	{{- end}}
 )
 
 // Stale fields, types or JSON tags must fail the build before serving data.
 var _ struct {
- {{range .Fields}}{{.Go}} {{.Type}} `json:"{{.Name}}"`
- {{end}}
+	{{- range .Fields}}
+		{{.Go}} {{.Type}} `json:"{{.Name}}"`
+	{{- end}}
 } = Input{}
 
 var _ struct {
- ID int64 `json:"id"`
- Input
+	ID int64 `json:"id"`
+	Input
 } = Model{}
 
 // ShanraqStaticJSONEncoder supplies a stateless encoder at route registration.
 func (Model) ShanraqStaticJSONEncoder() func([]byte, Model) ([]byte, error) {
- return appendModelJSON
+	return appendModelJSON
 }
 
 // ShanraqJSONEncoder supports earlier framework versions.
 func (Model) ShanraqJSONEncoder() func([]byte, Model) ([]byte, error) {
- return appendModelJSON
+	return appendModelJSON
 }
 
 func appendModelJSON(dst []byte, m Model) ([]byte, error) {
- {{if .Extended}}body,err:=json.Marshal(m);if err!=nil{return nil,err};if dst==nil{return body,nil};return append(dst,body...),nil
- {{else}}dst = append(dst, `{"id":`...)
- dst = strconv.AppendInt(dst, m.ID, 10)
- {{if or .Strings .HasEnum}}var err error{{end}}
- {{range .Fields -}}
- dst = append(dst, `,"{{.Name}}":`...)
- {{if eq .Type "string" -}}
- dst, err = jsontext.AppendQuote(dst, m.Input.{{.Go}})
- if err != nil { return nil, err }
- {{else if eq .Type "int64" -}}
- dst = strconv.AppendInt(dst, m.Input.{{.Go}}, 10)
- {{else -}}
- dst = strconv.AppendBool(dst, m.Input.{{.Go}})
- {{end -}}
- {{end -}}
- return append(dst, '}'), nil{{end}}
+	{{- if .Extended}}
+	body, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	if dst == nil {
+		return body, nil
+	}
+	return append(dst, body...), nil
+	{{else}}
+	dst = append(dst, `{"id":`...)
+	dst = strconv.AppendInt(dst, m.ID, 10)
+	{{if or .Strings .HasEnum}}var err error{{end}}
+	{{- range .Fields}}
+		dst = append(dst, `,"{{.Name}}":`...)
+		{{- if eq .Type "string"}}
+		dst, err = jsontext.AppendQuote(dst, m.Input.{{.Go}})
+		if err != nil {
+			return nil, err
+		}
+		{{- else if eq .Type "int64"}}
+		dst = strconv.AppendInt(dst, m.Input.{{.Go}}, 10)
+		{{- else}}
+		dst = strconv.AppendBool(dst, m.Input.{{.Go}})
+		{{- end}}
+	{{- end}}
+	return append(dst, '}'), nil
+	{{- end}}
 }

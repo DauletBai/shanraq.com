@@ -137,3 +137,103 @@ summary { cursor: pointer; color: var(--accent); font-weight: 600 }
   #stats { grid-template-columns: repeat(2,minmax(0,1fr)) }
   #stats div { padding: 12px }
 }
+
+#reports {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr);
+  align-items: start;
+  gap: 20px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#reportScope { background: var(--wash); color: var(--accent); border-radius: 9px; padding: 10px 14px }
+#reportOptions button { width: 100%; margin-top: 20px }
+#reportOptions p { margin: 10px 0 16px }
+#reportOptions #reportUnit { margin-bottom: 0 }
+#reportTotals { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 12px; margin-top: 18px }
+#reportTotals div { background: var(--bg); padding: 16px; border-radius: 12px; color: var(--muted); font-size: 14px }
+#reportTotals b { display: block; color: var(--ink); font-size: 24px; margin-top: 4px }
+#reportTotals div:only-child { grid-column: 1/-1 }
+#breakdown { width: 100%; margin: 16px 0; border-collapse: collapse; table-layout: fixed; text-align: right }
+#breakdown th, #breakdown td { border-bottom: 1px solid var(--line); padding: 14px 0 14px 10px }
+#breakdown thead { color: var(--muted); font-size: 14px }
+#breakdown th:first-child { text-align: left; width: 43%; padding-left: 0 }
+#breakdown progress { display: block; width: 100%; height: 10px; margin-top: 5px; accent-color: var(--accent) }
+#reportNote { margin-bottom: 0 }
+@media (max-width: 900px) {
+  #reports { grid-template-columns: 100% }
+}
+@media (max-width: 540px) {
+  #reportTotals { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #reportTotals div { padding: 12px }
+  #reportTotals div:last-child { grid-column: 1/-1 }
+  #breakdown { font-size: 14px }
+  #breakdown th:first-child { width: 38% }
+  .tabs button:last-child:nth-child(odd of :not([hidden])) { grid-column: 1/-1 }
+}
+
+#steps { display: flex; gap: 8px; flex-wrap: wrap }
+#process, .flowEvent { overflow-wrap: anywhere }
+.flowEvent { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line) }
+.flowEvent span { background: var(--wash); color: var(--accent); padding: 4px 10px; border-radius: 12px; font-size: 13px }
+.flowEvent .hint { margin: 6px 0 }
+.flowEvent > button { margin-top: 6px }
+.flowEvent dt { color: var(--muted); font-size: 13px }
+.flowEvent dd { margin: 0; white-space: pre-wrap }
+.flowEvent dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,170px),1fr));
+  gap: 12px 18px;
+  background: var(--bg);
+  padding: 16px;
+  border-radius: 10px;
+}
+.flowEvent dl > div { min-width: 0 }
+.flowEvent dd { max-height: 12rem; overflow: auto }
+.flowEvent .row:last-child { justify-content: flex-start }
+
+#customers {
+  grid-template-columns: minmax(0, 2fr) minmax(290px, 1fr);
+  align-items: start;
+}
+#customerSearch, #customerPager, #customerList { margin-top: 18px }
+#customerSearch input, #customerList strong { flex: 1 1 160px; min-width: 0 }
+#customerForm .row { margin-top: 18px }
+#customers:has(#customerForm[hidden]) { grid-template-columns: minmax(0,1fr) }
+#customerList strong { font-size: 17px; letter-spacing: -.02em }
+#customerSearch input::placeholder { color: var(--muted); opacity: 1 }
+@media (max-width: 900px) {
+  #customers { grid-template-columns: minmax(0, 1fr) }
+}
+
+#processMap summary { cursor: pointer; font-weight: 650 }
+.reviewPath {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.reviewPath li {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 12px;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border-radius: 8px;
+}
+.reviewPath li + li::before {
+  content: '→';
+  position: absolute;
+  left: -20px;
+  color: var(--muted);
+}
+.reviewPath .active { color: var(--accent); background: var(--wash) }
+@media (max-width: 680px) {
+  .reviewPath { flex-direction: column; gap: 20px }
+  .reviewPath li + li::before { content: '↓'; left: 12px; top: -21px }
+  #mapRows .reviewPath + .reviewPath { border-top: 1px solid var(--line); padding-top: 12px }
+}

@@ -2,11 +2,11 @@
 package {{.Name}}
 
 import (
- "shanraq.com/resource"
- "shanraq.com/validation"
+	"shanraq.com/resource"
+	"shanraq.com/validation"
 )
 
 // Service retains the generated decoder and model checks on protected routes.
-func Service(db resource.Store[Model,Input], allow resource.Policy, rules ...validation.Field[Input]) resource.Service[Model,Input] {
- return resource.NewService(db,decode,allow,rules...)
+func Service(db resource.Store[Model, Input], allow resource.Policy, rules ...validation.Field[Input]) resource.Service[Model, Input] {
+	return resource.NewService(db, decode, allow, rules...)
 }

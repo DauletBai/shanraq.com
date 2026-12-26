@@ -42,7 +42,8 @@ func TestWebsite(t *testing.T) {
 		"/examples/catalog": "Tea menu", "/api/menu": "Milk tea", "/hello/Go": "Hello, Go!",
 		"/assets/theme.css": "#2e2e2e", "/assets/theme.js": "localStorage", "/static/site.js": "querySelector",
 		"/assets/brand/shanraq-light.svg": "#ffffff80", "/assets/pulse-line.svg": "comet-tail",
-		"/static/waves.svg": "linearGradient", "/assets/brand/shanraq.svg": "heartbeat",
+		"/static/waves-still.svg": "linearGradient",
+		"/static/waves.svg":       "repeatCount=\"indefinite\"", "/assets/brand/shanraq.svg": "heartbeat",
 		"/menu.css": "footer",
 	} {
 		t.Run(path, func(t *testing.T) {
@@ -145,7 +146,7 @@ func TestPublishedGoExamples(t *testing.T) {
 			t.Errorf("%s missing pinned CLI installation", path)
 		}
 		if path == "/cli" {
-			for _, want := range []string{`id="resource-admin"`, "shnrq admin books --postgres", "https://pkg.go.dev/shanraq.com@" + goVersion + "/resource/admin", "/blob/" + goVersion + "/docs/application.md"} {
+			for _, want := range []string{`id="resource-admin"`, `id="order-desk"`, "bash examples/orders/demo.sh", "shnrq admin books --postgres", "https://pkg.go.dev/shanraq.com@" + goVersion + "/resource/admin", "/blob/" + goVersion + "/docs/application.md"} {
 				if !strings.Contains(body, want) {
 					t.Errorf("missing admin guide entry %s", want)
 				}

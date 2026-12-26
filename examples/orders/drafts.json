@@ -1,0 +1,4 @@
+[
+  {"customer_id": 1, "reference": "SO-2001", "status": "pending", "placed_at": "2026-10-02T10:00:00Z", "usd_cents": 2500, "weight_kg": "1.25"},
+  {"customer_id": 2, "reference": "SO-2002", "status": "pending", "placed_at": "2026-10-03T10:00:00Z", "usd_cents": 12500, "weight_kg": null}
+]

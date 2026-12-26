@@ -52,7 +52,7 @@ func TestPanelBoundary(t *testing.T) {
 	}
 	for route, want := range map[string]int{"GET /": 200, "GET /model": 401, "GET /records": 401, "GET /team": 401, "GET /audit": 401, "GET /references/price": 401,
 		"GET /export": 401, "POST /import": 403, "GET /profiles": 401, "POST /profiles": 403,
-		"GET /stats": 401, "GET /links/1": 401, "PUT /links/1": 403,
+		"GET /report": 401, "GET /stats": 401, "GET /links/1": 401, "PUT /links/1": 403,
 		"POST /auth/register": 404, "POST /records": 403, "PUT /team": 403, "DELETE /records/1": 403} {
 		method, path, _ := strings.Cut(route, " ")
 		r := web.RequestForTest(t.Context(), method, &url.URL{Host: "example.org", Path: path}, nil)
@@ -188,6 +188,32 @@ func TestPanelWriteFailures(t *testing.T) {
 		writeError(w, err)
 		if w.Code != status || strings.Contains(w.Body.String(), "private backend detail") {
 			t.Fatal(w.Code, w.Body)
+		}
+	}
+}
+
+func TestReportSelection(t *testing.T) {
+	p := Panel{name: "orders", fields: []Field{
+		{Name: "status", Kind: "enum"}, {Name: "placed", Kind: "datetime"},
+		{Name: "paid", Kind: "date"}, {Name: "amount", Kind: "money"},
+		{Name: "quantity", Kind: "decimal"}, {Name: "notes", Kind: "string"},
+		{Name: "client", Kind: "ref"},
+	}}
+	for _, raw := range []string{"page=0", "sort=status", "tenant=other", "group=id", "group=notes", "group=client", "sum=client", "sum=amount&sum=quantity", "group=paid&group=placed", "sum=missing", "group=unknown", "field=bad", "value=1", "q=%", "q=" + strings.Repeat("a", 161)} {
+		if _, _, ok := p.reportQuery(raw); ok {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	for raw, want := range map[string]string{
+		"":                          "NULL::numeric AS amount",
+		"group=status&sum=amount":   `"amount" AS amount`,
+		"group=placed&sum=quantity": `to_char("placed" AT TIME ZONE 'UTC', 'YYYY-MM')`,
+		"group=paid":                `to_char("paid", 'YYYY-MM')`,
+	} {
+		query, args, ok := p.reportQuery(raw + "&q=Winter&field=status&value=closed")
+		if !ok || len(args) != 2 || args[0] != "closed" || args[1] != "Winter" || strings.Contains(query, "Winter") ||
+			!strings.Contains(query, want) || !strings.Contains(query, `"status"::text=$1`) || !strings.Contains(query, "lower($2::text)") {
+			t.Error(query, args)
 		}
 	}
 }

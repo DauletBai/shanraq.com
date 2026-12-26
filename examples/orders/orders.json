@@ -1,0 +1,14 @@
+[
+  {"reference": "SO-1001", "status": "paid", "placed_at": "2026-10-02T10:00:00Z", "usd_cents": 2500, "weight_kg": "1.25"},
+  {"reference": "SO-1002", "status": "pending", "placed_at": "2026-10-03T10:00:00Z", "usd_cents": 1200, "weight_kg": null},
+  {"reference": "SO-1003", "status": "paid", "placed_at": "2026-10-04T10:00:00Z", "usd_cents": 3300, "weight_kg": "3.25"},
+  {"reference": "SO-1004", "status": "shipped", "placed_at": "2026-10-05T10:00:00Z", "usd_cents": 5000, "weight_kg": "4.25"},
+  {"reference": "SO-1005", "status": "paid", "placed_at": "2026-11-06T10:00:00Z", "usd_cents": 1600, "weight_kg": "5.25"},
+  {"reference": "SO-1006", "status": "cancelled", "placed_at": "2026-11-07T10:00:00Z", "usd_cents": 2400, "weight_kg": null},
+  {"reference": "SO-1007", "status": "paid", "placed_at": "2026-11-08T10:00:00Z", "usd_cents": 800, "weight_kg": "7.25"},
+  {"reference": "SO-1008", "status": "pending", "placed_at": "2026-11-09T10:00:00Z", "usd_cents": 4000, "weight_kg": "8.25"},
+  {"reference": "SO-1009", "status": "paid", "placed_at": "2026-12-10T10:00:00Z", "usd_cents": 1600, "weight_kg": "9.25"},
+  {"reference": "SO-1010", "status": "shipped", "placed_at": "2026-12-11T10:00:00Z", "usd_cents": 0, "weight_kg": null},
+  {"reference": "SO-1011", "status": "paid", "placed_at": "2026-12-12T10:00:00Z", "usd_cents": 1900, "weight_kg": "11.25"},
+  {"reference": "SO-1012", "status": "cancelled", "placed_at": "2026-12-13T10:00:00Z", "usd_cents": 700, "weight_kg": "12.25"}
+]

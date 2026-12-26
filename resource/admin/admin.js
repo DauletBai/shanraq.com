@@ -52,15 +52,17 @@ function buildFields() {
     node.required = !f.nullable;
     if (options) {
       node.add(new Option(f.nullable ? t('No value') : t('Choose a value'),''));
-      for (const v of options) node.add(new Option(v,v));
+      for (const v of options) node.add(new Option(f.name===model.workflow?.field?t(label(v)):v,v));
     }
     if (f.kind==='date') node.type = 'date';
     const title = document.createElement('label');
     title.htmlFor = node.id;
-    title.textContent = label(f.name)+(f.nullable?' '+t('(optional)'):'');
+    title.textContent = t(label(f.name))+(f.nullable?' '+t('(optional)'):'');
     el('fields').append(title,node);
     if (persistent && f.target) suggest(node,f.name);
-    const hint = f.target ? t('Positive ID from')+' '+f.target : hints[f.kind];
+    const hint = f.name===model.workflow?.reference ? 'Use a unique ID. You cannot change it after saving.'
+      : f.name===model.workflow?.customerField ? 'Choose an ID from Customers.'
+      : f.target ? t('Positive ID from')+' '+f.target : hints[f.kind];
     if (hint) {
       const help = document.createElement('div');
       help.className='hint';
@@ -114,6 +116,7 @@ function edit(row) {
     node.value = value(f,row?.[f.name]);
     node.disabled=readOnly;
   }
+  if (persistent && model.workflow) configureWorkflow(row,readOnly);
   for (const button of el('rows').querySelectorAll('button')) button.setAttribute('aria-current',String(button.dataset.id===selected));
 }
 async function refresh() {
@@ -132,7 +135,13 @@ async function refresh() {
     id.textContent='#'+row.id;
     title.textContent=model.fields.slice(0,3).map(f=>value(f,row[f.name])||'—').join(' · ');
     btn.append(id,title);
-    btn.onclick=()=>{ if (!busy) {edit(row);if (matchMedia('(max-width: 800px)').matches) el('editor').scrollIntoView({block:'start'});} };
+    btn.onclick=()=>run(async()=>{
+      const history=persistent && model.workflow && model.permissions.includes('write')
+        ? await request('/workflow/'+row.id) : null;
+      edit(row);
+      if (history) displayWorkflow(row,history);
+      if (matchMedia('(max-width: 800px)').matches) el('editor').scrollIntoView({block:'start'});
+    });
     el('rows').append(btn);
   }
   edit();

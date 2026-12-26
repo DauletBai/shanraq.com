@@ -36,6 +36,8 @@ type Panel struct {
 	name      string
 	fields    []Field
 	workspace string
+	flow      *Workflow
+	tasks     []Task
 	links     []Field
 	actions   func(*sql.Tx, resource.Policy) shnrq.Resource
 	load      func(context.Context, *sql.Tx, []int64) ([]byte, error)
@@ -125,10 +127,30 @@ func (p *Panel) handler() (web.Handler, error) {
 		}
 		web.JSON(w, 200, map[string]any{
 			"name": p.name, "fields": p.fields, "role": p.roleName(i.Roles[0], i.Permissions), "workspace": p.workspace, "links": p.links,
-			"username": i.Username, "permissions": i.Permissions,
+			"jobs": len(p.tasks) > 0 && i.Can("team"), "workflow": p.visibleFlow(i.Can("team")), "username": i.Username, "permissions": i.Permissions,
 		})
 	}))
 	routes.Handle("GET /records", s.RequireMFA("read")(p.list))
+	if len(p.tasks) > 0 {
+		routes.Handle("GET /jobs", s.RequireMFA("team")(p.jobs))
+		routes.Handle("POST /jobs", s.RequireMFA("team", "write")(p.manageJob))
+	}
+	if p.flow != nil {
+		if p.flow.CustomerField != "" {
+			routes.Handle("GET /customers", s.RequireMFA("read")(p.customers))
+			routes.Handle("POST /customers", s.RequireMFA("team", "write")(p.saveCustomer))
+			routes.Handle("PUT /customers/{id}", s.RequireMFA("team", "write")(p.saveCustomer))
+		}
+		if p.flow.Notify {
+			routes.Handle("GET /notices", s.RequireMFA("write")(p.inbox))
+			routes.Handle("POST /notices/{id}", s.RequireMFA("write")(p.acknowledge))
+		}
+		routes.Handle("GET /workflow", s.RequireMFA("write")(p.inbox))
+		routes.Handle("GET /workflow/{id}", s.RequireMFA("write")(p.inbox))
+		routes.Handle("GET /snapshot/{id}", s.RequireMFA("team", "write")(p.previewEvent))
+		routes.Handle("POST /workflow/{id}", s.RequireMFA("write")(p.advance))
+	}
+	routes.Handle("GET /report", s.RequireMFA("read")(p.report))
 	routes.Handle("GET /references/{id}", s.RequireMFA("read")(p.references))
 	routes.Handle("POST /records", s.RequireMFA("write")(p.write))
 	routes.Handle("PUT /records/{id}", s.RequireMFA("write")(p.write))
@@ -170,8 +192,33 @@ func (p *Panel) write(w *web.Response, r *web.Request) {
 			reply, err = p.create(ctx, tx, actor, input)
 			return err
 		}
-		if err := p.lock(tx, r); err != nil {
-			return err
+		var before snapshot
+		if p.flow == nil {
+			if err := p.lock(tx, r); err != nil {
+				return err
+			}
+		} else {
+			if r.Method == "DELETE" {
+				return errFlow
+			}
+			id, ok := positiveID(r.Param)
+			if !ok {
+				return errRejected
+			}
+			var err error
+			before, err = p.snapshot(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if !matchesVersion(r, before.version) {
+				return errStale
+			}
+			if before.state != p.flow.Initial {
+				return errFlow
+			}
+			if err = p.available(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		a := p.actions(tx, policy)
 		action := a.Replace
@@ -181,6 +228,14 @@ func (p *Panel) write(w *web.Response, r *web.Request) {
 		reply = action(ctx, input)
 		if reply.Status < 200 || reply.Status >= 300 {
 			return errRejected
+		}
+		if p.flow != nil {
+			if err := p.checkEdit(ctx, tx, before); err != nil {
+				return err
+			}
+			if err := p.recordEvent(ctx, tx, before, "edit", before.state, "applied", nil); err != nil {
+				return err
+			}
 		}
 		return p.log(ctx, tx, actor, r.Method, r.Param)
 	})
@@ -198,16 +253,52 @@ func (p *Panel) write(w *web.Response, r *web.Request) {
 var errRejected = errors.New("admin: rejected write")
 
 // Values are bound separately. Only generated identifiers enter the SQL.
-func (p *Panel) query(raw string) (string, []any, bool) {
+func parseFilters(raw string, extra ...string) (url.Values, bool) {
 	q, err := url.ParseQuery(raw)
 	if err != nil {
-		return "", nil, false
+		return nil, false
 	}
 	for k, v := range q {
-		if len(v) != 1 || len(v[0]) > 160 || !slices.Contains([]string{"q", "field", "value", "sort", "dir", "page"}, k) {
-			return "", nil, false
+		if len(v) != 1 || len(v[0]) > 160 || (k != "q" && k != "field" && k != "value" && !slices.Contains(extra, k)) {
+			return nil, false
 		}
 	}
+	return q, true
+}
+
+func (p *Panel) hasColumn(name string) bool {
+	return name == "id" || slices.ContainsFunc(p.fields, func(f Field) bool { return f.Name == name })
+}
+
+// selection keeps the report, browser and page export on identical predicates.
+func (p *Panel) selection(q url.Values, args []any) (string, []any, bool) {
+	sqlText := ` FROM "` + p.name + `" WHERE true`
+	if field := q.Get("field"); field != "" {
+		if !p.hasColumn(field) {
+			return "", nil, false
+		}
+		args = append(args, q.Get("value"))
+		sqlText += ` AND "` + field + `"::text=$` + strconv.Itoa(len(args))
+	} else if q.Get("value") != "" {
+		return "", nil, false
+	}
+	if q.Get("q") != "" {
+		cols := []string{"id::text"}
+		for _, f := range p.fields {
+			cols = append(cols, `"`+f.Name+`"::text`)
+		}
+		args = append(args, q.Get("q"))
+		sqlText += ` AND strpos(lower(concat_ws(' ',` + strings.Join(cols, ",") + `)),lower($` + strconv.Itoa(len(args)) + `::text))>0`
+	}
+	return sqlText, args, true
+}
+
+func (p *Panel) query(raw string) (string, []any, bool) {
+	q, ok := parseFilters(raw, "sort", "dir", "page")
+	if !ok {
+		return "", nil, false
+	}
+	var err error
 	page := 0
 	if q.Has("page") {
 		page, err = strconv.Atoi(q.Get("page"))
@@ -219,16 +310,7 @@ func (p *Panel) query(raw string) (string, []any, bool) {
 	if sort == "" {
 		sort = "id"
 	}
-	field := q.Get("field")
-	validSort := sort == "id"
-	validFilter := field == "" || field == "id"
-	cols := []string{"id::text"}
-	for _, f := range p.fields {
-		validSort = validSort || sort == f.Name
-		validFilter = validFilter || field == f.Name
-		cols = append(cols, `"`+f.Name+`"::text`)
-	}
-	if !validSort || !validFilter || field == "" && q.Get("value") != "" {
+	if !p.hasColumn(sort) {
 		return "", nil, false
 	}
 	dir := " ASC"
@@ -239,16 +321,11 @@ func (p *Panel) query(raw string) (string, []any, bool) {
 	default:
 		return "", nil, false
 	}
-	sqlText := `SELECT id,xmin::text FROM "` + p.name + `" WHERE true`
-	args := []any{page * 10}
-	if field != "" {
-		sqlText += ` AND "` + field + `"::text=$2`
-		args = append(args, q.Get("value"))
+	from, args, ok := p.selection(q, []any{page * 10})
+	if !ok {
+		return "", nil, false
 	}
-	if q.Get("q") != "" {
-		args = append(args, q.Get("q"))
-		sqlText += ` AND strpos(lower(concat_ws(' ',` + strings.Join(cols, ",") + `)),lower($` + strconv.Itoa(len(args)) + `::text))>0`
-	}
+	sqlText := "SELECT id,xmin::text" + from
 	sqlText += ` ORDER BY "` + sort + `"` + dir + " NULLS LAST,id ASC LIMIT 11 OFFSET $1"
 	return sqlText, args, true
 }

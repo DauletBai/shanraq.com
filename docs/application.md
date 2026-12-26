@@ -1,10 +1,10 @@
 # Protected CRUD and Shanraq Admin
 
-Use the RC6 CLI and module together. Add your Go binary directory to PATH.
+Use the RC7 CLI and module together. Add your Go binary directory to PATH.
 Start in a directory where the library project does not already exist.
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.6
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.7
 shnrq new library example.org/library --template api
 cd library
 shnrq resource books title:string 'state:enum(draft,live)' 'price:money?'
@@ -136,6 +136,28 @@ many-to-many field separately. Enter at most 100 distinct positive IDs.
 Clear the field and confirm to remove all links. The interface supports
 English, Kazakh and Russian. Model and field names come from the schema.
 
+**Reports.** Build the [order desk](../examples/orders/README.md)
+to try reports with the RC7 panel. All signed-in members with completed two-step verification and
+read access can run reports for their workspace. Opening **Reports** runs a
+count across all pages using the last applied search and exact filter from
+**Records**. Changing the grouping or sum clears the old result. Choose
+**Run report** to refresh it. The bars represent record counts.
+
+- Group by an enum, boolean or calendar month. Dates use their calendar
+  month and timestamps use UTC. The breakdown shows up to 20 groups,
+  ordered by count or newest month. The summary always covers all matches.
+- Choose a single integer, decimal or money field to sum. Check the unit
+  and restrict the selection to one currency first. Money stays in minor
+  units. Missing values contribute to the record count only. A dash means
+  there were no values to sum.
+- The panel reads `GET /report` with optional `group`, `sum`, `q`, `field`
+  and `value`. For example, `/report?group=state&sum=price` uses the books
+  model above. The response includes `total`, `groups` and `truncated`.
+  Counts and sums are strings to preserve precision. A null group
+  represents records without a grouping value. Aggregation runs in one
+  PostgreSQL statement and can scan the whole selection. Use narrower
+  filters if the request exceeds the panel's ten-second deadline.
+
 **Concurrent editing.** The panel sends the row version from the list with
 updates and deletions. For links it also compares the original set of IDs.
 If a version is missing or stale, the server returns HTTP 412. Copy your edits
@@ -154,12 +176,173 @@ to 64 KiB. Repeating a successful import can create duplicates.
 updates and deletions over the last 24 hours, and the latest 50 changes to
 records, links and access. Writes and audit entries commit together. The log
 contains the actor, time, action and target. It omits row contents, password
-changes and authenticator setup. There is no undo.
+changes and authenticator setup. Workflow snapshots are stored separately.
 
 The panel is an internal tool for one model. Every member can read every row
 in that model within the company. Keep the listener private. Add application
 validation and review data access, link and write policies before using
 sensitive data.
+
+### Order approvals
+
+RC7 supports optional rules for a required enum on a
+PostgreSQL panel without many-to-many relations. See the [order desk walkthrough](../examples/orders/README.md#try-order-approvals).
+The generated panel declares a `workflow` variable. Configure it in a new
+`workflow.go` file alongside the panel's `main.go` before the first bootstrap.
+
+```go
+package main
+
+import "shanraq.com/resource/admin"
+
+func init() {
+	workflow = &admin.Workflow{
+		Field:   "status",
+		Initial: "pending",
+		Rules: []admin.Transition{
+			{From: "pending", To: "paid", Approval: true},
+			{From: "pending", To: "cancelled", Approval: true},
+			{From: "paid", To: "shipped"},
+		},
+	}
+}
+```
+
+For a custom panel, call `panel.Workflow` after `panel.Workspace` and check
+the error before bootstrap, upgrade or startup. Stop older processes first.
+For an existing workspace, review current states and back up the database
+before running the configured upgrade. Setup stores the rules for each model.
+Startup rejects missing or changed rules. Changing the graph requires a
+reviewed migration. Older binaries, SQL clients and separate CRUD endpoints
+can bypass the panel. Restrict other writers before relying on approvals.
+
+- Create and import records in the initial state. Writers can edit them
+  there until a request is pending. Use a transition for status changes.
+  Deletion is disabled on this panel.
+- A request freezes the row in the panel. A different owner must approve or
+  reject it. Approval checks the submitted revision and values again. If
+  the row changed, reject the stale request and review the current data.
+  The panel commits record changes, workflow events and audit entries together.
+- **Approvals** shows up to 20 open requests and 20 recent decisions.
+  Owners see the whole workspace. Other writers see their own requests.
+  Reopen the tab or refresh to check for updates. No email is sent.
+- The record view shows up to 20 recent events. An owner can restore values
+  saved before an edit or restore while the row is still in its initial
+  state with no open request. Restore creates a new event and runs validation
+  again. It cannot reverse a status change.
+
+`shanraq_admin.events` contains full snapshots of business fields. Restrict
+access to the table and backups. Plan retention before entering sensitive
+information. The panel does not purge history automatically. The runtime
+database role needs read access to `shanraq_admin.workflows` and read,
+insert and decision-update access to events, in addition to normal panel grants.
+
+### Automate approvals
+
+Use `Transition.Require` to build an ordered review in Go. The rules apply
+to the stored record at submission. The browser shows them under
+**Approvals → Approval rules**. Only a developer can change them.
+
+```go
+pay := admin.Transition{From: "pending", To: "paid"}.Require(
+	admin.Review{Owner: "manager", Minutes: 30},
+	admin.Review{Owner: "director", Minutes: 60, Field: "usd_cents", AtLeast: 10000},
+)
+err := panel.Workflow(admin.Workflow{
+	Field: "status", Initial: "pending",
+	Rules: []admin.Transition{pay}, Notify: true,
+})
+```
+
+- The first level always runs. Add up to seven more, optionally gated by a
+  required `money` or `int64` column. Compare exact integers in stored units.
+  A $100 order needs both reviews in this example.
+- Use a distinct owner login and a deadline of 1–43,200 minutes per level.
+  Provision accounts separately. A name in the rule grants no access.
+  The requester and earlier reviewers cannot decide. If the intended
+  reviewer is one of them, any other eligible owner can take that step.
+- Each deadline starts when the level opens. PostgreSQL checks its clock
+  when reading the inbox and recording decisions. After expiry any eligible
+  owner can decide. Refresh to see overdue work. No automatic approval,
+  background polling or deadline email occurs. A missing or disabled owner
+  can delay progress until expiry. Keep enough independent owners available.
+- Approval advances a single level. The last approval changes the record.
+  Rejection closes the whole request. The original record stays locked
+  against panel edits while a decision is pending. Review history lives in
+  `shanraq_admin.reviews`. Grant the panel SELECT, INSERT and UPDATE on it.
+- Optionally register a nonperiodic task with `panel.Tasks` before calling
+  `panel.Workflow` and set `OnApplied` to that task name. Each applied
+  transition queues an `admin.Change` in the same transaction. Pending,
+  rejected and rolled-back requests send nothing. The jobs page allows a
+  failed delivery to be retried. Manual creation of this task is disabled.
+  See the [signed webhook example](../examples/orders/README.md#outbound-webhooks).
+
+The stored workflow definition must match the panel. Test new rules in a
+fresh workspace. For an existing deployment, back up first, finish all
+open requests and review the definition and migration before switching.
+Running the upgrade command alone cannot replace a pinned workflow.
+
+### Business application example
+
+Run `bash examples/orders/demo.sh` from the RC7 checkout for a
+[disposable order desk](../examples/orders/README.md#start-a-disposable-order-desk).
+The workflow can opt into three additional settings before bootstrap.
+
+| Setting | Panel behavior | Database requirements |
+| --- | --- | --- |
+| `Reference: "reference"` | Preserve the original key on edit and restore | Required text column and a unique constraint per company |
+| `CustomerField: "customer_id"` | All readers can find customers and linked record counts. Owners can create or rename them | Required `ref(customers)`, a `customers` table with an identity ID and a unique display name. Grant read, insert and name update access |
+| `Notify: true` | The requester sees unread decisions on sign-in or inbox refresh. Only the requester can mark a decision read | Setup adds `seen_at` to the event table and a partial index. Allow the runtime role to update that column |
+
+Customer pages display 20 matches at a time. Search uses a literal name
+substring or ID prefix. A rename requires the current revision. The audit
+log records the customer ID and action. A name change leaves the ID intact.
+Keep private contact details in a separately protected model.
+
+Each committed decision serves as an in-app notification. The oldest 20
+unread decisions appear first, even when they have left recent history.
+Marking a decision read is idempotent. No polling, mail server or worker is
+needed for these notifications. The optional jobs worker runs separately.
+These settings form part of the stored workflow definition. Use a new
+database for the example and plan a reviewed migration for existing panels.
+
+### Background jobs
+
+Generated PostgreSQL panels have no tasks by default. Populate the `tasks`
+slice in your generated command by assigning it in an `init` function.
+See the [orders example](../examples/orders/workflow.go.tmpl) for a
+read-only task and its database query. Use a distinct lower-case identifier
+for each task. Leave `Every` at zero for manual runs, or use a positive
+whole number of minutes. Set `MaxAttempts` to 1–100, or zero for five tries.
+
+1. Apply the application migrations, then review and apply the
+   [runtime migration](../postgres/migrations/000000_runtime.up.sql) once
+   in each workspace database before bootstrap. Skip it if already applied.
+   The panel requires access to the jobs table and its sequence. The worker
+   also needs the database privileges used by the registered handlers.
+2. Run the HTTPS panel and a separate `./panel -worker` process with the
+   same model and workspace configuration. For named workspaces use
+   `./panel -worker -tenant acme` for each selected tenant. A worker does
+   not start an HTTP listener. Supervise the process and monitor its logs.
+3. Owners signed in with MFA can open **Jobs**, queue a one-time run
+   immediately or up to 30 days ahead, and refresh the last 30 jobs by
+   status. Only registered task names are accepted. No SQL, commands or
+   custom payloads come from the browser. Job payloads and error logs stay out
+   of the panel. Manual actions and their audit entries commit together.
+
+The worker polls once a second when idle. Recurring tasks use UTC slots,
+checked at startup and every 30 seconds. Multiple workers share one key
+per task and slot. Missed slots are skipped. Keep task names stable and
+reserve the `admin:<model>:` job prefix. Removing a registration leaves
+existing jobs in the database. Plan retention for job rows and deduplication
+keys together.
+
+Delivery is at least once. Make side effects idempotent using the job ID
+and honor the 54-second handler deadline within the one-minute lease.
+Errors trigger exponential backoff. After the budget runs out, **Retry once**
+grants a failed job one more attempt with the same ID, up to 100 attempts.
+Check for partial effects before retrying. A running job cannot be restarted
+from this screen.
 
 ## Protect an application
 
