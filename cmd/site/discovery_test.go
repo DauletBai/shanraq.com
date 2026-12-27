@@ -144,7 +144,10 @@ func TestProductionDiscovery(t *testing.T) {
 func TestBenchmarkDiscovery(t *testing.T) {
 	h := benchmarkSite(t.Context())
 	for _, method := range []string{"GET", "HEAD"} {
-		for _, query := range []string{"sample=basic", "workers=128&metric=p99_us&mode=warm&route=/items/42&sample=dec16"} {
+		for _, query := range []string{
+			"sample=basic", "sample=current&run=all", "sample=current&run=best",
+			"workers=128&metric=p99_us&mode=warm&route=/items/42&sample=dec16",
+		} {
 			w := web.NewResponse("test")
 			h(w, testRequest(method, "/benchmarks?"+query, nil))
 			if w.Code != 301 || w.Header().Get("Location") != "/benchmarks" {

@@ -97,7 +97,7 @@ func retiredChart(query string) bool {
 	}
 	for name := range params {
 		switch name {
-		case "workers", "metric", "mode", "route", "sample":
+		case "workers", "metric", "mode", "route", "sample", "run":
 		default:
 			return false
 		}
