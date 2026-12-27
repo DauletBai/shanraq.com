@@ -5,6 +5,11 @@ over HTTP/1.1 WebSocket connections. A dedicated listener owns the sockets.
 Normal JetHTTP API and browser routes still reject upgrades. The adapter is
 optional and uses only Go's standard library.
 
+The listener accepts WebSocket version 13. If the HTTP upgrade reaches the
+handshake with a missing or unsupported version, it returns HTTP 400 with
+`Sec-WebSocket-Version: 13` and closes the connection. See
+[RFC 6455 §4.4](https://www.rfc-editor.org/rfc/rfc6455.html#section-4.4).
+
 ## Try the local feed
 
 Run `go run ./examples/websocket` from this checkout. The

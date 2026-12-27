@@ -7,7 +7,7 @@ guide or sending a small fix. Use disposable data with the source build.
 
 Run the [book API](docs/jethttp.md#run-the-book-api) on main. Check the found
 and missing IDs. For native parser, routing or connection changes, run
-`make check-jethttp` and keep the [server guide](docs/jethttp.md) in sync.
+`make check-jethttp fuzz-jethttp` and keep the [server guide](docs/jethttp.md) in sync.
 Use the [CRUD reference](docs/benchmarks/jethttp-20261222/README.md)
 for like-for-like measurements with the same backend and concurrency.
 
@@ -22,6 +22,13 @@ Run `make check-jethttp-crud check-jethttp-postgres` with Docker for both
 CRUD backends. Smoke tests do not establish a throughput ranking.
 The local journal under `benchmarks/history` and output under `bin` are private.
 Use `make test-release` on a clean commit to exercise a native offline kit.
+
+## Check an upgrade
+
+Use a checkout with full tag history. Run `make check-compat` for public
+API and starter checks or `make check-compat-postgres` to include a temporary
+PostgreSQL cluster. See the [compatibility policy](docs/releases/compatibility.md)
+for the baseline, test scope and how to handle a breaking change.
 
 ## Format HTML templates
 

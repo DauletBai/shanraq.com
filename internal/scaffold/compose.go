@@ -244,6 +244,10 @@ func (b Blueprint) Populate(raw []byte) error {
 	if err := CheckWire(); err != nil {
 		return err
 	}
+	tests, err := render("workspace_test.go", b)
+	if err != nil {
+		return err
+	}
 	entry, err := render("workspace.go", b)
 	if err != nil {
 		return err
@@ -266,5 +270,10 @@ func (b Blueprint) Populate(raw []byte) error {
 	if _, err = goOutput(".", "mod", "edit", "-require=github.com/jackc/pgx/v5@v5.13.0"); err != nil {
 		return err
 	}
-	return writeNew(map[string][]byte{"cmd/workspace/main.go": entry, "blueprint.json": raw, "review.sql": []byte(sql), "cloud.plan.json": plan, "BUSINESS.md": guide})
+	return writeNew(map[string][]byte{
+		"cmd/workspace/main.go":      entry,
+		"cmd/workspace/main_test.go": tests,
+		"blueprint.json":             raw, "review.sql": []byte(sql),
+		"cloud.plan.json": plan, "BUSINESS.md": guide,
+	})
 }

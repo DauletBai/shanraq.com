@@ -106,7 +106,7 @@ func start(t *testing.T, cfg Config) (*Server, func(string, string) (net.Conn, *
 		if err != nil || !strings.HasPrefix(line, "HTTP/1.1 "+status+" ") {
 			t.Fatal(line, err)
 		}
-		var accept bool
+		var accept, version, date bool
 		for {
 			line, err = r.ReadString('\n')
 			if err != nil {
@@ -115,9 +115,21 @@ func start(t *testing.T, cfg Config) (*Server, func(string, string) (net.Conn, *
 			if line == "\r\n" {
 				break
 			}
+			if line == "Sec-WebSocket-Version: 13\r\n" {
+				version = true
+			}
+			if strings.HasPrefix(line, "Date: ") {
+				date = true
+			}
 			if line == "Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n" {
 				accept = true
 			}
+		}
+		if strings.Contains(wire, "Sec-WebSocket-Version: 12\r\n") && !version {
+			t.Error("missing supported WebSocket version")
+		}
+		if status != "101" && !date {
+			t.Error("missing HTTP Date", status)
 		}
 		if accept != (status == "101") {
 			t.Fatal("wrong handshake")

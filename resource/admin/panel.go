@@ -163,6 +163,7 @@ func (p *Panel) handler() (web.Handler, error) {
 	routes.Handle("GET /team", require(roleOnly, "team")(p.team))
 	routes.Handle("POST /team", require(roleOnly, "team")(p.change))
 	routes.Handle("PUT /team", require(roleOnly, "team")(p.change))
+	routes.Handle("POST /team/signout", require(roleOnly, "team")(p.endSessions))
 	routes.Handle("GET /audit", require(roleOnly, "audit")(p.audit))
 	routes.Handle("GET /profiles", require(roleOnly, "team")(p.profiles))
 	routes.Handle("POST /profiles", require(roleOnly, "team")(p.addProfile))

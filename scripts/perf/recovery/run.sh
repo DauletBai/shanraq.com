@@ -4,7 +4,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 cd "$root"
 case "${1:-}" in
-  "") suite=recovery ;;
+  ""|--faults) suite=recovery ;;
   --db-schedule) suite=sustained; mode=db-schedule ;;
   --db-batch) suite=sustained; mode=db-batch ;;
   --db-grid) suite=sustained; mode=db-grid ;;
@@ -22,21 +22,42 @@ docker_prepare
 image=$(docker image inspect --format '{{.Id}}' postgres:16)
 work=$(mktemp -d "${TMPDIR:-/tmp}/jet-recovery.XXXXXXXX")
 docker_name=$(basename "$work" | tr '[:upper:]' '[:lower:]')
-docker_net= docker_image= docker_server= db= client=
+docker_net= docker_image= docker_server= db= client= fault_out=
 db_limits=(--cpus=1 --memory=384m)
 if [[ $suite != recovery ]]; then
   [[ $(docker info --format "{{.NCPU}}") -ge 6 ]] || { echo "Six virtual CPUs required" >&2; exit 1; }
   db_limits+=(--cpuset-cpus=4,5)
 fi
 cleanup() {
+  local status=$?
   if [[ -n $client ]]; then docker rm -f "$client" >/dev/null || :; fi
   if [[ -n $docker_server ]]; then
-    docker logs "$docker_server" || :
+    if [[ -n $fault_out ]]; then
+      docker logs "$docker_server" >"$fault_out/run.log" 2>&1 || status=1
+      cat "$fault_out/run.log" || status=1
+    else
+      docker logs "$docker_server" || :
+    fi
     docker rm -f "$docker_server" >/dev/null || :
     docker_server=
   fi
-  if [[ -n $db ]]; then docker rm -fv "$db" >/dev/null || :; fi
+  if [[ -n $db ]]; then
+    if [[ -n $fault_out ]] && [[ $(docker inspect -f '{{.State.Paused}}' "$db") == true ]]; then
+      docker unpause "$db" >/dev/null || :
+    fi
+    docker rm -fv "$db" >/dev/null || :
+  fi
   docker_cleanup
+  if [[ -n $fault_out ]]; then
+    echo "$status" >"$fault_out/exit-status"
+    # A failed preflight can leave no probe to collect logs from.
+    if [[ ! -f $fault_out/run.log ]]; then exit 1; fi
+    python3 -B scripts/perf/journal.py --suite faults --run "$fault_out" || {
+      echo 1 >"$fault_out/exit-status"
+      exit 1
+    }
+    exit "$status"
+  fi
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
@@ -115,9 +136,43 @@ if [[ $suite != recovery ]]; then
   python3 -B scripts/perf/journal.py --suite "$suite" --run "$out"
   exit "$status"
 fi
-docker_server=$(docker run -d --network "$docker_net" --read-only --user 65534:65534 \
+if [[ ${1:-} == --faults ]]; then
+  source scripts/perf/resources.sh
+  mkdir -p bin/perf
+  fault_out=$(mktemp -d "$root/bin/perf/jet-faults.XXXXXXXX")
+  out=$fault_out
+  echo "Local results in $out"
+  echo "postgres-stop-pause-crash" >"$out/mode.txt"
+  settings=$(docker exec "$db" psql -XAtq -U bench -c "SHOW fsync; SHOW synchronous_commit; SHOW full_page_writes")
+  { go version; echo "$image"; echo "$settings"; shasum -a 256 "$work/probe"; } >"$out/build.txt"
+  [[ $settings == $'on\non\non' ]] || exit 1
+  benchmark_memory_check
+fi
+docker_server=$(docker run -d --network "$docker_net" --label shanraq.bench=api --read-only --user 65534:65534 \
   --cap-drop ALL --security-opt no-new-privileges --cpus=1 --memory=128m \
-  -e GOMAXPROCS=1 -e POSTGRES_PASSWORD "$docker_image" /probe)
+  -e GOMAXPROCS=1 -e POSTGRES_PASSWORD "$docker_image" /probe "$@")
+if [[ -n $fault_out ]]; then
+  benchmark_monitor 1 >"$out/resources.log" 2>&1 &
+  for fault in stop pause crash; do
+    wait_for "ready-$fault"
+    benchmark_memory_check
+    case $fault in
+      stop) docker stop -t 10 "$db" >/dev/null ;;
+      pause) docker pause "$db" >/dev/null ;;
+      crash) docker kill --signal=KILL "$db" >/dev/null ;;
+    esac
+    wait_for "unavailable-$fault"
+    if [[ $fault == pause ]]; then
+      docker unpause "$db" >/dev/null
+    else
+      docker start "$db" >/dev/null
+    fi
+  done
+  wait_for recovered
+  [[ $(docker wait "$docker_server") == 0 ]]
+  benchmark_memory_check
+  exit 0
+fi
 wait_for ready
 docker stop -t 10 "$db" >/dev/null
 wait_for unavailable

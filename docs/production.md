@@ -41,6 +41,9 @@ database pool, files and other listeners. On the action profile, use
 `MaxInFlight` to cap simultaneous handlers. Pass the request context to
 database calls. An action must observe cancellation itself.
 
+For a long-lived listener, interrupted clients and repeated PostgreSQL
+outages, run the [extended stability checks](releases/validation.md#extended-stability-checks).
+
 Run `make test-jethttp-recovery` with local Docker and the `postgres:16`
 image already present. The test builds a disposable module with pgx,
 creates an isolated database, stops it and starts it again. One JetHTTP

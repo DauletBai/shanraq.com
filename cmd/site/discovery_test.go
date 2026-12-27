@@ -13,9 +13,20 @@ import (
 	"shanraq.com/jethttp/web"
 )
 
+func TestJetLogoOnlyInGuide(t *testing.T) {
+	h := benchmarkSite(t.Context())
+	for path, want := range map[string]int{"/": 0, "/go": 0, "/benchmarks": 0, "/docs": 1} {
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
+		if w.Code != 200 || strings.Count(w.Body.String(), "/assets/brand/jethttp/jethttp.png") != want {
+			t.Errorf("%s: expected %d JetHTTP illustrations", path, want)
+		}
+	}
+}
+
 func TestSiteAssetRevalidation(t *testing.T) {
 	h := benchmarkSite(t.Context())
-	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/lifecycle.csv", "/static/rtgs.csv", "/static/recovery.csv", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks.css", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg"} {
+	for _, path := range []string{"/assets/pulse-line.svg", "/static/settlement.csv", "/static/lifecycle.csv", "/static/rtgs.csv", "/static/recovery.csv", "/static/settlement.js", "/static/ecosystem.css", "/static/site.css", "/assets/theme.js", "/static/benchmarks.css", "/static/go-book-cover.jpg", "/assets/brand/shanraq.svg", "/assets/brand/jethttp/jethttp.png"} {
 		first := web.NewResponse("test")
 		h(first, testRequest("GET", path, nil))
 		tag := first.Header().Get("ETag")

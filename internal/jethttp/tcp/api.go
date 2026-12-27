@@ -223,23 +223,27 @@ func (a *api) match(req jethttp.Request, method string) (Action, []byte, string)
 	return nil, nil, allow
 }
 
-// Read exactly the missing bytes. Any pipelined suffix remains in the
-// connection buffer. A failed read terminates the stream without dispatch.
-func readBody(src io.Reader, buffered []byte, size int, prior error) ([]byte, int, error) {
+// Read exactly the missing bytes, leaving any pipelined suffix in the
+// connection buffer. Preserve a terminal error even when its accompanying
+// bytes complete the body. A partial body must never reach dispatch.
+func readBody(src io.Reader, buffered []byte, size int, readErr *error) ([]byte, int, bool) {
 	if size == 0 {
-		return nil, 0, nil
+		return nil, 0, true
+	}
+	if len(buffered) < size && *readErr != nil {
+		return nil, 0, false
 	}
 	body := make([]byte, size)
-	n := copy(body, buffered)
-	if n < size {
-		if prior != nil {
-			return nil, 0, prior
-		}
-		if _, err := io.ReadFull(src, body[n:]); err != nil {
-			return nil, 0, err
+	used := copy(body, buffered)
+	for pos := used; pos < size; {
+		n, err := src.Read(body[pos:])
+		pos += n
+		*readErr = err
+		if n == 0 || (err != nil && pos < size) {
+			return nil, 0, false
 		}
 	}
-	return body, n, nil
+	return body, used, true
 }
 
 func validJSON(body []byte) bool {
@@ -288,24 +292,25 @@ func (a *api) run(parent context.Context, req jethttp.Request, method string, bo
 			if ctx.Err() != nil {
 				return fail(503, `{"error":"unavailable"}`), ""
 			}
+			var claims Claims
 			if opts.ResolveBearer != nil {
-				claims, err := opts.ResolveBearer(ctx, token)
+				var err error
+				claims, err = opts.ResolveBearer(ctx, token)
 				if err != nil {
 					return fail(503, `{"error":"unavailable"}`), ""
 				}
 				in.Subject = claims.Subject
-				ok = strings.TrimSpace(in.Subject) != ""
-				if ok {
-					ctx = context.WithValue(ctx, claimsKey{}, claims)
-				}
 			} else {
 				in.Subject, ok = opts.Authenticate(ctx, token)
 			}
 			if ctx.Err() != nil {
 				return fail(503, `{"error":"unavailable"}`), ""
 			}
-			if !ok || in.Subject == "" {
+			if !ok || strings.TrimSpace(in.Subject) == "" {
 				return fail(401, `{"error":"unauthorized"}`), ""
+			}
+			if opts.ResolveBearer != nil {
+				ctx = context.WithValue(ctx, claimsKey{}, claims)
 			}
 		} else if fields.Authorization != nil {
 			return fail(400, `{"error":"unexpected_credentials"}`), ""

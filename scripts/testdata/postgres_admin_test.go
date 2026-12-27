@@ -3,19 +3,14 @@ package main
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
 	"database/sql"
-	"encoding/base32"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	model "example.com/integration/internal/products"
 	shnrq "shanraq.com"
@@ -130,27 +125,10 @@ func TestPostgresAdmin(t *testing.T) {
 	}
 
 	w := request("POST", "/auth/mfa/start", `{"password":"a long test passphrase"}`, 200)
-	var setup map[string]string
-	if err := json.Unmarshal(w.Body.Bytes(), &setup); err != nil {
-		t.Fatal(err)
-	}
-	secret, err := base32.StdEncoding.DecodeString(setup["secret"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	// RFC 6238 client. Use adjacent accepted time steps to avoid waiting
-	// for the next code or submitting the enrollment code twice.
-	code := func(step int64) string {
-		mac := hmac.New(sha1.New, secret)
-		mac.Write(binary.BigEndian.AppendUint64(nil, uint64(step)))
-		digest := mac.Sum(nil)
-		n := binary.BigEndian.Uint32(digest[digest[len(digest)-1]&15:]) & 0x7fffffff
-		return fmt.Sprintf("%06d", n%1000000)
-	}
-	step := time.Now().Unix() / 30
-	request("POST", "/auth/mfa/confirm", fmt.Sprintf(`{"ticket":%q,"code":%q}`, setup["ticket"], code(step)), 200)
+	enrollment, confirmation, secondCode := enrollmentCodes(t, w.Body.Bytes())
+	request("POST", "/auth/mfa/confirm", fmt.Sprintf(`{"ticket":%q,"code":%q}`, enrollment, confirmation), 200)
 	request("GET", "/records", "", 401)
-	request("POST", "/auth/login", fmt.Sprintf(`{"username":"reader","password":%q,"code":%q}`, password, code(step+1)), 204)
+	request("POST", "/auth/login", fmt.Sprintf(`{"username":"reader","password":%q,"code":%q}`, password, secondCode), 204)
 	const body = `{"name":"Audit check","price_tiyn":9007199254740993,"active":true}`
 	request("POST", "/records", body, 500)
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM products WHERE name='Audit check'").Scan(&count); err != nil || count != 0 {
@@ -191,6 +169,8 @@ func TestPostgresAdmin(t *testing.T) {
 	request("POST", "/profiles", `{"name":"sales","grants":["export"]}`, 204)
 	request("POST", "/profiles", `{"name":"sales","grants":["audit"]}`, 409)
 	request("POST", "/team", `{"username":"junior","role":"sales","password":"a long test passphrase"}`, 204)
+	request("POST", "/team/signout", `{"username":"reader"}`, 400)
+	request("POST", "/team/signout", `{"username":"missing"}`, 403)
 	request("GET", "/team", "", 200)
 	request("GET", "/stats", "", 200)
 	request("POST", "/import", "["+body+",{}]", 422)
@@ -202,17 +182,32 @@ func TestPostgresAdmin(t *testing.T) {
 	ownerCookie := cookie
 	cookie = ""
 	request("POST", "/auth/login", `{"username":"junior","password":"a long test passphrase"}`, 204)
+	request("GET", "/auth/security", "", 200)
+	pendingCookie := cookie
+	cookie = ownerCookie
+	// An audit failure must also roll back session revocation.
+	if _, err := db.ExecContext(ctx, "ALTER TABLE shanraq_admin.audit ADD CONSTRAINT block_signout CHECK (action <> 'signout')"); err != nil {
+		t.Fatal(err)
+	}
+	request("POST", "/team/signout", `{"username":"junior"}`, 500)
+	if _, err := db.ExecContext(ctx, "ALTER TABLE shanraq_admin.audit DROP CONSTRAINT block_signout"); err != nil {
+		t.Fatal(err)
+	}
+	cookie = pendingCookie
+	request("GET", "/auth/security", "", 200)
+	cookie = ownerCookie
+	request("POST", "/team/signout", `{"username":"junior"}`, 204)
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM shanraq_admin.audit WHERE action='signout' AND actor='reader' AND target='junior'").Scan(&count); err != nil || count != 1 {
+		t.Fatal("expected one session revocation event", err)
+	}
+	cookie = pendingCookie
+	request("GET", "/auth/security", "", 401)
+	cookie = ""
+	request("POST", "/auth/login", `{"username":"junior","password":"a long test passphrase"}`, 204)
 	w = request("POST", "/auth/mfa/start", `{"password":"a long test passphrase"}`, 200)
-	if err := json.Unmarshal(w.Body.Bytes(), &setup); err != nil {
-		t.Fatal(err)
-	}
-	secret, err = base32.StdEncoding.DecodeString(setup["secret"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	step = time.Now().Unix() / 30
-	request("POST", "/auth/mfa/confirm", fmt.Sprintf(`{"ticket":%q,"code":%q}`, setup["ticket"], code(step)), 200)
-	request("POST", "/auth/login", fmt.Sprintf(`{"username":"junior","password":%q,"code":%q}`, password, code(step+1)), 204)
+	enrollment, confirmation, secondCode = enrollmentCodes(t, w.Body.Bytes())
+	request("POST", "/auth/mfa/confirm", fmt.Sprintf(`{"ticket":%q,"code":%q}`, enrollment, confirmation), 200)
+	request("POST", "/auth/login", fmt.Sprintf(`{"username":"junior","password":%q,"code":%q}`, password, secondCode), 204)
 	request("GET", "/export", "", 200)
 	request("GET", "/report?group=name", "", 400)
 	request("GET", "/report?sum=active", "", 400)
@@ -269,6 +264,7 @@ func TestPostgresAdmin(t *testing.T) {
 	request("POST", "/records", body, 403)
 	request("PUT", path, body, 403)
 	request("DELETE", path, "", 403)
+	request("POST", "/team/signout", `{"username":"junior"}`, 403)
 	juniorCookie := cookie
 	cookie = ownerCookie
 	request("PUT", "/team", `{"username":"junior","role":"viewer","disabled":false}`, 204)

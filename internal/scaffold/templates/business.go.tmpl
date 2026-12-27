@@ -2,37 +2,48 @@
 package desk
 
 import (
- "context"
- "database/sql"
- {{if .Text}}"unicode/utf8"{{end}}
+	"context"
+	"database/sql"
+	{{if .Text}}"unicode/utf8"{{end}}
 
- model {{printf "%q" .Path}}
- shnrq "shanraq.com"
- "shanraq.com/resource"
- "shanraq.com/resource/admin"
- "shanraq.com/validation"
+	model {{printf "%q" .Path}}
+	shnrq "shanraq.com"
+	"shanraq.com/resource"
+	"shanraq.com/resource/admin"
+	"shanraq.com/validation"
 )
 
 var formRules []validation.Field[model.Input]
 var workflow *admin.Workflow
 
-// Panel binds the generated form to the application's shared database.
-func Panel(db *sql.DB,key []byte)(*admin.Panel,error){
- panel,err:=admin.NewPanel(
- db,key,{{printf "%q" .Name}},fields,
- func(tx *sql.Tx,allow resource.Policy)shnrq.Resource{
- return model.Service(model.Postgres{DB:tx},allow,formRules...).Actions()
- },
- func(ctx context.Context,tx *sql.Tx,ids []int64)([]model.Model,error){
- return (model.Postgres{DB:tx}).GetMany(ctx,ids)
- },
- )
- if err!=nil{return nil,err}
- if err=panel.Workspace("",relations);err!=nil{return nil,err}
- if workflow!=nil{
- if err=panel.Workflow(*workflow);err!=nil{return nil,err}
- }
- return panel,nil
+// Panel retains single-company mode for existing callers.
+func Panel(db *sql.DB, key []byte) (*admin.Panel, error) {
+	return Workspace(db, key, "")
+}
+
+// Workspace binds this model to one company's database and account directory.
+func Workspace(db *sql.DB, key []byte, name string) (*admin.Panel, error) {
+	panel, err := admin.NewPanel(
+		db, key, {{printf "%q" .Name}}, fields,
+		func(tx *sql.Tx, allow resource.Policy) shnrq.Resource {
+			return model.Service(model.Postgres{DB: tx}, allow, formRules...).Actions()
+		},
+		func(ctx context.Context, tx *sql.Tx, ids []int64) ([]model.Model, error) {
+			return (model.Postgres{DB: tx}).GetMany(ctx, ids)
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err = panel.Workspace(name, relations); err != nil {
+		return nil, err
+	}
+	if workflow != nil {
+		if err = panel.Workflow(*workflow); err != nil {
+			return nil, err
+		}
+	}
+	return panel, nil
 }
 
 func init() {

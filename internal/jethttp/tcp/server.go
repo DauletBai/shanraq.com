@@ -280,8 +280,8 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 				policy = "Cache-Control: no-store\r\n" + policy
 			}
 		} else {
-			body, used, err := readBody(c, buf[end:n], size, readErr)
-			if err != nil {
+			body, used, complete := readBody(c, buf[end:n], size, &readErr)
+			if !complete {
 				s.reject(c)
 				return
 			}
@@ -309,7 +309,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 			}
 		}
 		requests++
-		closeAfter := fields.Close || s.draining.Load() || (o != nil && requests == o.MaxRequests)
+		closeAfter := fields.Close || s.draining.Load() || (readErr != nil && end == n) || (o != nil && requests == o.MaxRequests)
 		if closeAfter {
 			policy += "Connection: close\r\n"
 		}
@@ -325,7 +325,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn, state *connection) {
 				return
 			}
 		}
-		if o != nil && o.BatchReads && end < n && !closeAfter && reply.Status == 200 && (method == "GET" || method == "HEAD") {
+		if o != nil && o.BatchReads && end < n && readErr == nil && !closeAfter && reply.Status == 200 && (method == "GET" || method == "HEAD") {
 			extra, count, closeGroup := s.appendReads(ctx, &frame, &ids, &state.page, buf[end:n], requests, writeAt)
 			end += extra
 			requests += count
@@ -425,7 +425,7 @@ func (s *Server) reject(c net.Conn) {
 	if o := s.options; o != nil && c.SetWriteDeadline(time.Now().Add(o.WriteTimeout)) != nil {
 		return
 	}
-	_, _ = c.Write([]byte("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"))
+	BadRequest.Send(c)
 }
 
 // Check raw handler IDs as well as application responses before writing a header.

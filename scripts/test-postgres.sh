@@ -262,13 +262,56 @@ echo 'PostgreSQL rate limit concurrency, refill, isolation and cleanup checks pa
 
 # Keep the framework module driver-free. Only this temporary app needs pgx.
 if [[ ${SHANRAQ_TEST_BATCHES:-0} == 1 ]]; then
+  # Cover the public library inside the generated apps as well. Keep pgx
+  # and all generated packages outside the framework module.
+  packages=shanraq.com/auth,shanraq.com/resource/admin,shanraq.com/resource/types
+  covered() {
+    local profile=$1 scope=$packages
+    shift
+    case "$profile" in
+      panel) scope=shanraq.com/auth,shanraq.com/resource/admin ;;
+      books) scope=shanraq.com/resource/types ;;
+    esac
+    go test -mod=mod -count=1 -timeout=60s -covermode=set -coverpkg="$scope" \
+      -coverprofile="$work/$profile.out" "$@"
+  }
+  (cd "$root" && go test -count=1 -covermode=set -coverpkg="$packages" \
+    -coverprofile="$work/library.out" ./auth ./resource/admin ./resource/types)
   cp "$root/scripts/testdata/postgres_batch_test.go" internal/products/
   export GOWORK=off
   go mod edit -require=github.com/jackc/pgx/v5@v5.13.0
   go test -mod=mod -count=1 -timeout=45s -v ./internal/products
   shnrq admin products --postgres
-  cp "$root/scripts/testdata/postgres_admin_test.go" cmd/admin_products/
-  go test -mod=mod -count=1 -timeout=45s -v ./cmd/admin_products
+  cp "$root/scripts/testdata"/postgres_{admin,mfa}_test.go cmd/admin_products/
+  cp "$root/scripts/testdata/postgres_auth_test.go" cmd/admin_products/
+  covered panel -v ./cmd/admin_products
+  # Two companies share a generated binary, never an account directory.
+  shnrq compose -local "$root" "$root/examples/orders/blueprint.json" "$work/suite"
+  (
+    cd "$work/suite"
+    go test -mod=mod -count=1 ./cmd/workspace
+    go build -mod=mod -o workspace ./cmd/workspace
+    export ADMIN_TENANTS=alpha,beta
+    export ADMIN_ALPHA_DATABASE_URL="host=$PGHOST port=$PGPORT user=$PGUSER dbname=alpha sslmode=disable"
+    export ADMIN_BETA_DATABASE_URL="host=$PGHOST port=$PGPORT user=$PGUSER dbname=beta sslmode=disable"
+    export ADMIN_ALPHA_SECURITY_KEY ADMIN_BETA_SECURITY_KEY
+    ADMIN_ALPHA_SECURITY_KEY=$(printf 'ab%.0s' {1..32})
+    ADMIN_BETA_SECURITY_KEY=$(printf 'cd%.0s' {1..32})
+    for name in alpha beta; do
+      sql -c "CREATE DATABASE $name"
+      sql -d "$name" -f review.sql
+      printf 'test workspace password %s' "$name" | ./workspace -tenant "$name" -bootstrap seller
+      ./workspace -tenant "$name" -install-access
+      [[ $(sql -d "$name" -c 'SELECT name FROM shanraq_admin.workspace') == "$name" ]]
+    done
+    if ./workspace -install-access; then exit 1; fi
+    if ADMIN_ALPHA_DATABASE_URL="$ADMIN_BETA_DATABASE_URL" ADMIN_BETA_DATABASE_URL="$ADMIN_ALPHA_DATABASE_URL" \
+        ./workspace -tenant alpha -install-access; then exit 1; fi
+    source "$root/scripts/testdata/directory.sh"
+    cp "$root/scripts/testdata"/postgres_{suite,mfa}_test.go cmd/workspace/
+    covered suite -v ./cmd/workspace
+    echo 'Composed workspace registry and database binding checks passed.'
+  )
   bash "$root/examples/orders/generate.sh" "$work/desk" --workflow
   (
     cd "$work/desk"
@@ -276,8 +319,8 @@ if [[ ${SHANRAQ_TEST_BATCHES:-0} == 1 ]]; then
     sql -c "CREATE DATABASE other_desk"
     sql -d other_desk -f review.sql
     sql -d other_desk -f "$root/postgres/migrations/000000_runtime.up.sql"
-    cp "$root/scripts/testdata/postgres_workflow_test.go" cmd/admin_orders/
-    go test -mod=mod -count=1 -timeout=45s -v ./cmd/admin_orders
+    cp "$root/scripts/testdata"/postgres_{workflow,mfa}_test.go cmd/admin_orders/
+    covered orders -v ./cmd/admin_orders
     # Force WAL recovery in this script's own disposable cluster only.
     pg_ctl -D "$work/db" -m immediate -w stop
     start_cluster
@@ -310,8 +353,8 @@ grep -q 'foreign key' "$work/fk.log"
 grep -q 'check constraint' "$work/enum.log"
 grep -q 'unique constraint' "$work/unique.log"
 if [[ ${SHANRAQ_TEST_BATCHES:-0} == 1 ]]; then
- cp "$root/scripts/testdata/postgres_types_test.go" internal/books/
- go test -mod=mod -count=1 -timeout=45s -v ./internal/books
+  cp "$root/scripts/testdata/postgres_types_test.go" internal/books/
+  covered books -v ./internal/books
 fi
 # Tightening fails until every existing row has been backfilled.
 shnrq evolve books "${specs[@]}" note:string
@@ -326,3 +369,7 @@ sql -f "${downs[1]}"
 sql -f "${downs[0]}"
 sql -f migrations/*_create_books.down.sql
 echo "PostgreSQL generated schema, constraints and rollback checks passed."
+
+if [[ ${SHANRAQ_TEST_BATCHES:-0} == 1 ]]; then
+  python3 -B "$root/scripts/postgres_coverage.py" "$work" "$root/bin/audit/postgres.out"
+fi

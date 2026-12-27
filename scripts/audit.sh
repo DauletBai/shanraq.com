@@ -45,6 +45,9 @@ tail -1 "$out/functions.txt"
 # Compare the statement counts before rounding the displayed percentages.
 awk '
   BEGIN {
+    required["shanraq.com/auth"]=80
+    required["shanraq.com/resource/admin"]=25
+    required["shanraq.com/resource/types"]=100
     required["shanraq.com/distributed"]=90
     required["shanraq.com/queue"]=90
     required["shanraq.com/mail"]=90

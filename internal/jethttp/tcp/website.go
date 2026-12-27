@@ -49,6 +49,10 @@ type WebOptions struct {
 	Dispatch       func(io.Writer, *WebRequest, bool) error
 }
 
+// Draining lets the browser encoder announce a pending shutdown at the
+// moment it commits headers, including when the handler starts a stream.
+func Draining(s *Server) bool { return s != nil && s.draining.Load() }
+
 func NewWebsite(o WebOptions) (*Server, error) {
 	if o.RequestTimeout == 0 {
 		o.RequestTimeout = 30 * time.Second
@@ -174,14 +178,19 @@ func (s *Server) serveWeb(ctx context.Context, c net.Conn, state *connection) {
 	buf := make([]byte, 16<<10)
 	var ids requestIDs
 	n := 0
+	var readErr error
 	for count := 1; count <= 1000; count++ {
 		if c.SetReadDeadline(time.Now().Add(10*time.Second)) != nil {
 			return
 		}
 		end := jethttp.HeaderEnd(buf[:n], 0, len(buf))
 		for end == 0 {
-			got, err := c.Read(buf[n:])
-			if got == 0 || err != nil {
+			if readErr != nil {
+				return
+			}
+			var got int
+			got, readErr = c.Read(buf[n:])
+			if got == 0 {
 				return
 			}
 			end = jethttp.HeaderEnd(buf[:n+got], n, len(buf))
@@ -200,12 +209,12 @@ func (s *Server) serveWeb(ctx context.Context, c net.Conn, state *connection) {
 			return
 		}
 		if !slices.ContainsFunc(o.Hosts, func(h string) bool { return strings.EqualFold(h, req.Host) }) {
-			io.WriteString(c, "HTTP/1.1 421 Misdirected Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+			Misdirected.Send(c)
 			return
 		}
 		if o.Socket != nil {
 			// Dedicated socket listener. A client must await 101 before sending data.
-			if n != end {
+			if n != end || readErr != nil {
 				s.reject(c)
 				return
 			}
@@ -219,21 +228,19 @@ func (s *Server) serveWeb(ctx context.Context, c net.Conn, state *connection) {
 			o.Socket(c, req)
 			return
 		}
-		if size > 0 {
-			req.Body = make([]byte, size)
-			used := copy(req.Body, buf[end:n])
-			end += used
-			if _, err := io.ReadFull(c, req.Body[used:]); err != nil {
-				return
-			}
+		body, used, complete := readBody(c, buf[end:n], size, &readErr)
+		if !complete {
+			return
 		}
+		req.Body = body
+		end += used
 		state.busy.Store(true)
 		if s.draining.Load() {
 			return
 		}
 		req.RemoteAddr = c.RemoteAddr().String()
 		req.ID = ids.next()
-		closeAfter = closeAfter || count == 1000
+		closeAfter = closeAfter || count == 1000 || (readErr != nil && end == n)
 		if c.SetWriteDeadline(time.Now().Add(o.RequestTimeout)) != nil {
 			return
 		}

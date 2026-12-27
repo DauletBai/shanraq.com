@@ -91,6 +91,7 @@ button.primary:hover:enabled { background: #ac221d }
 .tabs [aria-current=true] { color: var(--accent) }
 .narrow { max-width: 490px; margin: 4vh auto 0 }
 .narrow button, #invite button, #more { margin-top: 20px }
+#login #sso, #corporate .row { margin-top: 12px }
 #login #recover { margin-top: 8px; border-color: transparent; color: var(--accent) }
 code { display: block; padding: 14px; border-radius: 8px; background: var(--wash); font-size: 16px }
 #filters { margin-top: 16px }

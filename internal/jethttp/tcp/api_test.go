@@ -184,7 +184,7 @@ func TestAPILimitsAndCancellation(t *testing.T) {
 				}
 			}
 			for _, err := range []error{nil, io.EOF} {
-				if _, _, e := readBody(strings.NewReader("x"), []byte("a"), 3, err); e == nil {
+				if _, _, ok := readBody(strings.NewReader("x"), []byte("a"), 3, &err); ok {
 					t.Fatal("short body")
 				}
 			}
@@ -269,8 +269,9 @@ func TestAPIFrameBoundaries(t *testing.T) {
 	for _, n := range []int{0, 1, jethttp.MaxHeader, len(full) - 1, len(full), len(full) + len(tail)} {
 		buf := []byte((full + tail)[:n])
 		reader := strings.NewReader((full + tail)[n:])
-		body, used, err := readBody(reader, buf, len(full), nil)
-		if err != nil || string(body) != full || cap(body) != len(body) {
+		var err error
+		body, used, ok := readBody(reader, buf, len(full), &err)
+		if !ok || err != nil || string(body) != full || cap(body) != len(body) {
 			t.Fatal(n, err)
 		}
 		rest, err := io.ReadAll(reader)

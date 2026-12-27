@@ -19,21 +19,25 @@ jobs:
         include:
           - name: Go checks and race detector
             target: check
+          - name: Go security and module integrity
+            target: check-security
           - name: PostgreSQL integration
             target: test-postgres-batches
+          - name: Public API and RC upgrades
+            target: check-compat-postgres
           - name: HTTP performance regression
             target: perf-ci
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: ${{ matrix.target == 'check-compat-postgres' && '0' || '2' }}
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
           cache: false
       - name: Locate PostgreSQL 16 tools
-        if: matrix.target == 'test-postgres-batches'
+        if: matrix.target == 'test-postgres-batches' || matrix.target == 'check-compat-postgres'
         run: |
           if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
             sudo apt-get update
@@ -43,8 +47,20 @@ jobs:
       - name: Run make ${{ matrix.target }}
         run: make ${{ matrix.target }}
         env:
-          # Only the disposable PostgreSQL app needs the pinned pgx driver.
-          GOPROXY: ${{ matrix.target == 'test-postgres-batches' && 'https://proxy.golang.org' || 'off' }}
+          # Permit downloads only for tooling and nested application dependencies.
+          GOPROXY: ${{ (matrix.target == 'check-security' || matrix.target == 'test-postgres-batches' || matrix.target == 'check-compat-postgres') && 'https://proxy.golang.org' || 'off' }}
+          GOTOOLCHAIN: local
+      - name: Install the candidate module from a temporary file proxy
+        if: matrix.target == 'check-compat-postgres'
+        run: make check-module-install
+        env:
+          GOPROXY: 'off'
+          GOTOOLCHAIN: local
+      - name: Fuzz JetHTTP request parsing
+        if: matrix.target == 'check'
+        run: make fuzz-jethttp
+        env:
+          GOPROXY: 'off'
           GOTOOLCHAIN: local
       - name: Check RC numbering against a disposable local remote
         if: matrix.target == 'check'
@@ -122,7 +138,14 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          ref: refs/tags/${{ needs.auto-rc.outputs.tag || github.ref_name }}
           persist-credentials: false
+      - name: Require the tested commit before using the release tag
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || {
+            echo 'Release tag does not point to the tested commit.' >&2
+            exit 1
+          }
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version-file: go.mod
@@ -201,6 +224,12 @@ jobs:
         with:
           ref: refs/tags/${{ env.RELEASE_VERSION }}
           persist-credentials: false
+      - name: Require the tested commit before using the release tag
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || {
+            echo 'Release tag does not point to the tested commit.' >&2
+            exit 1
+          }
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod

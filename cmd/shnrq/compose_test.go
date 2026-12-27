@@ -44,7 +44,10 @@ func TestComposeApplication(t *testing.T) {
 		t.Fatal("migration order")
 	}
 	entry := read("cmd/workspace/main.go")
-	for _, part := range []string{"admin.NewSuite", "/internal/orders/desk", "/internal/customers/desk"} {
+	if !strings.Contains(read("cmd/workspace/main_test.go"), "TestCompanyRegistry") {
+		t.Fatal("missing workspace tests")
+	}
+	for _, part := range []string{"admin.NewSuite", "ADMIN_TENANTS", "admin.WorkspaceHosts", "/internal/orders/desk", "/internal/customers/desk"} {
 		if !strings.Contains(entry, part) {
 			t.Fatal(part)
 		}

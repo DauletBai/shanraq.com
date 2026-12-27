@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 type Response struct {
@@ -29,6 +30,11 @@ func Read(t testing.TB, r *bufio.Reader, method string, status int) (Response, s
 	h, err := tp.ReadMIMEHeader()
 	if err != nil || len(h.Values("Transfer-Encoding")) != 0 {
 		t.Fatalf("unexpected framing %v (%v)", h, err)
+	}
+	if dates := h.Values("Date"); len(dates) != 1 {
+		t.Fatalf("expected one Date header, got %v", dates)
+	} else if _, err := time.Parse("Mon, 02 Jan 2006 15:04:05 GMT", dates[0]); err != nil {
+		t.Fatal(err)
 	}
 	result := Response{Header: h, Close: strings.EqualFold(h.Get("Connection"), "close")}
 	lengths := h.Values("Content-Length")

@@ -1882,3 +1882,12 @@ article pre {
     grid-template-columns: minmax(0, 260px)
   }
 }
+
+.guide .jet-logo {
+  display: block;
+  width: min(100%, 512px);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  margin: 18px auto 24px
+}

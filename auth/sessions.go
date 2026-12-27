@@ -113,12 +113,15 @@ func authError(w *web.Response, r *web.Request, err error) {
 func cookieKey(token string) [32]byte { return sha256.Sum256([]byte(token)) }
 
 func cookieDigest(r *web.Request) ([32]byte, bool) {
+	return tokenDigest(r, cookieName)
+}
 
+func tokenDigest(r *web.Request, cookie string) ([32]byte, bool) {
 	var secret string
 	for _, line := range r.Header.Values("Cookie") {
 		for pair := range strings.SplitSeq(line, ";") {
 			name, v, ok := strings.Cut(strings.TrimSpace(pair), "=")
-			if name != cookieName {
+			if name != cookie {
 				continue
 			}
 			if !ok || secret != "" || !ValidTokenFormat(v) {

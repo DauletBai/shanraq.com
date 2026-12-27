@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -133,6 +134,25 @@ func TestTeaPreview(t *testing.T) {
 	}
 }
 
+func TestCLIInstallVersion(t *testing.T) {
+	install := regexp.MustCompile(`go install shanraq\.com/cmd/shnrq@([[:alnum:].+-]+)`)
+	for _, path := range []string{"../../README.md", "../../docs/cli.md", "../../docs/application.md", "../../docs/releases/" + goVersion + ".md"} {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		matches := install.FindAllSubmatch(doc, -1)
+		if len(matches) == 0 {
+			t.Errorf("%s missing CLI installation", path)
+		}
+		for _, m := range matches {
+			if string(m[1]) != goVersion {
+				t.Errorf("%s installs %s, site uses %s", path, m[1], goVersion)
+			}
+		}
+	}
+}
+
 func TestPublishedGoExamples(t *testing.T) {
 	h := siteHandler(t.Context(), new(web.Routes), true)
 	for _, path := range []string{"/", "/go", "/cli", "/docs", "/examples", "/llms.txt"} {
@@ -141,6 +161,12 @@ func TestPublishedGoExamples(t *testing.T) {
 		body := w.Body.String()
 		if w.Code != 200 || !strings.Contains(body, goVersion) {
 			t.Errorf("%s missing current release %s", path, goVersion)
+		}
+		if path == "/docs" && !strings.Contains(body, "/blob/"+goVersion+"/docs/releases/"+goVersion+".md#upgrading-from-rc8") {
+			t.Error("missing RC8 migration guide")
+		}
+		if path == "/docs" && !strings.Contains(body, "/docs/releases/v0.1.0-rc.8.md#upgrading-from-rc7") {
+			t.Error("missing RC7 template migration guide")
 		}
 		if (path == "/go" || path == "/cli") && !strings.Contains(body, "go install shanraq.com/cmd/shnrq@"+goVersion) {
 			t.Errorf("%s missing pinned CLI installation", path)

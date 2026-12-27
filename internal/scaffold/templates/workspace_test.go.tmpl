@@ -1,0 +1,49 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestCompanyRegistry(t *testing.T) {
+	a, b := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	values := map[string]string{
+		"ADMIN_DATABASE_URL":       "default",
+		"ADMIN_SECURITY_KEY":       a,
+		"ADMIN_ALPHA_DATABASE_URL": "first",
+		"ADMIN_ALPHA_OIDC_FILE":    "alpha.json",
+		"ADMIN_ALPHA_SECURITY_KEY": a,
+		"ADMIN_BETA_DATABASE_URL":  "second",
+		"ADMIN_BETA_SECURITY_KEY":  b,
+	}
+	env := func(k string) string { return values[k] }
+	single, err := companies("", env)
+	if err != nil || len(single) != 1 || single[0].name != "" || single[0].dsn != "default" {
+		t.Fatal("single workspace configuration failed")
+	}
+	pair, err := companies("alpha,beta", env)
+	if err != nil || len(pair) != 2 || pair[0].dsn != "first" || pair[0].oidc != "alpha.json" || pair[1].oidc != "" || pair[1].name != "beta" || pair[1].key[0] != 0xcd {
+		t.Fatal("tenant configuration failed")
+	}
+	for _, list := range []string{"alpha,alpha", "alpha,", "alpha,missing", "Alpha", "../alpha", strings.Repeat("a,", 16) + "b"} {
+		if _, err := companies(list, env); err == nil {
+			t.Errorf("accepted invalid registry %q", list)
+		}
+	}
+	for _, bad := range []struct{ field, value string }{
+		{"DATABASE_URL", "first"},
+		{"DATABASE_URL", " "},
+		{"SECURITY_KEY", strings.ToUpper(a)},
+		{"SECURITY_KEY", ""},
+		{"SECURITY_KEY", strings.Repeat("0", 64)},
+		{"SECURITY_KEY", "ab"},
+	} {
+		key := "ADMIN_BETA_" + bad.field
+		before := values[key]
+		values[key] = bad.value
+		if _, err := companies("alpha,beta", env); err == nil {
+			t.Errorf("accepted invalid %s", bad.field)
+		}
+		values[key] = before
+	}
+}

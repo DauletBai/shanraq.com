@@ -175,8 +175,12 @@ func (s *Server) Close() error { s.drain(); return s.listener.Close() }
 func (s *Server) upgrade(c net.Conn, r *Request) {
 	key := r.Header.Get("Sec-WebSocket-Key")
 	raw, err := base64.StdEncoding.Strict().DecodeString(key)
-	if err != nil || len(raw) != 16 || r.Header.Get("Sec-WebSocket-Version") != "13" || r.URL.Path != s.cfg.Path || r.URL.RawQuery != "" {
-		io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+	if r.Header.Get("Sec-WebSocket-Version") != "13" {
+		tcp.UnsupportedWebSocketVersion.Send(c)
+		return
+	}
+	if err != nil || len(raw) != 16 || r.URL.Path != s.cfg.Path || r.URL.RawQuery != "" {
+		tcp.BadRequest.Send(c)
 		return
 	}
 	var channel string
@@ -184,7 +188,7 @@ func (s *Server) upgrade(c net.Conn, r *Request) {
 		channel = s.cfg.Authorize(r)
 	}
 	if channel == "" {
-		io.WriteString(c, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+		tcp.Forbidden.Send(c)
 		return
 	}
 	ctx, cancel := context.WithCancel(r.Context())

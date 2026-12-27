@@ -108,13 +108,14 @@ func (p *Panel) log(ctx context.Context, tx *sql.Tx, actor, action, target strin
 }
 
 type member struct {
-	Username   string `json:"username"`
-	Role       string `json:"role"`
-	Disabled   bool   `json:"disabled"`
-	MFA        bool   `json:"mfa"`
-	Department string `json:"department,omitempty"`
-	Manager    string `json:"manager,omitempty"`
-	Limited    bool   `json:"limited,omitempty"`
+	Username        string `json:"username"`
+	Role            string `json:"role"`
+	Disabled        bool   `json:"disabled"`
+	MFA             bool   `json:"mfa"`
+	Department      string `json:"department,omitempty"`
+	Manager         string `json:"manager,omitempty"`
+	Limited         bool   `json:"limited,omitempty"`
+	DirectoryActive *bool  `json:"directoryActive,omitempty"`
 }
 
 func (p *Panel) team(w *web.Response, r *web.Request) {
@@ -122,6 +123,19 @@ func (p *Panel) team(w *web.Response, r *web.Request) {
 	if p.suite != nil {
 		columns = `,coalesce(s.department,''),coalesce(s.manager,''),coalesce(s.policy->>'fullRole','false')='false'`
 		join = ` LEFT JOIN shanraq_admin.staff s ON a.username=s.username AND s.scope=$1`
+	}
+	var installed bool
+	if p.suite != nil {
+		if err := p.db.QueryRowContext(r.Context(), "SELECT to_regclass('shanraq_admin.directory') IS NOT NULL").Scan(&installed); err != nil {
+			failure(w)
+			return
+		}
+	}
+	if installed {
+		columns += ",d.active"
+		join += " LEFT JOIN shanraq_admin.directory d ON d.username=a.username"
+	} else {
+		columns += ",NULL::boolean"
 	}
 	rows, err := p.db.QueryContext(r.Context(), `SELECT a.username,roles->>0,disabled,totp_key<>'',permissions`+columns+` FROM shanraq_admin.accounts a`+join+`
  WHERE split_part(roles->>0,'.',1)=$1 AND a.username>$2 ORDER BY a.username LIMIT 21`, p.scope(), r.URL.Query().Get("after"))
@@ -135,7 +149,7 @@ func (p *Panel) team(w *web.Response, r *web.Request) {
 		var m member
 		var grants []byte
 		var perms []string
-		if rows.Scan(&m.Username, &m.Role, &m.Disabled, &m.MFA, &grants, &m.Department, &m.Manager, &m.Limited) != nil || json.Unmarshal(grants, &perms) != nil {
+		if rows.Scan(&m.Username, &m.Role, &m.Disabled, &m.MFA, &grants, &m.Department, &m.Manager, &m.Limited, &m.DirectoryActive) != nil || json.Unmarshal(grants, &perms) != nil {
 			failure(w)
 			return
 		}
@@ -147,6 +161,67 @@ func (p *Panel) team(w *web.Response, r *web.Request) {
 		return
 	}
 	web.JSON(w, 200, out)
+}
+
+// Lock the account in the same transaction as the change. A username alone
+// must never authorize operations on another scope or on an owner.
+func (p *Panel) lockMember(ctx context.Context, tx *sql.Tx, user string) (string, bool, error) {
+	var raw []byte
+	var role string
+	var disabled bool
+	err := tx.QueryRowContext(ctx, `SELECT roles->>0,disabled,permissions FROM shanraq_admin.accounts
+ WHERE username=$1 AND jsonb_array_length(roles)=1 FOR UPDATE`, user).Scan(&role, &disabled, &raw)
+	if err != nil {
+		return "", false, err
+	}
+	switch role {
+	case p.scope() + ".editor", p.scope() + ".viewer", p.scope() + ".custom":
+	default:
+		return "", false, auth.ErrAccess
+	}
+	var perms []string
+	if err = json.Unmarshal(raw, &perms); err != nil {
+		return "", false, err
+	}
+	return p.roleName(role, perms), disabled, nil
+}
+
+func (p *Panel) endSessions(w *web.Response, r *web.Request) {
+	ctx := r.Context()
+	actor, ok := auth.Current(ctx)
+	if !ok || len(actor.Roles) != 1 || actor.Roles[0] != p.scope()+".owner" {
+		web.Error(w, "Forbidden", 403)
+		return
+	}
+	var in struct {
+		Username string `json:"username"`
+	}
+	if json.Unmarshal(r.Body, &in, json.RejectUnknownMembers(true)) != nil ||
+		in.Username == "" || in.Username != strings.ToLower(strings.TrimSpace(in.Username)) || actor.Username == in.Username {
+		web.Error(w, "Invalid account", 400)
+		return
+	}
+	err := postgres.Transaction(ctx, p.db, func(tx *sql.Tx) error {
+		if _, _, err := p.lockMember(ctx, tx, in.Username); err != nil {
+			return err
+		}
+		s, err := p.sessions(tx, "")
+		if err != nil {
+			return err
+		}
+		if err = s.RevokeAll(ctx, in.Username); err != nil {
+			return err
+		}
+		return p.log(ctx, tx, actor.Username, "signout", in.Username)
+	})
+	switch {
+	case err == nil:
+		w.WriteHeader(204)
+	case errors.Is(err, auth.ErrAccess), errors.Is(err, sql.ErrNoRows):
+		web.Error(w, "Forbidden", 403)
+	default:
+		failure(w)
+	}
 }
 
 func (p *Panel) change(w *web.Response, r *web.Request) {
@@ -191,21 +266,13 @@ func (p *Panel) change(w *web.Response, r *web.Request) {
 				}
 			}
 		} else {
-			var raw []byte
-			var perms []string
-			var role string
-			var disabled bool
-			if err = tx.QueryRowContext(ctx, `SELECT roles->>0,disabled,permissions FROM shanraq_admin.accounts
-    WHERE username=$1 AND jsonb_array_length(roles)=1 FOR UPDATE`, in.Username).Scan(&role, &disabled, &raw); err != nil {
+			role, disabled, err := p.lockMember(ctx, tx, in.Username)
+			if err != nil {
 				return err
 			}
-			if role != p.scope()+".editor" && role != p.scope()+".viewer" && role != p.scope()+".custom" {
-				return auth.ErrAccess
-			}
-			if err = json.Unmarshal(raw, &perms); err != nil {
+			if err = checkDirectoryChange(ctx, tx, in.Username, role != in.Role, !*in.Disabled); err != nil {
 				return err
 			}
-			role = p.roleName(role, perms)
 			if disabled == *in.Disabled && role == in.Role {
 				return nil
 			}

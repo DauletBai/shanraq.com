@@ -11,11 +11,11 @@ authorization and failure handling have been reviewed for your application.
 
 ## Run the book API
 
-Use Go 1.27.5 or later with the [RC8 module](https://pkg.go.dev/shanraq.com@v0.1.0-rc.8/jethttp).
+Use Go 1.27.5 or later with the [RC9 module](https://pkg.go.dev/shanraq.com@v0.1.0-rc.9/jethttp).
 From the repository root, run `go run ./examples/jethttp` to start the
 [book API](../examples/jethttp/main.go). To follow along outside the
 repository, save the code below in a separate Go module and run
-`go get shanraq.com@v0.1.0-rc.8`,
+`go get shanraq.com@v0.1.0-rc.9`,
 `go mod tidy` and `go run .`. The example intentionally serves public
 book metadata to local callers without authentication.
 
@@ -105,7 +105,10 @@ Select exactly one policy. `AllowAnonymous: true` rejects requests carrying
 Authorization. Protected listeners use one verifier. Both receive the
 request context and the token without the Bearer scheme.
 
-- `Authenticate` returns a nonempty subject and true on success.
+Both policies reject empty and whitespace-only subjects with 401 before
+application middleware runs. A 503 response closes the connection.
+
+- `Authenticate` returns a nonblank subject and true on success.
 - `ResolveBearer` returns `jethttp.Claims` and an error. Return empty claims
   for invalid credentials (401) or an error for a failed lookup (503).
   Keep the returned slices immutable. Actions can use
@@ -649,7 +652,8 @@ For the JSON profile, terminate TLS at the proxy and normalize requests before f
   fields including X-Forwarded-For. Do not rely on client IP information
   or on automatic compression or content negotiation.
 * POST, PUT and PATCH require `Content-Type: application/json` and a
-  decimal Content-Length of 1–65,536 without leading zeros. Repeated
+  decimal Content-Length of 1–65,536 without leading zeros. Media type
+  names are case insensitive. Omit parameters such as `charset`. Repeated
   object members and invalid Unicode are rejected. GET, HEAD and
   DELETE have no body framing. Responses are limited to 65,536 bytes.
   Invalid framing closes the stream. See
@@ -675,12 +679,26 @@ server, err := web.New([]string{"example.test"}, 4096, pages.Compile())
 ```
 
 Check the error before calling `server.Serve(listener)`. On termination,
-call `server.Shutdown(ctx)` with a deadline. The site runs behind a trusted
+call `server.Shutdown(ctx)` with a deadline. If shutdown has started when
+the browser response commits its headers, the server sends `Connection: close`.
+Already committed headers cannot change. The site runs behind a trusted
 proxy. See the [wire tests](../jethttp/web/web_test.go) for request framing.
+
+Both listeners process complete HTTP requests returned with a final read.
+Incomplete headers and bodies never reach a handler. A closing response
+ends the pipeline, even when the next request is already buffered.
+Early HTTP rejections include `Date`, `Connection: close` and a zero
+content length. A disconnected peer might receive no response.
 
 ## Verify locally
 
 Run `make check-jethttp` for parser, TCP, website and allocation checks.
+The [connection tests](../jethttp/lifecycle_test.go) exercise 2,048 requests
+on one socket and concurrent shutdown with pending work. Run
+`make fuzz-jethttp FUZZTIME=30s` to exercise each parser target for 30 seconds
+with one worker. CI runs five seconds per target. The targets check split
+headers, agreement between the two Host parsing paths, and browser and
+WebSocket handshake framing. These checks cover the supported proxy profiles.
 See [the historical matrix](benchmarks/README.md) and the
 [current commands](../CONTRIBUTING.md#validate-the-checkout).
 

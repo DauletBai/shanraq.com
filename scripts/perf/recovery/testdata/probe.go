@@ -54,16 +54,20 @@ func newPool(ctx context.Context, capacity int32) *pgxpool.Pool {
 }
 
 func main() {
+	faults := false
 	if len(os.Args) == 2 {
 		switch os.Args[1] {
 		case "--serve":
 			serveLoad()
+			return
 		case "--client":
 			generateLoad()
+			return
+		case "--faults":
+			faults = true
 		default:
 			panic("unknown role")
 		}
-		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -71,9 +75,21 @@ func main() {
 	defer pool.Close()
 	gate, err := postgres.NewGate(2, 0, 0)
 	check(err)
+	sql := "SELECT 1"
+	if faults {
+		_, err := pool.Exec(ctx, "CREATE TABLE markers (id integer PRIMARY KEY)")
+		check(err)
+		sql = "SELECT id FROM markers WHERE id=1"
+	}
 	query := gate.Middleware(func(ctx context.Context, _ jethttp.Input) jethttp.Reply {
+		if faults {
+			// Return a controlled 503 before the outer JetHTTP request expires.
+			var release context.CancelFunc
+			ctx, release = context.WithTimeout(ctx, 200*time.Millisecond)
+			defer release()
+		}
 		var value int
-		if err := pool.QueryRow(ctx, "SELECT 1").Scan(&value); err != nil {
+		if err := pool.QueryRow(ctx, sql).Scan(&value); err != nil {
 			return jethttp.JSON(503, map[string]string{"error": "unavailable"})
 		}
 		return jethttp.JSON(200, value)
@@ -89,6 +105,20 @@ func main() {
 	defer stop()
 	go func() { done <- s.Run(run, ln, time.Second) }()
 	addr := ln.Addr().String()
+	if faults {
+		checkFaults(ctx, addr, pool)
+	} else {
+		checkRestart(ctx, addr)
+	}
+	stop()
+	check(<-done)
+	if stats := gate.Stats(); stats.Active != 0 || stats.Waiting != 0 || pool.Stat().AcquiredConns() != 0 {
+		panic("database capacity not released")
+	}
+	fmt.Println("recovered")
+}
+
+func checkRestart(ctx context.Context, addr string) {
 	var healthy, failed, restored int
 	for restored < 100 {
 		check(ctx.Err())
@@ -117,11 +147,5 @@ func main() {
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	stop()
-	check(<-done)
-	if stats := gate.Stats(); stats.Active != 0 || stats.Waiting != 0 || pool.Stat().AcquiredConns() != 0 {
-		panic("database capacity not released")
-	}
 	fmt.Printf("database checks before=%d unavailable=%d after=%d health=%d\n", healthy, failed, restored, healthy+failed+restored)
-	fmt.Println("recovered")
 }

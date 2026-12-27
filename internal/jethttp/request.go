@@ -211,7 +211,7 @@ func parseTarget(buf []byte, r Request, size *int, fields *Fields, hostLine stri
 		}
 		switch field {
 		case typeField:
-			if string(buf[:end]) != "application/json" {
+			if !equalFold(buf[:end], "application/json") {
 				return Request{}, false
 			}
 		case cacheField:

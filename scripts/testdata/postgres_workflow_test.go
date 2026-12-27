@@ -3,12 +3,8 @@ package main
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
 	"database/sql"
-	"encoding/base32"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -121,27 +117,10 @@ func TestOrderWorkflow(t *testing.T) {
 		request("POST", "/auth/login", fmt.Sprintf(`{"username":%q,"password":%q}`, user, password), 204)
 		request("GET", "/workflow", "", 403)
 		w := request("POST", "/auth/mfa/start", `{"password":"a long test passphrase"}`, 200)
-		var setup map[string]string
-		if err := json.Unmarshal(w.Body.Bytes(), &setup); err != nil {
-			t.Fatal(err)
-		}
-		secret, err := base32.StdEncoding.DecodeString(setup["secret"])
-		if err != nil {
-			t.Fatal(err)
-		}
-		// RFC 6238 client. Use adjacent accepted time steps to avoid waiting
-		// for the next code or submitting the enrollment code twice.
-		code := func(step int64) string {
-			mac := hmac.New(sha1.New, secret)
-			mac.Write(binary.BigEndian.AppendUint64(nil, uint64(step)))
-			digest := mac.Sum(nil)
-			n := binary.BigEndian.Uint32(digest[digest[len(digest)-1]&15:]) & 0x7fffffff
-			return fmt.Sprintf("%06d", n%1000000)
-		}
-		step := time.Now().Unix() / 30
-		request("POST", "/auth/mfa/confirm", fmt.Sprintf(`{"ticket":%q,"code":%q}`, setup["ticket"], code(step)), 200)
+		enrollment, confirmation, secondCode := enrollmentCodes(t, w.Body.Bytes())
+		request("POST", "/auth/mfa/confirm", fmt.Sprintf(`{"ticket":%q,"code":%q}`, enrollment, confirmation), 200)
 		request("GET", "/records", "", 401)
-		request("POST", "/auth/login", fmt.Sprintf(`{"username":%q,"password":%q,"code":%q}`, user, password, code(step+1)), 204)
+		request("POST", "/auth/login", fmt.Sprintf(`{"username":%q,"password":%q,"code":%q}`, user, password, secondCode), 204)
 		return cookie
 	}
 	backup := login("backup")
@@ -219,6 +198,11 @@ func TestOrderWorkflow(t *testing.T) {
 	cookie = clerk
 	request("POST", "/customers", customer, 403)
 	cookie = seller
+	request("GET", "/customers?after=bad", "", 400)
+	request("GET", "/customers?after=1", "", 200)
+	request("GET", "/customers?q="+strings.Repeat("x", 101), "", 400)
+	request("POST", "/customers", `{"unknown":1}`, 400)
+	request("PUT", "/customers/bad", customer, 400)
 	request("POST", "/customers", `{"name":"  "}`, 400)
 	request("POST", "/customers", customer, 201)
 	request("POST", "/customers", `{"name":"steppe books"}`, 409)

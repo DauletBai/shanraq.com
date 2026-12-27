@@ -42,14 +42,22 @@ func NewWithOptions(o Options, handle Handler) (*Server, error) {
 	if handle == nil {
 		return nil, errors.New("jethttp: missing website handler")
 	}
-	return tcp.NewWebsite(tcp.WebOptions{Hosts: o.Hosts, MaxBody: o.MaxBody, MaxConnections: o.MaxConnections, RequestTimeout: o.RequestTimeout, Dispatch: func(out io.Writer, r *Request, close bool) error {
+	var server *Server
+	dispatch := func(out io.Writer, r *Request, close bool) error {
 		w := NewResponse(r.ID)
 		w.out = out
+		w.server = server
 		w.head = r.Method == "HEAD"
 		w.close = close
 		handle(w, r)
 		return w.send()
-	}})
+	}
+	var err error
+	server, err = tcp.NewWebsite(tcp.WebOptions{
+		Hosts: o.Hosts, MaxBody: o.MaxBody, MaxConnections: o.MaxConnections,
+		RequestTimeout: o.RequestTimeout, Dispatch: dispatch,
+	})
+	return server, err
 }
 
 // RequestForTest builds a detached request for action-level tests.

@@ -18,7 +18,13 @@ while read -r commit ref; do
   if [[ "$tag" =~ ^v0\.1\.0-rc\.([1-9][0-9]*)$ ]]; then
     n=${BASH_REMATCH[1]}
     if (( n > highest )); then highest=$n; fi
-    if [[ "$commit" == "$sha" ]]; then existing=$tag; fi
+    if [[ "$commit" == "$sha" ]]; then
+      if [[ -n "$existing" && "$existing" != "$tag" ]]; then
+        echo 'Multiple candidate tags point to the same commit.' >&2
+        exit 1
+      fi
+      existing=$tag
+    fi
   elif [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\. ]]; then
     echo "Automatic RC series stopped at $tag. Review the release line." >&2
     exit 0
@@ -29,11 +35,26 @@ if [[ "$head" != "$sha" ]]; then
   echo "Skipped superseded main commit." >&2
   exit 0
 fi
-if [[ -n "$existing" ]]; then
-  echo "$existing"
-  exit 0
-fi
 tag="v0.1.0-rc.$((highest+1))"
+if [[ -n "$existing" ]]; then
+  if [[ "$existing" != "v0.1.0-rc.$highest" ]]; then
+    echo 'Refusing to reuse a superseded candidate.' >&2
+    exit 1
+  fi
+  tag=$existing
+fi
+# Validate the tested commit, even if the runner's working files changed.
+advertised=$(git show "$sha:cmd/site/discovery.go" | sed -n 's/^const goVersion = "\(.*\)"$/\1/p')
+if [[ "$advertised" != "$tag" ]]; then
+  echo "Expected $tag but the site advertises $advertised. Update the release references." >&2
+  exit 1
+fi
+if ! size=$(git cat-file -s "$sha:docs/releases/$tag.md" 2>/dev/null) || [[ "$size" == 0 ]]; then
+  echo "Missing release notes for $tag." >&2
+  exit 1
+fi
 # Never force a tag. A concurrent release must win or fail visibly.
-git push origin "$sha:refs/tags/$tag" >&2
+if [[ -z "$existing" ]]; then
+  git push origin "$sha:refs/tags/$tag" >&2
+fi
 echo "$tag"

@@ -23,7 +23,7 @@ func TestWriteHeaderBoundaries(t *testing.T) {
 	const media = "Content-Type: application/json\r\n"
 	const lower = "content-type: application/json\r\n"
 	const length = "Content-Length: 65536\r\n"
-	for _, lines := range []string{media + length, length + media, lower + length, media + "content-length: 65536\r\n"} {
+	for _, lines := range []string{media + length, length + media, lower + length, "Content-Type: Application/JSON\r\n" + length, media + "content-length: 65536\r\n"} {
 		var fields Fields
 		input := []byte(start + lines + "\r\n")
 		_, method, size, ok := ParseBackend(input, &fields)

@@ -136,14 +136,57 @@ audit-http:
 check-jethttp-deps: audit-http
 	@test "$$(go list -f '{{len .Imports}}' ./internal/jethttp)" = 0
 
+.PHONY: fuzz-jethttp
+FUZZTIME ?= 5s
+fuzz-jethttp:
+	go test -run '^$$' -parallel=1 -fuzz '^FuzzHeaderBoundary$$' -fuzztime=$(FUZZTIME) ./internal/jethttp
+	go test -run '^$$' -parallel=1 -fuzz '^FuzzHeaderParser$$' -fuzztime=$(FUZZTIME) ./internal/jethttp
+	go test -run '^$$' -parallel=1 -fuzz '^FuzzWebsiteHeader$$' -fuzztime=$(FUZZTIME) ./internal/jethttp/tcp
+
 check-jethttp: check-jethttp-deps check-jethttp-allocations
 	go test -race -count=1 ./jethttp/... ./internal/jethttp/... ./cmd/site .
+
+.PHONY: check-jethttp-soak check-release-local check-module-install
+check-jethttp-soak:
+	bash scripts/perf/soak.sh
+
+.PHONY: check-jethttp-endurance test-jethttp-faults
+check-jethttp-endurance:
+	bash scripts/perf/soak.sh --endurance
+
+test-jethttp-faults:
+	bash scripts/perf/recovery/run.sh --faults
+
+# The module archive and native kits are built from tracked sources only.
+check-module-install:
+	@changes=$$(git status --porcelain) && test -z "$$changes" || { echo 'Use a clean checkout for module validation'; exit 1; }
+	@version=$$(sed -n 's/^const goVersion = "\(.*\)"$$/\1/p' cmd/site/discovery.go); \
+	test -n "$$version" && cd scripts/apicheck && \
+	SHANRAQ_CHECK_VERSION="$$version" GOWORK=off go test -mod=readonly -v -count=1 -run '^TestInstalledModule$$' .
+
+.PHONY: check-security check-freeze
+check-security:
+	bash scripts/check-security.sh
+
+check-release-local:
+	bash scripts/release-freeze.sh check
+
+check-freeze:
+	bash scripts/release-freeze.sh verify
 
 check: check-jethttp-deps lint build
 	go test -race -count=1 ./...
 	python3 -B scripts/perf/crud/report_test.py
 	python3 -B scripts/perf/recovery/report_test.py
 	python3 -B scripts/perf/journal_test.py
+	python3 -B scripts/postgres_coverage_test.py
+
+.PHONY: check-compat check-compat-postgres
+check-compat:
+	bash scripts/check-compat.sh
+
+check-compat-postgres:
+	SHANRAQ_COMPAT_POSTGRES=1 bash scripts/check-compat.sh
 
 .PHONY: test-postgres-batches
 test-postgres-batches: build

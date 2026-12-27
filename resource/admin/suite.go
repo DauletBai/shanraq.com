@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"shanraq.com/auth"
 	"shanraq.com/jethttp/web"
 )
 
@@ -113,6 +114,32 @@ func (s *Suite) ServeWorkspace(ctx context.Context) (web.Handler, error) {
 		handlers[p.name] = h
 	}
 	return selectPanel(handlers, s.panels[0].name), nil
+}
+
+// ServeWithOpenID enables corporate sign-in for this workspace only.
+// The callback must match the canonical hostname of the verified database.
+func (s *Suite) ServeWithOpenID(ctx context.Context, c auth.OpenIDConfig) (web.Handler, error) {
+	h, err := s.ServeWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := s.panels[0]
+	if !p.matchesCallback(c.RedirectURI) {
+		return nil, errors.New("admin: OpenID redirect URI must match the workspace")
+	}
+	sessions, err := p.sessions(p.db, "")
+	if err != nil {
+		return nil, err
+	}
+	return sessions.WithOpenID(c, h)
+}
+
+func (p *Panel) matchesCallback(uri string) bool {
+	host := "localhost:18444"
+	if p.workspace != "" {
+		host = p.workspace + "." + host
+	}
+	return uri == "https://"+host+"/auth/oidc/callback"
 }
 
 func selectPanel(handlers map[string]web.Handler, first string) web.Handler {

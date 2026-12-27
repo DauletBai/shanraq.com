@@ -13,7 +13,24 @@ git config user.email test@example.org
 git remote add origin "$tmp/origin"
 git commit -qm initial --allow-empty
 git tag -a v0.1.0-rc.9 -m previous
-git commit -qm candidate --allow-empty
+mkdir -p cmd/site docs/releases
+printf '%s\n' 'const goVersion = "v0.1.0-rc.9"' > cmd/site/discovery.go
+git add cmd/site/discovery.go
+git commit -qm stale
+git push -q origin main --tags
+reject_tag() {
+  if bash "$script" "$(git rev-parse HEAD)" 2>"$tmp/error"; then exit 1; fi
+  grep -Fq "$1" "$tmp/error"
+  [[ -z "$(git ls-remote origin refs/tags/v0.1.0-rc.10)" ]]
+}
+printf '%s\n' 'const goVersion = "v0.1.0-rc.10"' > cmd/site/discovery.go
+reject_tag 'Expected v0.1.0-rc.10'
+git commit -qam missing-notes
+git push -q origin main
+echo '# Test' > docs/releases/v0.1.0-rc.10.md
+reject_tag 'Missing release notes'
+git add docs/releases
+git commit -qm candidate
 git push -q origin main --tags
 sha=$(git rev-parse HEAD)
 for attempt in 1 2; do
@@ -33,4 +50,13 @@ git push -q origin refs/tags/v0.1.0
 got=$(bash "$script" "$newer")
 [[ -z "$got" ]]
 [[ -z "$(git ls-remote origin refs/tags/v0.1.0-rc.11)" ]]
+# A rerun must validate the same version and notes even for an existing tag.
+git init -q --bare "$tmp/retry"
+git remote set-url origin "$tmp/retry"
+git push -q origin main "$newer:refs/tags/v0.1.0-rc.11"
+reject_tag 'Expected v0.1.0-rc.11'
+git push -q origin "$sha:refs/tags/v0.1.0-rc.12"
+reject_tag 'Refusing to reuse a superseded candidate'
+git push -q origin "$newer:refs/tags/v0.1.0-rc.13"
+reject_tag 'Multiple candidate tags'
 echo 'Release tag checks passed'

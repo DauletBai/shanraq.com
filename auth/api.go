@@ -42,6 +42,10 @@ func (s *Sessions) signIn(ctx context.Context, in credentials, previous [32]byte
 		s.record(ctx, a.Username, "mfa_failed")
 		return "", time.Time{}, err
 	}
+	return s.startSession(ctx, a, previous, label, digest)
+}
+
+func (s *Sessions) startSession(ctx context.Context, a account, previous [32]byte, label string, digest func(string) [32]byte) (string, time.Time, error) {
 	if _, err := s.identity(a); err != nil {
 		return "", time.Time{}, err
 	}

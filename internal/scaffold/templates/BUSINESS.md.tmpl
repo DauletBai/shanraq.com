@@ -1,8 +1,12 @@
 # {{.Name}}
 
-One private workspace manages {{range $i,$m := .Models}}{{if $i}}, {{end}}`{{$m.Name}}`{{end}}.
+Each private workspace manages {{range $i,$m := .Models}}{{if $i}}, {{end}}`{{$m.Name}}`{{end}}.
 Keep blueprint.json and generate future revisions in a fresh folder. Review each
 `internal/<model>/desk/business.go` before bootstrap.
+
+For multiple companies, read **Separate companies** below before creating accounts.
+
+## Single company
 
 1. Run `go mod tidy`, `go test ./...` and `go build -o workspace ./cmd/workspace`.
 2. Review review.sql and apply it once to a fresh, dedicated PostgreSQL database
@@ -33,6 +37,68 @@ Keep blueprint.json and generate future revisions in a fresh folder. Review each
    records in either direction. Save edits before switching sections. Workspace
    overview requires audit access and counts current rows and logged POST, PUT
    and DELETE actions over 24 hours. Imports and approvals have separate events.
+
+## Separate companies
+
+Build once as in step 1. Apply the reviewed SQL separately to each fresh
+database. Give each company a login restricted to its own database and a
+unique random 32-byte key encoded as hex. Keep backups and keys separate.
+The single-company database cannot be renamed by changing an environment variable.
+
+Set `ADMIN_TENANTS=alpha,beta` for all commands. Use 1–16 comma-separated
+names without spaces, each starting with a lowercase ASCII letter followed
+by up to 30 lowercase letters or digits. Load these secrets before starting
+the process, including for setup commands.
+
+| Host | Connection string | Security key |
+| --- | --- | --- |
+| alpha.localhost | ADMIN_ALPHA_DATABASE_URL | ADMIN_ALPHA_SECURITY_KEY |
+| beta.localhost | ADMIN_BETA_DATABASE_URL | ADMIN_BETA_SECURITY_KEY |
+
+Set `ADMIN_CERT` and `ADMIN_KEY` to a trusted certificate covering both
+hostnames and its private key. Supply each owner's password via standard input.
+
+```sh
+./workspace -tenant alpha -bootstrap seller < /private/alpha/password
+./workspace -tenant beta -bootstrap seller < /private/beta/password
+./workspace
+```
+
+Open https://alpha.localhost:18444/ and https://beta.localhost:18444/.
+Enroll MFA and assign roles separately, even for identical usernames.
+Each company has a pool of up to eight connections. A failed database check
+blocks startup for the entire process. An unknown host has no default workspace.
+For an existing named suite needing staff policies, back it up and run
+`./workspace -tenant alpha -install-access` for that company. Adapt the
+single-company secret list in cloud.plan.json before planning a deployment.
+
+## Optional corporate sign-in
+
+Set `ADMIN_ALPHA_OIDC_FILE` to a private JSON file for Alpha. For a single
+company use `ADMIN_OIDC_FILE`. Leave it unset to keep local login only.
+Register `https://alpha.localhost:18444/auth/oidc/callback` with the provider
+or use `localhost` instead of `alpha.localhost` for a single company.
+Use authorization code with PKCE S256, client_secret_post and RS256.
+Read docs/openid.md in the matching Shanraq checkout for the full configuration.
+Choose pinned `keys` or a trusted HTTPS `jwks_uri` for key rotation.
+For manual mappings, set `users` to the enrolled local usernames by subject.
+For directory-managed staff, omit `users` and set `"directory": true`.
+Before starting the workspace, pipe the first trusted change batch into
+`./workspace -tenant alpha -sync-directory`. Run the command from your
+connector on every change. Use `-sync-directory` alone for a single company.
+Each batch targets one tenant, issuer and client. Replay only identical versions.
+New staff start without sections. Grant access in Team and enroll local MFA.
+Keep configuration and passwords outside this project. Restart after changing
+the configuration file. Password sign-in stays available. Send an explicit
+deactivation when access ends and monitor the connector for failures.
+
+## End staff sessions
+
+In Team, an owner can select **End sessions** and confirm the company and
+username. All devices must sign in again on their next request. Roles, password
+and MFA enrollment stay intact. Use **Disable** to prevent sign-in. Owners
+cannot end another owner's sessions here. Revocation and its Activity entry
+commit together. In-flight requests may finish.
 
 ## Approval deadlines
 

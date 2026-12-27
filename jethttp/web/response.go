@@ -8,6 +8,8 @@ import (
 	"net/textproto"
 	"strconv"
 	"time"
+
+	"shanraq.com/internal/jethttp/tcp"
 )
 
 type Response struct {
@@ -16,6 +18,7 @@ type Response struct {
 	header            textproto.MIMEHeader
 	page              []byte // immutable, private to DirectPage
 	out               io.Writer
+	server            *Server
 	sent, head, close bool
 	n                 int64
 	err               error
@@ -96,7 +99,7 @@ func (w *Response) start(size int64, body []byte) error {
 			b = append(b, "\r\n"...)
 		}
 	}
-	if w.close {
+	if w.close || tcp.Draining(w.server) {
 		b = append(b, "Connection: close\r\n"...)
 	}
 	if w.Code != 204 && w.Code != 304 {

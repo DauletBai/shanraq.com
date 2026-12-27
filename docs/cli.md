@@ -1,6 +1,6 @@
 # Shanraq CLI
 
-Install with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.8`. Add your Go binary
+Install with `go install shanraq.com/cmd/shnrq@v0.1.0-rc.9`. Add your Go binary
 directory to PATH and verify the version with `shnrq version -json`.
 A module installation pins that same release in new projects.
 
@@ -10,7 +10,7 @@ from that checkout. Keep the source tree in place for local replacements.
 
 ## Compose a business application
 
-Use the RC8 CLI and module together. From the framework checkout,
+Use the RC9 CLI and module together. From the framework checkout,
 check the [sample sales desk](../examples/orders/blueprint.json) and create a new module.
 
 ```sh
@@ -59,6 +59,31 @@ import, view aggregate reports, look up related data, use approval actions or se
 the audit log. Partial views are read-only. To upgrade an existing suite, back up
 the database and run `./workspace -install-access` before starting the new build.
 Existing accounts keep their role access until an owner restricts them.
+
+### Multiple companies in a composed workspace
+
+In RC9, `compose` can generate a suite for multiple named companies.
+RC8 generates a single-company suite. Regenerate in a separate directory
+and review changes before switching.
+
+Set `ADMIN_TENANTS=alpha,beta` and follow **Separate companies** in the
+generated BUSINESS.md. Use one database, restricted database login, security
+key and MFA directory per company. The local HTTPS listener selects a company
+by its configured hostname. The model selector only switches sections inside
+that company. Owner creation and policy installation require an explicit
+`-tenant` in named mode. Leave ADMIN_TENANTS unset for a single company.
+
+For optional [corporate sign-in](openid.md), set `ADMIN_ALPHA_OIDC_FILE`
+for Alpha or `ADMIN_OIDC_FILE` for a single company. Each workspace keeps
+its own subject bindings, local authenticator checks and role assignments.
+Choose a pinned key set or a trusted HTTPS `jwks_uri`. With `"directory": true`,
+pipe trusted changes to `./workspace -tenant alpha -sync-directory` before
+the first launch and on each change. See the [batch format and access
+rules](openid.md#sync-staff-from-a-directory).
+
+Owners can use **Team → End sessions** to require a staff member to sign in
+again on every device in that company. Activity records the action. Use
+**Disable** when the account must remain blocked.
 
 Use a dedicated database. Changing the project name or model set requires an explicit
 account migration. Standalone panel accounts do not acquire workspace roles. The starter
@@ -120,7 +145,7 @@ Use matching CLI and module versions. Batch operations require `postgres.BatchID
 Choose an unused destination directory. Quote field arguments with shell metacharacters.
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.8
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.9
 shnrq new library example.org/library --template api
 cd library
 shnrq resource authors name:string
@@ -182,7 +207,7 @@ generating the command. Both modes use the same directory and preserve existing
 files. Follow the [PostgreSQL setup](application.md#run-a-postgresql-panel)
 for migrations, owner setup and HTTPS. To host the same model for several
 companies, configure [separate workspaces](application.md#separate-company-workspaces)
-with a database per company. To try model-driven reports in the RC8
+with a database per company. To try model-driven reports in the RC9
 checkout, build the [order desk example](../examples/orders/README.md).
 For a disposable PostgreSQL panel, use `bash examples/orders/demo.sh` from
 the checkout. For manual setup with your own database and certificate, run the [order approvals variant](../examples/orders/README.md#try-order-approvals)

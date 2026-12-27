@@ -128,6 +128,8 @@ func TestBearerAndAuthorization(t *testing.T) {
 			return "editor", true
 		case "empty":
 			return "", true
+		case "blank":
+			return " \t", true
 		case "panic":
 			panic("private details")
 		}
@@ -154,7 +156,7 @@ func TestBearerAndAuthorization(t *testing.T) {
 		auth string
 		code int
 	}{
-		{"", 401}, {"Basic x", 401}, {"Bearer invalid", 401}, {"Bearer bad token", 401}, {"Bearer empty", 401}, {"Bearer panic", 500}, {"Bearer reader", 403}, {"bEaReR editor/1==", 200}, {"", 401},
+		{"", 401}, {"Basic x", 401}, {"Bearer invalid", 401}, {"Bearer bad token", 401}, {"Bearer empty", 401}, {"Bearer blank", 401}, {"Bearer panic", 500}, {"Bearer reader", 403}, {"bEaReR editor/1==", 200}, {"", 401},
 	} {
 		req := "GET /books/42?text=Go+%26+Rust&tag=a&tag=b HTTP/1.1\r\nhost: EXAMPLE.test:8443\r\nuser-agent: tester\r\nAccept: application/json\r\naccept-language: kk\r\n"
 		if tc.auth != "" {

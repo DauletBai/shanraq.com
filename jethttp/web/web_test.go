@@ -195,3 +195,71 @@ func TestBrowserListenerOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestDrainBeforeResponseHeaders(t *testing.T) {
+	for _, mode := range []string{"stream", "buffered"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			entered, release := make(chan struct{}, 1), make(chan struct{})
+			s, err := New([]string{"site.test"}, 0, func(w *Response, r *Request) {
+				entered <- struct{}{}
+				select {
+				case <-release:
+				case <-r.Context().Done():
+					return
+				}
+				if mode == "stream" {
+					_, _ = w.Stream(strings.NewReader("ok"), 2)
+				} else {
+					_, _ = w.Write([]byte("ok"))
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			ln, err := net.Listen("tcp4", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			stopped := make(chan error, 1)
+			go func() { stopped <- s.Serve(ln) }()
+			c, err := net.DialTimeout("tcp4", ln.Addr().String(), time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			end, _ := ctx.Deadline()
+			if err := c.SetDeadline(end); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.WriteString(c, "GET / HTTP/1.1\r\nHost: site.test\r\n\r\n"); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-entered:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			done := make(chan error, 1)
+			go func() { done <- s.Shutdown(ctx) }()
+			select {
+			case err := <-stopped:
+				if !errors.Is(err, net.ErrClosed) {
+					t.Fatal(err)
+				}
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			close(release)
+			b, err := io.ReadAll(c)
+			if err != nil || !bytes.Contains(b, []byte("\r\nConnection: close\r\n")) || !bytes.HasSuffix(b, []byte("\r\n\r\nok")) {
+				t.Fatalf("final response %q, err %v", b, err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

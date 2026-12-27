@@ -34,7 +34,18 @@
         <input id="otp" autocomplete="one-time-code" inputmode="numeric">
         <div class="hint">Leave blank on your first sign-in.</div>
         <button class="primary">Sign in</button>
+        <button id="sso" type="button" hidden>Sign in with your organization</button>
         <button id="recover" type="button">Use recovery code</button>
+      </form>
+      <form id="corporate" class="panel narrow" hidden>
+        <h1>Verify your sign-in</h1>
+        <p>Enter the code from your Shanraq authenticator.</p>
+        <label for="corporateCode">Authenticator code</label>
+        <input id="corporateCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required>
+        <div class="row">
+          <button class="primary">Sign in</button>
+          <button type="button" id="cancelSSO">Cancel</button>
+        </div>
       </form>
       <section class="panel narrow" id="enrollment" hidden>
         <h1>Set up two-step verification</h1>

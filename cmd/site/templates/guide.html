@@ -43,6 +43,19 @@
       <section id="jethttp">
         <h2>JetHTTP</h2>
         <p>
+          Import <code>shnrq "shanraq.com"</code>. JetHTTP parses HTTP/1.1, matches routes and sends HTML,
+          static files and JSON on one private listener. The same engine handles reads and writes.
+        </p>
+        <img
+          class="jet-logo"
+          src="/assets/brand/jethttp/jethttp.png"
+          width="512"
+          height="288"
+          alt="The Go gopher flying the JetHTTP jet"
+          decoding="async"
+          loading="lazy"
+        >
+        <p>
           Use
           <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/jethttp.md#adaptive-overload-protection">adaptive overload protection</a>
           to limit simultaneous requests as a service slows down. Give short queries and long reports separate
@@ -51,12 +64,14 @@
           for pool limits and batch writes.
         </p>
         <p>
-          Import <code>shnrq "shanraq.com"</code>. JetHTTP parses HTTP/1.1, matches routes and sends HTML,
-          static files and JSON on one private listener. The same engine handles reads and writes.
+          This guide uses <code>{{goVersion}}</code>.
+          <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/docs/releases/{{goVersion}}.md#upgrading-from-rc8">Upgrading from RC8?</a>
+          <a href="https://github.com/DauletBai/shanraq.com/blob/v0.1.0-rc.8/docs/releases/v0.1.0-rc.8.md#upgrading-from-rc7">Upgrading from RC7?</a>
+          Use <code>shanraq.com/jettmpl/layout</code> for custom page templates and check
+          your rendering helpers before deploying. RC4 apps also need route and handler changes.
         </p>
         <p>
-          This guide uses <code>{{goVersion}}</code>. Projects built with RC4 need route and handler
-          changes before upgrading. To run the
+          To run the
           <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/examples/jethttp/main.go">book API</a>,
           use Go 1.27.5 and a source checkout.
         </p>

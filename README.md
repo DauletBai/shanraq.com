@@ -32,9 +32,14 @@ JetHTTP uses one HTTP/1.1 connection lifecycle and router. Choose the action
 profile for CRUD or the browser profile for forms, sessions and file transfers. The root package uses only the Go standard library
 without third-party Go modules.
 
-[Website](https://shanraq.com/go) · [CLI](docs/cli.md) · [Architecture](docs/architecture.md) · [Benchmarks](docs/benchmarks/README.md) · [MIT](LICENSE)
+[Website](https://shanraq.com/go) · [CLI](docs/cli.md) · [Architecture](docs/architecture.md) · [Compatibility](docs/releases/compatibility.md) · [Benchmarks](docs/benchmarks/README.md) · [MIT](LICENSE)
 
-The RC8 CLI supports [typed PostgreSQL resources and schema migrations](docs/cli.md#typed-resources-and-migrations).
+### Optional development tools
+
+You can use JetHTTP directly. The CLI generates editable application code
+and runs separately from the server.
+
+The RC9 CLI supports [typed PostgreSQL resources and schema migrations](docs/cli.md#typed-resources-and-migrations).
 Use generated Go methods to [filter queries and load related rows](docs/postgres.md#typed-queries-and-relations). Export development endpoints with [shnrq openapi](docs/cli.md#export-openapi).
 
 The CLI generates [protected CRUD services and a local admin preview](docs/application.md).
@@ -50,19 +55,19 @@ Connect multiple models to one PostgreSQL pool, manage team access and
 set approval deadlines with backup reviewers. The CLI works independently
 of the [Studio Desktop visual builder](https://shanraq.com/studio/desktop#business).
 
-In the RC8 checkout, try [Order Desk](examples/orders/README.md).
+In the RC9 checkout, try [Order Desk](examples/orders/README.md).
 Run `bash examples/orders/demo.sh` for a local PostgreSQL panel with
 customers, reports, [multi-level approvals](docs/application.md#automate-approvals), deadlines and queued webhooks.
 
 ## Start with JetHTTP
 
-Use Go 1.27.5 or later. [RC8](https://pkg.go.dev/shanraq.com@v0.1.0-rc.8)
-adds multi-model workspaces and timed backup reviews. Read the
-[migration notes](docs/releases/v0.1.0-rc.8.md) before upgrading from RC7.
+Use Go 1.27.5 or later. [RC9](https://pkg.go.dev/shanraq.com@v0.1.0-rc.9)
+improves JetHTTP connection handling and adds optional company isolation to composed workspaces. Read the
+[migration notes](docs/releases/v0.1.0-rc.9.md) before upgrading from RC8.
 For the CLI, put `$(go env GOPATH)/bin` or your configured `GOBIN` on PATH.
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.8
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.9
 shnrq new library example.org/library
 cd library
 shnrq page about

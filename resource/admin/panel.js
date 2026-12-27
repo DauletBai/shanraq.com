@@ -117,7 +117,7 @@ function memberRow(m) {
   if (model.suite && m.role!=='owner') {
     const details=document.createElement('div');
     details.className='hint staff-caption';
-    details.textContent=[m.department, m.manager && '↑ '+m.manager,
+    details.textContent=[m.directoryActive!=null && t(m.directoryActive?'Managed by directory':'Disabled by directory'), m.department, m.manager && '↑ '+m.manager,
       t(m.limited?'Selected sections only':'Full role across all sections')].filter(Boolean).join(' · ');
     user.append(details);
   }
@@ -135,13 +135,34 @@ function memberRow(m) {
   role.onchange=()=>{ save.disabled=role.value===m.role; };
   save.textContent=t('Save');
   status.textContent=t(m.disabled?'Enable':'Disable');
-  row.append(role,save,status);
+  if (m.directoryActive!=null) {
+    role.disabled=true;
+    status.disabled=!m.directoryActive;
+    row.append(role,status);
+  } else {
+    row.append(role,save,status);
+  }
   if (model.suite) {
     const access=document.createElement('button');
     access.type='button';
     access.textContent=t('Access');
     access.onclick=()=>run(()=>editAccess(m.username));
     row.append(access);
+  }
+  if (!m.disabled) {
+    const end=document.createElement('button');
+    end.type='button';
+    end.textContent=t('End sessions');
+    end.title=t('Sign out on every device without changing access.');
+    end.setAttribute('aria-label',end.textContent+' · '+m.username);
+    end.onclick=()=>{
+      if (!confirm(t('End sessions')+' · '+[model.workspace,m.username].filter(Boolean).join(' / ')+'?\n'+end.title)) return;
+      run(async()=>{
+        await send('/team/signout',{username:m.username},'POST');
+        notice(t('Sessions ended'));
+      });
+    };
+    row.append(end);
   }
   row.onsubmit=e=>{
     e.preventDefault();
@@ -176,8 +197,8 @@ async function activity() {
   }
   const events=await request('/audit');
   el('events').replaceChildren();
-  const actions={restrict:'Access limited',unrestrict:'Role access restored',revoke:'Access revoked',delegate:'Temporary access granted',customer_create:'Customer created',customer_rename:'Customer renamed',request:'Approval requested',move:'Status changed',approve:'Approved',reject:'Rejected',restore:'Restored',profile:'Create role',links:'Related records',POST:'Record created',PUT:'Changes saved',DELETE:'Record deleted',owner:'Owner',invite:'Create account',role:'Role',enable:'Enable',disable:'Disable'};
-  const teamEvents = new Set(['restrict','unrestrict','revoke','delegate','owner','invite','role','enable','disable','profile']);
+  const actions={provision:'Create account',sync:'Directory sync',signout:'Sessions ended',restrict:'Access limited',unrestrict:'Role access restored',revoke:'Access revoked',delegate:'Temporary access granted',customer_create:'Customer created',customer_rename:'Customer renamed',request:'Approval requested',move:'Status changed',approve:'Approved',reject:'Rejected',restore:'Restored',profile:'Create role',links:'Related records',POST:'Record created',PUT:'Changes saved',DELETE:'Record deleted',owner:'Owner',invite:'Create account',role:'Role',enable:'Enable',disable:'Disable'};
+  const teamEvents = new Set(['provision','sync','signout','restrict','unrestrict','revoke','delegate','owner','invite','role','enable','disable','profile']);
   for (const event of events) {
     const row=document.createElement('div');
     row.className='row';
@@ -214,6 +235,28 @@ function init() {
     el('otp').value='';
     el('login').querySelector('.hint').hidden=recovery;
   };
+  el('sso').onclick=()=>run(async()=>{
+    const provider=await send('/auth/oidc/start',{});
+    location.assign(provider.url);
+  });
+  el('cancelSSO').onclick=()=>run(async()=>{
+    await send('/auth/oidc/cancel',{});
+    location.replace('/');
+  });
+  bind('corporate',async()=>{
+    try {
+      await send('/auth/oidc/finish',{code:input('corporateCode')});
+    } catch (error) {
+      el('login').hidden=false;
+      el('sso').focus();
+      if (error.status===401) throw Error(t('Verification failed. Start sign-in again.'));
+      throw error;
+    } finally {
+      el('corporate').hidden=true;
+      el('corporate').reset();
+    }
+    await openWorkspace();
+  });
   bind('login',async()=>{
     await send(recovery?'/auth/mfa/recover':'/auth/login',{username:input('user'),password:input('password'),code:input('otp')});
     if (recovery) return location.reload();
@@ -272,8 +315,20 @@ function init() {
   // Restore a valid secure session without storing credentials in JavaScript.
   run(async()=>{
     const response=await fetch('/auth/me',{redirect:'error'});
+    const step=location.hash;
+    if (step==='#sso-mfa'||step==='#sso-failed') history.replaceState(null,'','/');
     if (response.ok) await openWorkspace();
     else if (response.status!==401) throw panelError(response.status,{},'/auth/me');
+    else if (response.headers.get('X-Shanraq-SSO')==='1') {
+      el('sso').hidden=false;
+      if (step==='#sso-mfa') {
+        el('login').hidden=true;
+        el('corporate').hidden=false;
+        el('corporateCode').focus();
+      } else if (step==='#sso-failed') {
+        notice(t('Sign-in failed. Try again or ask your administrator to check your account and authenticator.'),true);
+      }
+    }
   });
 }
 document.addEventListener('DOMContentLoaded',init);
@@ -407,6 +462,11 @@ Choose the next status.|Келесі күйді таңдаңыз.|Выберит
 Language|Тіл|Язык
 Theme|Тақырып|Тема
 Sign in|Кіру|Войти
+Sign in with your organization|Ұйым арқылы кіру|Войти через организацию
+Verify your sign-in|Кіруді растаңыз|Подтвердите вход
+Enter the code from your Shanraq authenticator.|Shanraq үшін растау қолданбасындағы кодты енгізіңіз.|Введите код для Shanraq из приложения-аутентификатора.
+Verification failed. Start sign-in again.|Растау сәтсіз аяқталды. Қайта кіріңіз.|Проверка не пройдена. Начните вход заново.
+Sign-in failed. Try again or ask your administrator to check your account and authenticator.|Кіру мүмкін болмады. Қайталап көріңіз немесе әкімшіден тіркелгіңіз бен растау қолданбасын тексеруді сұраңыз.|Не удалось войти. Повторите попытку или попросите администратора проверить учётную запись и второй фактор.
 Sign out|Шығу|Выйти
 Username|Пайдаланушы аты|Имя пользователя
 Password|Құпиясөз|Пароль
@@ -511,6 +571,12 @@ Check the expiry time in UTC.|Уақытты UTC бойынша тексерің
 Check the manager, reporting chain and expiry time.|Басшыны, бағыныстылықты және мерзімді тексеріңіз.|Проверьте руководителя, иерархию и срок доступа.
 No access to this section. Ask the owner for access.|Бөлім жабық. Иесінен рұқсат сұраңыз.|Раздел закрыт. Обратитесь за доступом к владельцу.
 New accounts start with no sections. Choose Access to assign permissions.|Жаңа тіркелгіде бөлімдер жабық. Рұқсаттарды «Қолжетімділік» арқылы беріңіз.|Изначально все разделы закрыты. Назначьте права через «Доступ».
+Managed by directory|Каталог арқылы басқарылады|Управляется каталогом
+Disabled by directory|Каталогта өшірілген|Отключён в каталоге
+Directory sync|Каталогты синхрондау|Синхронизация каталога
+End sessions|Сеанстарды аяқтау|Завершить сеансы
+Sessions ended|Сеанстар аяқталды|Сеансы завершены
+Sign out on every device without changing access.|Кіру құқықтарын өзгертпей, барлық құрылғылардағы сеанстарды аяқтау.|Пользователь выйдет из аккаунта на всех устройствах. Права доступа сохранятся.
 Access limited|Рұқсат шектелді|Доступ ограничен
 Role access restored|Рөл құқықтары қайтарылды|Права роли восстановлены
 Access revoked|Рұқсат қайтарылды|Доступ отозван

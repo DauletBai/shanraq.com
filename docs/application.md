@@ -5,11 +5,11 @@ for one model or [compose a workspace](cli.md#compose-a-business-application)
 to share sign-in and permissions across models. The optional
 [Studio client panel](https://shanraq.com/studio/admin) has its own setup guide.
 
-Use the RC8 CLI and module together. Add your Go binary directory to PATH.
+Use the RC9 CLI and module together. Add your Go binary directory to PATH.
 Start in a directory where the library project does not already exist.
 
 ```sh
-go install shanraq.com/cmd/shnrq@v0.1.0-rc.8
+go install shanraq.com/cmd/shnrq@v0.1.0-rc.9
 shnrq new library example.org/library --template api
 cd library
 shnrq resource books title:string 'state:enum(draft,live)' 'price:money?'
@@ -142,7 +142,7 @@ Clear the field and confirm to remove all links. The interface supports
 English, Kazakh and Russian. Model and field names come from the schema.
 
 **Reports.** Build the [order desk](../examples/orders/README.md)
-to try reports with the RC8 panel. All signed-in members with completed two-step verification and
+to try reports with the RC9 panel. All signed-in members with completed two-step verification and
 read access can run reports for their workspace. Opening **Reports** runs a
 count across all pages using the last applied search and exact filter from
 **Records**. Changing the grouping or sum clears the old result. Choose
@@ -190,7 +190,7 @@ sensitive data.
 
 ### Order approvals
 
-RC8 supports optional rules for a required enum on a
+RC9 supports optional rules for a required enum on a
 PostgreSQL panel without many-to-many relations. See the [order desk walkthrough](../examples/orders/README.md#try-order-approvals).
 The generated panel declares a `workflow` variable. Configure it in a new
 `workflow.go` file alongside the panel's `main.go` before the first bootstrap.
@@ -244,7 +244,7 @@ insert and decision-update access to events, in addition to normal panel grants.
 
 ### Automate approvals
 
-The backup fields below require RC8. Check the generated panel and migration before using them.
+The backup fields below require RC8 or later. Check the generated panel and migration before using them.
 
 Use `Transition.Require` to build an ordered review in Go. The rules apply
 to the stored record at submission. The browser shows them under
@@ -297,7 +297,7 @@ Running the upgrade command alone cannot replace a pinned workflow.
 
 ### Business application example
 
-Run `bash examples/orders/demo.sh` from the RC8 checkout for a
+Run `bash examples/orders/demo.sh` from the RC9 checkout for a
 [disposable order desk](../examples/orders/README.md#start-a-disposable-order-desk).
 The workflow can opt into three additional settings before bootstrap.
 

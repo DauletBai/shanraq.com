@@ -6,10 +6,14 @@ import (
 	"crypto/tls"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json/v2"
+	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -17,74 +21,176 @@ import (
 	desk{{$i}} "example.com/{{$.Name}}/internal/{{$model.Name}}/desk"
 	{{- end}}
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"shanraq.com/auth"
 	"shanraq.com/jethttp/web"
 	"shanraq.com/resource/admin"
 )
 
-func main() {
-	owner := flag.String("bootstrap", "", "create an owner from a password on standard input and exit")
-	upgrade := flag.Bool("install-access", false, "add staff policies to an existing workspace and exit")
-	flag.Parse()
-	if flag.NArg() != 0 || (*upgrade && *owner != "") {
-		log.Fatal("Unexpected argument")
-	}
-	dsn := os.Getenv("ADMIN_DATABASE_URL")
-	key, err := hex.DecodeString(os.Getenv("ADMIN_SECURITY_KEY"))
-	if err != nil || len(key) != 32 || dsn == "" {
-		log.Fatal("Set ADMIN_DATABASE_URL and ADMIN_SECURITY_KEY (32 random bytes in hex)")
-	}
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		log.Fatal("Invalid admin database configuration")
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(8)
+type company struct {
+	name, dsn, oidc string
+	key             [32]byte
+}
 
+// Read the complete registry before opening any database. Never derive
+// credentials from a request header or fall back to single-company settings.
+func companies(list string, env func(string) string) ([]company, error) {
+	names := strings.Split(list, ",")
+	if len(names) > 16 {
+		return nil, errors.New("choose up to 16 workspaces")
+	}
+	valid := regexp.MustCompile("^[a-z][a-z0-9]{0,30}$")
+	var all []company
+	for _, name := range names {
+		prefix := "ADMIN_"
+		if list != "" {
+			if !valid.MatchString(name) {
+				return nil, errors.New("use lowercase workspace names beginning with a letter, up to 31 letters and digits")
+			}
+			prefix += strings.ToUpper(name) + "_"
+		}
+		dsn := env(prefix + "DATABASE_URL")
+		key, err := hex.DecodeString(env(prefix + "SECURITY_KEY"))
+		if err != nil || len(key) != 32 || [32]byte(key) == [32]byte{} || strings.TrimSpace(dsn) == "" {
+			return nil, fmt.Errorf("set %sDATABASE_URL and %sSECURITY_KEY (32 random bytes in hex)", prefix, prefix)
+		}
+		c := company{name, dsn, env(prefix + "OIDC_FILE"), [32]byte(key)}
+		for _, other := range all {
+			if c.name == other.name || c.dsn == other.dsn || c.key == other.key {
+				return nil, errors.New("each workspace needs a distinct name, database and security key")
+			}
+		}
+		all = append(all, c)
+	}
+	return all, nil
+}
+
+func workspace(db *sql.DB, key []byte, name, oidc, owner string, upgrade, syncDir bool) (web.Handler, error) {
 	var panels []*admin.Panel
-	for _, bind := range []func(*sql.DB, []byte) (*admin.Panel, error){
+	for _, bind := range []func(*sql.DB, []byte, string) (*admin.Panel, error){
 		{{- range $i, $model := .Models}}
-		desk{{$i}}.Panel,
+		desk{{$i}}.Workspace,
 		{{- end}}
 	} {
-		panel, err := bind(db, key)
+		panel, err := bind(db, key, name)
 		if err != nil {
-			log.Fatal(err)
+			return nil, err
 		}
 		panels = append(panels, panel)
 	}
 	suite, err := admin.NewSuite({{printf "%q" .Name}}, panels...)
 	if err != nil {
-		log.Fatal(err)
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	if *upgrade {
-		if err := suite.InstallAccess(ctx); err != nil {
-			log.Fatal(err)
-		}
-		return
+	if err := db.PingContext(ctx); err != nil {
+		return nil, errors.New("check the database address and credentials")
 	}
-	if *owner != "" {
+	if upgrade {
+		if err := suite.InstallAccess(ctx); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+	if owner != "" {
 		if info, e := os.Stdin.Stat(); e != nil || info.Mode()&os.ModeCharDevice != 0 {
-			log.Fatal("Pipe a password from your secret manager")
+			return nil, errors.New("Pipe a password from your secret manager")
 		}
 		raw, e := io.ReadAll(io.LimitReader(os.Stdin, 4099))
 		if e != nil || len(raw) > 4098 {
-			log.Fatal("Cannot read password")
+			return nil, errors.New("Cannot read password")
 		}
-		if e = suite.Bootstrap(ctx, *owner, strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")); e != nil {
-			log.Fatal(e)
+		if e = suite.Bootstrap(ctx, owner, strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")); e != nil {
+			return nil, e
 		}
 		log.Print("Owner created. Sign in to enroll your authenticator.")
-		return
+		return nil, nil
 	}
 
-	h, err := suite.ServeWorkspace(ctx)
+	if oidc != "" {
+		file, err := os.Open(oidc)
+		if err != nil {
+			return nil, errors.New("cannot open the workspace OpenID file")
+		}
+		defer file.Close()
+		raw, err := io.ReadAll(io.LimitReader(file, (1<<20)+1))
+		var config struct {
+			auth.OpenIDConfig
+			Directory bool `json:"directory"`
+		}
+		if err != nil || len(raw) > 1<<20 || json.Unmarshal(raw, &config, json.RejectUnknownMembers(true)) != nil {
+			return nil, errors.New("check the workspace OpenID file (JSON, up to 1 MiB)")
+		}
+		if config.Directory {
+			if syncDir {
+				return nil, syncDirectory(ctx, suite, config.OpenIDConfig)
+			}
+			return suite.ServeWithDirectory(ctx, config.OpenIDConfig)
+		}
+		if !syncDir {
+			return suite.ServeWithOpenID(ctx, config.OpenIDConfig)
+		}
+	}
+	if syncDir {
+		return nil, errors.New("enable directory in the selected company's OpenID file")
+	}
+	return suite.ServeWorkspace(ctx)
+}
+
+func syncDirectory(ctx context.Context, suite *admin.Suite, config auth.OpenIDConfig) error {
+	if info, err := os.Stdin.Stat(); err != nil || info.Mode()&os.ModeCharDevice != 0 {
+		return errors.New("pipe a directory change batch on standard input")
+	}
+	raw, err := io.ReadAll(io.LimitReader(os.Stdin, (1<<20)+1))
+	var batch admin.DirectoryBatch
+	if err != nil || len(raw) > 1<<20 || json.Unmarshal(raw, &batch, json.RejectUnknownMembers(true)) != nil {
+		return errors.New("check the directory changes (JSON, up to 1 MiB)")
+	}
+	if err = suite.SyncDirectory(ctx, config, batch); err != nil {
+		return errors.New("directory sync failed. Check the company, provider, roles, versions and account credentials")
+	}
+	log.Print("Directory sync complete")
+	return nil
+}
+
+func main() {
+	syncDir := flag.Bool("sync-directory", false, "apply trusted staff changes from standard input and exit")
+	owner := flag.String("bootstrap", "", "create an owner from a password on standard input and exit")
+	upgrade := flag.Bool("install-access", false, "add staff policies to an existing workspace and exit")
+	tenant := flag.String("tenant", "", "select one configured company for maintenance")
+	flag.Parse()
+	maintenance := *owner != "" || *upgrade || *syncDir
+	if flag.NArg() != 0 || (*syncDir && (*upgrade || *owner != "")) || (*upgrade && *owner != "") || (!maintenance && *tenant != "") {
+		log.Fatal("Use one maintenance command with -tenant. Choose -bootstrap, -install-access or -sync-directory")
+	}
+	all, err := companies(os.Getenv("ADMIN_TENANTS"), os.Getenv)
 	if err != nil {
 		log.Fatal(err)
 	}
-	cancel()
-	hosts, h, err := admin.WorkspaceHosts(map[string]web.Handler{"": h})
+	handlers := make(map[string]web.Handler)
+	for _, c := range all {
+		if maintenance && *tenant != c.name {
+			continue
+		}
+		db, err := sql.Open("pgx", c.dsn)
+		if err != nil {
+			log.Fatal("Invalid admin database configuration for workspace ", c.name)
+		}
+		defer db.Close()
+		db.SetMaxOpenConns(8)
+		h, err := workspace(db, c.key[:], c.name, c.oidc, *owner, *upgrade, *syncDir)
+		if err != nil {
+			log.Fatal("Cannot initialize workspace ", c.name, ": ", err)
+		}
+		if maintenance {
+			return
+		}
+		handlers[c.name] = h
+	}
+	if maintenance {
+		log.Fatal("Select a configured workspace with -tenant")
+	}
+	hosts, h, err := admin.WorkspaceHosts(handlers)
 	if err != nil {
 		log.Fatal(err)
 	}

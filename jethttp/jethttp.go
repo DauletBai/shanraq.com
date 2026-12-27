@@ -29,7 +29,7 @@ type Config struct {
 	// Host is the expected DNS-style host, optionally with a decimal port.
 	Host string
 	// Authenticate validates a Bearer token under the request deadline.
-	// Return a nonempty subject and true to grant access. Never log the token.
+	// Return a nonblank subject and true to grant access. Never log the token.
 	// The function must be concurrency safe and honor context cancellation.
 	Authenticate func(context.Context, string) (string, bool)
 	// ResolveBearer verifies the token under the request deadline. Return empty
