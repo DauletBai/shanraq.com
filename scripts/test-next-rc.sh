@@ -23,6 +23,13 @@ git push -q origin main --tags
 got=$(bash "$script" "$(git rev-parse HEAD)")
 [[ -z "$got" ]]
 [[ -z "$(git ls-remote origin refs/tags/v0.1.0-rc.10)" ]]
+echo '# Quick start' > README.md
+git add README.md
+git commit -qm readme
+git push -q origin main
+got=$(bash "$script" "$(git rev-parse HEAD)")
+[[ -z "$got" ]]
+[[ -z "$(git ls-remote origin refs/tags/v0.1.0-rc.10)" ]]
 # A site change after a module change must not hide a stale module version.
 echo 'package example' > example.go
 git add example.go

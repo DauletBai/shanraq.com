@@ -34,7 +34,34 @@ without third-party Go modules.
 
 [Website](https://shanraq.com/go) · [CLI](docs/cli.md) · [Architecture](docs/architecture.md) · [Compatibility](docs/releases/compatibility.md) · [Benchmarks](docs/benchmarks/README.md) · [MIT](LICENSE)
 
-### Optional development tools
+<p align="center">
+  <a href="docs/jethttp.md">
+    <img src="assets/brand/jethttp/jethttp.png" width="420" alt="JetHTTP — Go gopher flying a jet. Open the JetHTTP guide">
+  </a>
+</p>
+
+## Try JetHTTP
+
+With Go 1.27.5 or later, run the [book API](examples/jethttp/main.go) directly from RC9.
+It uses one in-memory record and listens on your computer.
+
+```sh
+go run shanraq.com/examples/jethttp@v0.1.0-rc.9
+```
+
+In another terminal, try two book IDs. The example expects the host `example.test`.
+
+```sh
+curl -i -H 'Host: example.test' http://127.0.0.1:18082/books/42
+curl -i -H 'Host: example.test' http://127.0.0.1:18082/books/43
+```
+
+Both requests reach the same handler. The first returns `200` with a title.
+The second returns `404` with `"missing book"`. Press Ctrl+C in the first terminal to stop the server.
+
+[Trace the request](https://shanraq.com/jethttp) · [Share first-run feedback](https://github.com/DauletBai/shanraq.com/issues/new?template=first-run.md)
+
+## Optional development tools
 
 You can use JetHTTP directly. The CLI generates editable application code
 and runs separately from the server.
