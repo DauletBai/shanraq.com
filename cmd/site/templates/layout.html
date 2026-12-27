@@ -130,6 +130,8 @@
           {{template "rustcli" .}}
         {{else if eq .Section "settlement"}}
           {{template "settlement" .}}
+        {{else if eq .Section "jethttp"}}
+          {{template "jethttp" .}}
         {{else if eq .Section "docs"}}
           {{template "docs" .}}
         {{else if eq .Section "examples"}}

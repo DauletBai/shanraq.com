@@ -1,0 +1,75 @@
+{{define "jethttp"}}
+  <div class="guide wrap">
+    <aside aria-label="JetHTTP tutorial">
+      <b>On this page</b>
+      <a href="#run">Run the server</a>
+      <a href="#request">Request a book</a>
+      <a href="#route">Trace the route</a>
+      <a href="#shutdown">Stop the server</a>
+    </aside>
+    <article>
+      <h1>Build a JSON API in Go with JetHTTP</h1>
+      <p>
+        JetHTTP is the HTTP/1.1 server in <a href="/go">Shanraq Go</a>. In this tutorial you’ll run
+        a book lookup on your computer and see how the same handler returns a book or a 404.
+        The example uses a single record in memory. You need Go 1.27.5 and two terminals.
+      </p>
+      <section id="run">
+        <h2>Run the server</h2>
+        <p>In the first terminal, run the example from the tagged module.</p>
+        <pre><code>go run shanraq.com/examples/jethttp@{{goVersion}}</code></pre>
+        <p>
+          Leave the command running. The server listens on <code>127.0.0.1:18082</code>.
+          To edit the handler, follow the <a href="/docs#jethttp">source checkout instructions</a>.
+        </p>
+      </section>
+      <section id="request">
+        <h2>Request a book</h2>
+        <p>
+          In the second terminal, send the host name the server expects. The connection goes to
+          your computer, so you don’t need a DNS entry for <code>example.test</code>.
+        </p>
+        <pre><code>curl -i -H 'Host: example.test' http://127.0.0.1:18082/books/42</code></pre>
+        <p>Look for <code>200 OK</code> and this JSON body.</p>
+        <pre><code>{"title":"A short history of Go"}</code></pre>
+        <p>Change only the ID to ask for a book that doesn’t exist.</p>
+        <pre><code>curl -i -H 'Host: example.test' http://127.0.0.1:18082/books/43</code></pre>
+        <p>
+          You should see <code>404 Not Found</code> and <code>"missing book"</code>.
+          The request matched the route. The handler decided the record was missing.
+        </p>
+      </section>
+      <section id="route">
+        <h2>Trace the route</h2>
+        <p>
+          In <a href="https://github.com/DauletBai/shanraq.com/blob/{{goVersion}}/examples/jethttp/main.go">main.go</a>,
+          <code>shnrq</code> is the import alias for <code>shanraq.com</code>.
+          The resource maps a GET on a book ID to <code>getBook</code>.
+        </p>
+        {{range .Samples}}
+          {{if eq .Label "JetHTTP"}}
+            <pre tabindex="0">{{template "go" .Code}}</pre>
+          {{end}}
+        {{end}}
+        <p>
+          The handler compares <code>in.Param</code> with <code>42</code> and returns
+          <code>shnrq.JSON</code> with the status and value. The parameter bytes belong to the request.
+          Use <code>in.ParamString()</code> if you need to keep the ID after the handler returns.
+        </p>
+        <p>
+          <code>MaxInFlight</code> limits concurrent work. This local example permits anonymous access.
+          Before serving private data, choose an <a href="/docs#auth">authentication policy</a>.
+        </p>
+      </section>
+      <section id="shutdown">
+        <h2>Stop the server</h2>
+        <p>
+          Press Ctrl+C in the first terminal. The example gives active requests up to ten seconds to finish.
+          Next, <a href="/docs#api">version your routes</a>, connect a
+          <a href="/docs#data">PostgreSQL repository</a> or compare
+          <a href="/benchmarks#jethttp">CRUD performance with and without a database</a>.
+        </p>
+      </section>
+    </article>
+  </div>
+{{end}}

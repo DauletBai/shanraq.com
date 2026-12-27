@@ -170,9 +170,10 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 		{"/rust/store", "ruststore", "Open core and license · Shanraq Rust"},
 		{"/rust/cli", "rustcli", "Cargo command reference · Shanraq Rust"},
 		{"/examples/settlement", "settlement", "RTGS simulation with three banks · Shanraq Rust"},
-		{"/docs", "docs", "JetHTTP and Go web framework guide · Shanraq"},
-		{"/examples", "examples", "Examples · Shanraq"},
-		{"/cli", "cli", "CLI reference · Shanraq"},
+		{"/jethttp", "jethttp", "JetHTTP tutorial · Build a JSON API in Go with Shanraq"},
+		{"/docs", "docs", "Shanraq Go documentation · JetHTTP, templates and PostgreSQL"},
+		{"/examples", "examples", "Go web examples and Rust settlement demo · Shanraq"},
+		{"/cli", "cli", "Shanraq Go CLI reference · Generate APIs and PostgreSQL migrations with shnrq"},
 		{"/benchmarks", "benchmarks", "Go HTTP benchmarks · JetHTTP, Fiber and fasthttp"},
 		{"/studio", "studio", "Shanraq Studio · Online demo, Studio Desktop and Shanraq Admin"},
 		{"/studio/desktop", "desktop", "Studio Desktop guide · Shanraq Studio"},
@@ -217,6 +218,12 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 			w.Header().Set("X-Robots-Tag", "noindex")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			fmt.Fprint(w, `<!doctype html><html><head><meta name="go-import" content="shanraq.com git https://github.com/DauletBai/shanraq.com"></head></html>`)
+			return
+		}
+		// Historical charts encoded selections in the query. The published
+		// comparison no longer has those controls. Keep unrelated links intact.
+		if r.URL.Path == "/benchmarks" && (r.Method == "GET" || r.Method == "HEAD") && retiredChart(r.URL.RawQuery) {
+			web.Redirect(w, "/benchmarks", 301)
 			return
 		}
 		handler(w, r)

@@ -84,7 +84,7 @@ func TestProductionDiscovery(t *testing.T) {
 	if err := xml.Unmarshal(sitemap.Body.Bytes(), &parsed); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{waitPath: true, "/": true, "/go": true, "/rust": true, "/rust/docs": true, "/rust/benchmarks": true, "/rust/studio": true, "/rust/store": true, "/rust/cli": true, "/examples/settlement": true, "/docs": true, "/examples": true, "/cli": true, "/benchmarks": true, "/store": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
+	want := map[string]bool{waitPath: true, "/": true, "/go": true, "/rust": true, "/rust/docs": true, "/rust/benchmarks": true, "/rust/studio": true, "/rust/store": true, "/rust/cli": true, "/examples/settlement": true, "/docs": true, "/jethttp": true, "/examples": true, "/cli": true, "/benchmarks": true, "/store": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
 	seen := map[string]string{}
 	for _, loc := range parsed.Locations {
 		u, err := url.Parse(loc)
@@ -129,11 +129,51 @@ func TestProductionDiscovery(t *testing.T) {
 				seen[m[1]] = loc
 			}
 		}
-		if p := get(u.Path); p.Code != 200 || !strings.HasPrefix(p.Header().Get("Content-Type"), "text/html") {
+		if p := get(u.Path); strings.Contains(strings.ToLower(p.Header().Get("X-Robots-Tag")), "noindex") ||
+			strings.Contains(p.Body.String(), `name="robots" content="noindex`) {
+			t.Errorf("sitemap entry marked noindex: %s", loc)
+		} else if p.Code != 200 || !strings.HasPrefix(p.Header().Get("Content-Type"), "text/html") {
 			t.Fatalf("unavailable sitemap entry %s: %d", loc, p.Code)
 		}
 	}
 	if len(want) != 0 {
 		t.Fatalf("missing entries: %v", want)
+	}
+}
+
+func TestBenchmarkDiscovery(t *testing.T) {
+	h := benchmarkSite(t.Context())
+	for _, method := range []string{"GET", "HEAD"} {
+		for _, query := range []string{"sample=basic", "workers=128&metric=p99_us&mode=warm&route=/items/42&sample=dec16"} {
+			w := web.NewResponse("test")
+			h(w, testRequest(method, "/benchmarks?"+query, nil))
+			if w.Code != 301 || w.Header().Get("Location") != "/benchmarks" {
+				t.Errorf("%s %s: %d %q", method, query, w.Code, w.Header().Get("Location"))
+			}
+		}
+	}
+	for _, path := range []string{"/benchmarks", "/benchmarks?sample=ci&utm_source=docs", "/rust/benchmarks?sample=ci", "/benchmarks?go-get=1&sample=ci"} {
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
+		if w.Code != 200 || w.Header().Get("Location") != "" {
+			t.Errorf("%s: unexpected redirect or failure: %d", path, w.Code)
+		}
+	}
+}
+
+func TestJetHTTPTutorial(t *testing.T) {
+	h := benchmarkSite(t.Context())
+	for _, path := range []string{"/", "/docs", "/go", "/examples", "/jethttp"} {
+		w := web.NewResponse("test")
+		h(w, testRequest("GET", path, nil))
+		_, main, _ := strings.Cut(w.Body.String(), "<main")
+		main, _, _ = strings.Cut(main, "</main>")
+		if path == "/jethttp" {
+			if !strings.Contains(main, "go run shanraq.com/examples/jethttp@"+goVersion) || !strings.Contains(main, "404 Not Found") || !strings.Contains(main, "MaxInFlight") {
+				t.Error("missing tutorial commands or code")
+			}
+		} else if !strings.Contains(main, `href="/jethttp"`) {
+			t.Errorf("missing tutorial link on %s", path)
+		}
 	}
 }

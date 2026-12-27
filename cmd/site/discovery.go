@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"io"
+	"net/url"
 	"strings"
 
 	"shanraq.com/jethttp/web"
@@ -24,6 +25,7 @@ var publicPages = map[string]*pageMetadata{
 	"rustcli":        {"/rust/cli", "Run Shanraq Rust examples, test automatic failover with mutual TLS and measure consensus latency and grouped recovery locally."},
 	"settlement":     {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
 	"go":             {"/go", "Build websites and JSON APIs with JetHTTP, Shanraq’s native Go HTTP/1.1 server. Explore Jet Templates, PostgreSQL and experimental WebSocket feeds."},
+	"jethttp":        {"/jethttp", "Run a Go HTTP/1.1 JSON API with JetHTTP. Trace a request from a route parameter to a JSON response, test missing records and drain the server."},
 	"docs":           {"/docs", "Run the JetHTTP book API, configure routes and request limits, render typed pages with Jet Templates and try the WebSocket listener."},
 	"examples":       {"/examples", "Run a local book API with JetHTTP, explore a live tea catalog in HTML and JSON, or step through a recorded Shanraq Rust settlement."},
 	"cli":            {"/cli", "Install shnrq for JetHTTP. Generate routes, typed pages and SQL migrations. Compose a PostgreSQL workspace or export OpenAPI."},
@@ -85,6 +87,24 @@ func pageHistory() map[string]pageRevision {
 	return records
 }
 
+func retiredChart(query string) bool {
+	if query == "" {
+		return false
+	}
+	params, err := url.ParseQuery(query)
+	if err != nil || len(params) == 0 {
+		return false
+	}
+	for name := range params {
+		switch name {
+		case "workers", "metric", "mode", "route", "sample":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func registerDiscovery(mux *web.Routes, paths []string) {
 	type entry struct {
 		Location string `xml:"loc"`
@@ -129,7 +149,7 @@ Shanraq Rust is a financial infrastructure prototype with payment reservations, 
 ## Projects and documentation
 
 `)
-	for _, key := range []string{"go", "rust", "rustdocs", "rustbenchmarks", "ruststudio", "ruststore", "rustcli", "settlement", "docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
+	for _, key := range []string{"go", "rust", "rustdocs", "rustbenchmarks", "ruststudio", "ruststore", "rustcli", "settlement", "jethttp", "docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
 		p := publicPages[key]
 		text.WriteString("- [" + p.Path + "](" + origin + p.Path + "): " + p.Description + "\n")
 	}

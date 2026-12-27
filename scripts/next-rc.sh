@@ -45,6 +45,18 @@ if [[ -n "$existing" ]]; then
 fi
 # Validate the tested commit, even if the runner's working files changed.
 advertised=$(git show "$sha:cmd/site/discovery.go" | sed -n 's/^const goVersion = "\(.*\)"$/\1/p')
+# A website update can keep the current published module. Compare the entire
+# tree with the remote tag, not just the last commit in a multi-commit push.
+if [[ -z "$existing" && "$advertised" == "v0.1.0-rc.$highest" ]]; then
+  git fetch -q --no-tags origin "refs/tags/$advertised"
+  base=$(git rev-parse 'FETCH_HEAD^{commit}')
+  if git show "$base:cmd/site/discovery.go" | grep -Fx "const goVersion = \"$advertised\"" >/dev/null &&
+     git diff --quiet "$base" "$sha" -- . ':(exclude)cmd/site/**' \
+       ':(exclude)scripts/next-rc.sh' ':(exclude)scripts/test-next-rc.sh'; then
+    echo "Website update only. Keeping $advertised." >&2
+    exit 0
+  fi
+fi
 if [[ "$advertised" != "$tag" ]]; then
   echo "Expected $tag but the site advertises $advertised. Update the release references." >&2
   exit 1

@@ -223,7 +223,7 @@ HTTP_ADDR=127.0.0.1:8090 go run .</code></pre>
       <div role="tabpanel" id="panel-{{$i}}" aria-labelledby="tab-{{$i}}" {{if $i}}hidden{{end}}>
         <pre tabindex="0">{{if $rust}}<code class="syntax">{{highlightRust $sample.Code}}</code>{{else}}{{template "go" $sample.Code}}{{end}}</pre>
         {{if eq $sample.Label "JetHTTP"}}
-          <a class="try" href="/docs#jethttp">
+          <a class="try" href="/jethttp">
             <code><b>GET</b> /books/42</code>
             <span>Run locally →</span>
           </a>

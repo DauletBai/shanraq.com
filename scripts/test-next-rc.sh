@@ -11,12 +11,24 @@ cd "$tmp/work"
 git config user.name Test
 git config user.email test@example.org
 git remote add origin "$tmp/origin"
-git commit -qm initial --allow-empty
-git tag -a v0.1.0-rc.9 -m previous
 mkdir -p cmd/site docs/releases
 printf '%s\n' 'const goVersion = "v0.1.0-rc.9"' > cmd/site/discovery.go
 git add cmd/site/discovery.go
+git commit -qm initial
+git tag -a v0.1.0-rc.9 -m previous
+echo 'New guide' > cmd/site/guide.html
+git add cmd/site
+git commit -qm guide
+git push -q origin main --tags
+got=$(bash "$script" "$(git rev-parse HEAD)")
+[[ -z "$got" ]]
+[[ -z "$(git ls-remote origin refs/tags/v0.1.0-rc.10)" ]]
+# A site change after a module change must not hide a stale module version.
+echo 'package example' > example.go
+git add example.go
 git commit -qm stale
+echo 'More guides' >> cmd/site/guide.html
+git commit -qam followup
 git push -q origin main --tags
 reject_tag() {
   if bash "$script" "$(git rev-parse HEAD)" 2>"$tmp/error"; then exit 1; fi

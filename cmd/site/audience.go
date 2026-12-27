@@ -45,7 +45,7 @@ func sameSite(r *web.Request) bool {
 
 func publicPage(path string) bool {
 	switch path {
-	case "/", "/go", "/rust", "/rust/docs", "/rust/benchmarks", "/rust/studio", "/rust/store", "/rust/cli", "/examples/settlement", "/docs", "/examples", "/cli", "/benchmarks", "/store", "/studio", "/studio/desktop", "/studio/admin", waitPath, "/examples/catalog":
+	case "/", "/go", "/rust", "/rust/docs", "/rust/benchmarks", "/rust/studio", "/rust/store", "/rust/cli", "/examples/settlement", "/docs", "/jethttp", "/examples", "/cli", "/benchmarks", "/store", "/studio", "/studio/desktop", "/studio/admin", waitPath, "/examples/catalog":
 		return true
 	}
 	return false

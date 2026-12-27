@@ -1,7 +1,7 @@
 {
   "/": {
     "date": "2026-12-27",
-    "sha256": "6e040da37737cc1eba665f3c0c69aa8835e144df4318709f96f2d21af4656c99"
+    "sha256": "a2ef533309eecd3a5ea635e8d062a026cc86536b44a86bb07fc93106b644f648"
   },
   "/benchmarks": {
     "date": "2026-12-26",
@@ -9,15 +9,15 @@
   },
   "/cli": {
     "date": "2026-12-27",
-    "sha256": "76f92ac99b49a2bb072ef6304868bacaf67883d56ea054605cec5819e31fcd86"
+    "sha256": "70014fa0fd41d1154ad6d3c3f6dbac5600da39e71bb39557a774eb3b9a8e7cad"
   },
   "/docs": {
     "date": "2026-12-27",
-    "sha256": "2bc7f1984f0c8e2f129303a367dd2d4e6ac9f1801497a40f57753f2662c18eba"
+    "sha256": "066f594eb6a2aa77b4eb5dde11fa915540c67915f85bfbae24e5090d4a9243a2"
   },
   "/examples": {
     "date": "2026-12-27",
-    "sha256": "530fa9760c10345b85df2df75eb80c4ed01074c21a746b124f6c516b3718bdb3"
+    "sha256": "9bdd02253c88b51a076bb13d06a29973f1f2608e631f4103a8ebfa56601dc005"
   },
   "/examples/catalog": {
     "date": "2026-12-26",
@@ -29,7 +29,11 @@
   },
   "/go": {
     "date": "2026-12-27",
-    "sha256": "424e1a67b4fdb0f006f0a47a4f6c9e81a76e2949a0bec697006fb6f553a535db"
+    "sha256": "8fca3108c994d16e0513cb63e20ae5951f626bbadb070209750748097829c123"
+  },
+  "/jethttp": {
+    "date": "2026-12-27",
+    "sha256": "16c3a7da340bcb02443ce11708912024938033ef57049a24302793ea37f3345b"
   },
   "/rust": {
     "date": "2026-12-26",
