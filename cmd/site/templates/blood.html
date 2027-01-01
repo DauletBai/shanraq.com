@@ -40,7 +40,7 @@
       <div class="capabilities">
         <a href="/blood/docs#time">{{template "icon-realtime"}}<h3>Loop timing</h3><p>Move a scene forward, pause it or jump to a frame using the same integer clock.</p></a>
         <a href="/blood/docs#geometry">{{template "icon-views"}}<h3>Geometry</h3><p>Sample cubic curves and line segments. Pass compact strokes to your own renderer.</p></a>
-        <a href="/blood/docs#input">{{template "icon-http"}}<h3>Pointer response</h3><p>Scatter particles on contact and let them settle back onto their paths.</p></a>
+        <a href="/blood/docs#pulse">{{template "icon-http"}}<h3>Pulse example</h3><p>Move the pointer across the red strands above. See how Blood keeps each particle on its curve as it bends.</p></a>
         <a href="/blood/docs#audio">{{template "icon-blood"}}<h3>Audio analysis</h3><p>Read bass, midrange, treble and transient energy from stereo PCM.</p></a>
         <a href="/blood/cli">{{template "icon-cli"}}<h3>Native and Wasm</h3><p>Run the Pulse calculation locally and compile Loom for the browser.</p></a>
         <a href="/blood/benchmarks">{{template "icon-performance"}}<h3>Frame cost</h3><p>Measure the time it takes to calculate 192 strokes on this device.</p></a>
@@ -51,7 +51,7 @@
       <aside aria-label="Blood documentation topics">
         <b>Shan'raq Blood</b>
         <a href="#start">Getting started</a><a href="#time">Loop timing</a>
-        <a href="#geometry">Geometry</a><a href="#input">Pointer input</a><a href="#audio">Audio analysis</a>
+        <a href="#geometry">Geometry</a><a href="#input">Pointer input</a><a href="#pulse">Pulse example</a><a href="#audio">Audio analysis</a>
       </aside>
       <article>
         <h1>Blood documentation</h1>
@@ -79,6 +79,27 @@ assert t == 15</code></pre>
           <h2>Pointer input</h2>
           <p>Keep one response word per pointer. Pass the previous word, contact flag and elapsed milliseconds to <code>shanraq.input.transition</code>. Read the intensity from its low byte.</p>
           <p>Apply the field offset to the current position for one frame. Writing the offset back into the original path would make particles drift after the pointer leaves.</p>
+        </section>
+        <section id="pulse">
+          <h2>Pulse example</h2>
+          <p>Open <a href="/blood">Pulse</a> and move your pointer across a red strand, or touch and hold it. Watch the bend follow your finger. Lift it and the strand settles back while the particles keep moving. With reduced motion enabled, the scene stays still.</p>
+          <p><strong>Follow the logo.</strong> The browser reads the animation time of the <a href="/assets/brand/readme-pulse.svg">SVG logo</a>. Blood divides each 1.83-second cycle into 10,000 units. The particles speed up twice, at 12% and 42% of the cycle. The distance comes from the current time, so a skipped frame cannot put the particles a beat behind.</p>
+          <p><strong>Follow one particle.</strong> In the test below, 1200 selects the first peak. The low 16 bits of <code>beat</code> give the distance for particle 7. Eight cycles later it returns to the same position along its strand. The strand itself can be elsewhere on screen because the <a href="/static/waves.svg?v=spin-1">curves</a> take 60 seconds to rotate.</p>
+          <pre><code>test "Pulse at the first peak" {
+    let beat = heartbeat(1200)
+    let cell = tracer(7, beat &amp; 65535)
+    assert (beat &gt;&gt; 16) == 255
+    assert cell == tracer(7, heartbeat(81200) &amp; 65535)
+
+    let state = shanraq.input.transition(0, true, 210)
+    let pos = 3072 | (2048 &lt;&lt; 16)
+    let shift = shanraq.input.repel(state &amp; 255, pos)
+    assert (shift &amp; 65535) &gt; 2048
+    assert (shift &gt;&gt; 16) == 2048
+}</code></pre>
+          <p><strong>Read the offset.</strong> The field reaches full strength in 210 ms and fades in 660 ms. Each axis uses 2048 as its center and 2048 units per radius. The point (3072, 2048) sits half a radius to the right. The last two checks show that it moves right with no vertical drift. Try replacing 3072 with 1024 and reversing the first comparison on <code>shift</code>.</p>
+          <p><strong>Draw the bend once.</strong> Blood computes the displacement. The <a href="/static/flow.js">JavaScript adapter</a> reads pointer events, samples each nearby curve and draws the deformed path on Canvas. Every particle on that curve uses the same samples. This keeps the two layers aligned even at a crossing.</p>
+          <p><a href="/blood/cli#pulse-wasm">Build Pulse</a> and run this test in <code>src/engine.blood</code>. The source archive includes the Blood code and tests. The browser adapter and SVG files are linked above.</p>
         </section>
         <section id="audio">
           <h2>Audio analysis</h2>
@@ -128,6 +149,11 @@ make test
 make pulse
 ./pulse</code></pre>
           <p>Pulse prints a checksum for a synthetic workload. Set <code>PULSE_FRAMES</code> to an integer from 1 to 65536 to change the frame count.</p>
+        </section>
+        <section class="rust-scope" id="pulse-wasm"><h2>Compile Pulse</h2>
+          <pre><code>make test
+make pulse-wasm</code></pre>
+          <p>Find <code>Pulse at the first peak</code> in <code>src/engine.blood</code>. The build produces <code>pulse.wasm</code> with the <code>pulse_eval</code> export. Follow the <a href="/blood/docs#pulse">worked example</a> and see the input and output words in the workspace README.</p>
         </section>
         <section class="rust-scope" id="wasm"><h2>Compile Loom</h2>
           <pre><code>make loom</code></pre>

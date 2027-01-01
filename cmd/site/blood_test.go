@@ -48,6 +48,15 @@ func TestBloodDistribution(t *testing.T) {
 	if !strings.Contains(get("/").Body.String(), "Shan'raq Blood") {
 		t.Error("missing display brand")
 	}
+	docs := get("/blood/docs").Body.String()
+	example := regexp.MustCompile(`(?s)<section id="pulse">.*?<pre><code>(.*?)</code></pre>`).FindStringSubmatch(docs)
+	engine, err := os.ReadFile("../../blood/src/engine.blood")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(example) != 2 || !strings.Contains(string(engine), html.UnescapeString(example[1])) {
+		t.Error("Pulse walkthrough must match the executable Blood test")
+	}
 	styles := get("/static/pulse.css")
 	if !strings.HasPrefix(styles.Header().Get("Content-Type"), "text/css") || !strings.Contains(styles.Body.String(), "heartbeat 1.83s") ||
 		strings.Contains(string(pulseSVG), "style=") || strings.Contains(string(pulseSVG), "<style") {

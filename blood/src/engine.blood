@@ -124,6 +124,19 @@ pub fn heartbeat(time: u32) -> u32 {
     tick | (light << 16)
 }
 
+test "Pulse at the first peak" {
+    let beat = heartbeat(1200)
+    let cell = tracer(7, beat & 65535)
+    assert (beat >> 16) == 255
+    assert cell == tracer(7, heartbeat(81200) & 65535)
+
+    let state = shanraq.input.transition(0, true, 210)
+    let pos = 3072 | (2048 << 16)
+    let shift = shanraq.input.repel(state & 255, pos)
+    assert (shift & 65535) > 2048
+    assert (shift >> 16) == 2048
+}
+
 test "heartbeat follows both logo peaks and wraps without drift" {
     assert (heartbeat(1200) >> 16) == 255
     assert (heartbeat(4200) >> 16) == 153

@@ -9,7 +9,7 @@
   },
   "/blood": {
     "date": "2027-01-01",
-    "sha256": "cb7a7d49a53354972e6081b4c1e77e73929e5f1576d6a3173b4ec26311eb8b2b"
+    "sha256": "a4596b79117279db8980a8a938651556283929cff23886fba72d2f63f101d9f2"
   },
   "/blood/benchmarks": {
     "date": "2027-01-01",
@@ -17,11 +17,11 @@
   },
   "/blood/cli": {
     "date": "2027-01-01",
-    "sha256": "9aa0ca231d135c4e242d9c92498046e852c5c079ea41f700bd3680699ffa0570"
+    "sha256": "3011cb039c91bd1a91288adada9bdf62fb72aac0c45e629e30e0de74b19c03a0"
   },
   "/blood/docs": {
     "date": "2027-01-01",
-    "sha256": "2cbca472f05c90784c93a7224b6015c350ab32c70d89ee5d556f1bf818c87162"
+    "sha256": "18583b58f59f18e1704a13dd991306a94906cb228491693e4919ed69b631bd30"
   },
   "/blood/store": {
     "date": "2027-01-01",
