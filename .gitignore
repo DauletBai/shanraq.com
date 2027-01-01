@@ -28,6 +28,9 @@ vendor/
 # Local environment files
 .env
 *.local
+search-verification/
+BingSiteAuth.xml
+yandex_*.html
 
 # Private benchmark archive, kept outside disposable build output
 /benchmarks/history/

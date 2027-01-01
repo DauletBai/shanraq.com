@@ -290,6 +290,9 @@ func run(check, list bool) error {
 	if _, err := (&storefront{dir: os.Getenv("SITE_STORE_DIR")}).catalog(); err != nil {
 		return err
 	}
+	if err := registerVerification(mux, os.DirFS("search-verification")); err != nil {
+		return err
+	}
 	handler := configuredSite(ctx, mux, cfg.Production, interest, payment)
 	if list {
 		for _, pattern := range mux.Patterns() {
