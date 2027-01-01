@@ -17,8 +17,8 @@ type pageMetadata struct {
 
 var publicPages = map[string]*pageMetadata{
 	"home":            {"/", "Explore Shan'raq Go for the web, Rust for financial infrastructure and Blood for interactive graphics and audio. Try examples and read the guides."},
-	"blood":           {"/blood", "Build interactive graphics with Shan'raq Blood. Explore the MIT library for timing, geometry, pointer input and audio, and run Loom in your browser."},
-	"blooddocs":       {"/blood/docs", "Learn how to advance a loop, sample a curve, respond to pointer input and read audio levels with the Shan'raq library for Blood."},
+	"blood":           {"/blood", "Build interactive animations and analyze PCM audio with Shan'raq Blood, an open-source framework for the Blood programming language. Try the WebAssembly demos."},
+	"blooddocs":       {"/blood/docs", "Learn Shan'raq Blood with code examples for animation timing, cubic curves, pointer input and stereo PCM analysis. Follow the Pulse and Loom walkthroughs."},
 	"loom":            {"/examples/loom", "Explore five animations built with Shan'raq Blood, from vector curves to a procedural Sun. Rotate the sphere, scrub through solar prominences and save a 4K frame."},
 	"bloodcli":        {"/blood/cli", "Compile the Pulse example and Loom WebAssembly module, run the Blood tests and check the output of a native build."},
 	"bloodbenchmarks": {"/blood/benchmarks", "Measure the cost of calculating a Loom frame in your browser. See the sample size, median and upper percentile with rendering excluded."},
@@ -63,22 +63,17 @@ func (p pageMetadata) Schema(title string) map[string]any {
 		"url": origin + p.Path, "description": p.Description, "inLanguage": "en", "isPartOf": site,
 		"image": origin + p.Card(),
 	}
-	if p.Path == "/go" || p.Path == "/rust" {
+	if p.Path == "/go" || p.Path == "/rust" || p.Path == "/blood" {
 		language, repo := "Go", "https://github.com/DauletBai/shanraq.com"
 		if p.Path == "/rust" {
 			language, repo = "Rust", "https://github.com/DauletBai/shanraq-rust"
+		} else if p.Path == "/blood" {
+			language, repo = "Blood", "https://github.com/DauletBai/shanraq-blood"
 		}
 		page["mainEntity"] = map[string]any{
 			"@type": "SoftwareSourceCode", "name": "Shan'raq " + language, "programmingLanguage": language,
 			"codeRepository": repo,
 			"license":        repo + "/blob/main/LICENSE",
-		}
-	}
-	if p.Path == "/blood" {
-		page["mainEntity"] = map[string]any{
-			"@type": "SoftwareSourceCode", "name": "Shan'raq Blood", "programmingLanguage": "Blood",
-			"codeRepository": "https://github.com/DauletBai/shanraq.com/tree/main/blood",
-			"license":        "https://opensource.org/license/mit",
 		}
 	}
 	return page

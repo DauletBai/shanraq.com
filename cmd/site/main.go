@@ -166,12 +166,12 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 	indexable := []string{waitPath, "/store"}
 	for _, p := range []struct{ url, section, title string }{
 		{"/", "home", "Shan'raq · Go, Rust and Blood frameworks"},
-		{"/blood", "blood", "Shan'raq Blood · Interactive graphics and audio"},
+		{"/blood", "blood", "Shan'raq Blood · Interactive graphics and audio with WebAssembly"},
 		{"/blood/docs", "blooddocs", "Blood framework documentation · Shan'raq"},
-		{"/examples/loom", "loom", "Loom · Interactive Blood example · Shan'raq"},
-		{"/blood/cli", "bloodcli", "Blood build and test commands · Shan'raq"},
-		{"/blood/benchmarks", "bloodbenchmarks", "Measure Loom in your browser · Shan'raq Blood"},
-		{"/blood/studio", "bloodstudio", "Blood rendering guide for creative tools · Shan'raq"},
+		{"/examples/loom", "loom", "Loom · WebAssembly animation examples in Shan'raq Blood"},
+		{"/blood/cli", "bloodcli", "Build and test Shan'raq Blood · Native and WebAssembly"},
+		{"/blood/benchmarks", "bloodbenchmarks", "WebAssembly frame benchmark · Shan'raq Blood"},
+		{"/blood/studio", "bloodstudio", "Build a Canvas renderer with Shan'raq Blood"},
 		{"/blood/store", "bloodstore", "Download Shan'raq Blood · MIT license"},
 		{"/go", "go", "Shan'raq Go · Web framework powered by JetHTTP"},
 		{"/rust", "rust", "Shan'raq Rust · Double-entry ledger and RTGS prototype"},

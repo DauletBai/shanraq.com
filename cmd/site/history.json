@@ -9,27 +9,27 @@
   },
   "/blood": {
     "date": "2027-01-01",
-    "sha256": "def3b93356ae0897e01464c4de7aa18ea015e5e98b6d28dfb946d03f2cc6c131"
+    "sha256": "afee9b77d1293804402b304547e498de80d96ce5ca1b5161ee2f25a7fc16c1b2"
   },
   "/blood/benchmarks": {
     "date": "2027-01-01",
-    "sha256": "62eb8c22abe8211f63b664754c7ebead8f62263c2903e84ae2b77aac1b4e4451"
+    "sha256": "aeebd77d150aec1eb6c792c6f88bad6f625b22b78aade53eb9b0d958da5fafae"
   },
   "/blood/cli": {
     "date": "2027-01-01",
-    "sha256": "f862dfaef1f29095e8569660e3ebf29f1a2af4d9262becd30935dda2793f056c"
+    "sha256": "f5508c423a8bfad0ecd4177288a2fa93b6c040094264bb63a1c9b7328e9b624e"
   },
   "/blood/docs": {
     "date": "2027-01-01",
-    "sha256": "180bff673fc4da700f811cd76c96ce9707f9d73e886bf7b0510aca3863fe6701"
+    "sha256": "ed5fa60bac9ea73fb912db4eff232b9d4793b59a0d20cb45fccae0e8aa321812"
   },
   "/blood/store": {
     "date": "2027-01-01",
-    "sha256": "2da3b397f9856fb09c9476fc532d7e19f7280bf4bc9ef1cd136ecad6d3e124ef"
+    "sha256": "4f55fb9ded573dc0a28fe592993c4507fa67b081ddb3e6cc121236b550c38da3"
   },
   "/blood/studio": {
     "date": "2027-01-01",
-    "sha256": "bc17557121ccd1278acea8e8641b3bee02b71f075c8e2facddfd35af1454693a"
+    "sha256": "6362d37b43700047d16650d8e3cd2e64da39255d83d944a9ff13535607396cd6"
   },
   "/cli": {
     "date": "2027-01-01",
@@ -49,7 +49,7 @@
   },
   "/examples/loom": {
     "date": "2027-01-01",
-    "sha256": "07a45cf87320af008f3e4da94fa5de8de79091d84ca8f05ff6df6e01a7885944"
+    "sha256": "b41d90e3becbdabe3368c1d49625a8ef3017754cde70b1d8a99f300c18339279"
   },
   "/examples/settlement": {
     "date": "2027-01-01",

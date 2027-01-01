@@ -23,7 +23,7 @@
             {{template "brand-pulse"}}
           </div>
           <h1>Graphics and audio<br>in <em>Blood.</em></h1>
-          <p>Build interactive animations with Shan'raq Blood.<br class="wide"> Use one clock for motion, pointer input and sound.</p>
+          <p>Shan'raq Blood is an open-source animation framework.<br class="wide"> Use one clock for motion, pointer input and sound.</p>
           <div class="actions">
             <a class="btn primary" href="/blood/docs">Read the guide {{template "arrow"}}</a>
             <a class="btn" href="/examples/loom">{{template "icon-examples"}}Play Loom</a>
@@ -156,7 +156,13 @@ assert t == 15</code></pre>
           <p id="solar-note" hidden>Drag the Sun or use the arrow keys to rotate it. Watch plasma rise in arches, drift and disappear behind the limb. This illustration compresses a full rotation into three minutes.</p>
           <p id="loom-status" role="status">This example needs JavaScript and WebAssembly.</p>
         </section>
-        <section class="rust-scope"><h2>Reproduce a frame</h2><p>Compare the start and end of the timeline. The vector loops last 12 seconds. Sun and Tide repeat after 180 seconds. Inspect <code>loom.blood</code> and <code>solar.blood</code> in the <a href="/blood/store">source archive</a> or <a href="/blood/benchmarks">benchmark the original Threads scene</a>.</p></section>
+        <section class="rust-scope">
+          <h2>How the five animations work</h2>
+          <p>Pause <a href="#threads">Threads</a> and follow one of the 192 segments. Its endpoints move in opposite directions. Switch to <a href="#orbit">Orbit</a> to see tilted rings twist, then to <a href="#bloom">Bloom</a> to see how offsetting each layer produces a seven-petal flower.</p>
+          <p>In <a href="#sun">Sun</a>, drag the sphere to watch a prominence pass behind its edge. In <a href="#tide">Tide</a>, the same eruptions send ripples across a field of dots. The <a href="/blood/studio">rendering guide</a> explains how to draw both scenes from one clock.</p>
+          <h2>Reproduce a frame</h2>
+          <p>Compare the start and end of the timeline. The vector loops last 12 seconds. Sun and Tide repeat after 180 seconds. Inspect <code>loom.blood</code> and <code>solar.blood</code> in the <a href="/blood/store">source archive</a> or <a href="/blood/benchmarks">benchmark the original Threads scene</a>.</p>
+        </section>
       {{else if eq .Section "bloodcli"}}
         <section class="settlement" id="setup"><h2>Set up the workspace</h2><p>Unpack the <a download href="/static/shanraq-blood.zip">source ZIP</a>. Install the Blood compiler and Make. These commands were tested with Blood 0.0.28 on macOS. Use LLVM and LLD for the WebAssembly target.</p>
           <pre><code>cd shanraq-blood
@@ -205,7 +211,7 @@ const rgba = word(196608 + i, ms) &gt;&gt;&gt; 0</code></pre>
       {{else}}
         <section class="settlement">
           <div class="settlement-head"><h2>Source workspace · MIT</h2><a download href="/static/shanraq-blood.zip">Download ZIP {{template "arrow"}}</a></div>
-          <p>The archive includes timing, geometry, input and audio analysis, the Pulse and Loom examples, tests and a Makefile. Start with the <a href="/blood/cli">build instructions</a>.</p>
+          <p>The archive includes timing, geometry, input and audio analysis, the Pulse and Loom examples, tests and a Makefile. Browse <a href="https://github.com/DauletBai/shanraq-blood">Shan'raq Blood on GitHub</a> or follow the <a href="/blood/cli">build instructions</a>.</p>
         </section>
         <section class="rust-scope" id="license"><h2>License and scope</h2>
           <p>The <a href="https://opensource.org/license/mit">MIT license</a> allows commercial use, modification and redistribution. Include the copyright and permission notices in all copies or substantial portions. The full terms are in <code>LICENSE</code>.</p>

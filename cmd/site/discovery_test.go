@@ -109,7 +109,7 @@ func TestProductionDiscovery(t *testing.T) {
 		var schema struct {
 			Context                            string `json:"@context"`
 			URL, Name, InLanguage, Description string
-			MainEntity                         struct{ ProgrammingLanguage string }
+			MainEntity                         struct{ ProgrammingLanguage, CodeRepository, License string }
 		}
 		if len(m) != 2 || json.Unmarshal([]byte(m[1]), &schema) != nil || schema.Context != "https://schema.org" || schema.URL != loc || schema.InLanguage != "en" || !strings.Contains(body, "<title>"+html.EscapeString(schema.Name)+"</title>") || (u.Path == "/go" && schema.MainEntity.ProgrammingLanguage != "Go") {
 			t.Errorf("invalid JSON-LD on %s", loc)
@@ -120,6 +120,16 @@ func TestProductionDiscovery(t *testing.T) {
 		}
 		if u.Path == "/rust" && schema.MainEntity.ProgrammingLanguage != "Rust" {
 			t.Errorf("invalid Rust metadata on %s", loc)
+		}
+		const bloodRepo = "https://github.com/DauletBai/shanraq-blood"
+		if u.Path == "/blood" && (schema.MainEntity.ProgrammingLanguage != "Blood" ||
+			schema.MainEntity.CodeRepository != bloodRepo || schema.MainEntity.License != bloodRepo+"/blob/main/LICENSE") {
+			t.Errorf("invalid Blood source metadata on %s", loc)
+		}
+		if strings.HasPrefix(u.Path, "/blood") || u.Path == "/examples/loom" {
+			if !strings.Contains(body, `href="`+bloodRepo+`"`) || !strings.Contains(schema.Name, "Blood") {
+				t.Errorf("missing Blood project link or page title on %s", loc)
+			}
 		}
 		cardPath := "/static/shanraq-card.png"
 		if u.Path == "/" || strings.HasPrefix(u.Path, "/rust") || u.Path == "/examples/settlement" || strings.HasPrefix(u.Path, "/blood") || u.Path == "/examples/loom" {

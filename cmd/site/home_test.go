@@ -109,7 +109,9 @@ func TestHomeNavigation(t *testing.T) {
 					}
 				}
 				repo := "shanraq.com"
-				if strings.HasPrefix(source, "/rust") || source == "/examples/settlement" {
+				if strings.HasPrefix(source, "/blood") || source == "/examples/loom" {
+					repo = "shanraq-blood"
+				} else if strings.HasPrefix(source, "/rust") || source == "/examples/settlement" {
 					repo = "shanraq-rust"
 					_, footer, _ := strings.Cut(html, `<nav aria-label="Footer">`)
 					footer, _, _ = strings.Cut(footer, "</nav>")
