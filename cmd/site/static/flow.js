@@ -1,4 +1,4 @@
-// The SVG's own heartbeat is the clock. Blood evaluates vessels and tracers
+// The SVG's own heartbeat is the clock. Blood advances the tracers
 // from the integral of its two beats, so skipped frames never lose distance.
 (async () => {
   const bed = document.querySelector('.vessel-bed');
@@ -10,10 +10,40 @@
   const mark = root.querySelector('.heartbeat');
   const sheet = root.querySelector('link');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const result = await WebAssembly.instantiateStreaming(fetch('/static/pulse.wasm'));
+  const [result, source] = await Promise.all([
+    WebAssembly.instantiateStreaming(fetch('/static/pulse.wasm')),
+    fetch('/static/waves.svg?v=spin-1').then(r => r.text())
+  ]);
   const point = result.instance.exports.pulse_eval;
-  const x = new Float32Array(4096);
-  let clock, frame, visible = false, width, height, stride, count, dark;
+
+  // Read the same keyframes as the Go and Rust hero. Each strand contains
+  // two halves, two cubic Beziers per half. Never mount a second SVG clock.
+  const svg = new DOMParser().parseFromString(source, 'image/svg+xml');
+  const keys = [...svg.querySelectorAll('animate[attributeName="d"]')];
+  const period = parseFloat(keys[0].getAttribute('dur')) * 1000;
+  const frames = keys.map(key => key.getAttribute('values').split(';').map(path =>
+    Float32Array.from(path.match(/-?\d+/g), Number)));
+  const paths = frames.map(() => new Float32Array(28));
+  const segments = [0, 6, 14, 20];
+  let clock, frame, visible = false, width, height, count, dark;
+
+  function strands(ms) {
+    const phase = ms % period / period * (frames[0].length - 1);
+    const k = Math.floor(phase), mix = phase - k;
+    lines.clearRect(0, 0, width, height);
+    for (let i = 0; i < paths.length; i++) {
+      const p = paths[i], a = frames[i][k], b = frames[i][k + 1];
+      for (let j = 0; j < p.length; j++) {
+        p[j] = (a[j] + (b[j] - a[j]) * mix) * (j % 2 ? height/540 : width/1440);
+      }
+      lines.beginPath();
+      for (const j of segments) {
+        if (j === 0 || j === 14) lines.moveTo(p[j], p[j+1]);
+        lines.bezierCurveTo(p[j+2], p[j+3], p[j+4], p[j+5], p[j+6], p[j+7]);
+      }
+      lines.stroke();
+    }
+  }
 
   // The integral of a smooth, compact velocity peak. Distance never runs
   // backwards. One unit per logo cycle and one tracer loop every eight cycles.
@@ -25,6 +55,7 @@
     const time = clock && !reduced.matches
       ? clock.currentTime / clock.effect.getTiming().duration
       : .12;
+    strands(clock && !reduced.matches ? clock.currentTime : 0);
     const phase = time % 1;
     const a = (phase - .02) / .20;
     const b = (phase - .32) / .20;
@@ -36,12 +67,18 @@
     const scale = Math.min(1, height / 520 + .28) * (1 + .18*intensity);
     for (let i = 0; i < count; i++) {
       const packed = point(0x40000000 + i, tick);
-      const px = x[packed & 4095];
-      if (width > 800 && Math.abs(px - width/2) < Math.min(360, width*.25)) continue;
-      const py = height/2 + (((packed >>> 12) & 4095) - 1730) * stride;
+      // Keep the lane for the lifetime of the cell, including crossings.
+      // The low 12 bits of the Blood tracer are its progress, not screen x.
+      const p = paths[i % paths.length], j = segments[(packed >>> 10) & 3];
+      const t = (packed & 1023) / 1024, u = 1 - t;
+      const c0 = u*u*u, c1 = 3*u*u*t, c2 = 3*u*t*t, c3 = t*t*t;
+      const px = c0*p[j] + c1*p[j+2] + c2*p[j+4] + c3*p[j+6];
+      const py = c0*p[j+1] + c1*p[j+3] + c2*p[j+5] + c3*p[j+7];
+      const fade = Math.min(1, Math.max(0, (Math.abs(px/width - .5) - .035) * 5));
+      if (!fade) continue;
       const depth = (packed >>> 24) / 255;
       const r = (.72 + 1.88 * depth**3) * scale;
-      ctx.globalAlpha = .48 + .46*depth;
+      ctx.globalAlpha = fade * (.48 + .46*depth);
       ctx.drawImage(spark, px - 3*r, py - 3*r, 6*r, 6*r);
     }
     if (visible && clock && !document.hidden && !reduced.matches) frame = requestAnimationFrame(draw);
@@ -77,31 +114,9 @@
     sprite.fillRect(0,0,32,32);
 
     const compact = width <= 800;
-    stride = height * .92 / 3200;
-    count = Math.round(Math.min(3600, width * (compact ? 1.48 : 2.05)));
-    // Project each half towards its side of the headline. On small screens
-    // the whole vessel is visible in a separate strip below the actions.
-    for (let i = 0; i < x.length; i++) {
-      const u = i / 2048 - 1;
-      const spread = compact ? 0 : .41 * (Math.tanh(u * 9) - u);
-      x[i] = width * (.5 + .52 * (u + spread));
-    }
-    // The strands are stationary. Rasterize only when size or theme changes.
-    for (let lane = 0; lane < 256; lane += compact ? 5 : 3) {
-      const key = 65536 + (lane << 12);
-      lines.beginPath();
-      for (let j = 0; j < 4096; j += 16) {
-        lines.lineTo(x[j], height/2 + (point(key+j, 7200) - 1730) * stride);
-      }
-      lines.lineWidth = compact ? .52 : .78;
-      lines.strokeStyle = dark ? '#ff405559' : '#dc163244';
-      lines.stroke();
-      if (lane % 4 === 0) {
-        lines.lineWidth = compact ? 4 : 11;
-        lines.strokeStyle = dark ? '#ff193416' : '#ff253309';
-        lines.stroke();
-      }
-    }
+    count = Math.round(Math.min(3000, width * (compact ? 1.10 : 1.55)));
+    lines.lineWidth = compact ? .52 : .94;
+    lines.strokeStyle = dark ? '#ff4e5a88' : '#f8303a72';
     sync();
   }
   new ResizeObserver(fit).observe(bed);
