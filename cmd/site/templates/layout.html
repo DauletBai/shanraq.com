@@ -34,7 +34,10 @@
       {{if or $blood (eq .Section "home" "rust" "ruststudio" "ruststore" "settlement")}}
         <link rel="stylesheet" href="/static/ecosystem.css?v=blood-1">
       {{end}}
-      {{if eq .Section "loom" "bloodbenchmarks"}}
+      {{if eq .Section "blood"}}
+        <link rel="stylesheet" href="/static/flow.css">
+        <script defer src="/static/flow.js"></script>
+      {{else if eq .Section "loom" "bloodbenchmarks"}}
         <script defer src="/static/loom.js"></script>
       {{end}}
       {{if eq .Section "settlement"}}

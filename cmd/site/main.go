@@ -126,6 +126,7 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 	toggle := template.Must(template.ParseFS(assets.Files, "toggle.html"))
 	toggle.Funcs(template.FuncMap{
 		"goVersion":       func() string { return goVersion },
+		"pulseSVG":        func() template.HTML { return pulseSVG },
 		"branchMenus":     func() []branchMenu { return branchMenus },
 		"metadata":        func(section string) *pageMetadata { return publicPages[section] },
 		"settlement":      settlementSteps,
@@ -159,6 +160,8 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 		mux.Handle("GET /store/sandbox", shop.handler(pages))
 		mux.Handle("POST /store/sandbox", shop.handler(pages))
 	}
+	mux.Handle("GET /static/pulse.css", web.Asset("text/css; charset=utf-8", pulseStyles))
+	mux.Handle("GET /static/pulse.wasm", web.Asset("application/wasm", pulseModule))
 	mux.Handle("GET /static/loom.wasm", web.Asset("application/wasm", loomModule))
 	indexable := []string{waitPath, "/store"}
 	for _, p := range []struct{ url, section, title string }{
@@ -195,8 +198,8 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 			snippets = bloodSamples
 		}
 		page := web.DirectPage(pages, "layout", pageData{p.section, p.title, snippets, !production})
-		if p.section == "loom" || p.section == "bloodbenchmarks" {
-			page = loomPage(page)
+		if p.section == "blood" || p.section == "loom" || p.section == "bloodbenchmarks" {
+			page = wasmPage(page)
 		}
 		mux.Handle("GET "+p.url, page)
 	}

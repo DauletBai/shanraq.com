@@ -1,0 +1,28 @@
+.pulse-hero.hero::before,
+.pulse-hero.hero::after { content: none; background: none }
+.pulse-mark {
+  aspect-ratio: 5;
+  width: min(100%, 550px);
+  margin: 12px auto 0;
+  overflow: hidden;
+}
+.pulse-mark .brand-pulse { margin: 0 }
+[data-theme=dark] .pulse-mark { filter: brightness(0) invert(1) }
+
+.vessels {
+  position: absolute;
+  z-index: -1;
+  top: 90px;
+  width: 100%;
+  height: clamp(310px, 32vw, 500px);
+  pointer-events: none;
+  --gap: clamp(228px, 25.5vw, 370px);
+  mask-image: linear-gradient(to right, black, black calc(50% - var(--gap) - 9%),
+    transparent calc(50% - var(--gap)), transparent calc(50% + var(--gap)),
+    black calc(50% + var(--gap) + 9%), black);
+}
+.vessels canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+@media (max-width: 800px) {
+  .pulse-hero + .editor { margin-top: 125px }
+  .vessels { top: calc(100% + 5px); height: 116px; mask-image: none }
+}

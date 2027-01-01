@@ -8,10 +8,20 @@
 {{define "blood"}}
   {{if eq .Section "blood"}}
     <div class="showcase">
-      <section class="hero">
+      <section class="hero pulse-hero">
+        <div class="vessels" aria-hidden="true">
+          <canvas class="vessel-bed"></canvas>
+          <canvas class="tracers"></canvas>
+        </div>
         <div class="intro">
           <div class="version"><i></i> Experimental <span></span> MIT license</div>
-          {{template "brand-pulse"}}
+          <div class="pulse-mark" aria-hidden="true">
+            <template shadowrootmode="open">
+              <link rel="stylesheet" href="/static/pulse.css">
+              {{pulseSVG}}
+            </template>
+            {{template "brand-pulse"}}
+          </div>
           <h1>Graphics and audio<br>in <em>Blood.</em></h1>
           <p>Build interactive animations with Shan'raq Blood.<br class="wide"> Use one clock for motion, pointer input and sound.</p>
           <div class="actions">

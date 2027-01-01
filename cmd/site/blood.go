@@ -9,8 +9,8 @@ import (
 //go:embed loom.wasm
 var loomModule []byte
 
-// Only the example and its local measurement page compile WebAssembly.
-func loomPage(page web.Handler) web.Handler {
+// Only the three interactive Blood pages compile WebAssembly.
+func wasmPage(page web.Handler) web.Handler {
 	return func(w *web.Response, r *web.Request) {
 		const policy = "Content-Security-Policy"
 		w.Header().Set(policy, w.Header().Get(policy)+"; script-src 'self' 'wasm-unsafe-eval'")

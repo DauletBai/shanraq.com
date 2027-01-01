@@ -26,8 +26,11 @@ func TestBloodDistribution(t *testing.T) {
 	for _, p := range publicPages {
 		w := get(p.Path)
 		body := w.Body.String()
-		allowed := p.Path == "/examples/loom" || p.Path == "/blood/benchmarks"
-		if strings.Contains(w.Header().Get("Content-Security-Policy"), "'wasm-unsafe-eval'") != allowed || strings.Contains(body, `src="/static/loom.js"`) != allowed {
+		loom := p.Path == "/examples/loom" || p.Path == "/blood/benchmarks"
+		flow := p.Path == "/blood"
+		if strings.Contains(w.Header().Get("Content-Security-Policy"), "'wasm-unsafe-eval'") != (loom || flow) ||
+			strings.Contains(body, `src="/static/loom.js"`) != loom || strings.Contains(body, `src="/static/flow.js"`) != flow ||
+			strings.Contains(body, `class="heartbeat"`) != flow {
 			t.Errorf("wrong WebAssembly scope on %s", p.Path)
 		}
 		if strings.Contains(body, "Baqbaq") || strings.Contains(body, "Resonance") {
@@ -44,6 +47,15 @@ func TestBloodDistribution(t *testing.T) {
 	}
 	if !strings.Contains(get("/").Body.String(), "Shan'raq Blood") {
 		t.Error("missing display brand")
+	}
+	styles := get("/static/pulse.css")
+	if !strings.HasPrefix(styles.Header().Get("Content-Type"), "text/css") || !strings.Contains(styles.Body.String(), "heartbeat 1.83s") ||
+		strings.Contains(string(pulseSVG), "style=") || strings.Contains(string(pulseSVG), "<style") {
+		t.Fatal("expected the shared pulse clock without inline styles")
+	}
+	pulse := get("/static/pulse.wasm")
+	if pulse.Header().Get("Content-Type") != "application/wasm" || !bytes.HasPrefix(pulse.Body.Bytes(), []byte("\x00asm")) || !bytes.Contains(pulse.Body.Bytes(), []byte("pulse_eval")) {
+		t.Fatal("invalid Blood pulse module")
 	}
 	w := get("/static/loom.wasm")
 	if w.Header().Get("Content-Type") != "application/wasm" || !bytes.HasPrefix(w.Body.Bytes(), []byte("\x00asm")) {
