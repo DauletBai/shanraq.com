@@ -38,7 +38,7 @@ def table(title, headers, rows, opened=False):
     return '\n'.join(lines)
 
 
-LABELS = {**report.CROSS, 'jet-single': 'Shanraq JetHTTP', 'jethttp': 'Shanraq JetHTTP Batch',
+LABELS = {**report.CROSS, 'jet-single': 'Shan\'raq JetHTTP', 'jethttp': 'Shan\'raq JetHTTP Batch',
           'fiber': 'Fiber 3.7.0'}
 
 
