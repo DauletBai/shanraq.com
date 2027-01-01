@@ -12,6 +12,8 @@ git config user.name Test
 git config user.email test@example.org
 git remote add origin "$tmp/origin"
 mkdir -p cmd/site docs/releases examples/catalog/menu
+printf '%s\n' '.env' '*.local' 'vendor/' > .gitignore
+git add .gitignore
 echo '<header>Shanraq</header>' > examples/catalog/menu/menu.go
 echo 'See Shanraq' > examples/catalog/menu/discovery.html
 git add examples/catalog/menu
@@ -43,6 +45,18 @@ git push -q origin main
 got=$(bash "$script" "$(git rev-parse HEAD)")
 [[ -z "$got" ]]
 [[ -z "$(git ls-remote origin refs/tags/v0.1.0-rc.10)" ]]
+printf '%s\n' '.env' '*.local' 'search-verification/' 'BingSiteAuth.xml' 'yandex_*.html' 'vendor/' > .gitignore
+git commit -qam site-proofs
+git push -q origin main
+got=$(bash "$script" "$(git rev-parse HEAD)")
+[[ -z "$got" && -z "$(git ls-remote origin refs/tags/v0.1.0-rc.10)" ]]
+echo '*.go' >> .gitignore
+git commit -qam unrelated-ignore
+git push -q origin main
+if bash "$script" "$(git rev-parse HEAD)" 2>"$tmp/error"; then exit 1; fi
+grep -Fq 'Expected v0.1.0-rc.10' "$tmp/error"
+git restore --source=HEAD~1 -- .gitignore
+git commit -qam restore-ignores
 # Any additional catalog edit must still trigger the Go version check.
 echo 'func extra() {}' >> examples/catalog/menu/menu.go
 git commit -qam module-change

@@ -62,10 +62,21 @@ if [[ -z "$existing" && "$advertised" == "v0.1.0-rc.$highest" ]]; then
         cmp -s - <(git show "$base:$file") || return 1
     done
   }
-  if site_copy_only &&
+  site_proof_ignores_only() {
+    git diff --quiet "$base" "$sha" -- .gitignore && return 0
+    [[ $(git ls-tree "$base" -- .gitignore | cut -d' ' -f1) == 100644 &&
+       $(git ls-tree "$sha" -- .gitignore | cut -d' ' -f1) == 100644 ]] || return 1
+    # Only the site's three proof-file patterns may accompany an unchanged Go RC.
+    git show "$base:.gitignore" | sed '/^\*\.local$/a\
+search-verification/\
+BingSiteAuth.xml\
+yandex_*.html
+' | cmp -s - <(git show "$sha:.gitignore")
+  }
+  if site_copy_only && site_proof_ignores_only &&
      git show "$base:cmd/site/discovery.go" | grep -Fx "const goVersion = \"$advertised\"" >/dev/null &&
      git diff --quiet "$base" "$sha" -- . ':(exclude)cmd/site/**' ':(exclude)README.md' \
-       ':(exclude)docs/ecosystem.md' ':(exclude)scripts/package-blood.py' \
+       ':(exclude).gitignore' ':(exclude)docs/ecosystem.md' ':(exclude)scripts/package-blood.py' \
        ':(exclude,glob)blood/**/*.blood' ':(exclude,glob)blood/**/README.md' \
        ':(exclude)blood/LICENSE' ':(exclude)blood/Makefile' ':(exclude)blood/.gitignore' \
        ':(exclude)examples/catalog/menu/menu.go' ':(exclude)examples/catalog/menu/discovery.html' \
