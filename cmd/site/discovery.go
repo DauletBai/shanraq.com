@@ -19,7 +19,7 @@ var publicPages = map[string]*pageMetadata{
 	"home":            {"/", "Explore Shan'raq Go for the web, Rust for financial infrastructure and Blood for interactive graphics and audio. Try examples and read the guides."},
 	"blood":           {"/blood", "Build interactive graphics with Shan'raq Blood. Explore the MIT library for timing, geometry, pointer input and audio, and run Loom in your browser."},
 	"blooddocs":       {"/blood/docs", "Learn how to advance a loop, sample a curve, respond to pointer input and read audio levels with the Shan'raq library for Blood."},
-	"loom":            {"/examples/loom", "Play, pause and scrub through a twelve-second animation of 192 threads computed by Shan'raq Blood and rendered on a browser canvas."},
+	"loom":            {"/examples/loom", "Explore Threads, Orbit, Bloom and Tide, four interactive vector animations built with Shan'raq Blood. Switch scenes on a shared twelve-second timeline."},
 	"bloodcli":        {"/blood/cli", "Compile the Pulse example and Loom WebAssembly module, run the Blood tests and check the output of a native build."},
 	"bloodbenchmarks": {"/blood/benchmarks", "Measure the cost of calculating a Loom frame in your browser. See the sample size, median and upper percentile with rendering excluded."},
 	"bloodstudio":     {"/blood/studio", "Connect the open Blood library to a creative application. Decode Loom strokes, keep playback aligned and support reduced motion."},

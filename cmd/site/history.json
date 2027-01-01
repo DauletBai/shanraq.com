@@ -13,7 +13,7 @@
   },
   "/blood/benchmarks": {
     "date": "2027-01-01",
-    "sha256": "b39703520edf1f9f38a4239f36b832640421f627776b1e35831124711fa5c984"
+    "sha256": "2b6f04bdb2eb836a31938b8ee8b5974a35cf6979c7fc016a008f1ddbac036798"
   },
   "/blood/cli": {
     "date": "2027-01-01",
@@ -21,7 +21,7 @@
   },
   "/blood/docs": {
     "date": "2027-01-01",
-    "sha256": "18583b58f59f18e1704a13dd991306a94906cb228491693e4919ed69b631bd30"
+    "sha256": "8b738c284b2fdedf09d191fdf0d4b423912e5177da8834e9f7cc24cdcf4f3006"
   },
   "/blood/store": {
     "date": "2027-01-01",
@@ -29,7 +29,7 @@
   },
   "/blood/studio": {
     "date": "2027-01-01",
-    "sha256": "5861ae7056d2bbe2252bcf1da8b7f19a14966aa1cde0fefe4fffda69856363f9"
+    "sha256": "a432c7731a56e2fe3cc398e99ca0e1355e6d2226521b3a4870f524fd6079783e"
   },
   "/cli": {
     "date": "2027-01-01",
@@ -49,7 +49,7 @@
   },
   "/examples/loom": {
     "date": "2027-01-01",
-    "sha256": "91b8638c8bd0414e40ec08a2b6c77a3a24e909f5b5ce512ae7909d16ce932f87"
+    "sha256": "abcbd885275a486ec19f66013ffde1134a2cd42465f1010b25b2556aedbdc539"
   },
   "/examples/settlement": {
     "date": "2027-01-01",

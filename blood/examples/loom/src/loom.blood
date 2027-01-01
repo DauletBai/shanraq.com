@@ -18,11 +18,108 @@ pub fn thread(i: u32, millis: u32) -> shanraq.geometry.Stroke {
     shanraq.geometry.Stroke { line, width: (54 + z / 16).to_u16(), rgba: color }
 }
 
+/// One turn is 16384 units. Correct the parabolic wave for smooth circular
+/// paths, keeping the signed amplitude within 4096 in either direction.
+@inline
+priv fn sine(angle: i32) -> i32 {
+    let x = angle & 8191
+    let y = x * (8192 - x) / 4096
+    let s = y - y * (4096 - y) * 225 / 4096000
+    if (angle & 8192) == 0 { s } else { 0 - s }
+}
+
+priv fn point(x: i32, y: i32) -> u32 {
+    (25600 + x).to_u32() | ((25600 + y).to_u32() << 16)
+}
+
+/// A ring of tilted orbits. The inner and outer radii trade places as
+/// the local cross section twists around the central circle.
+priv fn orbit(layer: i32, a: i32, t: i32) -> u32 {
+    let twist = 3 * a + layer * 512 + 2 * t
+    let r = 14200 + 6500 * sine(twist) / 4096
+    let x = r * sine(a + 4096) / 4096
+    let y = r * sine(a) / 4096
+    let z = 6800 * sine(twist + 4096) / 4096
+    let tilt = 1950 + sine(t) / 5
+    let v = (y * sine(tilt + 4096) + z * sine(tilt)) / 4096
+    let spin = t + 1000
+    point((x * sine(spin + 4096) - v * sine(spin)) / 4096,
+          (x * sine(spin) + v * sine(spin + 4096)) / 4096)
+}
+
+/// Offset the petal phases from one contour to the next.
+priv fn bloom(layer: i32, a: i32, t: i32) -> u32 {
+    let petal = sine(a * 7 + layer * 335 + sine(t * 2 + layer * 160))
+    let spread = 3600 + layer * 72 + sine(t * 2) / 3
+    let r = 7200 + layer * 265 + spread * petal / 4096
+    let angle = a + t
+    point(r * sine(angle + 4096) / 4096, r * sine(angle) / 4096)
+}
+
+/// A striped solar disc above two travelling wave fronts.
+priv fn tide(layer: i32, a: i32, t: i32) -> u32 {
+    if layer < 10 {
+        let angle = (2 * layer - 9) * 365
+        let half = 7600 * sine(angle + 4096) / 4096
+        let lift = 650 * sine(t) / 4096
+        return point((a - 8192) * half / 8192,
+                     7600 * sine(angle) / 4096 - 13000 + lift)
+    }
+    let i = layer - 10
+    let x = (a - 8192) * (22600 - i * 190) / 8192
+    let wave = sine(a * 2 - t * 2 + i * 414) + sine(a + t + i * 270)
+    let swell = 1450 + 1800 * sine(a / 2) / 4096
+    point(x, 2200 + i * 635 + wave * swell / 4096)
+}
+
+/// Keys for the gallery pack scene, path and sample in bits 24, 16 and 0.
+/// Samples 0..192 are vertices. 254 gives width and 255 gives RGBA.
+priv fn path_word(scene: u32, layer: u32, sample: u32, ms: u32) -> u32 {
+    if scene > 3 || layer >= 32 { return 0 }
+    if sample == 254 {
+        if scene == 3 && layer < 10 { return 1100 - layer * 49 }
+        return if scene == 3 { 180 } else { 135 }
+    }
+    if sample == 255 {
+        if scene == 1 { return 0x184af098 + layer * 0x00050000 }
+        if scene == 2 { return 0x7646f0b0 + layer * 0x04000000 - layer * 0x00000400 }
+        if layer < 10 { return 0xffb638ff - layer * 0x000c0000 }
+        return 0xff4561d0 - (layer - 10) * 0x06000000 + (layer - 10) * 0x00000600
+    }
+    if sample > 192 { return 0 }
+    let a = (sample * 16384 / 192).to_i32()
+    let t = (ms % 12000 * 16384 / 12000).to_i32()
+    if scene == 1 { orbit(layer.to_i32(), a, t) }
+    else if scene == 2 { bloom(layer.to_i32(), a, t) }
+    else { tide(layer.to_i32(), a, t) }
+}
+
 @export("loom_word")
 pub fn evaluate(key: u32, millis: u32) -> u32 {
     let i = key & 65535
+    let scene = key >> 24
+    if scene != 0 { return path_word(scene, (key >> 16) & 255, i, millis) }
     if i >= 192 { return 0 }
     thread(i, millis).word((key >> 16) & 255)
+}
+
+test "gallery paths close across time and stay inside the canvas" {
+    for scene: u32 in 1..4 {
+        for layer: u32 in 0..32 {
+            let key = (scene << 24) | (layer << 16)
+            assert evaluate(key | 254, 0) > 0
+            assert (evaluate(key | 255, 0) & 255) > 0
+            if scene != 3 { assert evaluate(key, 1800) == evaluate(key | 192, 1800) }
+            for j: u32 in 0..193 {
+                let v = evaluate(key | j, 0)
+                assert v == evaluate(key | j, 12000)
+                assert (v & 65535) < 51200 && (v >> 16) < 51200
+            }
+        }
+    }
+    assert evaluate(0x04000000, 0) == 0
+    assert evaluate(0x01200000, 0) == 0
+    assert evaluate(0x010000c1, 0) == 0
 }
 
 test "loop seam" {

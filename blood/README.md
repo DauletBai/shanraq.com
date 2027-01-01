@@ -25,6 +25,26 @@ two words pack endpoint coordinates (x low, y high). Divide each coordinate
 and the width by 128 for a 400-unit square. The last word is RGBA.
 Compare frame 0 with frame 12000 to check the loop.
 
+## Loom gallery
+
+The [gallery](https://shanraq.com/examples/loom) keeps the playback time
+when you switch tabs. The original Threads scene uses the stroke interface
+above and remains the benchmark workload. For continuous curves, use
+`(scene << 24) | (path << 16) | sample` as the first argument to `loom_word`.
+Path indices run from 0 to 31. Samples 0 through 192 give successive packed
+points. Read width at 254 and RGBA at 255 using the same units as Threads.
+
+| Scene | Geometry |
+| --- | --- |
+| 1 · [Orbit](https://shanraq.com/examples/loom#orbit) | Project a tilted ring of twisting loops onto the canvas. |
+| 2 · [Bloom](https://shanraq.com/examples/loom#bloom) | Vary the radius seven times per turn and offset adjacent petals. |
+| 3 · [Tide](https://shanraq.com/examples/loom#tide) | Draw ten solar bands and combine two waves along each of 22 open paths. |
+
+The [Blood source](examples/loom/src/loom.blood) computes all vertices,
+widths and colors. The [browser adapter](https://shanraq.com/static/loom.js)
+supplies time and draws one scene at a time. Use the left and right arrow
+keys on a tab to select its neighbor, or Home and End to jump to either edge.
+
 ## Pulse in the browser
 
 Move the pointer across a strand in the [live example](https://shanraq.com/blood).

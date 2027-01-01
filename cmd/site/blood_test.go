@@ -48,6 +48,15 @@ func TestBloodDistribution(t *testing.T) {
 	if !strings.Contains(get("/").Body.String(), "Shan'raq Blood") {
 		t.Error("missing display brand")
 	}
+	gallery := get("/examples/loom").Body.String()
+	for _, scene := range []string{"threads", "orbit", "bloom", "tide"} {
+		if strings.Count(gallery, `id="`+scene+`" role="tab" aria-controls="loom-scene"`) != 1 {
+			t.Errorf("missing or duplicate Loom tab %s", scene)
+		}
+	}
+	if strings.Count(gallery, `aria-selected="true"`) != 1 || strings.Count(gallery, `id="loom-time"`) != 1 {
+		t.Error("Loom must start with one selected scene and one shared clock")
+	}
 	docs := get("/blood/docs").Body.String()
 	example := regexp.MustCompile(`(?s)<section id="pulse">.*?<pre><code>(.*?)</code></pre>`).FindStringSubmatch(docs)
 	engine, err := os.ReadFile("../../blood/src/engine.blood")

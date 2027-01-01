@@ -58,7 +58,7 @@
         <p>Blood is the programming language. Shan'raq Blood is a library for building interactive scenes in that language. Your application supplies the clock, input events, audio buffers and drawing surface.</p>
         <section id="start">
           <h2>Getting started</h2>
-          <p>Try <a href="/examples/loom">Loom</a> first. Pause the animation and drag the time control back and forth. The same timestamp always gives the same set of lines.</p>
+          <p>Try <a href="/examples/loom">Loom</a> first. Pause the animation, switch scenes and drag the time control back and forth. Each scene redraws the same curves at the same timestamp.</p>
           <p><a href="/blood/store">Download the source</a> and follow the <a href="/blood/cli">build guide</a>. The library lives in <code>core/</code>. To use it in another workspace member, add this dependency to its package file.</p>
           <pre><code>deps: [Dep { name: "shanraq", caps: [] }]</code></pre>
           <p>The package requests no host capabilities. Keep window creation, audio decoding and file access in your application. The API is experimental.</p>
@@ -73,7 +73,7 @@ assert t == 15</code></pre>
         <section id="geometry">
           <h2>Geometry</h2>
           <p>Each <code>Point</code> holds two unsigned 16-bit coordinates. Call <code>Segment.at(1, 2)</code> for a midpoint or use <code>Cubic.at</code> to follow a four-point curve. Keep the ratio in integer form until projection.</p>
-          <p>In Loom, two points travel in opposite directions. A line joins them. Repeating the calculation with 192 starting phases creates a moving surface. See <a href="/blood/studio">how to read the stroke words</a>.</p>
+          <p>In <a href="/examples/loom#threads">Threads</a>, two points travel in opposite directions. A line joins them. Repeating the calculation with 192 starting phases creates a moving surface. Compare this with the continuous paths in <a href="/examples/loom#bloom">Bloom</a>. See <a href="/blood/studio">how to read the stroke words</a>.</p>
         </section>
         <section id="input">
           <h2>Pointer input</h2>
@@ -116,7 +116,7 @@ assert t == 15</code></pre>
         <span><a href="/blood">Shan'raq Blood</a> · <a href="/blood/docs">Documentation</a></span>
         {{if eq .Section "loom"}}
           <h1>Loom<em>.</em></h1>
-          <p>Two moving endpoints, 192 threads and a twelve-second loop. Pause at any frame to see how straight lines form curves.</p>
+          <p>Four vector animations, one twelve-second loop. Pause and switch scenes to compare the same moment in each.</p>
         {{else if eq .Section "bloodcli"}}
           <h1>Build with Blood<em>.</em></h1>
           <p>Test the library, run a native calculation and build the browser example from the same workspace.</p>
@@ -132,8 +132,16 @@ assert t == 15</code></pre>
         {{end}}
       </div>
       {{if eq .Section "loom"}}
-        <section class="settlement loom-demo" aria-label="Interactive Loom example">
-          <canvas id="loom" width="600" height="600" aria-label="Rotating red threads computed by Blood"></canvas>
+        <section class="settlement loom-demo" aria-label="Vector animations">
+          <div class="loom-tabs" role="tablist" aria-label="Animation">
+            <button id="threads" role="tab" aria-controls="loom-scene" aria-selected="true" disabled>Threads</button>
+            <button id="orbit" role="tab" aria-controls="loom-scene" aria-selected="false" tabindex="-1" disabled>Orbit</button>
+            <button id="bloom" role="tab" aria-controls="loom-scene" aria-selected="false" tabindex="-1" disabled>Bloom</button>
+            <button id="tide" role="tab" aria-controls="loom-scene" aria-selected="false" tabindex="-1" disabled>Tide</button>
+          </div>
+          <div id="loom-scene" role="tabpanel" aria-labelledby="threads">
+            <canvas id="loom" width="600" height="600" aria-label="Red threads stretched between two rotating curves"></canvas>
+          </div>
           <div class="loom-controls">
             <button class="btn primary" id="loom-play" disabled>Play</button>
             <input id="loom-time" type="range" min="0" max="12000" step="1" value="1800" aria-label="Loop time in milliseconds" disabled>
@@ -141,7 +149,7 @@ assert t == 15</code></pre>
           </div>
           <p id="loom-status" role="status">This example needs JavaScript and WebAssembly.</p>
         </section>
-        <section class="rust-scope"><h2>Reproduce a frame</h2><p>Drag to 0 and then to 12 seconds. The endpoints coincide across the loop boundary. Inspect <code>examples/loom/src/loom.blood</code> in the <a href="/blood/store">source archive</a> or <a href="/blood/benchmarks">time the calculation</a>.</p></section>
+        <section class="rust-scope"><h2>Reproduce a frame</h2><p>Drag to 0 and then to 12 seconds. Every scene returns to its starting frame. Inspect <code>examples/loom/src/loom.blood</code> in the <a href="/blood/store">source archive</a> or <a href="/blood/benchmarks">benchmark the original Threads scene</a>.</p></section>
       {{else if eq .Section "bloodcli"}}
         <section class="settlement" id="setup"><h2>Set up the workspace</h2><p>Unpack the <a download href="/static/shanraq-blood.zip">source ZIP</a>. Install the Blood compiler and Make. These commands were tested with Blood 0.0.28 on macOS. Use LLVM and LLD for the WebAssembly target.</p>
           <pre><code>cd shanraq-blood
@@ -162,7 +170,7 @@ make pulse-wasm</code></pre>
         </section>
       {{else if eq .Section "bloodbenchmarks"}}
         <section class="settlement">
-          <div class="settlement-head"><h2>Loom · 192 strokes</h2><button class="btn primary" id="loom-run" disabled>Run benchmark</button></div>
+          <div class="settlement-head"><h2>Threads · 192 strokes</h2><button class="btn primary" id="loom-run" disabled>Run benchmark</button></div>
           <p id="loom-status" role="status">This measurement needs JavaScript and WebAssembly.</p>
         </section>
         <section class="rust-scope" id="method"><h2>What is measured</h2>
@@ -178,7 +186,8 @@ const start = word(i, ms)
 const end = word(65536 + i, ms)
 const width = word(131072 + i, ms)
 const rgba = word(196608 + i, ms) &gt;&gt;&gt; 0</code></pre>
-          <p>Use thread indices 0 through 191. Each endpoint packs x into the low 16 bits and y into the high 16 bits. Divide coordinates and width by 128 for a 400-unit canvas. A zero width skips the stroke.</p>
+          <p>For Threads, use indices 0 through 191. Each endpoint packs x into the low 16 bits and y into the high 16 bits. Divide coordinates and width by 128 for a 400-unit canvas. A zero width skips the stroke.</p>
+          <p>For <a href="/examples/loom#orbit">Orbit</a>, <a href="/examples/loom#bloom">Bloom</a> and <a href="/examples/loom#tide">Tide</a>, use scene numbers 1, 2 and 3. Set the key to <code>(scene &lt;&lt; 24) | (path &lt;&lt; 16)</code> for each path from 0 to 31. Add 0 through 192 to read successive vertices, 254 for width or 255 for RGBA. Draw each path with a single stroke.</p>
         </section>
         <section class="rust-scope" id="playback"><h2>Keep playback aligned</h2>
           <p>Use one time value for all four reads. Recalculate it from the media position when seeking. Stop drawing while hidden and honor reduced motion by waiting for Play.</p>
