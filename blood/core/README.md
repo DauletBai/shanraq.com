@@ -18,6 +18,7 @@ let midpoint = line.at(1, 2)
 
 - `time.advance` handles any unsigned delta, wraps at the specified period and returns zero for a disabled clock. `time.playback_rate` accepts rates and half-speed steps and rounds once. `wave` and `fade` provide periodic and bounded interpolation.
 - `input.transition` receives the last response, active flag and milliseconds. Its low byte is the new intensity. `input.follow` returns the cursor interpolation fraction in units of 1/65536. `input.field` takes a particle ID, intensity and cursor-relative coordinates. Encode each component in units of 1/256 radius with bias 256, x in the low 10 bits and y in the next 10. The result contains two 11-bit offsets biased by 1024 and the local intensity above bit 21.
+- `input.repel` keeps connected paths continuous under a pointer. Pass the low byte of the transition state and two 16-bit coordinates relative to the pointer, x first. Each axis uses 2048 units per radius with a bias of 2048. Skip points outside the radius before packing. Decode the returned offsets with the same bias and scale, then apply them to both the path and its tracers.
 - `geometry.Point` stores two unsigned 16-bit coordinates. `Segment.at` samples a clamped position. `Segment.dash` clips a dash to a specified length and returns an optional segment. The caller supplies the path length before scaling.
 
 ## Bounded presentation

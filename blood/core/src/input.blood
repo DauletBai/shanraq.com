@@ -32,6 +32,37 @@ pub fn field(index: u32, strength: u32, position: u32) -> u32 {
     (dx + 1024).to_u32() | ((dy + 1024).to_u32() << 11) | (weight << 22)
 }
 
+/// Continuous repulsion for connected surfaces. Unlike loose particles, two
+/// strands crossing at the same position must get exactly the same offset.
+/// Pack each axis in 16 bits, biased by one radius (2048 units).
+pub fn repel(strength: u32, position: u32) -> u32 {
+    let identity = 2048 | (2048 << 16)
+    let x = (position & 65535).to_i32() - 2048
+    let y = (position >> 16).to_i32() - 2048
+    if x <= -2048 || x >= 2048 || y <= -2048 || y >= 2048 { return identity }
+    let r2 = (x * x + y * y).to_u32()
+    if r2 >= 4194304 { return identity }
+    // Quadratic falloff in squared distance. Zero slope at the edge and
+    // a monotonic displaced radius keep the strands from folding over.
+    let fall = (4194304 - r2) >> 12
+    let weight = (((strength & 255) * fall * fall) >> 16).to_i32()
+    let dx = (x * weight / 4096 + 2048).to_u32()
+    let dy = (y * weight / 4096 + 2048).to_u32()
+    dx | (dy << 16)
+}
+
+test "connected paths repel symmetrically and return to rest" {
+    let center = 2048 | (2048 << 16)
+    assert repel(255, center) == center
+    assert repel(0, center + 1024) == center
+    assert repel(255, center + 2048) == center
+    assert repel(255, 4294967295u32) == center
+    let right = repel(255, center + 1024)
+    assert right > center && right < center + 1024
+    assert right - center == center - repel(255, center - 1024)
+    assert repel(255, center + (1024 << 16)) - center == ((right - center) << 16)
+}
+
 /// Fraction of the remaining cursor distance to travel, in Q0.16 units.
 /// Decay tracks frame duration instead of relying on a fixed refresh rate.
 pub fn follow(delta: u32) -> u32 {

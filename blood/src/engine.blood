@@ -81,6 +81,8 @@ test "field radius scales between compact and wide layouts" {
 @export("pulse_eval")
 pub fn evaluate(key: u32, tick: u32) -> u32 {
     if key >= 0xf0000000 { shanraq.input.transition(key, (tick & 65536) != 0, tick & 65535) }
+    else if key == 0xeb000000 { heartbeat(tick) }
+    else if (key & 0xffffff00) == 0xea000000 { shanraq.input.repel(key, tick) }
     else if key == 0xe9000000 { field_radius(tick) }
     else if key >= 0xe8000000 { shanraq.time.playback_rate((key & 255).to_u16(), (tick & 255).to_u16()) }
     else if key >= 0xe0000000 {
@@ -96,6 +98,40 @@ pub fn evaluate(key: u32, tick: u32) -> u32 {
     else if key >= 0x40000000 { tracer(key & 65535, tick) }
     else if key < 65536 { sample(key, tick) }
     else { curve(key, (key - 65536) >> 12, tick) }
+}
+
+/// Integrated velocity of a 20% beat, in millionths.
+priv fn beat(phase: u32, start: u32) -> u32 {
+    if phase <= start { return 0 }
+    if phase >= start + 2000 { return 1000000 }
+    let t = phase - start
+    t * t * (3000 - t) / 4000
+}
+
+priv fn flash(phase: u32, start: u32) -> u32 {
+    if phase <= start || phase >= start + 2000 { return 0 }
+    let t = phase - start
+    t * (2000 - t)
+}
+
+/// 10000 units per SVG cycle. The two velocity peaks coincide with the
+/// logo maxima at 12% and 42%. Return 16-bit distance and 8-bit brightness.
+pub fn heartbeat(time: u32) -> u32 {
+    let phase = time % 10000
+    let travel = 58 * phase + (26 * beat(phase, 200) + 16 * beat(phase, 3200)) / 100
+    let tick = (time / 10000 % 8) * 8192 + (travel.to_u64() * 8192 / 1000000).to_u32()
+    let light = (255 * flash(phase, 200) + 153 * flash(phase, 3200)) / 1000000
+    tick | (light << 16)
+}
+
+test "heartbeat follows both logo peaks and wraps without drift" {
+    assert (heartbeat(1200) >> 16) == 255
+    assert (heartbeat(4200) >> 16) == 153
+    assert heartbeat(10000) == 8192
+    assert heartbeat(80000) == heartbeat(0)
+    for t: u32 in 1..10000 {
+        assert (heartbeat(t) & 65535) >= (heartbeat(t - 1) & 65535)
+    }
 }
 
 /// Replay mode has stationary vessel walls. Travel comes from integrated
