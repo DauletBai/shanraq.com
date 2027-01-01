@@ -10,7 +10,7 @@ files = (
     "core/README.md", "core/package.blood", "core/src/audio.blood",
     "core/src/geometry.blood", "core/src/input.blood", "core/src/time.blood",
     "src/engine.blood", "src/mark.blood", "examples/loom/package.blood",
-    "examples/loom/src/loom.blood",
+    "examples/loom/src/loom.blood", "examples/loom/src/solar.blood",
 )
 wasm = (public / "loom.wasm").read_bytes()
 if not wasm.startswith(b"\0asm"):

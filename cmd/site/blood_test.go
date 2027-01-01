@@ -29,7 +29,7 @@ func TestBloodDistribution(t *testing.T) {
 		loom := p.Path == "/examples/loom" || p.Path == "/blood/benchmarks"
 		flow := p.Path == "/blood"
 		if strings.Contains(w.Header().Get("Content-Security-Policy"), "'wasm-unsafe-eval'") != (loom || flow) ||
-			strings.Contains(body, `src="/static/loom.js"`) != loom || strings.Contains(body, `src="/static/flow.js"`) != flow ||
+			strings.Contains(body, `src="/static/loom.js?v=solar-1"`) != loom || strings.Contains(body, `src="/static/flow.js"`) != flow ||
 			strings.Contains(body, `class="heartbeat"`) != flow {
 			t.Errorf("wrong WebAssembly scope on %s", p.Path)
 		}
@@ -49,7 +49,7 @@ func TestBloodDistribution(t *testing.T) {
 		t.Error("missing display brand")
 	}
 	gallery := get("/examples/loom").Body.String()
-	for _, scene := range []string{"threads", "orbit", "bloom", "tide"} {
+	for _, scene := range []string{"threads", "orbit", "bloom", "tide", "sun"} {
 		if strings.Count(gallery, `id="`+scene+`" role="tab" aria-controls="loom-scene"`) != 1 {
 			t.Errorf("missing or duplicate Loom tab %s", scene)
 		}
@@ -79,6 +79,11 @@ func TestBloodDistribution(t *testing.T) {
 	if w.Header().Get("Content-Type") != "application/wasm" || !bytes.HasPrefix(w.Body.Bytes(), []byte("\x00asm")) {
 		t.Fatal("invalid Loom module")
 	}
+	for _, symbol := range []string{"loom_word", "loom_dot", "loom_field", "loom_sun"} {
+		if !bytes.Contains(w.Body.Bytes(), []byte(symbol)) {
+			t.Errorf("missing Loom export %s", symbol)
+		}
+	}
 	w = get("/static/shanraq-blood.zip")
 	if w.Header().Get("Content-Type") != "application/zip" {
 		t.Fatal("wrong archive type")
@@ -90,7 +95,7 @@ func TestBloodDistribution(t *testing.T) {
 	files := strings.Fields(`LICENSE README.md Makefile workspace.blood package.blood
 		core/README.md core/package.blood core/src/audio.blood core/src/geometry.blood
 		core/src/input.blood core/src/time.blood src/engine.blood src/mark.blood
-		examples/loom/package.blood examples/loom/src/loom.blood`)
+		examples/loom/package.blood examples/loom/src/loom.blood examples/loom/src/solar.blood`)
 	if len(z.File) != len(files) {
 		t.Fatal("unexpected distribution contents")
 	}

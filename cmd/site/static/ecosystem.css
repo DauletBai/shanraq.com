@@ -229,3 +229,56 @@
 .blood-page p { overflow-wrap: anywhere }
 :root[data-theme=light] .loom-demo canvas { filter: saturate(1.25) brightness(.78) }
 :root[data-theme=dark] #loom-scene:not([aria-labelledby=threads]) canvas { filter: brightness(1.18) }
+
+.loom-tabs [role=tab] { min-width: 0 }
+#loom-scene[aria-labelledby=sun] canvas {
+  width: 100%;
+  aspect-ratio: 16/9;
+  margin: 18px auto 10px;
+  background: #000;
+  border-radius: 12px
+}
+:root[data-theme] #loom-scene:is([aria-labelledby=sun], [aria-labelledby=tide]) canvas { filter: none }
+#loom-scene #loom:fullscreen { width: 100%; height: 100%; object-fit: contain; margin: 0; border-radius: 0 }
+#solar-tools:not([hidden]) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px }
+#solar-tools button {
+  color: var(--ink);
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 500;
+  padding: 0 14px;
+  min-height: 40px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  cursor: pointer
+}
+#solar-tools button:hover { border-color: var(--accent); color: var(--accent) }
+#solar-tools button:disabled { opacity: .55; cursor: default }
+#solar-reset { margin-right: auto }
+#loom-scene[aria-labelledby=sun] canvas { cursor: grab; touch-action: pan-y pinch-zoom }
+#loom-scene[aria-labelledby=sun] canvas:active { cursor: grabbing }
+.loom-controls output { min-width: 8ch }
+#solar-note { font-size: .93rem }
+@media (max-width: 610px) {
+  .loom-tabs [role=tab] { flex: 1 1 auto; padding: 0 3px; font-size: clamp(.73rem, 3.35vw, .94rem) }
+  #solar-tools:not([hidden]) { gap: 5px }
+  #solar-tools button { padding-inline: 6px; font-size: clamp(.72rem, 3vw, .9rem); flex: auto }
+}
+
+/* Let the dots reach the visible edges without counting the scrollbar. */
+#main:has(.loom-demo) { container-type: inline-size }
+.loom-demo:has(#tide[aria-selected=true]) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none
+}
+#loom-scene[aria-labelledby=tide] canvas {
+  position: relative;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  width: 100cqw;
+  max-width: none;
+  height: clamp(345px, 39vw, 540px)
+}

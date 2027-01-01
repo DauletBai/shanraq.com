@@ -1,0 +1,367 @@
+namespace loom.solar
+
+@inline
+@overflow(wrap)
+priv fn hash(x: u32, y: u32) -> f32 {
+    let k = x * 0x9e3779b1 + y * 0x85ebca77
+    k = (k ^ (k >> 16)) * 0x7feb352d
+    k = (k ^ (k >> 15)) * 0x846ca68b
+    (k >> 8).to_f32() * 0.000000059604645
+}
+
+@inline
+priv fn mix(a: f32, b: f32, f: f32) -> f32 { a + (b - a) * f }
+
+/// Smooth lattice noise. Offset the domain to keep all indices positive.
+priv fn noise(x: f32, y: f32) -> f32 {
+    let u = x + 4096.0
+    let v = y + 4096.0
+    let i = u.to_u32()
+    let j = v.to_u32()
+    let a = u - i.to_f32()
+    let b = v - j.to_f32()
+    a = a*a*(3.0 - 2.0*a)
+    b = b*b*(3.0 - 2.0*b)
+    mix(mix(hash(i,j), hash(i+1,j), a), mix(hash(i,j+1), hash(i+1,j+1), a), b)
+}
+
+@inline
+priv fn sq(x: f32) -> f32 { x*x }
+
+@inline
+priv fn sat(x: f32) -> f32 { std.f32.clamp(x,0.0,1.0) }
+
+@inline
+priv fn byte(x: f32) -> u32 { (255.0f32*sat(x)).to_u32() }
+
+priv fn spot(x: f32, y: f32, radius: f32) -> f32 {
+    let r = (x*x+y*y)/(radius*radius)
+    0.16f32/(1.0+r*0.07) - 0.93/(1.0+r*r)
+}
+
+/// Turbulence on an unwrapped patch of the photosphere.
+priv fn surface(u: f32, v: f32) -> u32 {
+    let a = noise(4.7*u,4.7*v) - 0.5
+    let b = noise(4.7*v,4.7*u+15.0) - 0.5
+    let c = noise(13.0*u+b,13.0*v+a) - 0.5
+    let d = noise(13.0*v+a,13.0*u+7.0+b) - 0.5
+    let p = u+0.145*a+0.056*c
+    let q = v+0.145*b+0.056*d
+    let f = noise(p*32.0,q*32.0)-0.5
+    let g = noise(q*45.0,p*45.0)-0.5
+    let h = p+0.024*g
+    let k = q+0.024*f
+    let curl = noise(h*73.0,k*73.0)-0.5
+    let grain = noise(272.0*u+g,272.0*v+f)-0.5
+    let fine = noise(553.0*u,553.0*v)-0.5
+    let plasma = 0.58f32+0.27*a+0.15*b+0.34*c+0.25*d+0.36*f+0.31*g+0.33*curl+0.28*grain+0.21*fine
+    let magnet = sq(sat(1.9*a+0.88*d+0.55*curl))
+    let active = spot(u+0.41+0.019*g,v-0.14+0.018*f,0.037)
+        + spot(u+0.355,v-0.118+0.01*g,0.018) + spot(p-0.57,q+0.3,0.03)
+        + spot(p-0.54,q+0.254,0.015) + spot(p-0.1,q-0.65,0.023)
+    let heat = plasma + active + magnet*0.58
+    byte(heat*0.56)
+}
+
+@inline
+priv fn blend(a: u32, b: u32, f: f32) -> f32 { mix((a&255).to_f32(),(b&255).to_f32(),f) }
+
+/// Close the longitude seam over a short overlap on the far side.
+priv fn texel(u: f32, v: f32) -> u32 {
+    let a = surface(u,v)
+    if u < 2.7 { return a }
+    let b = surface(u-6.2831853,v)
+    let f = sat((u-2.7)/0.44159265)
+    f = f*f*(3.0-2.0*f)
+    blend(a,b,f).to_u32()
+}
+
+/// Rays follow the outward normal with turbulent angular offsets.
+priv fn corona(x: f32, y: f32, r: f32) -> u32 {
+    let u = x/r
+    let v = y/r
+    let h = r-1.0
+    let turn = h*(noise(5.0*u,5.0*v)-0.5)*0.58+0.02*noise(x*21.0,y*21.0)
+    let p = u+turn*v
+    let q = v-turn*u
+    let wisps = noise(38.0*p,38.0*q)*0.48+noise(145.0*p,145.0*q)*0.3+noise(340.0*p,340.0*q)*0.22
+    let plume = sq(noise(9.0*p,9.0*q))
+    let haze = (0.045+wisps*wisps*(0.7+plume*3.4))/sq(1.0+8.0*h)
+    let edge = (0.35+wisps)/(1.0+sq(95.0*h))
+    byte((haze+edge)*0.55) | (byte(wisps)<<8) | (byte(plume)<<16)
+}
+
+/// Bake rows in independent batches so high-resolution builds can yield.
+@export("loom_field")
+pub fn field(n: u32, start: u32, end: u32, mut data: [u32]) -> u32 {
+    if n < 64 || n > 2160 || start >= end || end > n || data.len() < (3*n*n).to_u64() { return 0 }
+    let scale = 1.0f32/(0.35*n.to_f32())
+    let step = 3.14159265f32/n.to_f32()
+    for j: u32 in start..end {
+        let lat = (j.to_f32()+0.5)*step-1.570796327
+        for i: u32 in 0..2*n {
+            let lon = i.to_f32()*step-3.14159265
+            data[(j*2*n+i).to_u64()] = texel(lon,lat)
+        }
+        let y = (j.to_f32()+0.5)*scale-1.42857143
+        for i: u32 in 0..n {
+            let x = (i.to_f32()+0.5)*scale-1.42857143
+            let r2 = x*x+y*y
+            if r2 > 1.0 { data[(2*n*n+j*n+i).to_u64()] = corona(x,y,std.f32.sqrt(r2)) }
+        }
+    }
+    end
+}
+
+/// Angle in the visible hemisphere. Reduce the ratio to [0,1] before
+/// evaluating atan so the poles and the exact limb are well defined.
+@inline
+priv fn angle(x: f32, z: f32) -> f32 {
+    let a = std.f32.abs(x)
+    let k = std.f32.min(a,z)/std.f32.max(0.000001,std.f32.max(a,z))
+    let q = k*k
+    let v = k*(0.999866+q*(-0.3302995+q*(0.180141+q*(-0.085133+q*0.0208351))))
+    if a > z { v = 1.570796327-v }
+    if x < 0.0 { 0.0-v } else { v }
+}
+
+@inline
+priv fn wrap(x: f32, width: f32) -> f32 {
+    let u = if x < 0.0 { x+width } else { x }
+    if u >= width { u-width } else { u }
+}
+
+@inline
+priv fn sample(data: [u32], n: u32, u: f32, v: f32) -> f32 {
+    let i = u.to_u32()
+    let j = v.to_u32()
+    let k = (j*2*n+i).to_u64()
+    let l = k+(2*n).to_u64()
+    let offset = if i+1 >= 2*n { 0u64 } else { (i+1).to_u64() }
+    let right = (j*2*n).to_u64()+offset
+    let a = u-i.to_f32()
+    mix(blend(data[k],data[right],a),blend(data[l],data[right+(2*n).to_u64()],a),v-j.to_f32())
+}
+
+priv fn color(h: f32, alpha: u32) -> u32 {
+    byte(1.8*h) | (byte(h*h*1.12+0.065*h)<<8) | (byte(0.09*h+1.66*std.f32.max(h-0.87,0.0))<<16) | (alpha<<24)
+}
+
+/// Deposit a small radiance kernel into the existing RGBA image.
+/// Accumulate premultiplied light, including where the corona is translucent.
+priv fn light(mut pixels: [u32], n: u32, x: f32, y: f32, width: f32, power: f32) {
+    let size = n.to_f32()*0.35
+    let radius = std.f32.max(1.1,width*size)
+    let cx = (x*0.35+0.5)*n.to_f32()-0.5
+    let cy = (y*0.35+0.5)*n.to_f32()-0.5
+    let inv = 1.0f32/(radius*radius)
+    let left = std.f32.max(0.0,cx-radius).to_u32()
+    let right = std.f32.clamp(cx+radius+1.0,0.0,n.to_f32()).to_u32()
+    let top = std.f32.max(0.0,cy-radius).to_u32()
+    let bottom = std.f32.clamp(cy+radius+1.0,0.0,n.to_f32()).to_u32()
+    for j: u32 in top..bottom {
+        let dy = sq(j.to_f32()-cy)
+        for i: u32 in left..right {
+            let d = 1.0-(dy+sq(i.to_f32()-cx))*inv
+            if d <= 0.0 { continue }
+            let w = power*d*d
+            let k = (j*n+i).to_u64()
+            let old = pixels[k]
+            let a = (old>>24).to_f32()/255.0
+            let alpha = sat(a+w)
+            let red = (old&255).to_f32()*a/255.0+w
+            let green = ((old>>8)&255).to_f32()*a/255.0+w*0.34
+            let blue = ((old>>16)&255).to_f32()*a/255.0+w*0.065
+            pixels[k] = byte(red/alpha) | (byte(green/alpha)<<8) | (byte(blue/alpha)<<16) | (byte(alpha)<<24)
+        }
+    }
+}
+
+/// Rotate a 3D point around the polar axis, then hide the part of the
+/// filament eclipsed by the sphere. Soft occultation avoids edge flicker.
+priv fn project(mut pixels: [u32], n: u32, x: f32, y: f32, z: f32, ca: f32, sa: f32, width: f32, power: f32) {
+    let screen = x*ca+z*sa
+    let depth = z*ca-x*sa
+    let rr = screen*screen+y*y
+    let visibility = sat((rr+sq(std.f32.max(depth,0.0))-0.96)*25.0)
+    if visibility > 0.0 { light(mut pixels,n,screen,y,width,power*visibility) }
+}
+
+priv fn longitude_offset(zone: u32) -> f32 { (zone/2).to_f32()*0.78539816 }
+priv fn phase_offset(zone: u32) -> f32 { 0.67f32+zone.to_f32()*2.35 }
+
+priv fn bearing(zone: u32) -> f32 {
+    let angles = [-0.68f32, 2.81, -2.11, 0.49, 1.37, -2.86, -1.39, 2.12]
+    angles[zone.to_u64()]
+}
+
+priv fn amplitude(zone: u32) -> f32 {
+    let heights = [0.318f32, 0.23, 0.14, 0.19, 0.11, 0.09, 0.07, 0.13]
+    heights[zone.to_u64()]
+}
+
+/// A compact crest and trailing trough. The wave travels at 40 scene
+/// units per second. Distance is measured on the undisturbed sheet.
+priv fn front(age: f32, distance: f32) -> f32 {
+    let u = (age*40.0-distance)/59.0
+    if std.f32.abs(u) >= 1.0 { return 0.0 }
+    3.5*u*sq(1.0-u*u)/(1.0+distance*0.0035)
+}
+
+/// Reconstruct the most recent peak in each magnetic region. The emission
+/// position is fixed at launch, so seeking requires no simulation history.
+pub fn ripple(x: i32, y: i32, ms: u32) -> i32 {
+    let seconds = (ms%180000).to_f32()*0.001
+    let total = 0.0f32
+    for zone: u32 in 0..8 {
+        let cycles = seconds/36.0+phase_offset(zone)*0.159154943+1.75
+        let age = (cycles-cycles.to_u32().to_f32())*36.0
+        if age > 16.0 { continue }
+        let rotation = (seconds-age)*0.034906585+longitude_offset(zone)
+        let theta = bearing(zone)
+        let h = amplitude(zone)
+        let radius = 58.45*(1.0+h)
+        let dx = x.to_f32()/128.0-radius*std.f32.cos(theta)*std.f32.cos(rotation)
+        let dy = (y.to_f32()+13000.0)/128.0-radius*std.f32.sin(theta)
+        let dz = radius*std.f32.cos(theta)*std.f32.sin(rotation)
+        let distance = std.f32.sqrt(dx*dx+dy*dy+dz*dz)
+        total += (11.0+26.0*h)*front(age,distance)
+    }
+    (128.0*std.f32.clamp(total,-15.0,15.0)).to_i32()
+}
+
+test "delayed response travels outward, fades and wraps" {
+    assert front(2.0,100.0) < 0.0 && front(2.0,200.0) == 0.0
+    assert front(3.0,100.0) > 0.0 && front(4.5,200.0) < 0.0
+    assert front(4.5,200.0) > front(2.0,100.0)
+    assert front(7.0,200.0) == 0.0
+    assert ripple(0,4500,180000) == ripple(0,4500,0)
+    assert ripple(0,4500,9600) != ripple(0,4500,0)
+}
+
+/// Plasma loops anchored in a rotating local tangent frame.
+priv fn arches(mut pixels: [u32], n: u32, t: f32, yaw: f32) {
+    let steps = 50+n/8
+    let count = 12+n/270
+    for zone: u32 in 0..8 {
+        let theta = bearing(zone)
+        let dx = std.f32.cos(theta)
+        let dy = std.f32.sin(theta)
+        let rotation = yaw + longitude_offset(zone)
+        let ca = std.f32.cos(rotation)
+        let sa = std.f32.sin(rotation)
+        let phase = t-0.67+phase_offset(zone)
+        let pulse = 0.5+0.5*std.f32.sin(phase)
+        let peak = amplitude(zone)
+        let h = peak*(0.48+0.61*pulse)
+        let span = 0.036+peak*0.32
+        let lean = 0.32*std.f32.sin(phase+0.5)
+        for side: u32 in 0..2 {
+            let side_x = if side == 0 { span } else { 0.0-span }
+            let x = 1.001*dx-side_x*dy
+            let y = 1.001*dy+side_x*dx
+            let flash = 0.3+1.1*sq(sq(pulse))
+            project(mut pixels,n,x,y,0.0,ca,sa,0.14,0.27*flash)
+            project(mut pixels,n,x,y,0.0,ca,sa,0.052,0.62*flash)
+            project(mut pixels,n,x,y,0.0,ca,sa,0.018,1.46*flash)
+        }
+        for strand: u32 in 0..count {
+            let seed = strand+zone*91
+            let offset = hash(seed,5)-0.5
+            let length = h*(1.0+offset*0.44)
+            let twist = hash(seed,8)*6.283
+            for j: u32 in 0..steps {
+                let u = j.to_f32()/steps.to_f32()
+                let a = u*3.14159265
+                let rise = std.f32.sin(a)
+                let curl = a*4.0+phase*2.0+twist
+                let grit = noise(u*31.0,twist+0.4*std.f32.cos(t))-0.5
+                let lift = length*rise
+                let along = span*std.f32.cos(a)*(1.0+0.46*rise+offset*0.22)+lift*lean
+                    + lift*0.079*std.f32.sin(curl)+0.014*grit
+                let r = 0.996+lift+0.017*std.f32.cos(curl)+0.013*grit
+                let x = dx*r-dy*along
+                let y = dy*r+dx*along
+                let depth = lift*(0.32*std.f32.cos(curl)+offset)
+                let heat = (0.18+0.14*std.f32.cos(5.0*a-3.0*t+twist))*(0.6+pulse)*150.0/steps.to_f32()
+                project(mut pixels,n,x,y,depth,ca,sa,0.007,heat)
+                if strand < 4 && j%12 == 0 { project(mut pixels,n,x,y,depth,ca,sa,0.042,0.135*150.0/steps.to_f32()) }
+            }
+        }
+        for i: u32 in 0..160 {
+            let u = t*0.159154943+hash(i,zone)*2.0
+            let age = u-u.to_u32().to_f32()
+            let lift = age*(0.105+peak*0.91)*(0.4+0.6*hash(i,73))
+            let along = span+(hash(i,31)-0.5)*(0.04+lift*0.54)-lift*lift
+            let r = 0.985+lift
+            let glow = 1.25*sq(1.0-age)*pulse*sat(age*50.0)
+            project(mut pixels,n,dx*r-dy*along,dy*r+dx*along,lift*(hash(i,20)-0.5),ca,sa,0.005,glow)
+        }
+    }
+}
+
+/// Orthographic ray/sphere intersection with inverse axial rotation.
+/// The optional viewing offset is expressed in thousandths of a turn.
+@export("loom_sun")
+pub fn sun(n: u32, ms: u32, view_turn: u32, data: [u32], mut pixels: [u32]) -> u32 {
+    if n < 64 || n > 2160 || pixels.len() < (n*n).to_u64() || data.len() < (3*n*n).to_u64() { return 0 }
+    let spin = (ms%180000).to_f32()*0.000034906585
+    let yaw = spin+(view_turn%1000).to_f32()*0.0062831853
+    let view = if yaw >= 6.2831853 { yaw-6.2831853 } else { yaw }
+    let t = spin*5.0+0.67
+    let s = std.f32.sin(t)
+    let c = std.f32.cos(t)
+    let scale = 1.0f32/(0.35*n.to_f32())
+    for j: u32 in 0..n {
+        let y = (j.to_f32()+0.5)*scale-1.42857143
+        let nf = n.to_f32()
+        let latitude = angle(y,std.f32.sqrt(std.f32.max(0.0,1.0-y*y)))
+        let v = std.f32.clamp((0.5+latitude*0.318309886)*nf-0.5,0.0,nf-1.01)
+        for i: u32 in 0..n {
+            let x = (i.to_f32()+0.5)*scale-1.42857143
+            let r2 = x*x+y*y
+            let index = (j*n+i).to_u64()
+            if r2 > 1.0 {
+                let cell = data[(2*n*n).to_u64()+index]
+                let a = ((cell>>8)&255).to_f32()/255.0-0.5
+                let b = ((cell>>16)&255).to_f32()/255.0-0.5
+                let wave = (c*x+s*y)*b + (s*x-c*y)*a
+                let glow = (cell&255).to_f32()/142.8*(0.92+0.6*wave)*sat((1.98-r2)*1.85)
+                pixels[index] = color(0.32+glow*0.57,byte(glow*1.85))
+                continue
+            }
+            let z = std.f32.sqrt(1.0-r2)
+            let u = wrap(nf*(1.0+(angle(x,z)-view)*0.318309886),2.0*nf)
+            let a = sample(data,n,u,v)
+            let drift = nf*0.0019
+            let moving = sample(data,n,wrap(u+drift*(s*y+c),2.0*nf),std.f32.clamp(v+drift*(c*x-s),0.0,nf-1.01))
+            let heat = (0.74*a+0.26*moving)/142.8*(0.57+0.43*z) + 0.29*sq(sat(1.0-z*6.0))
+            pixels[index] = color(heat,255)
+        }
+    }
+    arches(mut pixels,n,t,yaw)
+    n
+}
+
+test "solar tiles, buffer bounds, motion and loop seam" {
+    let map = [0u32; 12288]
+    let pixels = [0u32; 4096]
+    let first = [0u32; 4096]
+    assert field(65,0,65,mut map) == 0
+    assert field(64,0,65,mut map) == 0
+    assert field(64,0,32,mut map) == 32
+    assert field(64,32,64,mut map) == 64
+    assert sun(65,0,0,map,mut pixels) == 0
+    for turn: u32 in 0..2 {
+        let mode = turn*855
+        assert sun(64,0,mode,map,mut first) == 64
+        assert sun(64,180000,mode,map,mut pixels) == 64
+        for i: u64 in 0..4096 { assert first[i] == pixels[i] }
+        assert sun(64,3000,mode,map,mut pixels) == 64
+        let changed = 0u32
+        for i: u64 in 0..4096 {
+            if first[i] != pixels[i] { changed += 1 }
+        }
+        assert changed > 700
+    }
+}

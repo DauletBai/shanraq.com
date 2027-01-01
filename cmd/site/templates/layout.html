@@ -32,13 +32,13 @@
       <link rel="stylesheet" href="/assets/theme.css">
       <link rel="stylesheet" href="/static/site.css?v=branches-4">
       {{if or $blood (eq .Section "home" "rust" "ruststudio" "ruststore" "settlement")}}
-        <link rel="stylesheet" href="/static/ecosystem.css?v=blood-1">
+        <link rel="stylesheet" href="/static/ecosystem.css?v=solar-1">
       {{end}}
       {{if eq .Section "blood"}}
         <link rel="stylesheet" href="/static/flow.css">
         <script defer src="/static/flow.js"></script>
       {{else if eq .Section "loom" "bloodbenchmarks"}}
-        <script defer src="/static/loom.js"></script>
+        <script defer src="/static/loom.js?v=solar-1"></script>
       {{end}}
       {{if eq .Section "settlement"}}
         <script defer src="/static/settlement.js?v=rtgs-1"></script>

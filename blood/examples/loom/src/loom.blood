@@ -56,34 +56,47 @@ priv fn bloom(layer: i32, a: i32, t: i32) -> u32 {
     point(r * sine(angle + 4096) / 4096, r * sine(angle) / 4096)
 }
 
-/// A striped solar disc above two travelling wave fronts.
-priv fn tide(layer: i32, a: i32, t: i32) -> u32 {
-    if layer < 10 {
-        let angle = (2 * layer - 9) * 365
-        let half = 7600 * sine(angle + 4096) / 4096
-        let lift = 650 * sine(t) / 4096
-        return point((a - 8192) * half / 8192,
-                     7600 * sine(angle) / 4096 - 13000 + lift)
-    }
-    let i = layer - 10
-    let x = (a - 8192) * (22600 - i * 190) / 8192
+/// Tide uses normalized horizontal coordinates so both edge samples land
+/// on the viewport boundary. Keep the distance field in scene units.
+@export("loom_dot")
+pub fn dot(layer: u32, column: u32, intervals: u32, span: u32, ms: u32) -> u32 {
+    tide(layer,column,intervals,span,ms)
+}
+
+priv fn tide(layer: u32, column: u32, intervals: u32, span: u32, ms: u32) -> u32 {
+    if layer < 10 || layer >= 32 || intervals == 0 || intervals > 2048 || column > intervals { return 0 }
+    let i = layer.to_i32() - 10
+    let x = (column * 51200 / intervals).to_i32() - 25600
+    let w = if span > 1000 { 1000i32 } else { span.to_i32() }
+    let local = x * w / 400
+    let a = 8192 + x * (400 + w) / 2500
+    let t = (ms % 12000 * 16384 / 12000).to_i32()
     let wave = sine(a * 2 - t * 2 + i * 414) + sine(a + t + i * 270)
-    let swell = 1450 + 1800 * sine(a / 2) / 4096
-    point(x, 2200 + i * 635 + wave * swell / 4096)
+    let swell = 1590 + 645 * sine(a / 2) / 4096
+    let y = 3660 + i * 635
+    point(x, y + wave * swell / 4096 + loom.solar.ripple(local,y,ms))
+}
+
+test "Tide covers both edges with stable timing at every density" {
+    for row: u32 in 10..32 {
+        assert (dot(row,0,96,400,0)&65535) == 0
+        assert (dot(row,400,400,1200,0)&65535) == 51200
+        assert dot(row,48,96,400,0) == dot(row,200,400,1000,180000)
+    }
+    assert dot(10,0,0,400,0) == 0
+    assert dot(10,401,400,1000,0) == 0
 }
 
 /// Keys for the gallery pack scene, path and sample in bits 24, 16 and 0.
 /// Samples 0..192 are vertices. 254 gives width and 255 gives RGBA.
 priv fn path_word(scene: u32, layer: u32, sample: u32, ms: u32) -> u32 {
-    if scene > 3 || layer >= 32 { return 0 }
+    if scene > 3 || layer >= 32 || (scene == 3 && layer < 10) { return 0 }
     if sample == 254 {
-        if scene == 3 && layer < 10 { return 1100 - layer * 49 }
-        return if scene == 3 { 180 } else { 135 }
+        return if scene == 3 { 236 } else { 135 }
     }
     if sample == 255 {
         if scene == 1 { return 0x184af098 + layer * 0x00050000 }
         if scene == 2 { return 0x7646f0b0 + layer * 0x04000000 - layer * 0x00000400 }
-        if layer < 10 { return 0xffb638ff - layer * 0x000c0000 }
         return 0xff4561d0 - (layer - 10) * 0x06000000 + (layer - 10) * 0x00000600
     }
     if sample > 192 { return 0 }
@@ -91,7 +104,7 @@ priv fn path_word(scene: u32, layer: u32, sample: u32, ms: u32) -> u32 {
     let t = (ms % 12000 * 16384 / 12000).to_i32()
     if scene == 1 { orbit(layer.to_i32(), a, t) }
     else if scene == 2 { bloom(layer.to_i32(), a, t) }
-    else { tide(layer.to_i32(), a, t) }
+    else { tide(layer,sample,192,400,ms) }
 }
 
 @export("loom_word")
@@ -107,13 +120,17 @@ test "gallery paths close across time and stay inside the canvas" {
     for scene: u32 in 1..4 {
         for layer: u32 in 0..32 {
             let key = (scene << 24) | (layer << 16)
+            if scene == 3 && layer < 10 {
+                assert evaluate(key | 254, 0) == 0
+                continue
+            }
             assert evaluate(key | 254, 0) > 0
             assert (evaluate(key | 255, 0) & 255) > 0
             if scene != 3 { assert evaluate(key, 1800) == evaluate(key | 192, 1800) }
             for j: u32 in 0..193 {
                 let v = evaluate(key | j, 0)
-                assert v == evaluate(key | j, 12000)
-                assert (v & 65535) < 51200 && (v >> 16) < 51200
+                assert v == evaluate(key | j, if scene == 3 { 180000 } else { 12000 })
+                assert (v & 65535) <= 51200 && (v >> 16) < 51200
             }
         }
     }

@@ -116,7 +116,7 @@ assert t == 15</code></pre>
         <span><a href="/blood">Shan'raq Blood</a> · <a href="/blood/docs">Documentation</a></span>
         {{if eq .Section "loom"}}
           <h1>Loom<em>.</em></h1>
-          <p>Four vector animations, one twelve-second loop. Pause and switch scenes to compare the same moment in each.</p>
+          <p>Explore five animations built with Blood. Pause, scrub through a loop or turn the Sun by hand.</p>
         {{else if eq .Section "bloodcli"}}
           <h1>Build with Blood<em>.</em></h1>
           <p>Test the library, run a native calculation and build the browser example from the same workspace.</p>
@@ -132,24 +132,31 @@ assert t == 15</code></pre>
         {{end}}
       </div>
       {{if eq .Section "loom"}}
-        <section class="settlement loom-demo" aria-label="Vector animations">
+        <section class="settlement loom-demo" aria-label="Blood animations">
           <div class="loom-tabs" role="tablist" aria-label="Animation">
             <button id="threads" role="tab" aria-controls="loom-scene" aria-selected="true" disabled>Threads</button>
             <button id="orbit" role="tab" aria-controls="loom-scene" aria-selected="false" tabindex="-1" disabled>Orbit</button>
             <button id="bloom" role="tab" aria-controls="loom-scene" aria-selected="false" tabindex="-1" disabled>Bloom</button>
             <button id="tide" role="tab" aria-controls="loom-scene" aria-selected="false" tabindex="-1" disabled>Tide</button>
+            <button id="sun" role="tab" aria-controls="loom-scene" aria-selected="false" tabindex="-1" disabled>Sun</button>
           </div>
           <div id="loom-scene" role="tabpanel" aria-labelledby="threads">
             <canvas id="loom" width="600" height="600" aria-label="Red threads stretched between two rotating curves"></canvas>
+            <div id="solar-tools" hidden>
+              <button id="solar-reset" disabled>Reset view</button>
+              <button id="solar-full">Full screen</button>
+              <button id="solar-save">Save 4K PNG</button>
+            </div>
           </div>
           <div class="loom-controls">
             <button class="btn primary" id="loom-play" disabled>Play</button>
             <input id="loom-time" type="range" min="0" max="12000" step="1" value="1800" aria-label="Loop time in milliseconds" disabled>
             <output for="loom-time">1.80 s</output>
           </div>
+          <p id="solar-note" hidden>Drag the Sun or use the arrow keys to rotate it. Watch plasma rise in arches, drift and disappear behind the limb. This illustration compresses a full rotation into three minutes.</p>
           <p id="loom-status" role="status">This example needs JavaScript and WebAssembly.</p>
         </section>
-        <section class="rust-scope"><h2>Reproduce a frame</h2><p>Drag to 0 and then to 12 seconds. Every scene returns to its starting frame. Inspect <code>examples/loom/src/loom.blood</code> in the <a href="/blood/store">source archive</a> or <a href="/blood/benchmarks">benchmark the original Threads scene</a>.</p></section>
+        <section class="rust-scope"><h2>Reproduce a frame</h2><p>Compare the start and end of the timeline. The vector loops last 12 seconds. Sun and Tide repeat after 180 seconds. Inspect <code>loom.blood</code> and <code>solar.blood</code> in the <a href="/blood/store">source archive</a> or <a href="/blood/benchmarks">benchmark the original Threads scene</a>.</p></section>
       {{else if eq .Section "bloodcli"}}
         <section class="settlement" id="setup"><h2>Set up the workspace</h2><p>Unpack the <a download href="/static/shanraq-blood.zip">source ZIP</a>. Install the Blood compiler and Make. These commands were tested with Blood 0.0.28 on macOS. Use LLVM and LLD for the WebAssembly target.</p>
           <pre><code>cd shanraq-blood
@@ -187,7 +194,9 @@ const end = word(65536 + i, ms)
 const width = word(131072 + i, ms)
 const rgba = word(196608 + i, ms) &gt;&gt;&gt; 0</code></pre>
           <p>For Threads, use indices 0 through 191. Each endpoint packs x into the low 16 bits and y into the high 16 bits. Divide coordinates and width by 128 for a 400-unit canvas. A zero width skips the stroke.</p>
-          <p>For <a href="/examples/loom#orbit">Orbit</a>, <a href="/examples/loom#bloom">Bloom</a> and <a href="/examples/loom#tide">Tide</a>, use scene numbers 1, 2 and 3. Set the key to <code>(scene &lt;&lt; 24) | (path &lt;&lt; 16)</code> for each path from 0 to 31. Add 0 through 192 to read successive vertices, 254 for width or 255 for RGBA. Draw each path with a single stroke.</p>
+          <p>For <a href="/examples/loom#orbit">Orbit</a>, <a href="/examples/loom#bloom">Bloom</a> and <a href="/examples/loom#tide">Tide</a>, use scene numbers 1, 2 and 3. Set the key to <code>(scene &lt;&lt; 24) | (path &lt;&lt; 16)</code> for paths 0 through 31 in Orbit and Bloom or 10 through 31 in Tide. Add 0 through 192 to read successive vertices, 254 for width or 255 for RGBA. Stroke each path in Orbit and Bloom. In Tide, use <code>loom_dot</code> to fit each row to the screen. Each prominence sends a pulse across the dots with a delay that increases with distance.</p>
+          <h3>Render the Sun</h3>
+          <p><a href="/examples/loom#sun">Sun</a> and Tide share a pixel renderer. In <code>solar.blood</code>, <code>loom_field</code> builds a map of granulation and flow once per size. <code>loom_sun</code> intersects each viewing ray with a rotating sphere, samples the surface and checks which parts of the plasma loops are visible. The browser copies the RGBA pixels to Canvas. Save a frame to run the renderer at 3840 × 2160 output resolution.</p>
         </section>
         <section class="rust-scope" id="playback"><h2>Keep playback aligned</h2>
           <p>Use one time value for all four reads. Recalculate it from the media position when seeking. Stop drawing while hidden and honor reduced motion by waiting for Play.</p>

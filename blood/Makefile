@@ -12,7 +12,7 @@ test:
 	$(BLOOD) test
 
 loom:
-	$(BLOOD) build loom.evaluate --release --target wasm32-unknown-unknown --emit cdylib -o loom.wasm
+	$(BLOOD) build loom --release --target wasm32-unknown-unknown --emit cdylib -o loom.wasm
 
 pulse:
 	$(BLOOD) build pulse.main --release -o pulse
