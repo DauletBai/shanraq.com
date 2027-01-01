@@ -1,0 +1,147 @@
+namespace pulse
+
+/// Centerline and branching vessels. All coordinates are in fixed-point units.
+/// Keep the strands close to the mark, then spread them toward either edge.
+@inline
+pub fn curve(x0: u32, lane0: u32, tick0: u32) -> u32 {
+    let x = x0 & 4095
+    let lane = lane0 & 255
+    let t = (tick0 & 65535) >> 5
+    let d = if x < 2048 { 2048 - x } else { x - 2048 }
+    let spread = 75 + ((d * 7) >> 3)
+    let bend = shanraq.time.wave(x * 3 / 4 + 512 + (shanraq.time.wave(t) >> 2))
+    let fan = shanraq.time.wave((x >> 1) + (lane >> 5) * 193 + t)
+    let width = (spread * (400 + fan)) >> 10
+    let center = 1250 + bend + (shanraq.time.wave(x + 2048 - t) >> 1)
+    center + ((lane * width) >> 8) - (width >> 1)
+}
+
+/// The low 12 bits hold x, the next 12 hold y, and the top byte holds depth.
+/// Each particle makes one or two complete traversals per 65536 ticks.
+@overflow(wrap)
+@inline
+pub fn sample(i: u32, tick: u32) -> u32 {
+    let a = i * 2654435761u32
+    let h = (a ^ (a >> 16)) * 2246822519u32
+    let depth = h >> 24
+    let x = ((h + tick * (1 + (depth >> 7))) & 65535) >> 4
+    let y = curve(x, h >> 16, tick)
+    let drift = (shanraq.time.wave((h >> 7) + x * 2 + (tick >> 4)) * (32 + (depth >> 1))) >> 10
+    let py = y + drift - (16 + (depth >> 2))
+    (depth << 24) | (py << 12) | x
+}
+
+/// For up to 65536 frames, the worst possible sum uses at most 60 bits.
+@overflow(wrap)
+pub fn run(frames: u32) -> u64 {
+    let digest = 0u64
+    for f: u32 in 0..frames {
+        for i: u32 in 0..4096 {
+            digest += sample(i, f * 47).to_u64()
+        }
+    }
+    digest
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let text = std.sys.Env.var("PULSE_FRAMES") ?? "4096"
+    let n = try { std.num.parse_u64(text)? } catch { std.Malformed { .. } => 0, std.Overflow {} => 0 }
+    if n == 0 || n > 65536 {
+        std.sys.Stdio.write_out("Expected 1 to 65536 frames\n")?
+        return
+    }
+    let digest = run(n.to_u32())
+    std.sys.Stdio.write_out("$digest\n")?
+}
+
+test "cycle and bounds" {
+    for i: u32 in 0..4096 {
+        let v = sample(i, i * 11)
+        assert sample(i, i * 11 + 65536) == v
+        let y = (v >> 12) & 4095
+        assert y > 0 && y < 4095
+    }
+}
+
+/// Radius in logical pixels, shared by the web and native scene.
+/// 85% of the original 15.5% of viewport width, bounded on phones and desktops.
+pub fn field_radius(width: u32) -> u32 {
+    if width <= 632 { return 83 }
+    if width >= 1368 { return 180 }
+    (width * 527 + 2000) / 4000
+}
+
+test "field radius scales between compact and wide layouts" {
+    assert field_radius(390) == 83
+    assert field_radius(1100) == 145
+    assert field_radius(4294967295u32) == 180
+}
+
+/// IDs 0..65535 sample particles. Higher keys address the scene and its controls.
+@export("pulse_eval")
+pub fn evaluate(key: u32, tick: u32) -> u32 {
+    if key >= 0xf0000000 { shanraq.input.transition(key, (tick & 65536) != 0, tick & 65535) }
+    else if key == 0xe9000000 { field_radius(tick) }
+    else if key >= 0xe8000000 { shanraq.time.playback_rate((key & 255).to_u16(), (tick & 255).to_u16()) }
+    else if key >= 0xe0000000 {
+        let period = if (key & 0x04000000) == 0 { 15812000 } else { 60000000 }
+        shanraq.time.advance(key & 0x03ffffff, tick, period)
+    }
+    else if key >= 0xd0000000 { pulse.mark.word(key & 65535, (key >> 16) & 255, tick) }
+    else if key >= 0xc0000000 { shanraq.input.follow(tick) }
+    else if key >= 0xb0000000 { dust(key & 65535, tick) }
+    else if key >= 0xa0000000 { shanraq.input.envelope(key, (key & 256) != 0, tick) }
+    else if key >= 0x90000000 { shanraq.input.field(key, key >> 16, tick) }
+    else if key >= 0x80000000 { dial(key & 255, tick) }
+    else if key >= 0x40000000 { tracer(key & 65535, tick) }
+    else if key < 65536 { sample(key, tick) }
+    else { curve(key, (key - 65536) >> 12, tick) }
+}
+
+/// Replay mode has stationary vessel walls. Travel comes from integrated
+/// Doppler samples. Use integer path counts to close every trajectory.
+@overflow(wrap)
+pub fn tracer(i: u32, distance: u32) -> u32 {
+    let a = i * 2654435761u32
+    let h = (a ^ (a >> 16)) * 2246822519u32
+    let depth = h >> 24
+    let lane = (h >> 16) & 255
+    let offset = lane & 31
+    let speed = 2 + ((offset * (31 - offset)) >> 6)
+    let x = ((h + distance * speed) & 65535) >> 4
+    let y = curve(x, lane, 7200)
+    (depth << 24) | (y << 12) | x
+}
+
+/// A second mark and a five-second numeral share a clockwise, wrap-safe clock.
+/// The next tick lights just before its second. The trail decays behind it.
+pub fn dial(index: u32, millis: u32) -> u32 {
+    let lag = (millis % 60000 + 60000 - (index % 60) * 1000) % 60000
+    let mark = if lag >= 59400 { shanraq.time.fade(lag - 59400, 600) } else { 255 - shanraq.time.fade(lag, 2300) }
+    let number = if lag >= 59000 { shanraq.time.fade(lag - 59000, 1000) } else { 255 - shanraq.time.fade(lag, 5200) }
+    mark | (number << 8)
+}
+
+/// Sparse free particles make the field visible away from vessels too.
+@overflow(wrap)
+pub fn dust(i: u32, millis: u32) -> u32 {
+    let seed = i * 2654435761u32
+    let time = (millis % 60000) * 2048 / 60000
+    let x = ((seed >> 24) + 128) * 4 + (shanraq.time.wave(time * 4 + (seed & 2047)) >> 3) - 64
+    let y = (((seed >> 8) & 255) + 128) * 4 + (shanraq.time.wave(time * 3 + ((seed >> 12) & 2047)) >> 3) - 64
+    (x >> 2) | ((y >> 2) << 10)
+}
+
+test "stopwatch repeats every minute independently of replay" {
+    for i: u32 in 0..60 {
+        assert dial(i, i * 1000) == 65535
+        assert dial(i, i * 1000 + 60000) == 65535
+    }
+}
+
+test "field releases without drift" {
+    assert shanraq.input.envelope(0, true, 210) == 255
+    assert shanraq.input.envelope(255, false, 660) == 0
+    assert shanraq.input.field(0, 0, 256 | (256 << 10)) == (1024 | (1024 << 11))
+    assert shanraq.input.field(1, 255, 512 | (256 << 10)) == (1024 | (1024 << 11))
+}

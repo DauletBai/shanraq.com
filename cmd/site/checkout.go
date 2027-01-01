@@ -149,7 +149,7 @@ func (s *storefront) handler(pages *template.Template) web.Handler {
 	return func(w *web.Response, r *web.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Referrer-Policy", "same-origin")
-		page := storePage{Section: "store", Title: "Store · Shanraq"}
+		page := storePage{Section: "store", Title: "Store · Shan'raq"}
 		render := func(code int, msg string) {
 			page.Message = msg
 			web.Render(w, code, pages, "layout", page)
@@ -180,7 +180,7 @@ func (s *storefront) handler(pages *template.Template) web.Handler {
 		}
 		now := time.Now().UTC()
 		show := func(rv review, stage string) {
-			page.Title = "Checkout · Shanraq Store"
+			page.Title = "Checkout · Shan'raq Store"
 			summary := s.checkout.summary(rv, stage)
 			page.Checkout = &summary
 			w.Header().Set("X-Robots-Tag", "noindex, nofollow")

@@ -1,0 +1,198 @@
+{{define "icon-blood"}}
+  <svg aria-hidden="true" viewBox="0 0 32 32">
+    <path d="M2 16h5l3-7 4 16 4-21 4 17 3-5h5"/>
+    <path d="M5 10a13 13 0 0 1 8-6m6 24a13 13 0 0 0 8-6"/>
+  </svg>
+{{end}}
+
+{{define "blood"}}
+  {{if eq .Section "blood"}}
+    <div class="showcase">
+      <section class="hero">
+        <div class="intro">
+          <div class="version"><i></i> Experimental <span></span> MIT license</div>
+          {{template "brand-pulse"}}
+          <h1>Graphics and audio<br>in <em>Blood.</em></h1>
+          <p>Build interactive animations with Shan'raq Blood.<br class="wide"> Use one clock for motion, pointer input and sound.</p>
+          <div class="actions">
+            <a class="btn primary" href="/blood/docs">Read the guide {{template "arrow"}}</a>
+            <a class="btn" href="/examples/loom">{{template "icon-examples"}}Play Loom</a>
+          </div>
+        </div>
+      </section>
+      {{template "playground" .}}
+    </div>
+    <section class="wrap features" id="core" aria-labelledby="core-title">
+      <div class="section-head">
+        <h2 id="core-title">Inside the core<em>.</em></h2>
+        <a class="more" href="/blood/store">Get the MIT source {{template "arrow"}}</a>
+      </div>
+      <div class="capabilities">
+        <a href="/blood/docs#time">{{template "icon-realtime"}}<h3>Loop timing</h3><p>Move a scene forward, pause it or jump to a frame using the same integer clock.</p></a>
+        <a href="/blood/docs#geometry">{{template "icon-views"}}<h3>Geometry</h3><p>Sample cubic curves and line segments. Pass compact strokes to your own renderer.</p></a>
+        <a href="/blood/docs#input">{{template "icon-http"}}<h3>Pointer response</h3><p>Scatter particles on contact and let them settle back onto their paths.</p></a>
+        <a href="/blood/docs#audio">{{template "icon-blood"}}<h3>Audio analysis</h3><p>Read bass, midrange, treble and transient energy from stereo PCM.</p></a>
+        <a href="/blood/cli">{{template "icon-cli"}}<h3>Native and Wasm</h3><p>Run the Pulse calculation locally and compile Loom for the browser.</p></a>
+        <a href="/blood/benchmarks">{{template "icon-performance"}}<h3>Frame cost</h3><p>Measure the time it takes to calculate 192 strokes on this device.</p></a>
+      </div>
+    </section>
+  {{else if eq .Section "blooddocs"}}
+    <div class="guide wrap">
+      <aside aria-label="Blood documentation topics">
+        <b>Shan'raq Blood</b>
+        <a href="#start">Getting started</a><a href="#time">Loop timing</a>
+        <a href="#geometry">Geometry</a><a href="#input">Pointer input</a><a href="#audio">Audio analysis</a>
+      </aside>
+      <article>
+        <h1>Blood documentation</h1>
+        <p>Blood is the programming language. Shan'raq Blood is a library for building interactive scenes in that language. Your application supplies the clock, input events, audio buffers and drawing surface.</p>
+        <section id="start">
+          <h2>Getting started</h2>
+          <p>Try <a href="/examples/loom">Loom</a> first. Pause the animation and drag the time control back and forth. The same timestamp always gives the same set of lines.</p>
+          <p><a href="/blood/store">Download the source</a> and follow the <a href="/blood/cli">build guide</a>. The library lives in <code>core/</code>. To use it in another workspace member, add this dependency to its package file.</p>
+          <pre><code>deps: [Dep { name: "shanraq", caps: [] }]</code></pre>
+          <p>The package requests no host capabilities. Keep window creation, audio decoding and file access in your application. The API is experimental.</p>
+        </section>
+        <section id="time">
+          <h2>Loop timing</h2>
+          <p>Give <code>advance</code> the current position, elapsed time and period in the same units. A zero period disables the clock. A 25 ms step from 990 ms in a one-second loop lands at 15 ms.</p>
+          <pre><code>let t = shanraq.time.advance(990, 25, 1000)
+assert t == 15</code></pre>
+          <p>For audio playback, use the current sample position. When a visual clock resumes after a pause, pass zero elapsed time for its first frame.</p>
+        </section>
+        <section id="geometry">
+          <h2>Geometry</h2>
+          <p>Each <code>Point</code> holds two unsigned 16-bit coordinates. Call <code>Segment.at(1, 2)</code> for a midpoint or use <code>Cubic.at</code> to follow a four-point curve. Keep the ratio in integer form until projection.</p>
+          <p>In Loom, two points travel in opposite directions. A line joins them. Repeating the calculation with 192 starting phases creates a moving surface. See <a href="/blood/studio">how to read the stroke words</a>.</p>
+        </section>
+        <section id="input">
+          <h2>Pointer input</h2>
+          <p>Keep one response word per pointer. Pass the previous word, contact flag and elapsed milliseconds to <code>shanraq.input.transition</code>. Read the intensity from its low byte.</p>
+          <p>Apply the field offset to the current position for one frame. Writing the offset back into the original path would make particles drift after the pointer leaves.</p>
+        </section>
+        <section id="audio">
+          <h2>Audio analysis</h2>
+          <p>Decode to 48 kHz PCM first. Pass equal left and right slices to <code>shanraq.audio.scan</code>. For mono, use the same slice twice. Keep seven state values per stream, initially zero.</p>
+          <p>Process blocks of up to 48,000 samples per channel, in multiples of 480 except for the final block. Reserve one output word per 10 ms, rounding up. Read a word with <code>audio.at</code> at the playback time.</p>
+          <p>Use the low byte for bass and the next three bytes for midrange, high frequencies and attack. A zero result from <code>audio.tempo</code> means no reliable estimate. Let the user supply a tempo in that case.</p>
+        </section>
+      </article>
+    </div>
+  {{else}}
+    <div class="rust-page blood-page wrap">
+      <div class="rust-intro">
+        {{template "brand-pulse"}}
+        <span><a href="/blood">Shan'raq Blood</a> · <a href="/blood/docs">Documentation</a></span>
+        {{if eq .Section "loom"}}
+          <h1>Loom<em>.</em></h1>
+          <p>Two moving endpoints, 192 threads and a twelve-second loop. Pause at any frame to see how straight lines form curves.</p>
+        {{else if eq .Section "bloodcli"}}
+          <h1>Build with Blood<em>.</em></h1>
+          <p>Test the library, run a native calculation and build the browser example from the same workspace.</p>
+        {{else if eq .Section "bloodbenchmarks"}}
+          <h1>Measure a frame<em>.</em></h1>
+          <p>Time the Loom calculation in WebAssembly on this device. Results stay in this tab.</p>
+        {{else if eq .Section "bloodstudio"}}
+          <h1>Build a renderer<em>.</em></h1>
+          <p>Connect the MIT library to a creative tool. Loom supplies the strokes. Your application decides how to display them.</p>
+        {{else}}
+          <h1>Get Shan'raq Blood<em>.</em></h1>
+          <p>Free source code for the core library and two examples. No account or payment required.</p>
+        {{end}}
+      </div>
+      {{if eq .Section "loom"}}
+        <section class="settlement loom-demo" aria-label="Interactive Loom example">
+          <canvas id="loom" width="600" height="600" aria-label="Rotating red threads computed by Blood"></canvas>
+          <div class="loom-controls">
+            <button class="btn primary" id="loom-play" disabled>Play</button>
+            <input id="loom-time" type="range" min="0" max="12000" step="1" value="1800" aria-label="Loop time in milliseconds" disabled>
+            <output for="loom-time">1.80 s</output>
+          </div>
+          <p id="loom-status" role="status">This example needs JavaScript and WebAssembly.</p>
+        </section>
+        <section class="rust-scope"><h2>Reproduce a frame</h2><p>Drag to 0 and then to 12 seconds. The endpoints coincide across the loop boundary. Inspect <code>examples/loom/src/loom.blood</code> in the <a href="/blood/store">source archive</a> or <a href="/blood/benchmarks">time the calculation</a>.</p></section>
+      {{else if eq .Section "bloodcli"}}
+        <section class="settlement" id="setup"><h2>Set up the workspace</h2><p>Unpack the <a download href="/static/shanraq-blood.zip">source ZIP</a>. Install the Blood compiler and Make. These commands were tested with Blood 0.0.28 on macOS. Use LLVM and LLD for the WebAssembly target.</p>
+          <pre><code>cd shanraq-blood
+make test
+make pulse
+./pulse</code></pre>
+          <p>Pulse prints a checksum for a synthetic workload. Set <code>PULSE_FRAMES</code> to an integer from 1 to 65536 to change the frame count.</p>
+        </section>
+        <section class="rust-scope" id="wasm"><h2>Compile Loom</h2>
+          <pre><code>make loom</code></pre>
+          <p>The output is <code>loom.wasm</code>. If the compiler is outside your search path, run <code>make BLOOD=/path/to/blood loom</code>. Set <code>BLOOD_CC</code> and <code>BLOOD_WASM_LD</code> to the corresponding tool paths if needed.</p>
+          <p>Next, <a href="/blood/studio">read the output in a renderer</a>.</p>
+        </section>
+      {{else if eq .Section "bloodbenchmarks"}}
+        <section class="settlement">
+          <div class="settlement-head"><h2>Loom · 192 strokes</h2><button class="btn primary" id="loom-run" disabled>Run benchmark</button></div>
+          <p id="loom-status" role="status">This measurement needs JavaScript and WebAssembly.</p>
+        </section>
+        <section class="rust-scope" id="method"><h2>What is measured</h2>
+          <p>After three warm-up batches, the browser times 31 batches of 60 frames. Each frame reads four words per thread. The median and 95th percentile describe the average time per frame across batches.</p>
+          <p>The timer includes JavaScript calls into Wasm and a checksum. It excludes drawing, module loading and the time between batches. Browser power settings and background activity can change the result.</p>
+          <p><a href="/examples/loom">Open the rendered example</a>.</p>
+        </section>
+      {{else if eq .Section "bloodstudio"}}
+        <section class="settlement" id="strokes"><h2>Read one stroke</h2>
+          <p>Compile <a href="/blood/cli#wasm">Loom</a> and load the module from your application. Its <code>loom_word</code> export accepts a channel and thread packed into one key, followed by a time in milliseconds.</p>
+          <pre><code>const word = instance.exports.loom_word
+const start = word(i, ms)
+const end = word(65536 + i, ms)
+const width = word(131072 + i, ms)
+const rgba = word(196608 + i, ms) &gt;&gt;&gt; 0</code></pre>
+          <p>Use thread indices 0 through 191. Each endpoint packs x into the low 16 bits and y into the high 16 bits. Divide coordinates and width by 128 for a 400-unit canvas. A zero width skips the stroke.</p>
+        </section>
+        <section class="rust-scope" id="playback"><h2>Keep playback aligned</h2>
+          <p>Use one time value for all four reads. Recalculate it from the media position when seeking. Stop drawing while hidden and honor reduced motion by waiting for Play.</p>
+          <p><a href="/static/loom.js">Inspect the browser adapter</a> or <a href="/examples/loom">try the controls</a>.</p>
+        </section>
+      {{else}}
+        <section class="settlement">
+          <div class="settlement-head"><h2>Source workspace · MIT</h2><a download href="/static/shanraq-blood.zip">Download ZIP {{template "arrow"}}</a></div>
+          <p>The archive includes timing, geometry, input and audio analysis, the Pulse and Loom examples, tests and a Makefile. Start with the <a href="/blood/cli">build instructions</a>.</p>
+        </section>
+        <section class="rust-scope" id="license"><h2>License and scope</h2>
+          <p>The <a href="https://opensource.org/license/mit">MIT license</a> allows commercial use, modification and redistribution. Include the copyright and permission notices in all copies or substantial portions. The full terms are in <code>LICENSE</code>.</p>
+          <p>This download contains source code only. It excludes the compiler, media recordings, datasets and professional editing tools.</p>
+        </section>
+      {{end}}
+    </div>
+  {{end}}
+{{end}}
+
+{{define "blood-footer"}}
+  <div>
+    <h2>Shan'raq Blood</h2>
+    <a href="/blood">{{template "icon-overview"}}Overview</a>
+    <a href="/blood/docs">{{template "icon-docs"}}Documentation</a>
+    <a href="/examples/loom">{{template "icon-examples"}}Loom example</a>
+    <a href="/blood/cli">{{template "icon-cli"}}Build commands</a>
+    <a href="/blood/benchmarks">{{template "icon-performance"}}Benchmarks</a>
+  </div>
+  <div>
+    <h2>Core</h2>
+    <a href="/blood/docs#start">{{template "icon-start"}}Getting started</a>
+    <a href="/blood/docs#time">{{template "icon-realtime"}}Loop timing</a>
+    <a href="/blood/docs#geometry">{{template "icon-views"}}Geometry</a>
+    <a href="/blood/docs#input">{{template "icon-http"}}Pointer input</a>
+    <a href="/blood/docs#audio">{{template "icon-blood"}}Audio analysis</a>
+  </div>
+  <div>
+    <h2>Rendering</h2>
+    <a href="/blood/studio">{{template "icon-studio"}}Build a renderer</a>
+    <a href="/blood/studio#strokes">{{template "icon-api"}}Stroke format</a>
+    <a href="/blood/studio#playback">{{template "icon-jobs"}}Playback clock</a>
+    <a href="/blood/cli#wasm">{{template "icon-production"}}Compile Loom</a>
+    <a href="/blood/benchmarks#method">{{template "icon-observe"}}Measurement method</a>
+  </div>
+  <div>
+    <h2>Resources</h2>
+    <a href="/blood/store">{{template "icon-storage"}}Source download</a>
+    <a href="/blood/store#license">{{template "icon-security"}}MIT license</a>
+    <a href="/">{{template "icon-distributed"}}All frameworks</a>
+    <a href="/go">{{template "icon-data"}}Shan'raq Go</a>
+    <a href="/rust">{{template "icon-bank"}}Shan'raq Rust</a>
+  </div>
+{{end}}

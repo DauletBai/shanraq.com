@@ -66,13 +66,13 @@ func render(path string, data menu) ([]byte, error) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>` + html.EscapeString(data.Title) + ` · Shanraq.com</title>
 
-<meta name="description" content="See Shanraq render an Almaty tea menu as HTML and JSON. Prices use Kazakhstani tenge, with 100 tiyn per tenge.">
+<meta name="description" content="See Shan&#39;raq render an Almaty tea menu as HTML and JSON. Prices use Kazakhstani tenge, with 100 tiyn per tenge.">
 ` + meta + `<link rel="icon" href="/assets/brand/shanraq.svg">
 <script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/theme.css">
 <link rel="stylesheet" href="/menu.css">
 <main>
-<header><a class="brand" href="/"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shanraq</a><span>Almaty · ` + html.EscapeString(data.Currency) + `</span>`
+<header><a class="brand" href="/"><img class="mark-red" src="/assets/brand/shanraq.svg" alt=""><img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">Shan'raq</a><span>Almaty · ` + html.EscapeString(data.Currency) + `</span>`
 	return []byte(head + string(toggle) + "\n</header>\n" + string(body) + "</main>\n</html>\n"), nil
 }
 

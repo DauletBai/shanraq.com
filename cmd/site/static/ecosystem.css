@@ -21,9 +21,9 @@
 
 .branches {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
-  max-width: 988px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(14px, 1.6vw, 24px);
+  max-width: 1200px;
   margin: clamp(32px, 4vw, 60px) auto 0
 }
 .branch, .settlement {
@@ -100,8 +100,10 @@
 .step-controls .btn:disabled { opacity: .55; cursor: default }
 .step-controls span { margin-left: auto }
 .rust-scope p { margin-top: 12px }
+@media (max-width: 850px) {
+  .branches { grid-template-columns: 1fr; max-width: 580px; gap: 16px }
+}
 @media (max-width: 700px) {
-  .branches { grid-template-columns: 1fr; gap: 16px }
   .branch .more { padding-top: 16px }
   .branch h2 { margin-top: 12px }
   .hub-links { flex-direction: column }
@@ -186,3 +188,20 @@
 .rust-product p a { color: var(--accent); text-decoration: underline }
 .rust-product .lede { max-width: 66ch; margin: 18px 0 32px }
 .rust-product .actions { justify-content: start; margin-bottom: 48px }
+
+.blood-page .settlement p { margin-top: 16px; color: var(--ink-soft); line-height: 1.65 }
+.blood-page pre { overflow: auto; padding: 16px; margin: 18px 0; border-radius: 10px; background: var(--wash); line-height: 1.7 }
+.loom-demo canvas { display: block; width: min(100%, 410px); height: auto; margin: auto }
+.loom-controls { display: flex; align-items: center; gap: 16px; font-variant-numeric: tabular-nums }
+.loom-controls input { flex: 1; min-width: 0; accent-color: var(--accent) }
+.loom-controls output { min-width: 7ch; text-align: right }
+.loom-controls button { min-width: 90px }
+.loom-demo #loom-status:empty { display: none }
+@media (max-width: 460px) {
+  .loom-controls { gap: 8px }
+  .loom-controls button { min-width: 72px; padding-inline: 10px }
+}
+
+.blood-page p a { color: var(--accent); text-decoration: underline; text-underline-offset: .18em }
+.blood-page p { overflow-wrap: anywhere }
+:root[data-theme=light] .loom-demo canvas { filter: saturate(1.25) brightness(.78) }

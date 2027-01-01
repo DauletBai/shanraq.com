@@ -11,7 +11,7 @@
   }
 
   const report = !navigator.webdriver && navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl;
-  const pages = ['/', '/go', '/rust', '/rust/docs', '/rust/benchmarks', '/rust/studio', '/rust/store', '/rust/cli', '/examples/settlement', '/docs', '/examples', '/cli', '/benchmarks', '/store', '/studio', '/studio/desktop', '/studio/admin', '/studio/waitlist'];
+  const pages = ['/', '/blood', '/blood/docs', '/examples/loom', '/blood/cli', '/blood/benchmarks', '/blood/studio', '/blood/store', '/go', '/rust', '/rust/docs', '/rust/benchmarks', '/rust/studio', '/rust/store', '/rust/cli', '/examples/settlement', '/docs', '/jethttp', '/examples', '/cli', '/benchmarks', '/store', '/studio', '/studio/desktop', '/studio/admin', '/studio/waitlist'];
   if (report && pages.includes(location.pathname) && !new URLSearchParams(location.search).has('go-get')) {
     const visible = () => {
       if (document.visibilityState !== 'visible' || document.prerendering) return;

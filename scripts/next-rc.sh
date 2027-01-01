@@ -50,10 +50,27 @@ advertised=$(git show "$sha:cmd/site/discovery.go" | sed -n 's/^const goVersion 
 if [[ -z "$existing" && "$advertised" == "v0.1.0-rc.$highest" ]]; then
   git fetch -q --no-tags origin "refs/tags/$advertised"
   base=$(git rev-parse 'FETCH_HEAD^{commit}')
-  if git show "$base:cmd/site/discovery.go" | grep -Fx "const goVersion = \"$advertised\"" >/dev/null &&
+  # The catalog embeds page copy in a Go raw string. Only allow the display
+  # spelling change, retaining the module guard for every other byte.
+  catalog_copy_only() {
+    local file
+    for file in examples/catalog/menu/menu.go examples/catalog/menu/discovery.html; do
+      git diff --quiet "$base" "$sha" -- "$file" && continue
+      [[ $(git ls-tree "$base" -- "$file" | cut -d' ' -f1) == 100644 &&
+         $(git ls-tree "$sha" -- "$file" | cut -d' ' -f1) == 100644 ]] || return 1
+      git show "$sha:$file" | sed "s/Shan'raq/Shanraq/g;s/Shan&#39;raq/Shanraq/g" |
+        cmp -s - <(git show "$base:$file") || return 1
+    done
+  }
+  if catalog_copy_only &&
+     git show "$base:cmd/site/discovery.go" | grep -Fx "const goVersion = \"$advertised\"" >/dev/null &&
      git diff --quiet "$base" "$sha" -- . ':(exclude)cmd/site/**' ':(exclude)README.md' \
+       ':(exclude)docs/ecosystem.md' ':(exclude)scripts/package-blood.py' \
+       ':(exclude,glob)blood/**/*.blood' ':(exclude,glob)blood/**/README.md' \
+       ':(exclude)blood/LICENSE' ':(exclude)blood/Makefile' ':(exclude)blood/.gitignore' \
+       ':(exclude)examples/catalog/menu/menu.go' ':(exclude)examples/catalog/menu/discovery.html' \
        ':(exclude)scripts/next-rc.sh' ':(exclude)scripts/test-next-rc.sh'; then
-    echo "Website or README update only. Keeping $advertised." >&2
+    echo "Website, documentation or Blood update only. Keeping $advertised." >&2
     exit 0
   fi
 fi

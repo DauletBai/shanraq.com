@@ -1,0 +1,8 @@
+Package {
+    name: "pulse"
+    src: "src"
+    version: "0.0.1"
+    entry: "pulse.main"
+    deps: [Dep { name: "shanraq", caps: [] }]
+    ffi: Ffi { symbols: ["pulse_*"] }
+}

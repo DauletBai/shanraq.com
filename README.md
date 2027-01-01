@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="assets/brand/readme-pulse-still.svg">
-    <img src="assets/brand/readme-pulse.svg" width="100%" alt="Red Shanraq logo with a heartbeat moving from left to right">
+    <img src="assets/brand/readme-pulse.svg" width="100%" alt="Red Shan'raq logo with a heartbeat moving from left to right">
   </picture>
 </p>
 
-<h1 align="center">Shanraq.com — Web Framework</h1>
+<h1 align="center">Shan'raq — Go, Rust and Blood</h1>
 
 <p align="center">
   <a href="https://github.com/DauletBai/shanraq.com/releases">
@@ -15,17 +15,19 @@
     <img src="https://img.shields.io/github/go-mod/go-version/DauletBai/shanraq.com" alt="Required Go version">
   </a>
   <a href="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml">
-    <img src="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml/badge.svg?branch=main" alt="Shanraq CI on main">
+    <img src="https://github.com/DauletBai/shanraq.com/actions/workflows/ci.yml/badge.svg?branch=main" alt="Shan'raq CI on main">
   </a>
   <a href="https://pkg.go.dev/shanraq.com">
-    <img src="https://pkg.go.dev/badge/shanraq.com.svg" alt="Go reference for Shanraq">
+    <img src="https://pkg.go.dev/badge/shanraq.com.svg" alt="Go reference for Shan'raq">
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-2f855a" alt="MIT license">
   </a>
 </p>
 
-Shanraq Go builds JSON APIs and server-rendered websites on **[JetHTTP](docs/jethttp.md)**.
+[Shan'raq Go](https://shanraq.com/go) · [Shan'raq Rust](https://shanraq.com/rust) · [Shan'raq Blood](blood/README.md)
+
+Shan'raq Go builds JSON APIs and server-rendered websites on **[JetHTTP](docs/jethttp.md)**.
 Render typed HTML with [Jet Templates](docs/template-engines.md) and stream text updates with the experimental [WebSocket listener](docs/websocket.md).
 
 JetHTTP uses one HTTP/1.1 connection lifecycle and router. Choose the action

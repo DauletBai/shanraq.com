@@ -16,25 +16,32 @@ type pageMetadata struct {
 }
 
 var publicPages = map[string]*pageMetadata{
-	"home":           {"/", "Explore Shanraq Go for web applications and Shanraq Rust for financial infrastructure. Compare their goals, code examples and development status."},
-	"rust":           {"/rust", "Run a simulated settlement day in Rust. Explore double-entry accounting, payment queues and recovery with synthetic data in this research prototype."},
-	"rustdocs":       {"/rust/docs", "Follow a payment from integer amounts to a durable receipt. Run the Rust examples for queue priorities, duplicate retries and recovery after a restart."},
-	"rustbenchmarks": {"/rust/benchmarks", "Compare Shanraq Native, Shanraq Hyper, Laravel Rust, Axum, Actix Web and Hyper on JSON and payments. See throughput, p99 latency and memory use at 128 warm connections."},
-	"ruststudio":     {"/rust/studio", "Explore the planned Shanraq Studio integration for Rust. Try a recorded settlement or run the financial workspace locally with Cargo."},
-	"ruststore":      {"/rust/store", "Get the free MIT-licensed Shanraq Rust workspace, review the included financial modules and check availability of commercial extensions."},
-	"rustcli":        {"/rust/cli", "Run Shanraq Rust examples, test automatic failover with mutual TLS and measure consensus latency and grouped recovery locally."},
-	"settlement":     {"/examples/settlement", "Step through synthetic Shanraq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
-	"go":             {"/go", "Build websites and JSON APIs with JetHTTP, Shanraq’s native Go HTTP/1.1 server. Explore Jet Templates, PostgreSQL and experimental WebSocket feeds."},
-	"jethttp":        {"/jethttp", "Run a Go HTTP/1.1 JSON API with JetHTTP. Trace a request from a route parameter to a JSON response, test missing records and drain the server."},
-	"docs":           {"/docs", "Run the JetHTTP book API, configure routes and request limits, render typed pages with Jet Templates and try the WebSocket listener."},
-	"examples":       {"/examples", "Run a local book API with JetHTTP, explore a live tea catalog in HTML and JSON, or step through a recorded Shanraq Rust settlement."},
-	"cli":            {"/cli", "Install shnrq for JetHTTP. Generate routes, typed pages and SQL migrations. Compose a PostgreSQL workspace or export OpenAPI."},
-	"benchmarks":     {"/benchmarks", "Compare JetHTTP, Fiber and other Go servers in Docker. Review JSON CRUD throughput, CPU, allocations and latency with and without PostgreSQL."},
-	"studio":         {"/studio", "Try eight sample apps in the online Studio Sandbox. Explore Studio Desktop for local Go development and Shanraq Admin for client teams."},
-	"desktop":        {"/studio/desktop", "Learn how to run Studio Desktop on your computer, generate a Go marketplace starter, review changes and deliver the source to a client."},
-	"admin":          {"/studio/admin", "Use the optional Shanraq Admin panel on your client’s server. Manage sellers, test approvals, publish a team page and plan recovery."},
-	"store":          {"/store", "Browse the free Shanraq Go framework, commercial Studio Desktop with Shanraq Admin and the practical Go book from DMK Press."},
-	"waitlist":       {waitPath, "Join the free Shanraq Studio Desktop waitlist for launch pricing and supported platforms. Try the sandbox before signing up."},
+	"home":            {"/", "Explore Shan'raq Go for the web, Rust for financial infrastructure and Blood for interactive graphics and audio. Try examples and read the guides."},
+	"blood":           {"/blood", "Build interactive graphics with Shan'raq Blood. Explore the MIT library for timing, geometry, pointer input and audio, and run Loom in your browser."},
+	"blooddocs":       {"/blood/docs", "Learn how to advance a loop, sample a curve, respond to pointer input and read audio levels with the Shan'raq library for Blood."},
+	"loom":            {"/examples/loom", "Play, pause and scrub through a twelve-second animation of 192 threads computed by Shan'raq Blood and rendered on a browser canvas."},
+	"bloodcli":        {"/blood/cli", "Compile the Pulse example and Loom WebAssembly module, run the Blood tests and check the output of a native build."},
+	"bloodbenchmarks": {"/blood/benchmarks", "Measure the cost of calculating a Loom frame in your browser. See the sample size, median and upper percentile with rendering excluded."},
+	"bloodstudio":     {"/blood/studio", "Connect the open Blood library to a creative application. Decode Loom strokes, keep playback aligned and support reduced motion."},
+	"bloodstore":      {"/blood/store", "Download the free Blood source workspace with the core, Pulse, Loom and tests. Review the MIT license and build requirements."},
+	"rust":            {"/rust", "Run a simulated settlement day in Rust. Explore double-entry accounting, payment queues and recovery with synthetic data in this research prototype."},
+	"rustdocs":        {"/rust/docs", "Follow a payment from integer amounts to a durable receipt. Run the Rust examples for queue priorities, duplicate retries and recovery after a restart."},
+	"rustbenchmarks":  {"/rust/benchmarks", "Compare Shan'raq Native, Shan'raq Hyper, Laravel Rust, Axum, Actix Web and Hyper on JSON and payments. See throughput, p99 latency and memory use at 128 warm connections."},
+	"ruststudio":      {"/rust/studio", "Explore the planned Shan'raq Studio integration for Rust. Try a recorded settlement or run the financial workspace locally with Cargo."},
+	"ruststore":       {"/rust/store", "Get the free MIT-licensed Shan'raq Rust workspace, review the included financial modules and check availability of commercial extensions."},
+	"rustcli":         {"/rust/cli", "Run Shan'raq Rust examples, test automatic failover with mutual TLS and measure consensus latency and grouped recovery locally."},
+	"settlement":      {"/examples/settlement", "Step through synthetic Shan'raq Rust transfers. Explore payment holds, queue priorities, end-of-day RTGS reconciliation and a local failover drill."},
+	"go":              {"/go", "Build websites and JSON APIs with JetHTTP, Shan'raq’s native Go HTTP/1.1 server. Explore Jet Templates, PostgreSQL and experimental WebSocket feeds."},
+	"jethttp":         {"/jethttp", "Run a Go HTTP/1.1 JSON API with JetHTTP. Trace a request from a route parameter to a JSON response, test missing records and drain the server."},
+	"docs":            {"/docs", "Run the JetHTTP book API, configure routes and request limits, render typed pages with Jet Templates and try the WebSocket listener."},
+	"examples":        {"/examples", "Run a local book API with JetHTTP, explore a live tea catalog in HTML and JSON, or step through a recorded Shan'raq Rust settlement."},
+	"cli":             {"/cli", "Install shnrq for JetHTTP. Generate routes, typed pages and SQL migrations. Compose a PostgreSQL workspace or export OpenAPI."},
+	"benchmarks":      {"/benchmarks", "Compare JetHTTP, Fiber and other Go servers in Docker. Review JSON CRUD throughput, CPU, allocations and latency with and without PostgreSQL."},
+	"studio":          {"/studio", "Try eight sample apps in the online Studio Sandbox. Explore Studio Desktop for local Go development and Shan'raq Admin for client teams."},
+	"desktop":         {"/studio/desktop", "Learn how to run Studio Desktop on your computer, generate a Go marketplace starter, review changes and deliver the source to a client."},
+	"admin":           {"/studio/admin", "Use the optional Shan'raq Admin panel on your client’s server. Manage sellers, test approvals, publish a team page and plan recovery."},
+	"store":           {"/store", "Browse the free Shan'raq Go framework, commercial Studio Desktop with Shan'raq Admin and the practical Go book from DMK Press."},
+	"waitlist":        {waitPath, "Join the free Shan'raq Studio Desktop waitlist for launch pricing and supported platforms. Try the sandbox before signing up."},
 }
 
 const goVersion = "v0.1.0-rc.9"
@@ -42,7 +49,7 @@ const goVersion = "v0.1.0-rc.9"
 const origin = "https://shanraq.com"
 
 func (p pageMetadata) Card() string {
-	if p.Path == "/" || strings.HasPrefix(p.Path, "/rust") || p.Path == "/examples/settlement" {
+	if p.Path == "/" || strings.HasPrefix(p.Path, "/rust") || p.Path == "/examples/settlement" || strings.HasPrefix(p.Path, "/blood") || p.Path == "/examples/loom" {
 		return "/static/ecosystem-card.png"
 	}
 	return "/static/shanraq-card.png"
@@ -50,7 +57,7 @@ func (p pageMetadata) Card() string {
 
 // Schema uses only publisher-controlled metadata. Jet Templates encodes the JSON-LD value.
 func (p pageMetadata) Schema(title string) map[string]any {
-	site := map[string]any{"@type": "WebSite", "@id": origin + "/#site", "name": "Shanraq", "url": origin + "/"}
+	site := map[string]any{"@type": "WebSite", "@id": origin + "/#site", "name": "Shan'raq", "url": origin + "/"}
 	page := map[string]any{
 		"@context": "https://schema.org", "@type": "WebPage", "name": title,
 		"url": origin + p.Path, "description": p.Description, "inLanguage": "en", "isPartOf": site,
@@ -62,9 +69,16 @@ func (p pageMetadata) Schema(title string) map[string]any {
 			language, repo = "Rust", "https://github.com/DauletBai/shanraq-rust"
 		}
 		page["mainEntity"] = map[string]any{
-			"@type": "SoftwareSourceCode", "name": "Shanraq " + language, "programmingLanguage": language,
+			"@type": "SoftwareSourceCode", "name": "Shan'raq " + language, "programmingLanguage": language,
 			"codeRepository": repo,
 			"license":        repo + "/blob/main/LICENSE",
+		}
+	}
+	if p.Path == "/blood" {
+		page["mainEntity"] = map[string]any{
+			"@type": "SoftwareSourceCode", "name": "Shan'raq Blood", "programmingLanguage": "Blood",
+			"codeRepository": "https://github.com/DauletBai/shanraq.com/tree/main/blood",
+			"license":        "https://opensource.org/license/mit",
 		}
 	}
 	return page
@@ -140,16 +154,18 @@ func registerDiscovery(mux *web.Routes, paths []string) {
 
 func readerGuide() string {
 	var text strings.Builder
-	text.WriteString(`# Shanraq
+	text.WriteString(`# Shan'raq
 
-> Shanraq Go is an MIT-licensed web framework powered by JetHTTP. The module is shanraq.com and the CLI is shnrq. Studio Sandbox is a temporary online demo. Studio Desktop is a commercial local Go project builder in private preview. It can include Shanraq Admin in the generated application.
+> Shan'raq Go is an MIT-licensed web framework powered by JetHTTP. The module is shanraq.com and the CLI is shnrq. Studio Sandbox is a temporary online demo. Studio Desktop is a commercial local Go project builder in private preview. It can include Shan'raq Admin in the generated application.
 
-Shanraq Rust is a financial infrastructure prototype with payment reservations, RTGS priority queues, a double-entry ledger and optional local recovery for queued and held payments. Its settlement walkthrough uses recorded synthetic data. The XLIII summary at /rust/benchmarks#cross compares Shanraq Native, Shanraq Hyper, Hyper, Axum, Laravel Rust and Actix Web on JSON and synthetic payments at 128 warm connections. The two series ran on one Apple M2 with shared storage. The Go web benchmarks and Go CLI commands apply to Go only.
+Shan'raq Rust is a financial infrastructure prototype with payment reservations, RTGS priority queues, a double-entry ledger and optional local recovery for queued and held payments. Its settlement walkthrough uses recorded synthetic data. The XLIII summary at /rust/benchmarks#cross compares Shan'raq Native, Shan'raq Hyper, Hyper, Axum, Laravel Rust and Actix Web on JSON and synthetic payments at 128 warm connections. The two series ran on one Apple M2 with shared storage. The Go web benchmarks and Go CLI commands apply to Go only.
+
+Shan'raq Blood is an experimental MIT framework for timing, geometry, pointer input and PCM analysis. Loom runs locally in WebAssembly. [Download the Blood workspace](https://shanraq.com/static/shanraq-blood.zip).
 
 ## Projects and documentation
 
 `)
-	for _, key := range []string{"go", "rust", "rustdocs", "rustbenchmarks", "ruststudio", "ruststore", "rustcli", "settlement", "jethttp", "docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
+	for _, key := range []string{"go", "rust", "blood", "blooddocs", "loom", "bloodcli", "bloodbenchmarks", "bloodstudio", "bloodstore", "rustdocs", "rustbenchmarks", "ruststudio", "ruststore", "rustcli", "settlement", "jethttp", "docs", "cli", "examples", "benchmarks", "studio", "desktop", "admin"} {
 		p := publicPages[key]
 		text.WriteString("- [" + p.Path + "](" + origin + p.Path + "): " + p.Description + "\n")
 	}

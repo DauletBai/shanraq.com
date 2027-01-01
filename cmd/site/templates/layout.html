@@ -6,6 +6,7 @@
       <meta name="viewport" content="width=device-width,initial-scale=1">
       <title>{{.Title}}</title>
       {{$rust := eq .Section "rust" "rustdocs" "rustcli" "rustbenchmarks" "ruststudio" "ruststore" "settlement"}}
+      {{$blood := eq .Section "blood" "blooddocs" "loom" "bloodcli" "bloodbenchmarks" "bloodstudio" "bloodstore"}}
       {{$guide := eq .Section "desktop" "admin"}}
       {{$studio := or $guide (eq .Section "studio" "waitlist")}}
       {{with metadata .Section}}
@@ -15,11 +16,11 @@
         <meta property="og:description" content="{{.Description}}">
         <meta property="og:url" content="https://shanraq.com{{.Path}}">
         <meta property="og:type" content="website">
-        <meta property="og:site_name" content="Shanraq">
+        <meta property="og:site_name" content="Shan'raq">
         <meta property="og:image" content="https://shanraq.com{{.Card}}">
         <meta property="og:image:width" content="1200">
         <meta property="og:image:height" content="630">
-        <meta property="og:image:alt" content="{{if or $rust (eq $.Section "home")}}Shanraq · Go and Rust frameworks{{else}}Shanraq — A web framework built in pure Go.{{end}}">
+        <meta property="og:image:alt" content="{{if or $rust $blood (eq $.Section "home")}}Shan'raq · Go, Rust and Blood frameworks{{else}}Shan'raq — A web framework built in pure Go.{{end}}">
         <meta name="twitter:card" content="summary_large_image">
         <meta name="twitter:image" content="https://shanraq.com{{.Card}}">
         <script type="application/ld+json">{{.Schema $.Title}}</script>
@@ -29,9 +30,12 @@
       <link rel="icon" href="/assets/brand/shanraq.svg">
       <script src="/assets/theme.js"></script>
       <link rel="stylesheet" href="/assets/theme.css">
-      <link rel="stylesheet" href="/static/site.css?v=jet-1">
-      {{if eq .Section "home" "rust" "ruststudio" "ruststore" "settlement"}}
-        <link rel="stylesheet" href="/static/ecosystem.css?v=finance-12">
+      <link rel="stylesheet" href="/static/site.css?v=branches-4">
+      {{if or $blood (eq .Section "home" "rust" "ruststudio" "ruststore" "settlement")}}
+        <link rel="stylesheet" href="/static/ecosystem.css?v=blood-1">
+      {{end}}
+      {{if eq .Section "loom" "bloodbenchmarks"}}
+        <script defer src="/static/loom.js"></script>
       {{end}}
       {{if eq .Section "settlement"}}
         <script defer src="/static/settlement.js?v=rtgs-1"></script>
@@ -45,9 +49,9 @@
       {{if or $studio (eq .Section "store")}}
         <link rel="stylesheet" href="/static/studio.css">
       {{end}}
-      <script defer src="/static/site.js?v=branches-5"></script>
+      <script defer src="/static/site.js?v=branches-6"></script>
       {{if audienceEnabled}}
-        <script defer src="/static/audience.js?v=2"></script>
+        <script defer src="/static/audience.js?v=3"></script>
       {{end}}
     </head>
     <body>
@@ -57,11 +61,12 @@
           <a class="brand" href="/" {{if eq .Section "home"}}aria-current="page"{{end}}>
             <img class="mark-red" src="/assets/brand/shanraq.svg" alt="">
             <img class="mark-white" src="/assets/brand/shanraq-light.svg" alt="">
-            Shanraq
+            Shan'raq
           </a>
           <nav aria-label="Main navigation" id="nav">
             <a href="/go" {{if eq .Section "go"}}aria-current="page"{{end}}>Go</a>
             <a href="/rust" {{if eq .Section "rust"}}aria-current="page"{{end}}>Rust</a>
+            <a href="/blood" {{if eq .Section "blood"}}aria-current="page"{{end}}>Blood</a>
             {{range branchMenus}}
               <details class="branch-nav" name="sections">
                 <summary>{{.Label}}</summary>
@@ -80,6 +85,10 @@
                     {{template "icon-bank"}}
                     <span>Rust<small>{{.RustHint}}</small></span>
                   </a>
+                  <a href="{{.BloodURL}}" {{if eq $.Section .BloodSection}}aria-current="page"{{end}}>
+                    {{template "icon-blood"}}
+                    <span>Blood<small>{{.BloodHint}}</small></span>
+                  </a>
                 </div>
               </details>
             {{end}}
@@ -93,7 +102,7 @@
             <a
               class="icon-button"
               href="https://github.com/DauletBai/{{if $rust}}shanraq-rust{{else}}shanraq.com{{end}}"
-              aria-label="Shanraq{{if $rust}} Rust{{end}} on GitHub"
+              aria-label="Shan'raq{{if $rust}} Rust{{end}} on GitHub"
               title="GitHub"
             >
               <svg class="github" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -116,6 +125,8 @@
           {{template "ecosystem" .}}
         {{else if eq .Section "go"}}
           {{template "home" .}}
+        {{else if $blood}}
+          {{template "blood" .}}
         {{else if eq .Section "rust"}}
           {{template "rust" .}}
         {{else if eq .Section "rustdocs"}}
@@ -163,7 +174,7 @@
               </form>
             {{else}}
               <p>
-                Shanraq estimates the number of browsers using a random, shared counting bucket stored in a
+                Shan'raq estimates the number of browsers using a random, shared counting bucket stored in a
                 first-party cookie for seven days. We respect Do Not Track and Global Privacy Control.
               </p>
               <form method="post" id="exclude" action="/privacy?exclude">
@@ -224,9 +235,11 @@
       <footer class="site-footer">
         <div class="wrap">
           <nav aria-label="Footer">
-            {{if $rust}}
+            {{if $blood}}
+              {{template "blood-footer"}}
+            {{else if $rust}}
               <div>
-                <h2>Shanraq Rust</h2>
+                <h2>Shan'raq Rust</h2>
                 <a href="/rust">{{template "icon-overview"}}Overview</a>
                 <a href="/rust/docs">{{template "icon-docs"}}Documentation</a>
                 <a href="/examples/settlement">{{template "icon-examples"}}Examples</a>
@@ -251,8 +264,8 @@
               </div>
               <div>
                 <h2>Ecosystem</h2>
-                <a href="/">{{template "icon-views"}}Shanraq</a>
-                <a href="/go">{{template "icon-http"}}Shanraq Go</a>
+                <a href="/">{{template "icon-views"}}Shan'raq</a>
+                <a href="/go">{{template "icon-http"}}Shan'raq Go</a>
                 <a href="/rust/studio">{{template "icon-studio"}}Rust in Studio</a>
                 <a href="/rust/store">{{template "icon-production"}}Rust Store</a>
                 <a href="/rust#roadmap">{{template "icon-notifications"}}Rust roadmap</a>
@@ -264,7 +277,7 @@
                 <a href="/docs">{{template "icon-docs"}}Documentation</a>
                 <a href="/examples">{{template "icon-examples"}}Examples</a>
                 <a href="/cli">{{template "icon-cli"}}CLI reference</a>
-                <a href="/studio">{{template "icon-studio"}}Shanraq Studio</a>
+                <a href="/studio">{{template "icon-studio"}}Shan'raq Studio</a>
               </div>
               <div>
                 <h2>Development</h2>
@@ -292,7 +305,13 @@
               </div>
             {{end}}
           </nav>
-          <p>Shanraq.com — Go &amp; Rust</p>
+          <address class="site-contacts" aria-label="Contact Shan'raq">
+            <a href="mailto:info@shanraq.com">General inquiries</a>
+            <a href="mailto:support@shanraq.com">Technical support</a>
+            <a href="mailto:partners@shanraq.com">Partnerships</a>
+            <a href="mailto:security@shanraq.com">Report a vulnerability</a>
+          </address>
+          <p>Shan'raq — Go, Rust &amp; Blood</p>
           {{if audienceEnabled}}<a class="preferences" href="/privacy">Traffic preferences</a>{{end}}
         </div>
       </footer>
@@ -304,8 +323,15 @@
           <button>Esc</button>
         </form>
         <div class="results">
-          <a href="/go">Shanraq Go <span>Web framework · APIs · applications</span></a>
-          <a href="/rust">Shanraq Rust <span>Financial core · ledger · roadmap</span></a>
+          <a href="/go">Shan'raq Go <span>Web framework · APIs · applications</span></a>
+          <a href="/blood">Shan'raq Blood <span>Graphics · Audio · WebAssembly</span></a>
+          <a href="/blood/docs">Blood documentation <span>Time · Geometry · Input · PCM</span></a>
+          <a href="/examples/loom">Loom <span>Blood · Interactive animation</span></a>
+          <a href="/blood/cli">Blood CLI <span>Compile · Test · Pulse</span></a>
+          <a href="/blood/benchmarks">Blood benchmarks <span>Local measurement · Wasm</span></a>
+          <a href="/blood/studio">Blood renderer <span>Creative tools · Canvas · Playback</span></a>
+          <a href="/blood/store">Download Blood <span>MIT license · Source</span></a>
+          <a href="/rust">Shan'raq Rust <span>Financial core · ledger · roadmap</span></a>
           <a href="/rust/docs">Rust documentation <span>Ledger · RTGS · durable group commit · recovery</span></a>
           <a href="/rust/docs#consensus">Distributed settlement <span>Rust · RTGS · consensus · quorum</span></a>
           <a href="/rust/docs#engine">Unified payments <span>Rust · JSON · ISO 20022 · receipts</span></a>
@@ -320,7 +346,7 @@
           <a href="/rust/store">Rust Store <span>Free core · MIT license · source</span></a>
           <a href="/rust/benchmarks#cross">
             Rust HTTP comparison
-            <span>Shanraq Native · Shanraq Hyper · Laravel Rust · Actix Web · Axum · Hyper</span>
+            <span>Shan'raq Native · Shan'raq Hyper · Laravel Rust · Actix Web · Axum · Hyper</span>
           </a>
           <a href="/rust/benchmarks">Rust benchmarks <span>XLIII · JSON receipts · synthetic payments</span></a>
           <a href="/examples/settlement">Interbank settlement <span>Rust · RTGS simulation</span></a>
@@ -365,8 +391,8 @@
           <a href="/docs#cluster">Cluster monitoring <span>readiness · replicas · connection pools · errors</span></a>
           <a href="/examples">Examples <span>Code · routing · templates</span></a>
           <a href="/examples/catalog">Tea menu <span>Catalog · KZT · HTML</span></a>
-          <a href="/store">Shanraq Store <span>Software · Books · Go · DMK Press</span></a>
-          <a href="/studio">Shanraq Studio <span>Online demo · Desktop · Admin</span></a>
+          <a href="/store">Shan'raq Store <span>Software · Books · Go · DMK Press</span></a>
+          <a href="/studio">Shan'raq Studio <span>Online demo · Desktop · Admin</span></a>
           <a href="/studio/desktop">
             Studio Desktop guide <span>Local setup · builder · Go code generation</span>
           </a>
@@ -379,7 +405,7 @@
             Desktop project updates <span>Patches · quality checks · performance</span>
           </a>
           <a href="/studio/desktop#handover">Client handover <span>Studio · delivery · maintenance</span></a>
-          <a href="/studio/admin">Shanraq Admin guide <span>Setup · PostgreSQL · owner</span></a>
+          <a href="/studio/admin">Shan'raq Admin guide <span>Setup · PostgreSQL · owner</span></a>
           <a href="/studio/admin#access">Admin access <span>Employees · roles · permissions</span></a>
           <a href="/studio/admin#records">
             Admin data management <span>Filters · bulk edits · trash · import · export</span>

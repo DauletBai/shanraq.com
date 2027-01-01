@@ -19,8 +19,8 @@
       is the median of 12 rounds across two series with reversed adapter order.
     </p>
     <p>
-      Compare six HTTP adapters serving JSON receipts and synthetic payments. Shanraq Native uses our HTTP/1.1
-      transport. Shanraq Hyper runs the same router on Hyper. Direct Hyper matches the routes by hand.
+      Compare six HTTP adapters serving JSON receipts and synthetic payments. Shan'raq Native uses our HTTP/1.1
+      transport. Shan'raq Hyper runs the same router on Hyper. Direct Hyper matches the routes by hand.
     </p>
     <div class="rust-summary">
       <table>
@@ -35,13 +35,13 @@
         </thead>
         <tbody>
           <tr>
-            <th scope="row">Shanraq Native</th>
+            <th scope="row">Shan'raq Native</th>
             <td>213,451<meter aria-hidden="true" min="0" max="213451" value="213451"></meter></td>
             <td>0.863</td>
             <td>10.59</td>
           </tr>
           <tr>
-            <th scope="row">Shanraq Hyper</th>
+            <th scope="row">Shan'raq Hyper</th>
             <td>212,274<meter aria-hidden="true" min="0" max="213451" value="212274"></meter></td>
             <td>0.883</td>
             <td>10.96</td>
@@ -88,7 +88,7 @@
             <td>7.448</td>
           </tr>
           <tr>
-            <th scope="row">Shanraq Native</th>
+            <th scope="row">Shan'raq Native</th>
             <td>18,455<meter aria-hidden="true" min="0" max="18536" value="18455"></meter></td>
             <td>7.882</td>
           </tr>
@@ -98,7 +98,7 @@
             <td>7.893</td>
           </tr>
           <tr>
-            <th scope="row">Shanraq Hyper</th>
+            <th scope="row">Shan'raq Hyper</th>
             <td>17,619<meter aria-hidden="true" min="0" max="18536" value="17619"></meter></td>
             <td>7.884</td>
           </tr>
@@ -116,7 +116,7 @@
       </table>
     </div>
     <p>
-      <strong>The throughput leader changed in 11 of 20 scenarios.</strong> Shanraq Native and direct Hyper
+      <strong>The throughput leader changed in 11 of 20 scenarios.</strong> Shan'raq Native and direct Hyper
       were within 0.7% on warm JSON throughput at 128 connections. Axum and Native were within 0.5% on
       payments. These small gaps do not establish a consistent winner.
     </p>
@@ -128,7 +128,7 @@
         measured 4,096 JSON requests or 896 payments.
       </p>
       <p>
-        One HTTP worker served each adapter over loopback. All six payment adapters used the same Shanraq
+        One HTTP worker served each adapter over loopback. All six payment adapters used the same Shan'raq
         engine, authorization checks and three local journals on one disk. Receipt verification ran outside the
         timed window. Peak memory is process RSS in MiB. Each rate bar is relative to the highest median in its
         table.

@@ -174,9 +174,9 @@ HTTP_ADDR=127.0.0.1:8090 go run .</code></pre>
 
   <section class="wrap section-head studio-link" aria-labelledby="studio-title">
     <div>
-      <h2 id="studio-title">Shanraq <em>Studio</em></h2>
+      <h2 id="studio-title">Shan'raq <em>Studio</em></h2>
       <p>Try an app online with sample data. See how Studio Desktop generates Go projects
-        and how client teams use Shanraq Admin.</p>
+        and how client teams use Shan'raq Admin.</p>
     </div>
     <a class="more" href="/studio">Explore Studio {{template "arrow"}}</a>
   </section>
@@ -184,9 +184,10 @@ HTTP_ADDR=127.0.0.1:8090 go run .</code></pre>
 
 {{define "playground"}}
   {{$rust := eq .Section "rust"}}
-  <section class="editor" aria-label="{{if $rust}}Rust{{else}}Go{{end}} code examples">
+  {{$blood := eq .Section "blood"}}
+  <section class="editor" aria-label="{{if $rust}}Rust{{else if $blood}}Blood{{else}}Go{{end}} code examples">
     <div class="editor-head">
-      <div role="tablist" aria-label="Choose a {{if $rust}}Rust{{else}}Go{{end}} example">
+      <div role="tablist" aria-label="Choose a {{if $rust}}Rust{{else if $blood}}Blood{{else}}Go{{end}} example">
         {{range $i,$sample:=.Samples}}
           <button
             type="button"
@@ -221,7 +222,7 @@ HTTP_ADDR=127.0.0.1:8090 go run .</code></pre>
     </div>
     {{range $i,$sample:=.Samples}}
       <div role="tabpanel" id="panel-{{$i}}" aria-labelledby="tab-{{$i}}" {{if $i}}hidden{{end}}>
-        <pre tabindex="0">{{if $rust}}<code class="syntax">{{highlightRust $sample.Code}}</code>{{else}}{{template "go" $sample.Code}}{{end}}</pre>
+        <pre tabindex="0">{{if or $rust $blood}}<code class="syntax">{{highlightSnippet $sample.Code}}</code>{{else}}{{template "go" $sample.Code}}{{end}}</pre>
         {{if eq $sample.Label "JetHTTP"}}
           <a class="try" href="/jethttp">
             <code><b>GET</b> /books/42</code>

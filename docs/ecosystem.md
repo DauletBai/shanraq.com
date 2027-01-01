@@ -1,6 +1,6 @@
-# Shanraq ecosystem
+# Shan'raq ecosystem
 
-[Shanraq Go](../README.md) includes the [JetHTTP engine](jethttp.md) for
+[Shan'raq Go](../README.md) includes the [JetHTTP engine](jethttp.md) for
 native HTTP/1.1 pages, static assets and JSON services. [Run the book API](jethttp.md#run-the-book-api)
 separately from the website and Rust settlement walkthrough.
 
@@ -28,7 +28,13 @@ go run ./cmd/site
 | [Rust benchmarks](http://127.0.0.1:8080/rust/benchmarks) | HTTP adapters and synthetic payments at 128 warm connections | Local experiments |
 | [Rust CLI](http://127.0.0.1:8080/rust/cli) | Build and run examples with Cargo | Local commands |
 
-Documentation, Examples, CLI, Benchmarks, Studio and Store each offer Go and Rust destinations. The Studio Sandbox runs online with temporary sample data. Studio Desktop runs a local Go service and uses the developer’s browser as its interface. It can bundle Shanraq Admin with the application on the client’s server. Rust project generation is planned. The store links to the free MIT core.
+[Shan'raq Blood](../blood/README.md) is the third framework. Its standalone source workspace is under `blood/`.
+Run `make -C blood test loom` and `python3 scripts/package-blood.py` after changes to the public library.
+The site embeds the Loom module and a source-only ZIP. No developer toolchain is needed on the server.
+The landing page is at `/blood`. The interactive example lives at `/examples/loom`.
+The professional application, private recordings and separate datasets stay outside the site repository.
+
+Documentation, Examples, CLI, Benchmarks, Studio and Store each offer Go, Rust and Blood destinations. The Studio Sandbox runs online with temporary sample data. Studio Desktop runs a local Go service and uses the developer’s browser as its interface. It can bundle Shan'raq Admin with the application on the client’s server. Rust project generation is planned. The store links to the free MIT core.
 
 ## Engineering priorities
 
@@ -44,7 +50,7 @@ The branches share navigation, search, typography and a red pulse motif. The pul
 
 ## Rust financial core
 
-The [Shanraq Rust repository](https://github.com/DauletBai/shanraq-rust) contains the financial core, local adapters, examples and tests under the MIT License. Clone it separately with `git clone https://github.com/DauletBai/shanraq-rust.git`. Commercial plugins are outside this repository.
+The [Shan'raq Rust repository](https://github.com/DauletBai/shanraq-rust) contains the financial core, local adapters, examples and tests under the MIT License. Clone it separately with `git clone https://github.com/DauletBai/shanraq-rust.git`. Commercial plugins are outside this repository.
 
 The Rust overview separates implemented features from future banking infrastructure. The `no_std` core provides borrowed identifiers and checked monetary rules. Amounts use integer minor units, explicit currencies and a rounding policy for ratios. Each journal entry exposes an equal debit and credit. A local file journal can replay accepted instructions and check that a trusted journal prefix remains intact. The HTTP sandbox supports an in-memory ledger and a separate replicated mode with three voter journals. The website embeds static reports.
 
@@ -166,4 +172,4 @@ Use the [consensus guide](http://127.0.0.1:8080/rust/docs#consensus) and [local 
 
 The [automatic exercise](http://127.0.0.1:8080/rust/cli#automatic) adds two candidates and mutual TLS on loopback. Run `python3 crates/shanraq-recovery/examples/automatic.py` from the Rust repository root. Verify that the replacement recovers the first posting, confirms a second payment and steps down without a majority. The cold restart must report two postings and USD 75 per account. This exercise does not measure cross-host availability.
 
-Each Go and Rust menu destination has a separate path. Keep old fragment redirects in the client because the server never sees URL fragments. The Rust product pages describe [Studio availability](http://127.0.0.1:8080/rust/studio) and the [free MIT core](http://127.0.0.1:8080/rust/store).
+Each framework menu destination has a separate path. Keep old fragment redirects in the client because the server never sees URL fragments. The Rust product pages describe [Studio availability](http://127.0.0.1:8080/rust/studio) and the [free MIT core](http://127.0.0.1:8080/rust/store).

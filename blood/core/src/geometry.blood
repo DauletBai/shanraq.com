@@ -1,0 +1,89 @@
+namespace shanraq.geometry
+
+/// Renderer-independent points in a 16-bit square. The scene chooses the unit.
+@derive(Copy)
+pub struct Point { x: u16, y: u16 }
+
+pub fn Point.pack(p: Point) -> u32 {
+    p.x.to_u32() | (p.y.to_u32() << 16)
+}
+
+@derive(Copy)
+pub struct Segment { a: Point, b: Point }
+
+priv fn mix(a: u16, b: u16, n: u32, d: u32) -> u16 {
+    ((a.to_u32() * (d - n) + b.to_u32() * n) / d).to_u16()
+}
+
+/// Clamp the sample to the line. A zero span selects the start.
+pub fn Segment.at(s: Segment, position: u32, span: u16) -> Point {
+    let d = span.to_u32()
+    if d == 0 { return s.a }
+    if position >= d { return s.b }
+    Point { x: mix(s.a.x, s.b.x, position, d), y: mix(s.a.y, s.b.y, position, d) }
+}
+
+/// A rounded line can be drawn immediately. No path allocation or retained scene.
+@derive(Copy)
+pub struct Stroke { line: Segment, width: u16, rgba: u32 }
+
+/// An explicitly bounded stream for use across a 32-bit graphics boundary.
+pub fn Stroke.word(s: Stroke, channel: u32) -> u32 {
+    match channel {
+        0 => s.line.a.pack(),
+        1 => s.line.b.pack(),
+        2 => s.width.to_u32(),
+        3 => s.rgba,
+        _ => 0
+    }
+}
+
+/// Clip one dash against a finite path, including a partial first or last dash.
+/// All distances use the untransformed path's unit.
+pub fn Segment.dash(s: Segment, length: u16, index: u16, offset: u16, ink: u16, gap: u16) -> Option<Segment> {
+    let period = ink.to_u32() + gap.to_u32()
+    if ink == 0 || length == 0 { return .None }
+    let phase = offset.to_u32() % period
+    let limit = length.to_u32() + phase
+    if index.to_u32() > limit / period { return .None }
+    let start = index.to_u32() * period
+    let stop = start + ink.to_u32()
+    if stop <= phase || start >= limit { return .None }
+    let begin = if start > phase { start - phase } else { 0 }
+    .Some(Segment { a: s.at(begin, length), b: s.at(stop - phase, length) })
+}
+
+test "reversed segments, saturation and clipped dash endpoints" {
+    let line = Segment { a: Point { x: 90, y: 0 }, b: Point { x: 0, y: 90 } }
+    assert line.at(10, 0).x == 90
+    assert line.at(100, 90).y == 90
+    let .Some(first) = line.dash(90, 0, 10, 30, 30) else { assert false; return }
+    assert first.a.x == 90 && first.b.x == 70
+    assert line.dash(90, 0, 30, 30, 30) is .None
+    assert line.dash(90, 1, 0, 0, 0) is .None
+}
+
+/// A cubic Bezier in the same coordinate space as Segment. De Casteljau
+/// interpolation preserves the endpoints and stays inside the control hull.
+@derive(Copy)
+pub struct Cubic { a: Point, b: Point, c: Point, d: Point }
+
+pub fn Cubic.at(path: Cubic, position: u32, span: u16) -> Point {
+    let ab = Segment { a: path.a, b: path.b }
+    let bc = Segment { a: path.b, b: path.c }
+    let cd = Segment { a: path.c, b: path.d }
+    let center = bc.at(position, span)
+    let first = Segment { a: ab.at(position,span), b: center }
+    let last = Segment { a: center, b: cd.at(position,span) }
+    let result = Segment { a: first.at(position,span), b: last.at(position,span) }
+    result.at(position,span)
+}
+
+test "cubic midpoint and endpoint" {
+    let path = Cubic {
+        a: Point { x: 0, y: 0 }, b: Point { x: 0, y: 400 },
+        c: Point { x: 400, y: 400 }, d: Point { x: 400, y: 0 }
+    }
+    assert path.at(1,2).x == 200 && path.at(1,2).y == 300
+    assert path.at(2,2).x == 400
+}

@@ -1,0 +1,150 @@
+namespace shanraq.audio
+
+/// Each 10 ms frame stores bass, mid, air and a transient from low to high byte.
+/// Two one-pole crossovers and independent channel energy avoid phase cancellation.
+priv fn level(x: f32) -> u32 {
+    std.f32.min(255.0, std.f32.sqrt(x) * 360.0).to_u32()
+}
+
+pub fn scan(left: [f32], right: [f32], mut state: [f32], mut frames: [u32]) -> u32 {
+    if state.len() < 7 || left.len() != right.len() || left.len() > 48000 { return 0 }
+    let size = left.len().to_u32()
+    let count = (size + 479) / 480
+    if count.to_u64() > frames.len() { return 0 }
+    let a = state[0]
+    let b = state[1]
+    let c = state[2]
+    let d = state[3]
+    let last = state[4]
+    let prev = state[5]
+    let prior = state[6]
+    for i: u32 in 0..count {
+        let low = 0.0f32
+        let mid = 0.0f32
+        let high = 0.0f32
+        let end = if (i+1)*480 > size { size } else { (i+1)*480 }
+        for j: u32 in i*480..end {
+            let x = left[j.to_u64()]
+            let y = right[j.to_u64()]
+            a += 0.02584 * (x-a)
+            b += 0.27910 * (x-b)
+            c += 0.02584 * (y-c)
+            d += 0.27910 * (y-d)
+            low += std.f32.abs(a) + std.f32.abs(c)
+            mid += std.f32.abs(b-a) + std.f32.abs(d-c)
+            high += std.f32.abs(x-b) + std.f32.abs(y-d)
+        }
+        let norm = 0.5f32 / (end-i*480).to_f32()
+        let l = level(low*norm)
+        let m = level(mid*norm)
+        let h = level(high*norm)
+        let rise = std.f32.max(0.0, l.to_f32()-last) + std.f32.max(0.0,m.to_f32()-prev) + std.f32.max(0.0,h.to_f32()-prior)
+        let onset = std.f32.clamp(rise-12.0,0.0,255.0).to_u32()
+        frames[i.to_u64()] = l | (m<<8) | (h<<16) | (onset<<24)
+        last = l.to_f32()
+        prev = m.to_f32()
+        prior = h.to_f32()
+    }
+    state[0] = a
+    state[1] = b
+    state[2] = c
+    state[3] = d
+    state[4] = last
+    state[5] = prev
+    state[6] = prior
+    count
+}
+
+/// Estimate the dominant period by normalized autocorrelation of smoothed
+/// positive spectral changes. A zero result means insufficient evidence.
+pub fn tempo(frames: [u32]) -> u32 {
+    if frames.len() < 400 || frames.len() > 60000 { return 0 }
+    let n = frames.len()
+    let total = 0.0f32
+    let energy = 0.0f32
+    let hits = 0u32
+    for i in 1..n-1 {
+        let x = transient(frames,i)
+        total += x
+        energy += x*x
+        if (frames[i] >> 24) >= 15 { hits += 1 }
+    }
+    if hits < 4 || energy < 1000.0 { return 0 }
+    let mean = total / (n-2).to_f32()
+    let variance = energy-total*mean
+    if variance < 1000.0 { return 0 }
+    let best = 0.0f32
+    let lag = 0u32
+    for k: u32 in 33..101 {
+        let sum = 0.0f32
+        for i in 1..n-1-k.to_u64() {
+            sum += (transient(frames,i)-mean)*(transient(frames,i+k.to_u64())-mean)
+        }
+        let score = sum / variance
+        if score > best { best = score; lag = k }
+    }
+    if lag == 0 { return 0 }
+    if best < 0.19 {
+        // A backbeat can dominate a weak quarter note. Require independent
+        // support at both the two-beat and bar periods before accepting it.
+        if best < 0.12 || n < 1200 { return 0 }
+        for scale: u32 in 2..5 {
+            if scale == 3 { continue }
+            let period = lag*scale
+            let support = 0.0f32
+            for candidate: u32 in period-2..period+3 {
+                let k = candidate.to_u64()
+                let sum = 0.0f32
+                for i in 1..n-1-k {
+                    sum += (transient(frames,i)-mean)*(transient(frames,i+k)-mean)
+                }
+                support = std.f32.max(support,sum/variance)
+            }
+            if support < 0.30 { return 0 }
+        }
+    }
+    (6000 + lag/2)/lag
+}
+
+priv fn transient(frames: [u32], i: u64) -> f32 {
+    ((frames[i-1]>>24) + 2*(frames[i]>>24) + (frames[i+1]>>24)).to_f32()
+}
+
+/// Pure random access. Scrubbing, preview and video capture use the same
+/// trailing envelope. No earlier frame renders are required.
+pub fn at(frames: [u32], ms: u32) -> u32 {
+    let index = (ms/10).to_u64()
+    if index >= frames.len() { return 0 }
+    let value = 0u32
+    for band: u32 in 0..4 {
+        let peak = 0u32
+        for age: u32 in 0..24 {
+            if age.to_u64() > index { break }
+            let x = (frames[index-age.to_u64()] >> (band*8)) & 255
+            let fall = 240 - age*10 - ms%10
+            let strength = x * fall / 240
+            if strength > peak { peak = strength }
+        }
+        value |= peak << (band*8)
+    }
+    value
+}
+
+test "quiet and short recordings have no estimated tempo" {
+    let silence = [0u32; 420]
+    assert tempo(silence) == 0
+    assert at(silence,4200) == 0
+}
+
+test "a quiet alternating beat needs longer rhythmic support" {
+    let pattern = [0u32; 2400]
+    for n: u64 in 0..39 {
+        let strength = if n%2 == 0 { 90u32 } else { 9u32 }
+        pattern[10+60*n] = strength << 24
+    }
+    assert tempo(pattern) == 100
+    for n: u64 in 0..39 {
+        if n%2 == 1 { pattern[10+60*n] = 0 }
+    }
+    assert tempo(pattern) == 0
+}

@@ -69,18 +69,18 @@ func highlightGo(source string) template.HTML {
 	})
 }
 
-// The Rust snippets use simple identifiers, decimal literals and quoted strings.
-var rustToken = regexp.MustCompile(`//[^\n]*|"(?:\\.|[^"\\])*"|[A-Za-z_][A-Za-z0-9_]*|[0-9][0-9_]*`)
+// The Rust and Blood snippets use simple identifiers, decimal literals and quoted strings.
+var snippetToken = regexp.MustCompile(`//[^\n]*|"(?:\\.|[^"\\])*"|[A-Za-z_][A-Za-z0-9_]*|[0-9][0-9_]*`)
 
-func highlightRust(source string) template.HTML {
+func highlightSnippet(source string) template.HTML {
 	return highlightSource(strings.TrimSuffix(source, "\n"), func(source string, appendText func(string, string)) {
 		cursor := 0
-		for _, loc := range rustToken.FindAllStringIndex(source, -1) {
+		for _, loc := range snippetToken.FindAllStringIndex(source, -1) {
 			start, end := loc[0], loc[1]
 			word := source[start:end]
 			class := "name"
 			switch {
-			case word == "use" || word == "let" || word == "fn":
+			case word == "use" || word == "let" || word == "fn" || word == "pub" || word == "test" || word == "assert":
 				class = "kw"
 			case word[0] == '"':
 				class = "str"

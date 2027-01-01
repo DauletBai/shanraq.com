@@ -86,16 +86,16 @@ if err != nil {
 routes.Handle("GET /examples/catalog", web.DirectHTML(body))`},
 }
 
-// The original Go routes stay stable. Each menu links directly to its Rust counterpart.
-type branchMenu struct{ Label, GoURL, GoHint, RustURL, RustHint, GoSection, RustSection string }
+// The original Go routes stay stable. Each framework has its own destinations.
+type branchMenu struct{ Label, GoURL, GoHint, RustURL, RustHint, GoSection, RustSection, BloodURL, BloodHint, BloodSection string }
 
 var branchMenus = []branchMenu{
-	{"Documentation", "/docs", "Web framework", "/rust/docs", "Financial core", "docs", "rustdocs"},
-	{"Examples", "/examples", "Go examples and demos", "/examples/settlement", "Interbank settlement", "examples", "settlement"},
-	{"CLI", "/cli", "shnrq commands", "/rust/cli", "Cargo commands", "cli", "rustcli"},
-	{"Benchmarks", "/benchmarks", "HTTP performance", "/rust/benchmarks", "HTTP and payments", "benchmarks", "rustbenchmarks"},
-	{"Studio", "/studio", "Online demo, Desktop and Admin", "/rust/studio", "Integration planned", "studio", "ruststudio"},
-	{"Store", "/store", "Software and books", "/rust/store", "Free core · MIT", "store", "ruststore"},
+	{"Documentation", "/docs", "Web framework", "/rust/docs", "Financial core", "docs", "rustdocs", "/blood/docs", "Graphics and audio", "blooddocs"},
+	{"Examples", "/examples", "Go examples and demos", "/examples/settlement", "Interbank settlement", "examples", "settlement", "/examples/loom", "Loom · Interactive threads", "loom"},
+	{"CLI", "/cli", "shnrq commands", "/rust/cli", "Cargo commands", "cli", "rustcli", "/blood/cli", "Build and test", "bloodcli"},
+	{"Benchmarks", "/benchmarks", "HTTP performance", "/rust/benchmarks", "HTTP and payments", "benchmarks", "rustbenchmarks", "/blood/benchmarks", "Measure Loom locally", "bloodbenchmarks"},
+	{"Studio", "/studio", "Online demo, Desktop and Admin", "/rust/studio", "Integration planned", "studio", "ruststudio", "/blood/studio", "Build a renderer", "bloodstudio"},
+	{"Store", "/store", "Software and books", "/rust/store", "Free core · MIT", "store", "ruststore", "/blood/store", "Free core · MIT", "bloodstore"},
 }
 
 type pageData struct {
@@ -133,7 +133,7 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 		"recoverySteps":   recoverySteps,
 		"decisions":       paymentDecisions,
 		"audienceEnabled": func() bool { return os.Getenv("SITE_STATS_DIR") != "" },
-		"highlightGo":     highlightGo, "highlightRust": highlightRust})
+		"highlightGo":     highlightGo, "highlightSnippet": highlightSnippet})
 	pages := template.Must(toggle.ParseFS(site, "templates/*.html"))
 	mux.Handle("GET /privacy", privacy(pages))
 	mux.Handle("POST /privacy", privacy(pages))
@@ -159,32 +159,46 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 		mux.Handle("GET /store/sandbox", shop.handler(pages))
 		mux.Handle("POST /store/sandbox", shop.handler(pages))
 	}
+	mux.Handle("GET /static/loom.wasm", web.Asset("application/wasm", loomModule))
 	indexable := []string{waitPath, "/store"}
 	for _, p := range []struct{ url, section, title string }{
-		{"/", "home", "Shanraq · Go and Rust frameworks"},
-		{"/go", "go", "Shanraq Go · Web framework powered by JetHTTP"},
-		{"/rust", "rust", "Shanraq Rust · Double-entry ledger and RTGS prototype"},
-		{"/rust/docs", "rustdocs", "Rust ledger, payment recovery and RTGS guide · Shanraq"},
-		{"/rust/benchmarks", "rustbenchmarks", "HTTP and payment benchmarks · Shanraq Rust"},
-		{"/rust/studio", "ruststudio", "Planned Studio integration · Shanraq Rust"},
-		{"/rust/store", "ruststore", "Open core and license · Shanraq Rust"},
-		{"/rust/cli", "rustcli", "Cargo command reference · Shanraq Rust"},
-		{"/examples/settlement", "settlement", "RTGS simulation with three banks · Shanraq Rust"},
-		{"/jethttp", "jethttp", "JetHTTP tutorial · Build a JSON API in Go with Shanraq"},
-		{"/docs", "docs", "Shanraq Go documentation · JetHTTP, templates and PostgreSQL"},
-		{"/examples", "examples", "Go web examples and Rust settlement demo · Shanraq"},
-		{"/cli", "cli", "Shanraq Go CLI reference · Generate APIs and PostgreSQL migrations with shnrq"},
+		{"/", "home", "Shan'raq · Go, Rust and Blood frameworks"},
+		{"/blood", "blood", "Shan'raq Blood · Interactive graphics and audio"},
+		{"/blood/docs", "blooddocs", "Blood framework documentation · Shan'raq"},
+		{"/examples/loom", "loom", "Loom · Interactive Blood example · Shan'raq"},
+		{"/blood/cli", "bloodcli", "Blood build and test commands · Shan'raq"},
+		{"/blood/benchmarks", "bloodbenchmarks", "Measure Loom in your browser · Shan'raq Blood"},
+		{"/blood/studio", "bloodstudio", "Blood rendering guide for creative tools · Shan'raq"},
+		{"/blood/store", "bloodstore", "Download Shan'raq Blood · MIT license"},
+		{"/go", "go", "Shan'raq Go · Web framework powered by JetHTTP"},
+		{"/rust", "rust", "Shan'raq Rust · Double-entry ledger and RTGS prototype"},
+		{"/rust/docs", "rustdocs", "Rust ledger, payment recovery and RTGS guide · Shan'raq"},
+		{"/rust/benchmarks", "rustbenchmarks", "HTTP and payment benchmarks · Shan'raq Rust"},
+		{"/rust/studio", "ruststudio", "Planned Studio integration · Shan'raq Rust"},
+		{"/rust/store", "ruststore", "Open core and license · Shan'raq Rust"},
+		{"/rust/cli", "rustcli", "Cargo command reference · Shan'raq Rust"},
+		{"/examples/settlement", "settlement", "RTGS simulation with three banks · Shan'raq Rust"},
+		{"/jethttp", "jethttp", "JetHTTP tutorial · Build a JSON API in Go with Shan'raq"},
+		{"/docs", "docs", "Shan'raq Go documentation · JetHTTP, templates and PostgreSQL"},
+		{"/examples", "examples", "Go web examples and Rust settlement demo · Shan'raq"},
+		{"/cli", "cli", "Shan'raq Go CLI reference · Generate APIs and PostgreSQL migrations with shnrq"},
 		{"/benchmarks", "benchmarks", "Go HTTP benchmarks · JetHTTP, Fiber and fasthttp"},
-		{"/studio", "studio", "Shanraq Studio · Online demo, Studio Desktop and Shanraq Admin"},
-		{"/studio/desktop", "desktop", "Studio Desktop guide · Shanraq Studio"},
-		{"/studio/admin", "admin", "Shanraq Admin guide · Shanraq Studio"},
+		{"/studio", "studio", "Shan'raq Studio · Online demo, Studio Desktop and Shan'raq Admin"},
+		{"/studio/desktop", "desktop", "Studio Desktop guide · Shan'raq Studio"},
+		{"/studio/admin", "admin", "Shan'raq Admin guide · Shan'raq Studio"},
 	} {
 		indexable = append(indexable, p.url)
 		snippets := samples
 		if p.section == "rust" {
 			snippets = rustSamples
+		} else if p.section == "blood" {
+			snippets = bloodSamples
 		}
-		mux.Handle("GET "+p.url, web.DirectPage(pages, "layout", pageData{p.section, p.title, snippets, !production}))
+		page := web.DirectPage(pages, "layout", pageData{p.section, p.title, snippets, !production})
+		if p.section == "loom" || p.section == "bloodbenchmarks" {
+			page = loomPage(page)
+		}
+		mux.Handle("GET "+p.url, page)
 	}
 	if err := mux.Assets("/", publicFiles); err != nil {
 		panic(err)
@@ -200,7 +214,7 @@ func configuredSite(ctx context.Context, mux *web.Routes, production bool, list 
 	menu.Register(mux, catalogPath)
 	registerShopPreview(mux)
 	registerDiscovery(mux, append(indexable, catalogPath))
-	missing := web.Page(pages, "layout", pageData{"missing", "Page not found · Shanraq", samples, !production})
+	missing := web.Page(pages, "layout", pageData{"missing", "Page not found · Shan'raq", samples, !production})
 	mux.Missing = func(w *web.Response, r *web.Request) {
 		if (r.Method == "GET" || r.Method == "HEAD") && !strings.HasPrefix(r.URL.Path, "/api/") && strings.Contains(r.Header.Get("Accept"), "text/html") {
 			missing(w, r)

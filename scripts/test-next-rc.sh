@@ -11,7 +11,10 @@ cd "$tmp/work"
 git config user.name Test
 git config user.email test@example.org
 git remote add origin "$tmp/origin"
-mkdir -p cmd/site docs/releases
+mkdir -p cmd/site docs/releases examples/catalog/menu
+echo '<header>Shanraq</header>' > examples/catalog/menu/menu.go
+echo 'See Shanraq' > examples/catalog/menu/discovery.html
+git add examples/catalog/menu
 printf '%s\n' 'const goVersion = "v0.1.0-rc.9"' > cmd/site/discovery.go
 git add cmd/site/discovery.go
 git commit -qm initial
@@ -30,6 +33,24 @@ git push -q origin main
 got=$(bash "$script" "$(git rev-parse HEAD)")
 [[ -z "$got" ]]
 [[ -z "$(git ls-remote origin refs/tags/v0.1.0-rc.10)" ]]
+mkdir -p blood/core/src
+echo 'namespace demo' > blood/core/src/demo.blood
+echo "<header>Shan'raq</header>" > examples/catalog/menu/menu.go
+echo 'See Shan&#39;raq' > examples/catalog/menu/discovery.html
+git add blood examples/catalog/menu
+git commit -qm blood
+git push -q origin main
+got=$(bash "$script" "$(git rev-parse HEAD)")
+[[ -z "$got" ]]
+[[ -z "$(git ls-remote origin refs/tags/v0.1.0-rc.10)" ]]
+# Any additional catalog edit must still trigger the Go version check.
+echo 'func extra() {}' >> examples/catalog/menu/menu.go
+git commit -qam module-change
+git push -q origin main
+if bash "$script" "$(git rev-parse HEAD)" 2>"$tmp/error"; then exit 1; fi
+grep -Fq 'Expected v0.1.0-rc.10' "$tmp/error"
+git restore --source=HEAD~1 -- examples/catalog/menu/menu.go
+git commit -qam restore-copy
 # A site change after a module change must not hide a stale module version.
 echo 'package example' > example.go
 git add example.go

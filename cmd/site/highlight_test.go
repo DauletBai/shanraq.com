@@ -70,7 +70,7 @@ func TestSyntaxHighlighting(t *testing.T) {
 func TestRustSourceText(t *testing.T) {
 	tags := regexp.MustCompile(`<span class="(source-line|comment|str|value|type|fn|name|kw)">|</span>`)
 	for _, src := range []string{amountsCode, idsCode, checksCode, `let s = "</code><script>"; // <&> `} {
-		text := tags.ReplaceAllString(string(highlightRust(src)), "")
+		text := tags.ReplaceAllString(string(highlightSnippet(src)), "")
 		if strings.ContainsAny(text, "<>") || html.UnescapeString(text) != strings.TrimSuffix(src, "\n") {
 			t.Fatalf("unexpected source text: %q", text)
 		}

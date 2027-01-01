@@ -38,7 +38,7 @@ func TestWebsite(t *testing.T) {
 	h := routes(t.Context(), new(web.Routes))
 	for path, want := range map[string]string{
 		"/healthz": `"status":"ok"`, "/readyz": `"status":"ok"`,
-		"/": "Go and Rust frameworks", "/go": "A web framework", "/rust": "Inside the core", "/examples/settlement": "Real-time gross settlement", "/docs": "Getting started", "/cli": "CLI reference", "/examples": "Examples and demos",
+		"/": "Go, Rust and Blood frameworks", "/go": "A web framework", "/rust": "Inside the core", "/blood": "Interactive graphics", "/examples/settlement": "Real-time gross settlement", "/docs": "Getting started", "/cli": "CLI reference", "/examples": "Examples and demos",
 
 		"/examples/catalog": "Tea menu", "/api/menu": "Milk tea", "/hello/Go": "Hello, Go!",
 		"/assets/theme.css": "#2e2e2e", "/assets/theme.js": "localStorage", "/static/site.js": "querySelector",
@@ -62,7 +62,7 @@ func TestWebsite(t *testing.T) {
 					t.Error("expected one direct link to the Go package README")
 				}
 			}
-			if path == "/" || path == "/go" || path == "/rust" {
+			if path == "/" || path == "/go" || path == "/rust" || path == "/blood" {
 				beforeTitle, _, found := strings.Cut(w.Body.String(), "<h1>")
 				if !found || !strings.Contains(beforeTitle, `<picture class="brand-pulse"`) ||
 					!strings.Contains(beforeTitle, `src="/assets/brand/readme-pulse.svg"`) ||

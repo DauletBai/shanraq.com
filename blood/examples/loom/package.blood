@@ -1,0 +1,7 @@
+Package {
+    name: "loom"
+    src: "src"
+    version: "0.0.1"
+    deps: [Dep { name: "shanraq", caps: [] }]
+    ffi: Ffi { symbols: ["loom_*"] }
+}

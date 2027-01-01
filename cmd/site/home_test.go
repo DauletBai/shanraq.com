@@ -104,7 +104,7 @@ func TestHomeNavigation(t *testing.T) {
 				for _, item := range branchMenus {
 					_, panel, found := strings.Cut(primary, "<summary>"+item.Label+"</summary>")
 					panel, _, _ = strings.Cut(panel, "</details>")
-					if !found || !strings.Contains(panel, `href="`+item.GoURL+`"`) || !strings.Contains(panel, `href="`+item.RustURL+`"`) {
+					if !found || !strings.Contains(panel, `href="`+item.GoURL+`"`) || !strings.Contains(panel, `href="`+item.RustURL+`"`) || !strings.Contains(panel, `href="`+item.BloodURL+`"`) {
 						t.Errorf("missing %s destinations on %s", item.Label, source)
 					}
 				}
@@ -178,7 +178,7 @@ func TestHomeNavigation(t *testing.T) {
 			first, _, _ := strings.Cut(nav, "</div>")
 			if !strings.Contains(first, `href="/docs"`) || !strings.Contains(first, `href="/studio"`) ||
 				strings.Contains(nav, "github.com") ||
-				!strings.Contains(signature, "Shanraq.com — Go &amp; Rust") {
+				!strings.Contains(signature, "Shan'raq — Go, Rust &amp; Blood") {
 				t.Error("expected Documentation and Studio in the footer with GitHub only in the header")
 			}
 			for _, column := range strings.Split(nav, "<div>")[1:] {
@@ -228,7 +228,7 @@ func TestEcosystemWalkthrough(t *testing.T) {
 	}
 	hub := get("/")
 	guide := get("/llms.txt")
-	for _, path := range []string{"/go", "/rust"} {
+	for _, path := range []string{"/go", "/rust", "/blood"} {
 		if !strings.Contains(hub, `class="branch" href="`+path+`"`) ||
 			!strings.Contains(guide, origin+path) || !publicPage(path) {
 			t.Errorf("incomplete branch integration for %s", path)
@@ -379,8 +379,8 @@ func TestDistinctBranchDestinations(t *testing.T) {
 	site := benchmarkSite(t.Context())
 	seen := make(map[string]bool)
 	for _, menu := range branchMenus {
-		for _, path := range []string{menu.GoURL, menu.RustURL} {
-			if seen[path] || path == "/rust" || path == "/go" || strings.ContainsAny(path, "#?") {
+		for _, path := range []string{menu.GoURL, menu.RustURL, menu.BloodURL} {
+			if seen[path] || path == "/rust" || path == "/go" || path == "/blood" || strings.ContainsAny(path, "#?") {
 				t.Fatalf("expected an independent page for %s, got %s", menu.Label, path)
 			}
 			seen[path] = true

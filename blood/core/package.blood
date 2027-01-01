@@ -1,0 +1,6 @@
+Package {
+    name: "shanraq"
+    src: "src"
+    version: "0.1.0"
+    caps: []
+}

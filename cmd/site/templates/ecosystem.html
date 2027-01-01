@@ -9,8 +9,8 @@
   <div class="ecosystem">
     <section class="hub-intro">
       {{template "brand-pulse"}}
-      <h1>Shanraq<em>.</em></h1>
-      <p>Web applications in Go. Financial infrastructure in Rust.</p>
+      <h1>Shan'raq<em>.</em></h1>
+      <p>Web apps in Go. Financial systems in Rust. Graphics and audio in Blood.</p>
     </section>
 
     <section class="branches wrap" aria-label="Frameworks">
@@ -22,7 +22,7 @@
           </svg>
           <span>JetHTTP · {{goVersion}}</span>
         </div>
-        <h2>Shanraq Go</h2>
+        <h2>Shan'raq Go</h2>
         <p>
           Build websites and JSON APIs with JetHTTP. Render storefronts with Jet Templates and connect them to
           PostgreSQL.
@@ -34,18 +34,27 @@
           {{template "icon-bank"}}
           <span>Prototype</span>
         </div>
-        <h2>Shanraq Rust</h2>
+        <h2>Shan'raq Rust</h2>
         <p>
           Explore a financial core for banking systems, with exact arithmetic, a double-entry ledger and
           journal recovery.
         </p>
         <span class="more">Explore Rust {{template "arrow"}}</span>
       </a>
+      <a class="branch" href="/blood">
+        <div class="branch-head">
+          {{template "icon-blood"}}
+          <span>Experimental · MIT</span>
+        </div>
+        <h2>Shan'raq Blood</h2>
+        <p>Animate curves, respond to pointer movement and turn audio into motion. Run the same calculations in a native app or a browser.</p>
+        <span class="more">Explore Blood {{template "arrow"}}</span>
+      </a>
     </section>
-    <nav class="hub-links wrap" aria-label="Go resources">
+    <nav class="hub-links wrap" aria-label="Try the frameworks">
       <a href="/jethttp">JetHTTP tutorial {{template "arrow"}}</a>
-      <a href="/benchmarks">HTTP benchmarks {{template "arrow"}}</a>
-      <a href="/studio">Shanraq Studio {{template "arrow"}}</a>
+      <a href="/examples/settlement">Settlement demo {{template "arrow"}}</a>
+      <a href="/examples/loom">Loom animation {{template "arrow"}}</a>
     </nav>
   </div>
 {{end}}
@@ -62,7 +71,7 @@
   <div class="rust-page wrap">
     <div class="rust-intro">
       {{template "brand-pulse"}}
-      <span><a href="/rust">Shanraq Rust</a> · <a href="/rust/cli#examples">Run examples</a></span>
+      <span><a href="/rust">Shan'raq Rust</a> · <a href="/rust/cli#examples">Run examples</a></span>
       <h1>Interbank settlement<em>.</em></h1>
       <p>
         Follow a transfer, explore an RTGS queue and see how a standby copy restores a business day. All

@@ -833,6 +833,33 @@ article p {
   padding: 6px 0
 }
 
+.site-footer .site-contacts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 24px;
+  font-style: normal;
+  margin-bottom: 16px;
+}
+
+.site-footer .site-contacts a {
+  color: var(--accent);
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+
+.site-footer .site-contacts a:is(:hover, :focus-visible) {
+  color: var(--hover);
+  text-decoration: underline;
+}
+
+@media (max-width: 560px) {
+  .site-footer .site-contacts {
+    flex-direction: column;
+    align-items: center;
+  }
+}
+
 .site-footer svg {
   width: 17px;
   height: 17px;
@@ -1252,7 +1279,7 @@ article pre {
   }
 }
 
-@media(min-width:801px) and (max-width:940px) {
+@media(min-width:801px) and (max-width:1020px) {
   .bar .brand {
     font-size: 1.2rem
   }
@@ -1316,7 +1343,7 @@ article pre {
 
 }
 
-@media(max-width:960px) {
+@media(max-width:1020px) {
   .menu {
     display: inline-grid
   }

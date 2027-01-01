@@ -1,0 +1,58 @@
+namespace pulse.mark
+
+/// Construction points of the official 400 x 400 Shanraq mark.
+/// Coordinates are scaled about (200,200), in 1/128 design units.
+priv fn axis(value: u32, velocity: u32) -> u16 {
+    let scale = 8500 + velocity * 765 / 255
+    (25600 + (value.to_i32() - 200) * 128 * scale.to_i32() / 10000).to_u16()
+}
+
+priv fn vertex(x: u32, y: u32, velocity: u32) -> shanraq.geometry.Point {
+    shanraq.geometry.Point { x: axis(x, velocity), y: axis(y, velocity) }
+}
+
+priv fn path(lane: u32, velocity: u32) -> shanraq.geometry.Segment {
+    let column = lane % 3
+    let x = match column { 0 => 76, 1 => 137, _ => 37 }
+    let y = match column { 0 => 76, 1 => 37, _ => 137 }
+    let a = vertex(x, if lane < 3 { y } else { 400 - y }, velocity)
+    let b = vertex(400 - y, if lane < 3 { 400 - x } else { x }, velocity)
+    shanraq.geometry.Segment { a, b }
+}
+
+/// Slots 0..5 hold the tracks. Four clipped dash slots per lane follow.
+/// Frame packs 16-bit integrated travel and one byte of Doppler velocity.
+pub fn word(slot: u32, channel: u32, frame: u32) -> u32 {
+    let speed = (frame >> 16) & 255
+    if channel == 4 {
+        if slot >= 366 { return 0 }
+        return path(slot / 61, speed).at(slot % 61, 60).pack()
+    }
+    if slot >= 30 { return 0 }
+    let scale = 8500 + speed * 765 / 255
+    if slot < 6 {
+        let track = shanraq.geometry.Stroke {
+            line: path(slot, speed), width: (45 * 128 * scale / 10000).to_u16(), rgba: 0xffadad80
+        }
+        return track.word(channel)
+    }
+    let lane = (slot - 6) / 4
+    // Each diagonal spans 248 or 226 units per axis, times sqrt(2), in Q7.
+    let length = if lane % 3 == 0 { 44893u16 } else { 40910u16 }
+    let travel = ((frame & 65535) * 17 % 65536) * 15360 / 65536
+    let phase = if lane % 3 == 0 { 23040 - travel } else { travel }
+    let .Some(line) = path(lane, speed).dash(length, ((slot - 6) % 4).to_u16(), phase.to_u16(), 7680, 7680) else { return 0 }
+    let flow = shanraq.geometry.Stroke {
+        line, width: (30 * 128 * scale / 10000).to_u16(),
+        rgba: 0xe5393500 | (194 + speed * 61 / 255)
+    }
+    flow.word(channel)
+}
+
+test "mark bounds, stroke order and particle samples" {
+    assert word(0, 3, 0) == 0xffadad80
+    assert word(0, 0, 0) == word(0, 4, 0)
+    assert word(5, 1, 0) == word(365, 4, 0)
+    assert word(366, 4, 0) == 0
+    assert word(30, 0, 0) == 0
+}

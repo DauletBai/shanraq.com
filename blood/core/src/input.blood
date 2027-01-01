@@ -1,0 +1,59 @@
+namespace shanraq.input
+
+/// Envelope for both hosts, reversible from the current level.
+pub fn envelope(initial: u32, active: bool, millis: u32) -> u32 {
+    let start = initial & 255
+    if active { start + (255 - start) * shanraq.time.fade(millis, 210) / 255 }
+    else { start * (255 - shanraq.time.fade(millis, 660)) / 255 }
+}
+
+/// Relative to the cursor in units of 1/256 of one field radius.
+/// Output: two biased 11-bit offsets, followed by the local field strength.
+/// The seed persists with each particle, so the cloud never flickers.
+@overflow(wrap)
+pub fn field(index: u32, strength: u32, position: u32) -> u32 {
+    let x = (position & 1023).to_i32() - 256
+    let y = ((position >> 10) & 1023).to_i32() - 256
+    let r2 = (x * x + y * y).to_u32()
+    let identity = 1024 | (1024 << 11)
+    if r2 >= 65536 { return identity }
+    let fall = (65536 - r2) >> 8
+    let weight = ((strength & 255) * fall * fall) >> 16
+    let seed = (index & 65535) * 2654435761u32
+    let a = (seed >> 24).to_i32() - 128
+    let b = ((seed >> 8) & 255).to_i32() - 128
+    let push = 300 + ((seed >> 16) & 255).to_i32()
+    // Remove any inward component of the scatter, keeping its tangential part.
+    let dot = x * a + y * b
+    let divisor = if r2 == 0 { 1 } else { r2.to_i32() }
+    let inward = if dot < 0 { dot } else { 0 }
+    let dx = (x * push / 256 + (a - x * inward / divisor) * 3 / 4) * weight.to_i32() / 255
+    let dy = (y * push / 256 + (b - y * inward / divisor) * 3 / 4) * weight.to_i32() / 255
+    (dx + 1024).to_u32() | ((dy + 1024).to_u32() << 11) | (weight << 22)
+}
+
+/// Fraction of the remaining cursor distance to travel, in Q0.16 units.
+/// Decay tracks frame duration instead of relying on a fixed refresh rate.
+pub fn follow(delta: u32) -> u32 {
+    if delta >= 250 { return 65536 }
+    delta * 65536 / (delta + 45)
+}
+
+/// Edge-sensitive button or hover state. A reversed ramp starts from the
+/// last displayed level. Keep the returned word per input, initially zero.
+pub fn transition(previous: u32, active: bool, delta_ms: u32) -> u32 {
+    let changed = ((previous & 0x04000000) != 0) != active
+    let initial = if changed { previous & 255 } else { (previous >> 8) & 255 }
+    let age = if changed { 0 } else { (previous >> 16) & 1023 }
+    let total = if delta_ms >= 1023 - age { 1023 } else { age + delta_ms }
+    let flag = if active { 0x04000000 } else { 0 }
+    flag | (total << 16) | (initial << 8) | envelope(initial, active, total)
+}
+
+test "a new target preserves the current intensity" {
+    let mid = transition(0, true, 105)
+    let reverse = transition(mid, false, 0)
+    assert (mid & 255) == (reverse & 255)
+    assert (transition(reverse, false, 660) & 255) == 0
+    assert (transition(reverse, true, 4294967295u32) & 255) == 255
+}

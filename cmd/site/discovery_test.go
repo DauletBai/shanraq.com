@@ -47,6 +47,18 @@ func TestSiteAssetRevalidation(t *testing.T) {
 	}
 }
 
+func TestPublicPageViewCoverage(t *testing.T) {
+	script, err := publicFiles.ReadFile("static/audience.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, page := range publicPages {
+		if !publicPage(page.Path) || !strings.Contains(string(script), "'"+page.Path+"'") {
+			t.Errorf("missing page in browser or server view allowlist: %s", page.Path)
+		}
+	}
+}
+
 func TestProductionDiscovery(t *testing.T) {
 	mux := new(web.Routes)
 	h := siteHandler(t.Context(), mux, true)
@@ -84,7 +96,7 @@ func TestProductionDiscovery(t *testing.T) {
 	if err := xml.Unmarshal(sitemap.Body.Bytes(), &parsed); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{waitPath: true, "/": true, "/go": true, "/rust": true, "/rust/docs": true, "/rust/benchmarks": true, "/rust/studio": true, "/rust/store": true, "/rust/cli": true, "/examples/settlement": true, "/docs": true, "/jethttp": true, "/examples": true, "/cli": true, "/benchmarks": true, "/store": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
+	want := map[string]bool{waitPath: true, "/": true, "/go": true, "/blood": true, "/blood/docs": true, "/examples/loom": true, "/blood/cli": true, "/blood/benchmarks": true, "/blood/studio": true, "/blood/store": true, "/rust": true, "/rust/docs": true, "/rust/benchmarks": true, "/rust/studio": true, "/rust/store": true, "/rust/cli": true, "/examples/settlement": true, "/docs": true, "/jethttp": true, "/examples": true, "/cli": true, "/benchmarks": true, "/store": true, "/studio": true, "/studio/desktop": true, "/studio/admin": true, "/examples/catalog": true}
 	seen := map[string]string{}
 	for _, loc := range parsed.Locations {
 		u, err := url.Parse(loc)
@@ -110,7 +122,7 @@ func TestProductionDiscovery(t *testing.T) {
 			t.Errorf("invalid Rust metadata on %s", loc)
 		}
 		cardPath := "/static/shanraq-card.png"
-		if u.Path == "/" || strings.HasPrefix(u.Path, "/rust") || u.Path == "/examples/settlement" {
+		if u.Path == "/" || strings.HasPrefix(u.Path, "/rust") || u.Path == "/examples/settlement" || strings.HasPrefix(u.Path, "/blood") || u.Path == "/examples/loom" {
 			cardPath = "/static/ecosystem-card.png"
 		}
 		if !strings.Contains(body, `property="og:image" content="https://shanraq.com`+cardPath+`"`) || !strings.Contains(body, `name="twitter:card" content="summary_large_image"`) {

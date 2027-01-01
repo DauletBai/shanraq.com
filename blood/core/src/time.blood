@@ -1,0 +1,46 @@
+namespace shanraq.time
+
+/// Advance a looping clock in caller-selected units. A zero period disables it.
+pub fn advance(position: u32, delta: u32, period: u32) -> u32 {
+    if period == 0 { return 0 }
+    let a = position % period
+    let b = delta % period
+    if b >= period - a { b - (period - a) } else { a + b }
+}
+
+/// A smooth periodic wave in [0, 1024]. Half-periods meet at the same slope.
+@inline
+pub fn wave(phase: u32) -> u32 {
+    let p = phase & 2047
+    let x = p & 1023
+    let y = (x * (1024 - x)) >> 9
+    if p < 1024 { 512 + y } else { 512 - y }
+}
+
+/// Smooth interpolation with exact endpoints. Inputs are milliseconds.
+@inline
+pub fn fade(time: u32, duration: u32) -> u32 {
+    if time >= duration { return 255 }
+    let t = (time.to_u64() * 256 / duration.to_u64()).to_u32()
+    (t * t * (768 - 2 * t)) >> 16
+}
+
+test "periodic clock accepts any delta without overflow" {
+    assert advance(8, 25, 10) == 3
+    assert advance(7, 0, 0) == 0
+    assert advance(4294967294u32, 4294967294u32, 4294967295u32) == 4294967293u32
+    assert fade(0, 0) == 255
+}
+
+/// Convert a source rate to a playback rate, in half-speed steps.
+/// Round the product once, with ties toward the higher whole rate.
+pub fn playback_rate(source: u16, half_steps: u16) -> u32 {
+    (source.to_u32() * half_steps.to_u32() + 1) / 2
+}
+
+test "rate follows playback speed" {
+    assert playback_rate(65, 1) == 33
+    assert playback_rate(65, 2) == 65
+    assert playback_rate(65, 3) == 98
+    assert playback_rate(65, 4) == 130
+}

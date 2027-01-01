@@ -45,7 +45,7 @@ func sameSite(r *web.Request) bool {
 
 func publicPage(path string) bool {
 	switch path {
-	case "/", "/go", "/rust", "/rust/docs", "/rust/benchmarks", "/rust/studio", "/rust/store", "/rust/cli", "/examples/settlement", "/docs", "/jethttp", "/examples", "/cli", "/benchmarks", "/store", "/studio", "/studio/desktop", "/studio/admin", waitPath, "/examples/catalog":
+	case "/", "/blood", "/blood/docs", "/examples/loom", "/blood/cli", "/blood/benchmarks", "/blood/studio", "/blood/store", "/go", "/rust", "/rust/docs", "/rust/benchmarks", "/rust/studio", "/rust/store", "/rust/cli", "/examples/settlement", "/docs", "/jethttp", "/examples", "/cli", "/benchmarks", "/store", "/studio", "/studio/desktop", "/studio/admin", waitPath, "/examples/catalog":
 		return true
 	}
 	return false
@@ -151,6 +151,6 @@ func privacy(pages *template.Template) web.Handler {
 		web.Render(w, 200, pages, "layout", struct {
 			Section, Title string
 			Excluded       bool
-		}{"privacy", "Traffic preferences · Shanraq", err == nil})
+		}{"privacy", "Traffic preferences · Shan'raq", err == nil})
 	}
 }

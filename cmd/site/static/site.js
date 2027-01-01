@@ -95,7 +95,7 @@ document.addEventListener('focusin', event => {
     if (event.target.matches(':focus-visible')) closeBranches(event.target.closest('details'));
   } else if (!menu.contains(event.target)) toggleMenu(false);
 });
-matchMedia('(max-width: 960px)').addEventListener('change', () => toggleMenu(false));
+matchMedia('(max-width: 1020px)').addEventListener('change', () => toggleMenu(false));
 const dialog = document.querySelector('dialog');
 const field = dialog.querySelector('input');
 const entries = [...dialog.querySelectorAll('a')];
